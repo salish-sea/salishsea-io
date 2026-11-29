@@ -162,11 +162,11 @@ CREATE OR REPLACE TEMP MACRO maplify_recorded_by(comments) AS (
 CREATE OR REPLACE TEMP VIEW dwc_maplify_occurrences AS
   SELECT 'maplify:' || s.source || ':' || CAST(s.id AS VARCHAR) AS "occurrenceID",
          'HumanObservation' AS "basisOfRecord",
-         -- The day Maplify received the report, in Pacific time, the day the map files it
-         -- under (pacific-day.ts). A day only: Maplify records when it received a report,
-         -- not when the animals were seen (rights policy ALIGN-05). The UTC day, as this
-         -- was until salish-8gd.3, put a report from the evening on the next day.
-         strftime(timezone('America/Los_Angeles', timezone('UTC', s.created_at)), '%Y-%m-%d') AS "eventDate",
+         -- When Maplify received the report, to the second, in UTC as for native records:
+         -- created_at is a UTC time without a zone. It is not when the animals were seen;
+         -- the provenance doc says so (rights policy ALIGN-05, amended 2026-11-29,
+         -- salish-5ds0). A time the report's text states is to replace it (salish-w0cw).
+         strftime(s.created_at, '%Y-%m-%dT%H:%M:%SZ') AS "eventDate",
          tc.scientific_name AS "scientificName",
          tc.taxon_rank AS "taxonRank",
          tc.kingdom, tc.phylum, tc.class, tc.order_ AS "order", tc.family, tc.genus,
