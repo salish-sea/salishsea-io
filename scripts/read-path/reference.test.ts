@@ -88,10 +88,10 @@ describe('reference data (decision 064)', () => {
         }
     });
 
-    test('every collection Maplify reports are filed under states an uncertainty, and none states zero', async () => {
+    test('every collection Maplify reports are filed under says how its points are placed, and only as staff or public', async () => {
         const without = await loaded(REFERENCE_DIR, async q => q(`
             SELECT c.name FROM memory.public.collections c
-            WHERE c.maplify_uncertainty_m IS NULL
+            WHERE c.maplify_placement IS NULL
               AND c.id IN (SELECT collection_id FROM memory.maplify.collection_rule)`));
         expect(without).toEqual([]);
 
@@ -100,9 +100,9 @@ describe('reference data (decision 064)', () => {
             for (const ref of REFERENCE) await copyFile(path.join(REFERENCE_DIR, ref.file), path.join(dir, ref.file));
             const file = path.join(dir, 'collections.tsv');
             const lines = (await readFile(file, 'utf8')).trimEnd().split('\n');
-            lines[1] = lines[1]!.replace(/\t\d+$/, '\t0');
+            lines[1] = lines[1]!.replace(/\t\w+$/, '\tvolunteer');
             await writeFile(file, lines.join('\n') + '\n');
-            await expect(loaded(dir, async () => null)).rejects.toThrow(/maplify_uncertainty_m of zero or less/);
+            await expect(loaded(dir, async () => null)).rejects.toThrow(/maplify_placement that is neither 'staff' nor 'public'/);
         } finally {
             await rm(dir, {recursive: true, force: true});
         }

@@ -66,10 +66,11 @@ export const REFERENCE: readonly ReferenceTable[] = [
     },
     {
         table: 'public.collections', file: 'collections.tsv',
-        columns: [['id', 'INTEGER'], ['name', 'VARCHAR'], ['organization_id', 'INTEGER'], ['slug', 'VARCHAR'], ['maplify_uncertainty_m', 'INTEGER']],
-        // Never zero, which Darwin Core calls invalid, and empty for a collection no Maplify
-        // report is filed under (decision 124, salish-quqf.1).
-        check: {where: 'maplify_uncertainty_m IS NULL OR maplify_uncertainty_m > 0', says: 'states a maplify_uncertainty_m of zero or less'},
+        columns: [['id', 'INTEGER'], ['name', 'VARCHAR'], ['organization_id', 'INTEGER'], ['slug', 'VARCHAR'], ['maplify_placement', 'VARCHAR']],
+        // How the points of the Maplify reports filed under the collection are placed: by the
+        // reporting organization's staff, or by the public's phones. Empty for a collection no
+        // Maplify report is filed under (decision 124, salish-quqf.10).
+        check: {where: "maplify_placement IS NULL OR maplify_placement IN ('staff', 'public')", says: "has a maplify_placement that is neither 'staff' nor 'public'"},
     },
     {
         table: 'maplify.collection_rule', file: 'maplify-collection-rules.tsv',

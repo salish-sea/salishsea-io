@@ -738,7 +738,7 @@
    (make-task 'derive-occurrences 'transform
               #:inputs (append occurrence-derivation-inputs
                                '(water-regions.json places-osm.json places-parks.json reference/landmarks.tsv
-                                 ;; the floor on an iNaturalist cetacean's accuracy, by distance from land
+                                 ;; a Maplify point's accuracy and an iNaturalist cetacean's floor, by distance from land
                                  water-mask.png water-mask.json))
               #:outputs '(build.occurrences build.detections)
               #:invoke (node-script/code "scripts/read-path/derive-occurrences.ts"

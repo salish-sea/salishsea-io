@@ -101,7 +101,11 @@ CREATE OR REPLACE TABLE archive.public.organizations AS SELECT * FROM public.org
 -- Maplify report the direction, so the archive and the map never disagree on either.
 CREATE OR REPLACE TEMP VIEW occurrence_locality AS
   SELECT id, json_extract_string(doc, '$.place') AS locality,
-         identifiers, json_extract_string(doc, '$.direction') AS direction
+         identifiers, json_extract_string(doc, '$.direction') AS direction,
+         -- A Maplify record's uncertainty is the occurrence's, as the occurrences step derived
+         -- it from who placed the point and where it is, with the case that gave it
+         -- (uncertainty-floor.ts, decision 124): the archive does not apply the rule again.
+         CAST(json_extract(doc, '$.accuracy') AS INTEGER) AS accuracy, accuracy_basis
   FROM build.occurrences;
 
 -- --- dwc._native_occurrences --------------------------------------------------------------
@@ -178,9 +182,10 @@ CREATE OR REPLACE TEMP VIEW dwc_maplify_occurrences AS
          round(s.location_lat, 6) AS "decimalLatitude",
          round(s.location_lon, 6) AS "decimalLongitude",
          'WGS84' AS "geodeticDatum",
-         -- SalishSea.io's estimate for the collection the report is filed under, never zero
-         -- (decision 124, salish-quqf.1; data/README.md says how it was chosen)
-         nullif(c_coll.maplify_uncertainty_m, 0) AS "coordinateUncertaintyInMeters",
+         -- SalishSea.io's estimate, the occurrence's own `accuracy` (never zero), by who placed
+         -- the point and where it is, for every Maplify record
+         -- (decision 124, salish-quqf.10; data/README.md says how it was chosen)
+         nullif(loc.accuracy, 0) AS "coordinateUncertaintyInMeters",
          s.number_sighted AS "individualCount",
          'present' AS "occurrenceStatus",
          nullif(trim(regexp_replace(s.comments, '<[^>]+>', '', 'g')), '') AS "occurrenceRemarks",
@@ -199,13 +204,19 @@ CREATE OR REPLACE TEMP VIEW dwc_maplify_occurrences AS
          CAST(NULL AS VARCHAR) AS "informationWithheld",
          CAST(NULL AS VARCHAR) AS "recordedByID",
          loc.locality AS "locality",
-         -- said only where there is an uncertainty to explain; no number or forecast here, which
-         -- would go stale when collections.tsv changes
-         CASE WHEN c_coll.maplify_uncertainty_m > 0
+         -- said only where there is an uncertainty to explain; no forecast here, and no number,
+         -- which is the value beside it and would go stale if this text repeated it
+         CASE WHEN loc.accuracy > 0
               THEN 'The position is as the reporter or the reporting organization''s staff gave it, and was not measured to the animals.' END AS "georeferenceProtocol",
-         CASE WHEN c_coll.maplify_uncertainty_m > 0
-              THEN 'coordinateUncertaintyInMeters is SalishSea.io''s estimate for reports from '
-                   || c_coll.name || ', not a value the reporter or Maplify stated: the radius we expect to hold the animals nine times in ten.' END AS "georeferenceRemarks"
+         CASE WHEN loc.accuracy > 0
+              THEN 'coordinateUncertaintyInMeters is SalishSea.io''s estimate, not a value the reporter or Maplify stated: the radius we expect to hold the animals nine times in ten, '
+                   || CASE loc.accuracy_basis
+                        WHEN 'staff' THEN 'for a point ' || c_coll.name || '''s staff placed.'
+                        WHEN 'near-shore' THEN 'for a point from a reporter''s phone on or near the shore, which is likely the observer''s position.'
+                        WHEN 'open-water' THEN 'for a point from a reporter''s phone well out on the water.'
+                        WHEN 'position-unknown' THEN 'for a point from a reporter''s phone whose distance from the shore we could not tell.'
+                        WHEN 'no-collection' THEN 'for a report that names no collection, so we treat its point as we do one from a reporter''s phone.' END
+              END AS "georeferenceRemarks"
   FROM archive.maplify.sightings s
   LEFT JOIN occurrence_locality loc ON loc.id = 'maplify:' || s.source || ':' || CAST(s.id AS VARCHAR)
   JOIN inaturalist_taxon xw ON xw.entity_id = s.entity_id
