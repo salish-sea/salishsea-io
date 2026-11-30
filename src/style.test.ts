@@ -156,6 +156,11 @@ describe('uncertaintyRadius', () => {
     expect(uncertaintyRadius({accuracy: 30, provider_slug: 'inaturalist'})).toBeNull();
   });
 
+  it('draws no ring for an iNaturalist cetacean, whatever floor we state for it (decision 124, salish-quqf.2)', () => {
+    expect(uncertaintyRadius({accuracy: 6000, provider_slug: 'inaturalist'})).toBeNull();
+    expect(uncertaintyRadius({accuracy: 1000, provider_slug: 'inaturalist'})).toBeNull();
+  });
+
   it('draws none for a missing or zero radius', () => {
     expect(uncertaintyRadius({accuracy: null, provider_slug: 'direct'})).toBeNull();
     expect(uncertaintyRadius({accuracy: 0, provider_slug: 'direct'})).toBeNull();

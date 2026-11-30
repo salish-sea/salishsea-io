@@ -4,7 +4,7 @@
  * the rest (native sightings, the register, the reference tables) from the
  * snapshot's copies of Postgres's tables.
  *
- *   node scripts/read-path/derive-occurrences.ts <snapshot.duckdb> <maplify.sqlite> <inaturalist.sqlite> <orcasound.sqlite> [<orcasound-detections.sqlite> <orcahello.sqlite>] [--regions <water-regions.json> [--landmarks <landmarks.tsv> <places-osm.json> <places-parks.json>]]
+ *   node scripts/read-path/derive-occurrences.ts <snapshot.duckdb> <maplify.sqlite> <inaturalist.sqlite> <orcasound.sqlite> [<orcasound-detections.sqlite> <orcahello.sqlite>] [--regions <water-regions.json> [--landmarks <landmarks.tsv> <places-osm.json> <places-parks.json>]] [--water-mask <water-mask.png> <water-mask.json>]
  *
  * Writes `build.occurrences` into the snapshot: id, observed_at and the document,
  * the shape Postgres's derived.occurrences had. The SQL is derive/occurrences.sql, ported
@@ -26,6 +26,10 @@
  * OpenStreetMap list; landmarks.ts), a document with a place also names the nearest
  * landmark reporters use, or null.
  *
+ * Given the water mask (--water-mask), an iNaturalist cetacean's document carries as its
+ * `accuracy` the larger of what iNaturalist states and a floor by its distance from land
+ * (uncertainty-floor.ts, decision 124, salish-quqf.2). Without it, the stated value.
+ *
  * One source at a time, and only the sources whose inputs changed when the build says
  * which (STELIS_CHANGED_INPUTS, Stelis ADR 0015; salish-9uu.8.1): a sighting saved here
  * changes the store's tables and nothing else, so its build re-derives the native arm's
@@ -37,7 +41,7 @@
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { readFile } from 'node:fs/promises';
 
-import { writeInaturalistOutOfScope } from './derive/inaturalist-scope.ts';
+import { writeCetaceanTaxa, writeInaturalistOutOfScope } from './derive/inaturalist-scope.ts';
 import { writeMaplifyEntities } from './derive/maplify-entities.ts';
 import { CREATE_READING, CREATE_REMARK_CLAIMS, readsText, writeReadings, writeRemarkClaims } from './derive/readings.ts';
 import { attachSources, mirrorArgs, type Mirrors } from './derive/sources.ts';
@@ -45,6 +49,9 @@ import { withSnapshot } from './duckdb-budget.ts';
 import { attachRegister, registerFile } from './register-file.ts';
 import { landmarks as landmarksNear, parseLandmarks, resolveLandmarks, type Landmarks, type PlaceList } from './landmarks.ts';
 import { waterRegions, type WaterRegions } from './water-regions.ts';
+import { loadWaterGrid } from './water-mask.ts';
+import { inaturalistCetaceanFloorM } from './uncertainty-floor.ts';
+import type { WaterGrid } from '../../src/sea-distance.ts';
 
 export const SOURCES = ['maplify', 'inaturalist', 'native', 'orcasound'] as const;
 export type Source = typeof SOURCES[number];
@@ -59,7 +66,8 @@ export type Source = typeof SOURCES[number];
  */
 export const ARM_INPUTS: Readonly<Record<Source, readonly string[]>> = {
     maplify: ['maplify_mirror.sightings', 'maplify.collection_rule', 'maplify-names-hold'],
-    inaturalist: ['inaturalist_mirror.observations', 'inaturalist_mirror.observation_photos', 'inaturalist_mirror.identifications',
+    // the water mask is read for the floor on a cetacean's accuracy (uncertainty-floor.ts)
+    inaturalist: ['water-mask.png', 'water-mask.json', 'inaturalist_mirror.observations', 'inaturalist_mirror.observation_photos', 'inaturalist_mirror.identifications',
                   'inaturalist_mirror.comments'],
     native: ['public.observations', 'public.observation_photos', 'public.contributors'],
     // the detections' two mirrors are the orcasound arm's too: build.detections is derived with it
@@ -129,7 +137,7 @@ export function changedInputs(env: NodeJS.ProcessEnv = process.env): string[] | 
 const COLUMNS: readonly {name: string, type: string, from: (source: Source) => string}[] = [
     {name: 'id', type: 'VARCHAR', from: () => 'o.id'},
     {name: 'observed_at', type: 'TIMESTAMPTZ', from: () => 'o.observed_at'},
-    {name: 'doc', type: 'VARCHAR', from: () => 'occurrence_doc(o, p.place, p.landmark)'},
+    {name: 'doc', type: 'VARCHAR', from: () => 'occurrence_doc(o, p.place, p.landmark, p.accuracy_floor)'},
     {name: 'source', type: 'VARCHAR', from: source => `'${source}'`},
     {name: 'identifiers', type: 'VARCHAR[]', from: () => 'o.identifiers'},
     {name: 'location', type: 'STRUCT(lat DOUBLE, lon DOUBLE)', from: () => 'o.location'},
@@ -149,24 +157,30 @@ const insertArm = (source: Source) =>
      FROM ${source}_occurrences o LEFT JOIN memory.main.occurrence_place p ON p.id = o.id`;
 
 /**
- * Write `occurrence_place(id, place, landmark)` into the connection's in-memory catalog:
- * the water region of each of the arm's occurrences, by its point (not where it was seen
- * from), and the landmark near it in that region.
+ * Write `occurrence_place(id, place, landmark, accuracy_floor)` into the connection's
+ * in-memory catalog: the water region of each of the arm's occurrences, by its point (not
+ * where it was seen from), and the landmark near it in that region; and, for an iNaturalist
+ * cetacean inside the water mask, the floor on its accuracy (uncertainty-floor.ts). A row
+ * is written only where one of them exists.
  */
 async function writePlaces(conn: DuckDBConnection, source: Source, regions: WaterRegions | null,
-    landmarks: Landmarks | null): Promise<void> {
+    landmarks: Landmarks | null, waterGrid: WaterGrid | null): Promise<void> {
     const appender = await conn.createAppender('occurrence_place', 'main', 'memory');
     try {
-        if (regions) {
+        const grid = source === 'inaturalist' ? waterGrid : null;
+        const floors = grid !== null;
+        if (regions || floors) {
             const rows = (await conn.runAndReadAll(
-                `SELECT id, location.lon, location.lat FROM ${source}_occurrences`)).getRows() as [string, number, number][];
-            for (const [id, lon, lat] of rows) {
-                const place = regions.regionAt(lon, lat);
-                if (place === null) continue;
-                const landmark = landmarks?.landmarkAt(lon, lat, place) ?? null;
+                `SELECT id, location.lon, location.lat, ${floors ? 'cetacean' : 'false'} FROM ${source}_occurrences`)).getRows() as [string, number, number, boolean][];
+            for (const [id, lon, lat, cetacean] of rows) {
+                const place = regions?.regionAt(lon, lat) ?? null;
+                const landmark = place === null ? null : landmarks?.landmarkAt(lon, lat, place) ?? null;
+                const floor = grid !== null && cetacean ? inaturalistCetaceanFloorM(grid, lon, lat) : null;
+                if (place === null && floor === null) continue;
                 appender.appendVarchar(id);
-                appender.appendVarchar(place);
+                if (place === null) appender.appendNull(); else appender.appendVarchar(place);
                 if (landmark === null) appender.appendNull(); else appender.appendVarchar(landmark);
+                if (floor === null) appender.appendNull(); else appender.appendInteger(floor);
                 appender.endRow();
             }
         }
@@ -179,8 +193,9 @@ async function writePlaces(conn: DuckDBConnection, source: Source, regions: Wate
 export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
     changed: readonly string[] | null = changedInputs(),
     regionsPath: string | null = null,
-    landmarkPaths: {list: string, osm: string, parks: string} | null = null): Promise<{rows: number, arms: readonly Source[] | 'all'}> {
-    const regions = regionsPath ? waterRegions(JSON.parse(await readFile(regionsPath, 'utf8'))) : null;
+    landmarkPaths: {list: string, osm: string, parks: string} | null = null,
+    waterMask: {png: string, json: string} | null = null): Promise<{rows: number, arms: readonly Source[] | 'all'}> {
+        const regions = regionsPath ? waterRegions(JSON.parse(await readFile(regionsPath, 'utf8'))) : null;
     let landmarks: Landmarks | null = null;
     if (regions && landmarkPaths) {
         const rows = parseLandmarks(await readFile(landmarkPaths.list, 'utf8'));
@@ -242,22 +257,25 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
             console.log(`build.occurrences: told ${changed.length} input(s) changed, re-deriving every arm: ${chosen.all}`);
         const all = 'all' in chosen;
         const arms: readonly Source[] = all ? SOURCES : chosen.arms;
+        // only the iNaturalist arm reads the mask, so only a run that derives it loads it
+        const waterGrid = waterMask && arms.includes('inaturalist') ? loadWaterGrid(waterMask.png, waterMask.json) : null;
         // Each arm's view, after the memory tables it binds to (writeMaplifyEntities,
         // writeInaturalistOutOfScope), and all of it BEFORE any transaction below: a DuckDB
         // transaction may write one attached database, and these write `memory`, while
         // the rows go to the store.
-        await conn.run('CREATE OR REPLACE TABLE memory.main.occurrence_place (id VARCHAR, place VARCHAR, landmark VARCHAR)');
+        await conn.run('CREATE OR REPLACE TABLE memory.main.occurrence_place (id VARCHAR, place VARCHAR, landmark VARCHAR, accuracy_floor INTEGER)');
         await conn.run(CREATE_READING);
         await conn.run(CREATE_REMARK_CLAIMS);
         for (const source of arms) {
             if (source === 'maplify') await writeMaplifyEntities(conn);
             if (source === 'inaturalist') {
                 await writeInaturalistOutOfScope(conn);
+                await writeCetaceanTaxa(conn);
                 await writeRemarkClaims(conn);
             }
             if (readsText(source)) await writeReadings(conn, source);
             await conn.run(parts.arms[source]);
-            await writePlaces(conn, source, regions, landmarks);
+            await writePlaces(conn, source, regions, landmarks, waterGrid);
             if (source === 'orcasound' && detectionsOn) {
                 // The detections are not what the site is built from: a failure here is said, and
                 // costs them (the last build.detections stays), not the occurrences.
@@ -317,16 +335,18 @@ export async function main(): Promise<void> {
     const args = process.argv.slice(2);
     const flag = args.indexOf('--regions');
     const regions = flag >= 0 ? args.splice(flag, 2)[1] : undefined;
+    const mflag = args.indexOf('--water-mask');
+    const [maskPng, maskJson] = mflag >= 0 ? args.splice(mflag, 3).slice(1) : [];
     const lflag = args.indexOf('--landmarks');
     const [list, osm, parks] = lflag >= 0 ? args.splice(lflag, 4).slice(1) : [];
     const [snapshot, ...rest] = args;
     const mirrors = mirrorArgs(rest);
-    if (!snapshot || !mirrors || (flag >= 0 && !regions) || (lflag >= 0 && (!list || !osm || !parks || !regions))) {
-        console.error('usage: derive-occurrences.ts <snapshot.duckdb> <maplify.sqlite> <inaturalist.sqlite> <orcasound.sqlite> [<orcasound-detections.sqlite> <orcahello.sqlite>] [--regions <water-regions.json> [--landmarks <landmarks.tsv> <places-osm.json> <places-parks.json>]]');
+    if (!snapshot || !mirrors || (flag >= 0 && !regions) || (lflag >= 0 && (!list || !osm || !parks || !regions)) || (mflag >= 0 && (!maskPng || !maskJson))) {
+        console.error('usage: derive-occurrences.ts <snapshot.duckdb> <maplify.sqlite> <inaturalist.sqlite> <orcasound.sqlite> [<orcasound-detections.sqlite> <orcahello.sqlite>] [--regions <water-regions.json> [--landmarks <landmarks.tsv> <places-osm.json> <places-parks.json>]] [--water-mask <water-mask.png> <water-mask.json>]');
         process.exit(2);
     }
     const {rows, arms} = await deriveOccurrences(snapshot, mirrors, changedInputs(), regions ?? null,
-        list && osm && parks ? {list, osm, parks} : null);
+        list && osm && parks ? {list, osm, parks} : null, maskPng && maskJson ? {png: maskPng, json: maskJson} : null);
     console.log(`build.occurrences: ${rows} rows${arms === 'all' ? '' : ` (${arms.join(', ')} re-derived; the rest as they were)`}`);
 }
 

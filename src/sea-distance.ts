@@ -132,6 +132,29 @@ function nearestWaterCell(grid: WaterGrid, lon: number, lat: number, radiusM: nu
     return best;
 }
 
+/**
+ * Whether a point inside the mask's box is on land or in water with land within the
+ * radius, measured to the nearest point of the nearest land cell; null for a point
+ * outside the box. A cell beyond the box's edge is not counted as land, since the mask
+ * says nothing there. The mask counts ground that dries at low tide as water, and its
+ * cells are about 90 m, so the answer is good to about a cell.
+ */
+export function onLandOrWithin(grid: WaterGrid, lon: number, lat: number, radiusM: number): boolean | null {
+    if (!grid.contains(lon, lat)) return null;
+    const col0 = grid.colAt(lon), row0 = grid.rowAt(lat);
+    if (!grid.isWaterCell(Math.floor(col0), Math.floor(row0))) return true;
+    const [mx, my] = grid.metresPerCell(Math.floor(row0));
+    const reachC = Math.ceil(radiusM / mx), reachR = Math.ceil(radiusM / my);
+    for (let row = Math.max(0, Math.floor(row0) - reachR); row <= Math.min(grid.height - 1, Math.floor(row0) + reachR); row++) {
+        for (let col = Math.max(0, Math.floor(col0) - reachC); col <= Math.min(grid.width - 1, Math.floor(col0) + reachC); col++) {
+            if (grid.isWaterCell(col, row)) continue;
+            const nearC = Math.min(Math.max(col0, col), col + 1), nearR = Math.min(Math.max(row0, row), row + 1);
+            if (Math.hypot((nearC - col0) * mx, (nearR - row0) * my) <= radiusM) return true;
+        }
+    }
+    return false;
+}
+
 export type SeaDistance =
     /** The straight line stays in water: its length, and the two points. */
     | {kind: 'straight', distanceM: number, path: [LonLat, LonLat]}

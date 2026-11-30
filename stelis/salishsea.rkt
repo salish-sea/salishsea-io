@@ -737,7 +737,9 @@
                                        (path->string water-mask-json))))
    (make-task 'derive-occurrences 'transform
               #:inputs (append occurrence-derivation-inputs
-                               '(water-regions.json places-osm.json places-parks.json reference/landmarks.tsv))
+                               '(water-regions.json places-osm.json places-parks.json reference/landmarks.tsv
+                                 ;; the floor on an iNaturalist cetacean's accuracy, by distance from land
+                                 water-mask.png water-mask.json))
               #:outputs '(build.occurrences build.detections)
               #:invoke (node-script/code "scripts/read-path/derive-occurrences.ts"
                                  '()
@@ -746,7 +748,10 @@
                                                "--landmarks"
                                                (path->string (in-checkout "data" "reference" "landmarks.tsv"))
                                                (path->string places-osm-file)
-                                               (path->string places-parks-file)))))
+                                               (path->string places-parks-file)
+                                               "--water-mask"
+                                               (path->string water-mask-png)
+                                               (path->string water-mask-json)))))
    ;; Postgres's derived.identifier_candidates as DuckDB SQL: each designation an
    ;; occurrence names, paired with the catalogue's individual, matriline, pod or population (an
    ;; ecotype or a community) it resolves to. Reads the

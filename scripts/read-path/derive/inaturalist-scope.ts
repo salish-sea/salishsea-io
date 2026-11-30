@@ -13,7 +13,7 @@
 
 import type { DuckDBConnection } from '@duckdb/node-api';
 
-import { isIngestable, type NormalizedObservation } from '../../ingest/inaturalist.ts';
+import { INAT_CETACEA_TAXON_ID, isIngestable, type NormalizedObservation } from '../../ingest/inaturalist.ts';
 
 /** A taxon's ancestors, nearest last, by its parent links; a cycle or a gap ends the walk. */
 export function ancestry(taxonId: number, parentOf: ReadonlyMap<number, number | null>): number[] {
@@ -49,6 +49,30 @@ export async function writeInaturalistOutOfScope(conn: DuckDBConnection): Promis
     try {
         for (const id of out) {
             appender.appendBigInt(id);
+            appender.endRow();
+        }
+        appender.flushSync();
+    } finally {
+        appender.closeSync();
+    }
+}
+
+/**
+ * Write `cetacean_taxon(id)` into the connection's in-memory catalog: Cetacea and every
+ * taxon of iNaturalist's with Cetacea among its ancestors, by the same parent links the
+ * scope walks. iNaturalist's own taxonomy, not the register's, so a taxon the register
+ * has no entity for (a family, an infraorder) is still recognised. The floor on a
+ * cetacean's accuracy reads it (uncertainty-floor.ts, salish-quqf.2).
+ */
+export async function writeCetaceanTaxa(conn: DuckDBConnection): Promise<void> {
+    const parentOf = new Map(
+        ((await conn.runAndReadAll('SELECT id, parent_id FROM source_inaturalist_taxa')).getRows() as [number, number | null][]));
+    await conn.run('CREATE OR REPLACE TABLE memory.main.cetacean_taxon (id BIGINT)');
+    const appender = await conn.createAppender('cetacean_taxon', 'main', 'memory');
+    try {
+        for (const id of parentOf.keys()) {
+            if (id !== INAT_CETACEA_TAXON_ID && !ancestry(id, parentOf).includes(INAT_CETACEA_TAXON_ID)) continue;
+            appender.appendBigInt(BigInt(id));
             appender.endRow();
         }
         appender.flushSync();
