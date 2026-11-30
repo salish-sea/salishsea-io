@@ -66,7 +66,10 @@ export const REFERENCE: readonly ReferenceTable[] = [
     },
     {
         table: 'public.collections', file: 'collections.tsv',
-        columns: [['id', 'INTEGER'], ['name', 'VARCHAR'], ['organization_id', 'INTEGER'], ['slug', 'VARCHAR']],
+        columns: [['id', 'INTEGER'], ['name', 'VARCHAR'], ['organization_id', 'INTEGER'], ['slug', 'VARCHAR'], ['maplify_uncertainty_m', 'INTEGER']],
+        // Never zero, which Darwin Core calls invalid, and empty for a collection no Maplify
+        // report is filed under (decision 124, salish-quqf.1).
+        check: {where: 'maplify_uncertainty_m IS NULL OR maplify_uncertainty_m > 0', says: 'states a maplify_uncertainty_m of zero or less'},
     },
     {
         table: 'maplify.collection_rule', file: 'maplify-collection-rules.tsv',

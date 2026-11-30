@@ -4,7 +4,7 @@ import basemapStyle from './basemap-style.json' with { type: 'json' };
 import { setCatalogCodes } from './individual-links.ts';
 import { PLACE_LISTS } from './places.ts';
 import { IMAGE_TILES, IMAGE_TILES_MAX_ZOOM } from './profile-map.ts';
-import { BASEMAP_VERSION, baseStyle, occurrenceProperties, SOURCES } from './style.ts';
+import { BASEMAP_VERSION, baseStyle, occurrenceProperties, SOURCES, uncertaintyRadius } from './style.ts';
 import { GROUPS } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 
@@ -119,6 +119,28 @@ describe('occurrenceProperties', () => {
   it('turns a direction of travel into degrees clockwise from east', () => {
     expect(occurrenceProperties(humpback({direction: 'south'})).directionDeg).toBeCloseTo(90);
     expect(occurrenceProperties(humpback()).directionDeg).toBeUndefined();
+  });
+});
+
+// Decision 077 draws a ring only for a source whose accuracy describes the animal's position.
+// Maplify's is our own estimate for its collection (decision 124, salish-quqf.1) and is not drawn.
+describe('uncertaintyRadius', () => {
+  it('rings our own sightings and Orcasound detections', () => {
+    expect(uncertaintyRadius({accuracy: 250, provider_slug: 'direct'})).toBe(250);
+    expect(uncertaintyRadius({accuracy: 2000, provider_slug: 'orcasound'})).toBe(2000);
+  });
+
+  it('draws no ring for a Maplify report, whatever radius we state for its collection', () => {
+    expect(uncertaintyRadius({accuracy: 5000, provider_slug: 'maplify'})).toBeNull();
+  });
+
+  it('draws no ring for iNaturalist, whose value describes the observer', () => {
+    expect(uncertaintyRadius({accuracy: 30, provider_slug: 'inaturalist'})).toBeNull();
+  });
+
+  it('draws none for a missing or zero radius', () => {
+    expect(uncertaintyRadius({accuracy: null, provider_slug: 'direct'})).toBeNull();
+    expect(uncertaintyRadius({accuracy: 0, provider_slug: 'direct'})).toBeNull();
   });
 });
 

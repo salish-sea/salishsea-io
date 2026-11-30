@@ -42,6 +42,8 @@ const EXPECTED_OCCURRENCE_NAMES = [
     'informationWithheld',
     'recordedByID',
     'locality',
+    'georeferenceProtocol',
+    'georeferenceRemarks',
 ] as const;
 
 const EXPECTED_MULTIMEDIA_NAMES = [
@@ -61,8 +63,8 @@ describe('fields module wiring (smoke)', () => {
 });
 
 describe('OCCURRENCE_FIELDS', () => {
-    test('contains exactly 28 entries: the RESEARCH §T4 table plus appended recordedByID and locality', () => {
-        expect(OCCURRENCE_FIELDS.length).toBe(28);
+    test('contains exactly 30 entries: the RESEARCH §T4 table plus appended recordedByID, locality, georeferenceProtocol and georeferenceRemarks', () => {
+        expect(OCCURRENCE_FIELDS.length).toBe(30);
     });
 
     test('every entry has a non-empty name and termUri', () => {
@@ -104,7 +106,7 @@ describe('OCCURRENCE_FIELDS', () => {
         expect(new Set(names).size).toBe(names.length);
     });
 
-    test('column-name order matches the canonical 28-name list (DWCA-02 primary guardrail)', () => {
+    test('column-name order matches the canonical 30-name list (DWCA-02 primary guardrail)', () => {
         expect(OCCURRENCE_FIELDS.map((f) => f.name)).toEqual([...EXPECTED_OCCURRENCE_NAMES]);
     });
 });

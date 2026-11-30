@@ -133,7 +133,11 @@ CREATE OR REPLACE TEMP VIEW dwc_native_occurrences AS
          ]) AS "dynamicProperties",
          CAST(NULL AS VARCHAR) AS "informationWithheld",
          c.orcid AS "recordedByID",
-         loc.locality AS "locality"
+         loc.locality AS "locality",
+         -- a native record's value is stated by its author, so there is no estimate of ours to
+         -- explain (decision 124, salish-quqf.1)
+         CAST(NULL AS VARCHAR) AS "georeferenceProtocol",
+         CAST(NULL AS VARCHAR) AS "georeferenceRemarks"
   FROM public.observations o
   LEFT JOIN occurrence_locality loc ON loc.id = CAST(o.id AS VARCHAR)
   JOIN public.contributors c ON c.id = o.contributor_id
@@ -174,7 +178,9 @@ CREATE OR REPLACE TEMP VIEW dwc_maplify_occurrences AS
          round(s.location_lat, 6) AS "decimalLatitude",
          round(s.location_lon, 6) AS "decimalLongitude",
          'WGS84' AS "geodeticDatum",
-         CAST(NULL AS INTEGER) AS "coordinateUncertaintyInMeters",
+         -- SalishSea.io's estimate for the collection the report is filed under, never zero
+         -- (decision 124, salish-quqf.1; data/README.md says how it was chosen)
+         nullif(c_coll.maplify_uncertainty_m, 0) AS "coordinateUncertaintyInMeters",
          s.number_sighted AS "individualCount",
          'present' AS "occurrenceStatus",
          nullif(trim(regexp_replace(s.comments, '<[^>]+>', '', 'g')), '') AS "occurrenceRemarks",
@@ -192,7 +198,13 @@ CREATE OR REPLACE TEMP VIEW dwc_maplify_occurrences AS
          ]) AS "dynamicProperties",
          CAST(NULL AS VARCHAR) AS "informationWithheld",
          CAST(NULL AS VARCHAR) AS "recordedByID",
-         loc.locality AS "locality"
+         loc.locality AS "locality",
+         -- said only where there is an uncertainty to explain
+         CASE WHEN c_coll.maplify_uncertainty_m > 0
+              THEN 'Point placed by hand from the report by its sender or by the reporting organization''s staff; the position is not a measured one.' END AS "georeferenceProtocol",
+         CASE WHEN c_coll.maplify_uncertainty_m > 0
+              THEN 'coordinateUncertaintyInMeters is SalishSea.io''s own estimate for reports filed under '
+                   || c_coll.name || ', not a value the reporter or Maplify stated. It is the radius we expect to hold the animals nine times in ten. The initial value, 5000 m, comes from how far Orca Network staff''s hand-placed points fall from the edge of the place a report names, and is expected to narrow as it is measured against independent positions.' END AS "georeferenceRemarks"
   FROM archive.maplify.sightings s
   LEFT JOIN occurrence_locality loc ON loc.id = 'maplify:' || s.source || ':' || CAST(s.id AS VARCHAR)
   JOIN inaturalist_taxon xw ON xw.entity_id = s.entity_id

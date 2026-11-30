@@ -88,6 +88,26 @@ describe('reference data (decision 064)', () => {
         }
     });
 
+    test('every collection Maplify reports are filed under states an uncertainty, and none states zero', async () => {
+        const without = await loaded(REFERENCE_DIR, async q => q(`
+            SELECT c.name FROM memory.public.collections c
+            WHERE c.maplify_uncertainty_m IS NULL
+              AND c.id IN (SELECT collection_id FROM memory.maplify.collection_rule)`));
+        expect(without).toEqual([]);
+
+        const dir = await mkdtemp(path.join(tmpdir(), 'reference-'));
+        try {
+            for (const ref of REFERENCE) await copyFile(path.join(REFERENCE_DIR, ref.file), path.join(dir, ref.file));
+            const file = path.join(dir, 'collections.tsv');
+            const lines = (await readFile(file, 'utf8')).trimEnd().split('\n');
+            lines[1] = lines[1]!.replace(/\t\d+$/, '\t0');
+            await writeFile(file, lines.join('\n') + '\n');
+            await expect(loaded(dir, async () => null)).rejects.toThrow(/maplify_uncertainty_m of zero or less/);
+        } finally {
+            await rm(dir, {recursive: true, force: true});
+        }
+    });
+
     test('a file with a value its column cannot hold is refused, not loaded', async () => {
         const dir = await mkdtemp(path.join(tmpdir(), 'reference-'));
         try {
