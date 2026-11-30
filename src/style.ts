@@ -121,7 +121,8 @@ export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperti
  * how well the observer's phone knew where the observer was (decision 077): our own
  * sightings, whose author states it, and Orcasound's bouts, whose hydrophone's hearing
  * range it is. Only these are drawn as a ring; iNaturalist's value, which describes
- * the observer or the coordinates' precision, is not (decision 029).
+ * the observer or the coordinates' precision, is not (decision 029). Maplify's is our
+ * own estimate for the report's collection, and is not drawn either (decision 124).
  */
 const ANIMAL_POSITION_SOURCES = new Set(['direct', 'orcasound']);
 

@@ -330,7 +330,7 @@ CREATE OR REPLACE TABLE build.haulout_occurrences AS
   WITH kept AS (
     SELECT d.haulout_id, d.distance_m, o.id AS occurrence_id,
            json_extract(o.doc, ['$.url', '$.body', '$.taxon', '$.photos', '$.accuracy', '$.location',
-                                '$.observer', '$.attribution', '$.observed_at', '$.confirmation']) AS f
+                                '$.observer', '$.attribution', '$.observed_at', '$.confirmation', '$.provider_slug']) AS f
     FROM memory.haulout_distance d
     JOIN build.occurrences o ON o.id = d.occurrence_id
     WHERE d.distance_m <= d.radius_m
@@ -340,7 +340,9 @@ CREATE OR REPLACE TABLE build.haulout_occurrences AS
            'body': f[2],
            'taxon': f[3],
            'photos': f[4],
-           'accuracy': f[5],
+           -- A Maplify report's accuracy is our estimate for its collection, not one the report
+           -- states, so a haul-out page reads it as none stated (decision 124, salish-quqf.1).
+           'accuracy': CASE WHEN f[11] = '"maplify"' THEN NULL ELSE f[5] END,
            'location': f[6],
            'observer': f[7],
            'distance_m': distance_m,

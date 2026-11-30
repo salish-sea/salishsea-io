@@ -36,7 +36,7 @@ export type MultimediaField = {
 };
 
 /**
- * Canonical 27-entry occurrence field list. Order MUST match the column
+ * Canonical 30-entry occurrence field list. Order MUST match the column
  * order of `dwc._native_occurrences` (and, by UNION ALL inheritance,
  * `dwc.occurrences`) in `supabase/migrations/20260617203900_dwc_schema.sql@6898775`.
  *
@@ -77,6 +77,9 @@ export const OCCURRENCE_FIELDS = [
     { name: 'recordedByID',          termUri: 'http://rs.tdwg.org/dwc/terms/recordedByID' },          // 26 APPENDED
     // the water region the record's point is in (decision 099, rights policy §7.4)
     { name: 'locality',              termUri: 'http://rs.tdwg.org/dwc/terms/locality' },              // 27 APPENDED
+    // the uncertainty SalishSea.io states for Maplify records, and what it means (decision 124)
+    { name: 'georeferenceProtocol',  termUri: 'http://rs.tdwg.org/dwc/terms/georeferenceProtocol' },  // 28 APPENDED
+    { name: 'georeferenceRemarks',   termUri: 'http://rs.tdwg.org/dwc/terms/georeferenceRemarks' },   // 29 APPENDED
 ] as const satisfies readonly OccurrenceField[];
 
 /**

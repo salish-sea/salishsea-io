@@ -1,22 +1,22 @@
-id	name	organization_id	slug
-1	Orca Network	1	orca-network
-2	Cascadia Research Collective	2	cascadia
-3	The Marine Mammal Center	3	tmmc
-4	Orcasound	5	orcasound
-5	Monterey Bay Aquarium Research Institute	4	mbari
-6	Whale Alert (Global)		whale-alert-global
-7	Whale Alert (Alaska)		whale-alert-alaska
-8	iNaturalist		inaturalist
-10	SalishSea.io Direct		salishsea-direct
-11	PSWS		psws
-12	MCW		mcw
-13	CWW		cww
-14	WSSJI		wssji
-15	HIWS		hiws
-16	SBW		sbw
-17	WA		wa
-18	SSCH		ssch
-19	SA		sa
-20	PSWW		psww
-21	Bremerton FB group		bremerton-fb
-22	Whale Alert		whale-alert
+id	name	organization_id	slug	maplify_uncertainty_m
+1	Orca Network	1	orca-network	5000
+2	Cascadia Research Collective	2	cascadia	5000
+3	The Marine Mammal Center	3	tmmc	5000
+4	Orcasound	5	orcasound	5000
+5	Monterey Bay Aquarium Research Institute	4	mbari	5000
+6	Whale Alert (Global)		whale-alert-global	5000
+7	Whale Alert (Alaska)		whale-alert-alaska	5000
+8	iNaturalist		inaturalist	
+10	SalishSea.io Direct		salishsea-direct	
+11	PSWS		psws	5000
+12	MCW		mcw	5000
+13	CWW		cww	5000
+14	WSSJI		wssji	5000
+15	HIWS		hiws	5000
+16	SBW		sbw	5000
+17	WA		wa	5000
+18	SSCH		ssch	5000
+19	SA		sa	5000
+20	PSWW		psww	5000
+21	Bremerton FB group		bremerton-fb	5000
+22	Whale Alert		whale-alert	5000
