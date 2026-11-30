@@ -212,12 +212,13 @@ export interface IdentifiedAs {
  * - Rejected detections are not in the file at all (122): they count for nothing.
  */
 export type StretchDay = {
-  /** Every hydrophone that has a detection on the day, by name. */
+  /** Every hydrophone that has a detection on the day, sorted by name, then id. */
   hydrophones: StretchHydrophone[];
   /** Sorted by `started_at`, then hydrophone, then species. */
   stretches: Stretch[];
   /**
-   * The species of each taxon a detection on the day has, taxon entity id to species entity
+   * The species of each taxon a detection has on the day, and of each taxon a bout in
+   * `StretchHydrophone.bouts` has (the last part of its id), taxon entity id to species entity
    * id, so the browser needs no register: `SSA:0000010` (Southern Resident) and
    * `SSA:0000002` (Bigg's) both map to the killer whale `SSA:0000900`; a taxon that is a
    * species maps to itself; `SSA:0000934` (Cetacea) maps to itself, the "species" a
@@ -229,14 +230,18 @@ export type StretchDay = {
 export type StretchHydrophone = {
   /** orcasite's feed id. */
   id: string;
+  /** Its slug in data/reference/hydrophones.tsv, which the site's links to it use (live.orcasound.net/listen/<slug>). */
+  slug: string;
   name: string;
   location: LonLat;
   /** How far it can hear, in metres (data/reference/hydrophones.tsv, decision 077). */
   hearing_range_m: number;
   /**
    * The ids of the other hydrophones in this file whose hearing range overlaps this one's:
-   * those less far apart than the sum of their ranges. Only hydrophones that have detections
-   * on the day are in the file, so one that heard nothing is not named: it has no strip to draw.
+   * those whose distance from it by sea (src/sea-distance.ts, on the build's water mask, so
+   * land between them counts) is less than the sum of their ranges. Only hydrophones that have
+   * detections on the day are in the file, so one that heard nothing is not named: it has no
+   * strip to draw. Sorted by id.
    */
   overlaps: string[];
   /**
@@ -244,14 +249,34 @@ export type StretchHydrophone = {
    * tuple, since this is the one list that is long.
    */
   detections: DetectionTick[];
+  /**
+   * The day's bouts at it, for the strip's spans: every bout whose span reaches into the
+   * Pacific day, of any species, whether or not a stretch overlaps it. A bout that began on an
+   * earlier day keeps its real start and the browser clips it. A bout with no end yet is on the
+   * day it began only. Sorted by start, then id.
+   */
+  bouts: StretchBout[];
+};
+
+/** An Orcasound bout, as its occurrence in the day file is (`id` is that occurrence's id). */
+export type StretchBout = {
+  id: string;
+  /** A register entity id, one of `StretchDay.species`'s values. */
+  species: string;
+  started_at: string;
+  /** Null for a bout moderators have not closed. */
+  ended_at: string | null;
 };
 
 /**
- * One detection: when (UNIX epoch seconds), its taxon as decision 122 settles it (a register
- * entity id, the detector's claim until someone's answer or a confirmed bout settles it), and
- * whether that is confirmed (1) or not (0). Its species is `StretchDay.species[taxon]`.
+ * One detection: when (UNIX epoch seconds, whole, as the bounds of a stretch are), its taxon as
+ * decision 122 settles it (a register entity id, the detector's claim until someone's answer or
+ * a confirmed bout settles it), whether that is confirmed (1) or not (0), and the index into
+ * `StretchDay.stretches` of the stretch it belongs to or, for a detection of only a whale, was
+ * counted on, so the browser never has to find the nearest stretch itself. Its species is
+ * `StretchDay.species[taxon]`.
  */
-export type DetectionTick = [at: number, taxon: string, confirmed: 0 | 1];
+export type DetectionTick = [at: number, taxon: string, confirmed: 0 | 1, stretch: number];
 
 /**
  * One species' detections at one hydrophone, broken wherever two are more than 30 minutes
@@ -265,7 +290,10 @@ export type Stretch = {
   hydrophone: string;
   /** A register entity id: `SSA:0000900`, `SSA:0000901`, … or `SSA:0000934` (Cetacea) for a whale-only stretch. */
   species: string;
-  /** The first and the last detection of this species in it, not those counted in `whale_only`. */
+  /**
+   * The first and the last detection of this species in it, not those counted in `whale_only`,
+   * to the whole second (so a tick of the stretch is never outside them).
+   */
   started_at: string;
   ended_at: string;
   /** How many detections it has, and how many of them are confirmed (80, 122). */
@@ -277,15 +305,18 @@ export type Stretch = {
    */
   taxa: Record<string, {detections: number, confirmed: number}>;
   /**
-   * How many detections of only a whale are counted here because this is the nearest species'
-   * stretch at the hydrophone within 30 minutes (inside it counts as nearest). Not part of
-   * `detections`. Each is counted on one stretch only. Always 0 on a whale-only stretch.
+   * The detections whose taxon is only a whale (Cetacea) counted here because this is the nearest
+   * species' stretch at the hydrophone within 30 minutes (inside it counts as nearest), and how
+   * many of those are confirmed. All of them, whoever made them: a listener's, a detector's,
+   * or a moderator's answer of "whale". Not part of `detections`. Each is counted on one stretch only.
+   * Always 0 on a whale-only stretch.
    */
-  whale_only: number;
+  whale_only: {detections: number, confirmed: number};
   /**
    * The bouts at the same hydrophone, of the same species, that overlap it in time, as their
    * occurrences' ids (the day file's), sorted. A bout belongs to its species' stretch only
-   * (a killer whale bout is not named on a humpback stretch).
+   * (a killer whale bout is not named on a humpback stretch). A bout with no end yet names
+   * no stretch, as `build.detections` gives it no detections.
    */
   bouts: string[];
 };
