@@ -153,17 +153,17 @@ export class StretchCard extends LitElement {
       border-right: 1px solid var(--color-primary);
       min-width: 2px;
     }
-    /* A detection, 9px across: solid when someone has confirmed it, white inside and edged in the
+    /* A detection, 8px across: solid when someone has confirmed it, white inside and edged in the
        species' colour (its --species-color) when nobody has, as a report's dot is (decision 080). */
     .dot-tick {
       border: 1.5px solid var(--species-color);
       border-radius: 50%;
       box-sizing: border-box;
-      height: 9px;
-      margin: -4.5px 0 0 -4.5px;
+      height: 8px;
+      margin: -4px 0 0 -4px;
       position: absolute;
       top: 50%;
-      width: 9px;
+      width: 8px;
     }
     .dot-tick.confirmed {
       border-color: var(--color-surface);
