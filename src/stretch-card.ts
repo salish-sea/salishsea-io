@@ -10,7 +10,7 @@ import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './ty
 /**
  * One stretch of one species' detections at one hydrophone, as a card in the day's list
  * (decision 125). It says what the detections claim and how many a person has confirmed,
- * and draws the stretch's own time as a timeline: a row for each taxon, a dot for each
+ * and draws the stretch's own time as a timeline: a row for each taxon, a bar for each
  * detection (hollow if nobody has confirmed it, solid if someone has, the solid ones over
  * the hollow), with the detections of each hydrophone that hears the same water beneath it
  * on the same axis. Everything it says is in the day's file; bouts are not on the card.
@@ -98,7 +98,7 @@ export class StretchCard extends LitElement {
       font-weight: 400;
       margin: 0.75rem 0 0.25rem;
     }
-    /* The timeline: names in a column, a row for each taxon, the detections as dots. */
+    /* The timeline: names in a column, a row for each taxon, the detections as bars. */
     .strip {
       display: grid;
       grid-template-columns: 7rem 1fr;
@@ -153,23 +153,19 @@ export class StretchCard extends LitElement {
       border-right: 1px solid var(--color-primary);
       min-width: 2px;
     }
-    /* A detection, 8px across: solid when someone has confirmed it, white inside and edged in the
-       species' colour (its --species-color) when nobody has, as a report's dot is (decision 080). */
-    .dot-tick {
-      border: 1.5px solid var(--species-color);
-      border-radius: 50%;
+    /* A detection, a bar 5px wide and 16px tall, so a burst of calls reads as a block: solid in the
+       species' colour (--species-color) when someone has confirmed it, white inside and edged in the
+       colour when nobody has, as a report's dot is (decision 080). */
+    .tick {
+      border: 1px solid var(--species-color);
       box-sizing: border-box;
-      height: 8px;
-      margin: -4px 0 0 -4px;
+      height: 16px;
+      margin: -8px 0 0 -2.5px;
       position: absolute;
       top: 50%;
-      width: 8px;
+      width: 5px;
     }
-    .dot-tick.confirmed {
-      border-color: var(--color-surface);
-      box-shadow: 0 0 0 1px var(--color-border-strong);
-    }
-    .dot-tick.unconfirmed {
+    .tick.unconfirmed {
       background: var(--color-surface);
     }
     .strip-name {
@@ -192,7 +188,7 @@ export class StretchCard extends LitElement {
       display: inline-flex;
       gap: 0.25rem;
     }
-    .key .dot-tick, .key .swatch {
+    .key .tick, .key .swatch {
       margin: 0;
       position: static;
     }
@@ -261,7 +257,7 @@ export class StretchCard extends LitElement {
     `;
   }
 
-  /** A row for each taxon among the ticks, and a dot on it for each detection. */
+  /** A row for each taxon among the ticks, and a bar on it for each detection. */
   private strip(hydrophone: StretchHydrophone, ticks: readonly DetectionTick[], startMs: number, endMs: number, highlight: Stretch | null, axis: boolean) {
     const at = (ms: number) => `${(ms - startMs) / (endMs - startMs) * 100}%`;
     const perTaxon = new Map<string, DetectionTick[]>();
@@ -279,11 +275,11 @@ export class StretchCard extends LitElement {
         const colour = speciesColour(this.names, this.day.species[taxon] ?? taxon);
         const row = (axis ? 2 : 1) + i;
         // The hollow ones first, so the solid ones are drawn over them.
-        const dots = [...mine.filter(t => !t[2]), ...mine.filter(t => t[2])];
+        const bars = [...mine.filter(t => !t[2]), ...mine.filter(t => t[2])];
         return html`
           <span class="label" style="grid-column: 1; grid-row: ${row}">${taxonLabel(this.names, this.day.species, taxon)}</span>
-          <div class="track" style="grid-column: 2; grid-row: ${row}; --species-color: ${colour}">${dots.map(([time, , confirmed]) =>
-            html`<span class="dot-tick ${confirmed ? 'confirmed' : 'unconfirmed'}" style="left: ${at(time * 1000)}${confirmed ? `; background-color: ${colour}` : ''}"></span>`)}</div>`;
+          <div class="track" style="grid-column: 2; grid-row: ${row}; --species-color: ${colour}">${bars.map(([time, , confirmed]) =>
+            html`<span class="tick ${confirmed ? 'confirmed' : 'unconfirmed'}" style="left: ${at(time * 1000)}${confirmed ? `; background-color: ${colour}` : ''}"></span>`)}</div>`;
       })}
     </div>`;
   }
@@ -291,8 +287,8 @@ export class StretchCard extends LitElement {
   /** What the timeline's marks mean, drawn as the timeline draws them. */
   private key(colour: string) {
     return html`<p class="key" style="--species-color: ${colour}">
-      <span><span class="dot-tick confirmed" style="background-color: ${colour}"></span>confirmed detection</span>
-      <span><span class="dot-tick unconfirmed"></span>unconfirmed detection</span>
+      <span><span class="tick confirmed" style="background-color: ${colour}"></span>confirmed detection</span>
+      <span><span class="tick unconfirmed"></span>unconfirmed detection</span>
       <span><span class="swatch"></span>this stretch</span>
     </p>`;
   }

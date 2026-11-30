@@ -47,7 +47,7 @@ async function mount(stretch: Stretch, forDay = day) {
 }
 afterEach(() => { document.body.innerHTML = ''; });
 
-const dots = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('.dot-tick')];
+const ticks = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('.tick')];
 
 describe('a stretch\'s card', () => {
   test('says the species, the clock, the hydrophone, the ecotypes with counts and how many are confirmed', async () => {
@@ -77,16 +77,16 @@ describe('a stretch\'s card', () => {
     const strip = root.querySelector('.strip')!;
     expect([...strip.querySelectorAll('.label')].map(l => l.textContent)).toEqual(['Southern Resident', 'Whale']);
     // Three of the ecotype's and one whale; the humpback stretch's detection is not on it.
-    expect(strip.querySelectorAll('.track')[0]!.querySelectorAll('.dot-tick')).toHaveLength(3);
-    expect(strip.querySelectorAll('.track')[1]!.querySelectorAll('.dot-tick')).toHaveLength(1);
+    expect(strip.querySelectorAll('.track')[0]!.querySelectorAll('.tick')).toHaveLength(3);
+    expect(strip.querySelectorAll('.track')[1]!.querySelectorAll('.tick')).toHaveLength(1);
   });
 
-  test('draws confirmed detections solid and unconfirmed ones hollow, the solid over the hollow', async () => {
+  test('draws confirmed detections as solid bars and unconfirmed ones as outlined bars, the solid over the outlined', async () => {
     const track = (await mount(killer)).shadowRoot!.querySelector('.strip .track')!;
-    const classes = dots(track).map(d => d.classList.contains('confirmed') ? 'confirmed' : 'unconfirmed');
-    // Drawn in DOM order, so the later is on top: hollow first, then solid.
+    const classes = ticks(track).map(d => d.classList.contains('confirmed') ? 'confirmed' : 'unconfirmed');
+    // Drawn in DOM order, so the later is on top: outlined first, then solid.
     expect(classes).toEqual(['unconfirmed', 'unconfirmed', 'confirmed']);
-    expect(dots(track)[2]!.style.backgroundColor).not.toBe('');
+    expect(ticks(track)[2]!.style.backgroundColor).not.toBe('');
   });
 
   test('the axis is the stretch\'s own time with a margin, labelled on the Pacific clock', async () => {
@@ -104,7 +104,7 @@ describe('a stretch\'s card', () => {
     const root = (await mount(one, single)).shadowRoot!;
     const labels = [...root.querySelectorAll('.axis span')].map(l => l.textContent);
     expect(labels).toEqual(['05:56', '05:58', '06:00', '06:02', '06:04']);
-    expect(dots(root.querySelector('.track')!)).toHaveLength(1);
+    expect(ticks(root.querySelector('.track')!)).toHaveLength(1);
   });
 
   test('shows what an overlapping hydrophone heard in the same span, and nothing it heard outside it', async () => {
@@ -112,7 +112,7 @@ describe('a stretch\'s card', () => {
     const strips = root.querySelectorAll('.strip');
     expect(strips).toHaveLength(2);
     expect(root.querySelector('.strip-name')!.textContent).toBe('Orcasound Lab, which hears the same water');
-    expect(dots(strips[1]!)).toHaveLength(1);
+    expect(ticks(strips[1]!)).toHaveLength(1);
   });
 
   test('says so when the other hydrophone heard nothing in the span', async () => {
