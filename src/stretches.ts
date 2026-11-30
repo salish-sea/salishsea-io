@@ -31,18 +31,11 @@ export function speciesColour(names: Names, species: string): string {
 }
 
 /**
- * Data colours of what the strip draws that a species' colour doesn't: the span of a bout,
- * and the wash behind the stretch a card is about. A bout is a moderator's span, so it is
- * drawn as a bar under the ticks in the species' colour at a low alpha; the highlight is
- * the interface's selection teal at low alpha (`--color-primary`, site.css), which a
- * stylesheet can't hand to an SVG attribute.
+ * How opaque a bout's span is under a strip's ticks: a bout is a moderator's span, drawn as a
+ * bar in its species' colour (a data colour, as above), light enough that the ticks it
+ * contains show through.
  */
-export const STRIP_COLOURS = {
-  bout: 0.28,
-  highlight: 'rgba(31, 120, 147, 0.18)',
-  notYet: 'rgba(15, 23, 42, 0.06)',
-  edge: 'rgba(15, 23, 42, 0.12)',
-} as const;
+export const BOUT_ALPHA = 0.28;
 
 /** A species' name as the register's file gives it, "Whale" for Cetacea as decision 125 says. */
 export function speciesName(names: Names, species: string): string {
