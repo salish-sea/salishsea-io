@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { AnimalName } from './catalog.ts';
 import {
   ago, animalsLabel, axisLabels, findStretch, latestStretch, markSide, insertStretches, markLines, parseStretchParam, stretchClock, stretchesWithin, stretchParam,
-  stripSpan, taxonLabel, taxonParts, type Names,
+  LABEL_GAP_PX, stripSpan, taxonLabel, taxonParts, type Names,
 } from './stretches.ts';
 import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
 
@@ -160,15 +160,44 @@ describe('the strip\'s axis', () => {
     const {endMs} = stripSpan({started_at: '2026-11-19T12:00:00+00:00', ended_at: '2026-11-19T13:00:00+00:00'}, [t('2026-11-19T13:20:00Z') / 1000]);
     expect(endMs).toBeGreaterThan(t('2026-11-19T13:20:00Z'));
   });
+
+  const labelsFor = (from: string, to: string, px?: number) => axisLabels(t(from), t(to), px);
+  const clocks = (from: string, to: string, px?: number) => labelsFor(from, to, px).map(l => l.label);
+
   test('is labelled on the Pacific clock at a step that suits the span', () => {
-    const labelsFor = (from: string, to: string) => axisLabels(t(from), t(to)).map(l => l.label);
-    expect(labelsFor('2026-11-19T11:55:00Z', '2026-11-19T12:05:00Z')).toEqual(['03:55', '04:00', '04:05']);
-    expect(labelsFor('2026-11-19T11:36:00Z', '2026-11-19T16:24:00Z')).toEqual(['04:00', '06:00', '08:00']);
-    expect(labelsFor('2026-11-19T00:00:00Z', '2026-11-20T00:00:00Z').length).toBeLessThanOrEqual(4);
-    // A whole day: six hours would give five labels (00, 06, 12, 18, 00), so it is twelve.
-    expect(labelsFor('2026-11-19T08:00:00Z', '2026-11-20T08:00:00Z')).toEqual(['00:00', '12:00', '00:00']);
-    for (const [from, to] of [['12:00', '12:01'], ['12:00', '12:40'], ['12:00', '23:50']])
-      expect(axisLabels(t(`2026-11-19T${from}:00Z`), t(`2026-11-19T${to}:00Z`)).length).toBeLessThanOrEqual(4);
+    expect(clocks('2026-11-19T11:55:00Z', '2026-11-19T12:05:00Z')).toEqual(['03:55', '04:00', '04:05']);
+    expect(clocks('2026-11-19T11:36:00Z', '2026-11-19T16:24:00Z')).toEqual(['04:00', '06:00', '08:00']);
+  });
+  test('a whole day has three labels or fewer', () => {
+    expect(clocks('2026-11-19T08:00:00Z', '2026-11-20T08:00:00Z')).toEqual(['00:00', '12:00', '00:00']);
+    for (const px of [150, 206, 400, 800]) expect(labelsFor('2026-11-19T08:00:00Z', '2026-11-20T08:00:00Z', px).length).toBeLessThanOrEqual(3);
+  });
+
+  test('every label fits: none leaves the track or lies within eight pixels of the next, on any width', () => {
+    const spans: [string, string][] = [
+      ['2026-11-19T12:00:00Z', '2026-11-19T12:01:00Z'], ['2026-11-19T12:00:00Z', '2026-11-19T12:10:00Z'],
+      ['2026-11-19T11:49:00Z', '2026-11-19T13:36:00Z'],   // 03:49 to 05:36: a stretch of 04:02 to 05:48's size
+      ['2026-11-19T12:02:00Z', '2026-11-19T13:48:00Z'],
+      ['2026-11-19T12:00:00Z', '2026-11-19T12:40:00Z'], ['2026-11-19T11:36:00Z', '2026-11-19T16:24:00Z'],
+      ['2026-11-19T12:00:00Z', '2026-11-19T23:50:00Z'], ['2026-11-19T08:00:00Z', '2026-11-20T08:00:00Z'],
+    ];
+    for (const [from, to] of spans) for (const px of [120, 150, 206, 300, 500]) {
+      const labels = labelsFor(from, to, px);
+      expect(labels.length, `${from} ${to} ${px}`).toBeGreaterThan(0);
+      expect(labels.length).toBeLessThanOrEqual(4);
+      labels.forEach((l, i) => {
+        expect(l.x0, `${from} ${to} ${px}`).toBeGreaterThanOrEqual(-0.5);
+        expect(l.x1, `${from} ${to} ${px}`).toBeLessThanOrEqual(px + 0.5);
+        if (i) expect(labels[i - 1]!.x1 + LABEL_GAP_PX, `${from} ${to} ${px}`).toBeLessThanOrEqual(l.x0 + 1e-6);
+      });
+    }
+  });
+
+  test('a narrow card gets longer steps than a wide one: 04:02 to 05:48 (with its margin) is every half hour at 300px and every hour at 206px', () => {
+    // The stretch's own span, with its tenth on each side.
+    const {startMs, endMs} = stripSpan({started_at: '2026-11-19T12:02:00+00:00', ended_at: '2026-11-19T13:48:00+00:00'});
+    expect(axisLabels(startMs, endMs, 300).map(l => l.label)).toEqual(['04:00', '04:30', '05:00', '05:30']);
+    expect(axisLabels(startMs, endMs, 206).map(l => l.label)).toEqual(['04:00', '05:00']);
   });
   test('names a tick\'s taxon as a row is named', () => {
     const species = {'SSA:0000010': 'SSA:0000900', 'SSA:0000900': 'SSA:0000900', 'SSA:0000934': 'SSA:0000934'};
@@ -188,5 +217,19 @@ describe('which side a hydrophone\'s label is on', () => {
   });
   test('changes when the neighbour is not in the day, so a kept marker has to be made again', () => {
     expect(markSide(dayOf([], [west]), west)).toBe('right');
+  });
+});
+
+describe('a link\'s hydrophone and the region', () => {
+  const near = hydrophone({id: 'feed_A', slug: 'andrews-bay', location: {lon: -123.17, lat: 48.55}});
+  const far = hydrophone({id: 'feed_B', slug: 'far', location: {lon: -122.3, lat: 47.3}});
+  const day = dayOf([stretch({}), stretch({hydrophone: 'feed_B'})], [near, far]);
+  test('is kept whatever the region, as a linked sighting is', () => {
+    const inside = stretchesWithin(day, [-124, 48, -122, 49], 'far');
+    expect(inside.hydrophones.map(h => h.id)).toEqual(['feed_A', 'feed_B']);
+    expect(inside.stretches).toHaveLength(2);
+  });
+  test('with no link, the region decides', () => {
+    expect(stretchesWithin(day, [-124, 48, -122, 49]).hydrophones.map(h => h.id)).toEqual(['feed_A']);
   });
 });

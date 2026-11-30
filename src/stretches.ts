@@ -205,13 +205,14 @@ export function findStretch(day: StretchDay, {hydrophone, species, at}: StretchL
 
 /**
  * The day's stretches inside the region, as the day's occurrences are: by their hydrophone's
- * position. A tick names its stretch by its place in the list, so the ticks are renumbered
+ * position, and a link's hydrophone whatever its position (as `?o=`'s sighting is kept). A tick names its stretch by its place in the list, so the ticks are renumbered
  * for the shorter list; a tick's stretch is always at its own hydrophone, so it is kept.
  */
-export function stretchesWithin(day: StretchDay, extent: Extent | null): StretchDay {
+export function stretchesWithin(day: StretchDay, extent: Extent | null, keep?: string): StretchDay {
   if (!extent) return day;
   const [minx, miny, maxx, maxy] = extent;
-  const hydrophones = day.hydrophones.filter(({location: {lon, lat}}) => lon >= minx && lon <= maxx && lat >= miny && lat <= maxy);
+  // `keep` is the slug of a hydrophone that stays whatever the region: the one a link to a stretch names.
+  const hydrophones = day.hydrophones.filter(({slug, location: {lon, lat}}) => slug === keep || (lon >= minx && lon <= maxx && lat >= miny && lat <= maxy));
   const kept = new Set(hydrophones.map(h => h.id));
   const renumbered = new Map<number, number>();
   const stretches = day.stretches.filter((s, i) => kept.has(s.hydrophone) && renumbered.set(i, renumbered.size));
@@ -282,26 +283,43 @@ const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
 /** The most labels an axis has, counting both ends. */
 const MAX_LABELS = 4;
 
+/** A label is five characters of 13px mono text (src/site.css's `--fs-mono`), each 0.6em wide. */
+export const LABEL_PX = 39;
+/** The least space between two labels. */
+export const LABEL_GAP_PX = 8;
+/** What a card's track is wide when it has not been measured: a sidebar's, a little over two hundred. */
+export const DEFAULT_TRACK_PX = 206;
+
+/** A label on a strip's axis, and where it lies on a track `trackPx` wide: left-aligned at its tick near the start, right-aligned near the end, centred between, so none leaves the card. */
+export type AxisLabel = {ms: number, label: string, align: 'start' | 'middle' | 'end', x0: number, x1: number};
+
 /**
- * Labels for a time axis from `startMs` to `endMs`: the Pacific clock at whole multiples of
- * a step, the smallest step (a minute up to a day) that gives no more than four labels, counted, both ends included (each is five characters of
- * mono text, about forty pixels, and a card's track is little more than two hundred wide). A
- * span of ten minutes is labelled every five minutes, one of five hours every two hours, one of a whole day every six or twelve.
+ * Labels for a time axis from `startMs` to `endMs` on a track `trackPx` wide: the Pacific clock
+ * at whole multiples of a step, the smallest step (a minute up to a day) whose labels fit, that is,
+ * are no more than four, counted (both ends included), and leave LABEL_GAP_PX between each and the
+ * next, where each lies as the card sets it (`align`). So on a narrow card the step is longer: a
+ * stretch of 04:02 to 05:48 is labelled every half hour on a wide track and every hour on a narrow one.
  */
-export function axisLabels(startMs: number, endMs: number): {ms: number, label: string}[] {
+export function axisLabels(startMs: number, endMs: number, trackPx = DEFAULT_TRACK_PX): AxisLabel[] {
   const midnight = inObservationZone(new Date(startMs).toISOString()).startOfDay().epochMilliseconds;
-  const at = (step: number) => {
-    const labels: {ms: number, label: string}[] = [];
-    for (let ms = midnight + Math.ceil((startMs - midnight) / (step * 60_000)) * step * 60_000; ms <= endMs; ms += step * 60_000)
-      labels.push({ms, label: observedClock(new Date(ms).toISOString())});
+  const at = (step: number): AxisLabel[] => {
+    const labels: AxisLabel[] = [];
+    for (let ms = midnight + Math.ceil((startMs - midnight) / (step * 60_000)) * step * 60_000; ms <= endMs; ms += step * 60_000) {
+      const x = (ms - startMs) / (endMs - startMs) * trackPx;
+      // Where a centred label would leave the track, it is set against that edge instead.
+      const align = x < LABEL_PX / 2 ? 'start' : x > trackPx - LABEL_PX / 2 ? 'end' : 'middle';
+      const x0 = align === 'start' ? x : align === 'end' ? x - LABEL_PX : x - LABEL_PX / 2;
+      labels.push({ms, label: observedClock(new Date(ms).toISOString()), align, x0, x1: x0 + LABEL_PX});
+    }
     return labels;
   };
-  // Counted, not estimated from the span: where the span starts decides whether an end lands on a label.
+  const fits = (labels: AxisLabel[]) => labels.length <= MAX_LABELS
+    && labels.every((l, i) => i === 0 || labels[i - 1]!.x1 + LABEL_GAP_PX <= l.x0);
+  // Counted and measured, not estimated from the span: where it starts decides whether an end lands on a label.
   for (const step of STEPS) {
     const labels = at(step);
-    if (labels.length <= MAX_LABELS) return labels;
+    if (fits(labels)) return labels;
   }
-  // Longer than the longest step reaches: the first and the last of its labels.
-  const labels = at(STEPS.at(-1)!);
-  return [labels[0]!, labels.at(-1)!].filter(Boolean);
+  // Longer than the longest step reaches: the first label alone.
+  return at(STEPS.at(-1)!).slice(0, 1);
 }

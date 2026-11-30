@@ -1,8 +1,8 @@
 import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
-import { customElement, property } from 'lit/decorators.js';
+import { customElement, property, state } from 'lit/decorators.js';
 import { linkStyles } from './icons.ts';
 import {
-  axisLabels, speciesColour, speciesName, stripSpan, stretchClock, taxonLabel, taxonParts,
+  axisLabels, DEFAULT_TRACK_PX, speciesColour, speciesName, stripSpan, stretchClock, taxonLabel, taxonParts,
   type Names,
 } from './stretches.ts';
 import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './types.ts';
@@ -234,6 +234,25 @@ export class StretchCard extends LitElement {
   @property({attribute: false}) day!: StretchDay;
   @property({attribute: false}) names: Names = new Map();
   @property({type: Boolean, reflect: true}) focused = false;
+  /** How wide the timeline's track is on screen, in pixels, measured; its axis puts its labels as far apart as that allows. */
+  @state() trackPx = DEFAULT_TRACK_PX;
+  #resize: ResizeObserver | undefined;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    // Optional because jsdom has no ResizeObserver; every browser does.
+    if (typeof ResizeObserver === 'undefined') return;
+    this.#resize = new ResizeObserver(() => {
+      const width = this.shadowRoot?.querySelector('.axis')?.getBoundingClientRect().width;
+      if (width && Math.abs(width - this.trackPx) >= 1) this.trackPx = width;
+    });
+    this.#resize.observe(this);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#resize?.disconnect();
+  }
 
   protected updated(changed: PropertyValues<this>): void {
     // Optional because jsdom, which the tests run in, has no scrollIntoView; every browser does.
@@ -288,9 +307,9 @@ export class StretchCard extends LitElement {
     const perTaxon = new Map<string, DetectionTick[]>();
     for (const tick of ticks) perTaxon.set(tick[1], [...(perTaxon.get(tick[1]) ?? []), tick]);
     const rows = [...perTaxon].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
-    const labels = axisLabels(startMs, endMs);
+    const labels = axisLabels(startMs, endMs, this.trackPx);
     return html`<div class="strip" role="img" aria-label=${`${hydrophone.name}: ${ticks.length} detections`}>
-      ${axis ? html`<span></span><div class="axis">${labels.map(({ms, label}) => html`<span class=${(ms - startMs) / (endMs - startMs) > 0.9 ? 'end' : (ms - startMs) / (endMs - startMs) < 0.1 ? 'start' : ''} style="left: ${at(ms)}">${label}</span>`)}</div>` : nothing}
+      ${axis ? html`<span></span><div class="axis">${labels.map(({ms, label, align}) => html`<span class=${align === 'middle' ? '' : align} style="left: ${at(ms)}">${label}</span>`)}</div>` : nothing}
       <div class="band" style="grid-row: ${axis ? 2 : 1} / span ${rows.length}">
         ${labels.map(({ms}) => html`<div class="grid" style="left: ${at(ms)}"></div>`)}
         ${highlight ? html`<div class="stretch" style="left: ${at(Date.parse(highlight.started_at))}; width: calc(${

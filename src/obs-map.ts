@@ -690,8 +690,12 @@ user-location-control.inactive svg { color: var(--color-text); }
       if (this.visibleLayers.has('haulouts'))
         this.loadHaulouts();
     }
-    if (changedProperties.has('focusedStretch'))
+    if (changedProperties.has('focusedStretch')) {
       this.#drawMarks();
+      // As for a focused sighting: Back to an entry whose view has the hydrophone off screen brings it in.
+      const hydrophone = this.focusedStretch && this.#stretchDay.hydrophones.find(h => h.id === this.focusedStretch!.hydrophone);
+      if (hydrophone) this.ensureInViewport([hydrophone.location.lon, hydrophone.location.lat]);
+    }
     if (changedProperties.has('maskExtent'))
       this.#setData('mask', this.maskExtent ? maskCollection(this.maskExtent) : emptyCollection());
     if (changedProperties.has('focusedOccurrenceId') && this.focusedOccurrenceId) {

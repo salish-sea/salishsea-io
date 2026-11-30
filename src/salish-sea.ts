@@ -306,12 +306,7 @@ export default class SalishSea extends LitElement {
   private get focusedStretch(): Stretch | null {
     return this.stretchLink ? findStretch(this.stretchDay, this.stretchLink) ?? null : null;
   }
-  /** The day and region whose stretches `stretchDay` holds, as `date|region`, or null before any arrive. */
-  #stretchesFor: string | null = null;
-  #stretchesKey = (date: string, region: Region) => `${date}|${region.slug}`;
   #stretchRequest = 0;
-  /** Set when a link opened the stretch (the address or Back), so the map goes to its hydrophone once the file arrives. */
-  #centreOnStretch = initialParams.stretchLink !== null;
 
   private mapRef = createRef<ObsMap>();
   private panelRef = createRef<ObsPanel>();
@@ -338,7 +333,6 @@ export default class SalishSea extends LitElement {
     this.#date = d;
     // Another day's detections are not this day's.
     this.stretchDay = NO_STRETCHES;
-    this.#stretchesFor = null;
     this.#drawStretches();
     this.refetchOccurrences(d);
     if (!this.#isRestoringFromHistory) {
@@ -368,7 +362,6 @@ export default class SalishSea extends LitElement {
     // Another region's stretches are not this one's: gone from the list, the marks and the
     // rings now, so that if the new region's file fails to load they are not left under it.
     this.stretchDay = NO_STRETCHES;
-    this.#stretchesFor = null;
     this.#drawStretches();
     this.requestUpdate();
     this.refetchOccurrences(this.date);
@@ -545,16 +538,12 @@ export default class SalishSea extends LitElement {
       this.subject = params.subject;
       this.focusedOccurrenceId = params.occurrenceId;
       this.stretchLink = params.stretchLink;
-      this.#centreOnStretch = params.stretchLink !== null;
       this.mapRef.value?.setView(
         params.mapPosition.x,
         params.mapPosition.y,
         params.mapPosition.z,
         {skipEvent: true}
       );
-      // After the view is restored, which would otherwise put the map back where the entry was:
-      // a link to a stretch takes the map to its hydrophone.
-      this.#resolveStretchLink();
     } finally {
       this.#isRestoringFromHistory = false;
     }
@@ -677,7 +666,7 @@ export default class SalishSea extends LitElement {
     // Reflect the resolved date in the URL so a link shared while viewing the default
     // (today) is a permalink to that day, the way map coordinates already are. replaceState
     // adds no history entry; skip when an occurrence permalink (?o=) already pins context.
-    if (!hadDateParam && !initialParams.occurrenceId)
+    if (!hadDateParam && !initialParams.occurrenceId && !initialParams.stretchLink)
       setQueryParams({d: this.#date}, {replace: true});
     // Normalise the region the same way. A slug we don't recognise resolved to
     // the default above, so leaving it in the URL would keep advertising a
@@ -805,7 +794,7 @@ export default class SalishSea extends LitElement {
     //
     // An explicit x/y/z still wins, as does ?o=, which pins the map to an
     // occurrence.
-    if (!hadMapPosition && !initialParams.occurrenceId)
+    if (!hadMapPosition && !initialParams.occurrenceId && !initialParams.stretchLink)
       this.mapRef.value!.frameExtentWhenReady([...this.#region.zoomExtent]);
     if (initialParams.occurrenceId) {
       // Lit doesn't await firstUpdated's promise, so a rejection here is an
@@ -813,6 +802,9 @@ export default class SalishSea extends LitElement {
       // saying, because the map otherwise just sits on the default view.
       await this.hydrateFromOccurrenceId(initialParams.occurrenceId)
         .catch(err => reportError(this, "Couldn't open the sighting this link points to.", {cause: err}));
+    } else if (initialParams.stretchLink) {
+      await this.hydrateFromStretchLink(initialParams.stretchLink)
+        .catch(err => reportError(this, "Couldn't open the stretch this link points to.", {cause: err}));
     }
   }
 
@@ -991,7 +983,9 @@ export default class SalishSea extends LitElement {
   async #loadStretches(date: string, region: Region) {
     const request = ++this.#stretchRequest;
     try {
-      const day = stretchesWithin(await fetchDayStretches(date), region.extent);
+      // The region's, with the linked stretch's hydrophone kept whatever the region, as a linked
+      // occurrence is (#permalinkOccurrence): a link has to keep working in any region.
+      const day = stretchesWithin(await fetchDayStretches(date), region.extent, this.stretchLink?.hydrophone);
       const entities = new Set([...Object.keys(day.species), ...Object.values(day.species)]);
       const names = day.stretches.length ? await fetchAnimalNames([...entities]).catch(() => undefined) : undefined;
       if (request !== this.#stretchRequest || date !== this.date || region.slug !== this.#region.slug) return;
@@ -999,9 +993,7 @@ export default class SalishSea extends LitElement {
       // Added to, not replaced: a day whose names failed to load must not name its species by
       // another day's gaps, and what was known stays right.
       if (names) this.stretchNames = new Map([...this.stretchNames, ...names]);
-      this.#stretchesFor = this.#stretchesKey(date, region);
       this.#drawStretches();
-      this.#resolveStretchLink();
     } catch (err) {
       if (request === this.#stretchRequest)
         reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: err});
@@ -1012,37 +1004,9 @@ export default class SalishSea extends LitElement {
     this.mapRef.value?.setStretches(this.subject ? NO_STRETCHES : this.stretchDay, this.stretchNames, this.date);
   }
 
-  /**
-   * Hold the page's stretch link to the day's file: found, the map goes to its hydrophone if
-   * a link opened it; not found, the stretch has changed since the link was made (its
-   * detections rejected, or named another species), so the day is shown at the hydrophone,
-   * with a notice, and the link is dropped from the address (decision 125).
-   */
-  #resolveStretchLink() {
-    const link = this.stretchLink;
-    // A link that is gone leaves nothing to centre on, so a later one chosen on the map doesn't inherit it.
-    if (!link) this.#centreOnStretch = false;
-    if (!link || this.#stretchesFor !== this.#stretchesKey(this.date, this.#region)) return;
-    const hydrophone = this.stretchDay.hydrophones.find(h => h.slug === link.hydrophone);
-    const found = findStretch(this.stretchDay, link);
-    if (!found) {
-      reportError(this, hydrophone
-        ? `That stretch of detections at ${hydrophone.name} has changed since the link was made. Here is the day there.`
-        : "Nothing was heard there on that day any more.", {capture: false});
-      this.stretchLink = null;
-      setQueryParams({}, {remove: [STRETCH_PARAM], replace: true});
-    }
-    if (this.#centreOnStretch && hydrophone) {
-      const [x, y] = fromLonLat([hydrophone.location.lon, hydrophone.location.lat]);
-      this.mapRef.value?.setView(x, y, 12, {skipEvent: true});
-    }
-    this.#centreOnStretch = false;
-  }
-
   /** A line of a hydrophone's mark, or its icon: open the stretch's card, which the list scrolls to. */
   #onFocusStretch = (evt: Event) => {
     const stretch = (evt as CustomEvent<Stretch>).detail;
-    this.#centreOnStretch = false;
     this.focusedOccurrenceId = null;
     const hydrophone = this.stretchDay.hydrophones.find(h => h.id === stretch.hydrophone);
     if (!hydrophone) return;
@@ -1094,6 +1058,39 @@ export default class SalishSea extends LitElement {
     // The link is rewritten to the current form so that one shared again carries it.
     if (occurrence.id !== id && new URLSearchParams(window.location.search).get('o') === id)
       setQueryParams({o: occurrence.id}, {replace: true});
+    return true;
+  }
+
+  /**
+   * Open the app on the stretch an `h=` link names, as {@link hydrateFromOccurrenceId} does for
+   * `?o=`: the link says what day it is of (its moment is on that Pacific day), so the page goes
+   * to that day, whatever `d=` says, and the map goes to the stretch's hydrophone once, now,
+   * and not again on Back, which restores the entry's own view as it does for `?o=`. A link
+   * whose region excludes the hydrophone still works (the region filter keeps the linked
+   * hydrophone). A stretch that has changed since the link was made (its detections rejected,
+   * or named another species) shows the day at the hydrophone, with a notice, and the link is
+   * dropped from the address.
+   *
+   * Rejects when the file fails to load; resolves false, having done nothing but say so, when
+   * the day has no hydrophone of that name, and true once it has moved there.
+   */
+  private async hydrateFromStretchLink(link: StretchLink): Promise<boolean> {
+    const date = observedDate(new Date(link.at * 1000).toISOString()).toString();
+    const day = await fetchDayStretches(date);
+    const hydrophone = day.hydrophones.find(h => h.slug === link.hydrophone);
+    if (!hydrophone || !findStretch(day, link)) {
+      reportError(this, hydrophone
+        ? `That stretch of detections at ${hydrophone.name} has changed since the link was made. Here is the day there.`
+        : "Nothing was heard there on that day any more.", {capture: false});
+      this.stretchLink = null;
+      setQueryParams({}, {remove: [STRETCH_PARAM], replace: true});
+      if (!hydrophone) return false;
+    }
+    // Bypass the date setter, as for `?o=`, to avoid writing ?d= to history
+    this.#date = date;
+    await this.fetchOccurrences(date);
+    const [x, y] = fromLonLat([hydrophone.location.lon, hydrophone.location.lat]);
+    this.mapRef.value!.setView(x, y, 12, {skipEvent: true});
     return true;
   }
 }

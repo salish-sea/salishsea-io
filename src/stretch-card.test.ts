@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, test } from 'vitest';
 import { renderMark, lineDescription } from './hydrophone-mark.ts';
-import { markLines, type Names } from './stretches.ts';
+import { LABEL_GAP_PX, LABEL_PX, markLines, type Names } from './stretches.ts';
 import './stretch-card.ts';
 import type { StretchCard } from './stretch-card.ts';
-import type { Stretch, StretchDay } from './types.ts';
+import type { DetectionTick, Stretch, StretchDay } from './types.ts';
 
 const names: Names = new Map([
   ['SSA:0000900', {entity_id: 'SSA:0000900', common_name: 'Killer whale', taxon_entity_id: 'SSA:0000900', taxon_common_name: 'Killer whale', inaturalist_scientific_name: 'Orcinus orca'}],
@@ -98,10 +98,39 @@ describe('a stretch\'s card', () => {
     expect(interiors).toEqual(edges);
   });
 
-  test('a label near either end of the axis is set so as to stay inside the card', async () => {
-    const labels = [...(await mount(killer)).shadowRoot!.querySelectorAll('.axis span')];
-    // 03:52 to 05:28, so 04:00 lies in the first tenth; the labels are every half hour.
-    expect(labels.map(l => [l.textContent, l.className])).toEqual([['04:00', 'start'], ['04:30', ''], ['05:00', '']]);
+  /** The rendered labels' places on a track `px` wide, as the card sets them: [x0, x1, text]. */
+  async function placed(stretch: Stretch, px: number, forDay: StretchDay = day) {
+    const card = await mount(stretch, forDay);
+    card.trackPx = px;
+    await card.updateComplete;
+    return [...card.shadowRoot!.querySelectorAll<HTMLElement>('.axis span')].map(span => {
+      const x = parseFloat(span.style.left) / 100 * px;
+      const x0 = span.className === 'start' ? x : span.className === 'end' ? x - LABEL_PX : x - LABEL_PX / 2;
+      return [x0, x0 + LABEL_PX, span.textContent] as const;
+    });
+  }
+
+  test('the labels on the axis fit the track at any width: none leaves it, none touches the next', async () => {
+    const long: Stretch = {...killer, started_at: '2026-11-19T12:02:00+00:00', ended_at: '2026-11-19T13:48:00+00:00'};
+    const wide = {...day, stretches: [long, humpback]};
+    for (const px of [120, 150, 206, 300, 500]) {
+      const labels = await placed(long, px, wide);
+      expect(labels.length).toBeGreaterThan(0);
+      labels.forEach(([x0, x1], i) => {
+        expect(x0).toBeGreaterThanOrEqual(-0.5);
+        expect(x1).toBeLessThanOrEqual(px + 0.5);
+        if (i) expect(labels[i - 1]![1] + LABEL_GAP_PX).toBeLessThanOrEqual(x0 + 1e-6);
+      });
+      document.body.innerHTML = '';
+    }
+  });
+
+  test('a stretch of 04:02 to 05:48 is labelled every hour on a narrow card and every half hour on a wide one', async () => {
+    const long: Stretch = {...killer, started_at: '2026-11-19T12:02:00+00:00', ended_at: '2026-11-19T13:48:00+00:00', whale_only: {detections: 0, confirmed: 0}};
+    const wide = {...day, stretches: [long, humpback], hydrophones: [{...day.hydrophones[0]!, detections: [[sec('2026-11-19T12:02:00Z'), 'SSA:0000010', 0, 0]] as DetectionTick[]}, day.hydrophones[1]!]};
+    expect((await placed(long, 206, wide)).map(l => l[2])).toEqual(['04:00', '05:00']);
+    document.body.innerHTML = '';
+    expect((await placed(long, 300, wide)).map(l => l[2])).toEqual(['04:00', '04:30', '05:00', '05:30']);
   });
 
   test('the axis is the stretch\'s own time with a margin, labelled on the Pacific clock', async () => {
