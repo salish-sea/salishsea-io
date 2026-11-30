@@ -1,6 +1,6 @@
 # 124 — Reports are placed by simple readings that curators correct, and measured against independent positions before any modelling
 
-**Status:** accepted · **Decided:** 2026-11-29, by Peter · **Amended:** 2026-11-29, a correction records why it was made, and one made from context is never scored as evidence about the text (Peter's question) · **Work:** bd `salish-quqf` · **Builds on:** [077](077-a-ring-shows-where-the-animal-may-have-been.md) (a ring only where the uncertainty describes the animal), [117](117-sightings-from-a-facebook-group-arrive-when-a-signed-in-person-sends-the-days-post.md) (sightings from a Facebook group), [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (curators review a day's reports) · **Background:** [placing reports from their text](../research/placing-reports-from-their-text.md)
+**Status:** accepted · **Decided:** 2026-11-29, by Peter · **Amended:** 2026-11-29, a correction records why it was made, and one made from context is never scored as evidence about the text (Peter's question); 2026-11-30, the initial phase, and what a stated radius claims · **Work:** bd `salish-quqf` · **Builds on:** [077](077-a-ring-shows-where-the-animal-may-have-been.md) (a ring only where the uncertainty describes the animal), [117](117-sightings-from-a-facebook-group-arrive-when-a-signed-in-person-sends-the-days-post.md) (sightings from a Facebook group), [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (curators review a day's reports) · **Background:** [placing reports from their text](../research/placing-reports-from-their-text.md)
 
 ## Context
 
@@ -18,11 +18,24 @@ Meanwhile the positions we already publish overstate how precise they are. Mapli
 2. **Gather positions that don't come from the reports, and score the readings against them.** AIS from the Marine Exchange of Puget Sound: a whale-watch boat standing by animals gives a position near them, on a ring the approach rules set (`salish-quqf.5`). Ferry positions, for a report made aboard a ferry (whether to resume recording them is `salish-quqf.6`). Whale-watch companies' logged positions, if they share them. A checked-in test set scores the readings by distance by sea, the share within 1 km and 5 km, and how often the reference position falls inside the stated uncertainty (`salish-quqf.4`). **A reference position has an uncertainty of its own, and the scores count it:** a ferry's position is the observer's, not the animals', and a whale-watch boat stands off them, so neither is where the animals were. **Curators' corrections are scored apart:** a curator choosing among the reader's alternatives from the same report establishes nothing independent of it, and scoring the reader against that choice would reward it for repeating its own assumption. The text reader is scored only on corrections made from the text. Corrections made from context are kept as a separate set, never treated as independent positions, and never used to label the track days of [118](118-the-join-rule-is-measured-against-hand-labelled-days.md): points moved to agree with a segment would make the segment rule look right because they were adjusted to agree with it.
 3. **Only if those scores show the simple readings fall short:** a reader that turns a report into an area with a soft edge, by rules or a language model, and positions estimated along a track (`salish-quqf.7`, which takes in the bearing idea of `salish-i1a.3.24`). Each piece is judged by phase 2's scores.
 
+**Phase 1 starts with what waits for nothing** (Peter, 2026-11-30). The review interface needs the curator role and a design for storing corrections, and reports from Facebook wait on the rights question, so the initial phase is the three pieces that need neither:
+
+- Maplify occurrences state an uncertainty, one flat value per collection to start (`salish-quqf.1`).
+- An iNaturalist cetacean point gets a floor from its distance from land, larger on land or near the shore and smaller well out, using what the mirror already holds (`salish-quqf.2`). Seals, sea lions and otters are left alone, since they are on land legitimately.
+- The reader of place names moves from the demo into the shared code, and is scored against a checked-in set of Orca Network's reports in Maplify whose text names a place, with the staff's point as the reference (`salish-quqf.8`). The staff's points are not independent of the reports, so this set is labelled so and is never part of phase 2's independent positions. It borrows phase 2's measures to judge the reader and the radius rule of `salish-i1a.3.18` before either is relied on.
+
+Curators' corrections and the review interface follow in phase 1 when they can be built.
+
+**A radius we state is the one we expect to hold the animals nine times in ten.** One definition for every value we set (Maplify's, iNaturalist's floors, a named place's radius) gives phase 2 a target to check: the reference position should fall inside the stated radius about nine times in ten. Hand-placed Maplify collections such as Orca Network start at about 5 km, because the staff's points fall within 5 km of a named place's edge 74 to 90% of the time for most kinds of place. That is wide, and it should narrow as the radius rule covers the reports that name a place and as phase 2 measures the rest. The suggestion decision 077 makes for our own sightings, and a hydrophone's hearing range, are stated by others or on other grounds and are unchanged.
+
+**The map draws no ring for these values yet.** Decision 077's rule stays as it is: the values go to the day files and the archive. Rings of several kilometres around most of the map's dots are a question of presentation, to be settled with pictures before anything changes.
+
 **Where a model reads reports, it names places and relations, and code does the geography.** Looking up names, turning relations into areas, and keeping to water stay in data and code that can be read and tested. Models asked for coordinates invent them for little-known places, and are unreliable about compass directions; our places are nearly all little known.
 
 ## Undecided
 
-- **The value Maplify occurrences state,** per collection, until phase 2 can measure it.
+- **The values Maplify occurrences state beyond the starting 5 km,** per collection, until phase 2 can measure them.
+- **Whether and how the map shows these uncertainties.**
 - **Whether to resume recording ferry positions.** About 2% of the group's reports in the demo were made aboard a ferry or credited to one (`salish-quqf.6`). Peter decides.
 - **Whether whale-watch companies share their logs, and on what terms.** That conversation is outside the tracker. Using logs to measure is a different question from republishing them.
 
@@ -35,7 +48,7 @@ Meanwhile the positions we already publish overstate how precise they are. Mapli
 
 ## Consequences
 
-- The work is the epic `salish-quqf`: phase 1 is `salish-quqf.1`, `.2`, `.3` and `salish-i1a.3.18`; phase 2 is `salish-quqf.4`, `.5` and `.6`; phase 3 is `salish-quqf.7`.
+- The work is the epic `salish-quqf`: phase 1 is `salish-quqf.1`, `.2`, `.8` and `salish-i1a.3.18` (the initial phase), then `salish-quqf.3` and `.9`; phase 2 is `salish-quqf.4`, `.5` and `.6`; phase 3 is `salish-quqf.7`.
 - The archive starts stating `coordinateUncertaintyInMeters` for Maplify records, with `georeferenceRemarks` saying how it was set; [the rights policy](../rights-policy.md)'s mapping of Maplify's fields is amended to match, since it said to omit the field rather than state an estimate.
 - The review interface (`salish-i1a.3.17`) records each correction as data, not only as a change to the point.
 - [CONTEXT.md](../../CONTEXT.md)'s **Accuracy** notes that Maplify states none.
