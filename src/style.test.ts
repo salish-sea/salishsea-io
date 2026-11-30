@@ -31,10 +31,10 @@ describe('occurrenceProperties', () => {
   describe('sort: which dot is drawn above (salish-mhyi)', () => {
     const sort = (over: Partial<Occurrence>) => occurrenceProperties(humpback(over)).sort;
 
-    it('puts the first and last dots of a drawn travel line above other dots', () => {
-      expect(sort({isFirst: true})).toBe(1);
-      expect(sort({isLast: true, segmentLength: 3})).toBe(1);
+    it('puts the first and last dots of a drawn travel line above other dots, the last above the first', () => {
       expect(sort({})).toBe(0);
+      expect(sort({isFirst: true})).toBe(1);
+      expect(sort({isLast: true, segmentLength: 3})).toBe(2);
     });
 
     it('treats the dot of a segment of one report as neither, since no line is drawn', () => {

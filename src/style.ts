@@ -49,9 +49,10 @@ export type OccurrenceProperties = {
   /** A dead animal (salish-1y8): a bone in place of the dot. */
   dead: boolean;
   /**
-   * 1 for a dot that starts or ends a drawn travel line, 0 for any other. The dot layer
-   * draws a higher one above a lower one, so a line never seems to begin at the other
-   * dot it shares a point with (salish-mhyi); the label layer gives it priority.
+   * 2 for a dot that ends a drawn travel line, 1 for one that starts it, 0 for any other.
+   * The dot layer draws a higher one above a lower one, so a line never seems to begin at
+   * another dot it shares a point with (salish-mhyi); the label layer gives it priority.
+   * The end ranks above the start because it is the head, the larger dot that is labelled.
    */
   sort: number;
   label?: string;
@@ -92,7 +93,7 @@ export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperti
     unconfirmed,
     dead: occurrence.vitality === 'dead',
     // A segment of one report draws no line, so its dot is neither a start nor an end.
-    sort: (isLast ? (segmentLength ?? 1) > 1 : occurrence.isFirst) ? 1 : 0,
+    sort: isLast ? ((segmentLength ?? 1) > 1 ? 2 : 0) : occurrence.isFirst ? 1 : 0,
   };
 
   if (head) {
@@ -159,7 +160,7 @@ function occurrenceLayers(source: string, prefix: string, filter?: ExpressionSpe
     {
       id: `${prefix}-dot`, type: 'circle', source,
       filter: and(['!', dead]),
-      // The ends of a travel line above dots that are not (salish-mhyi). Within the same
+      // The ends of a travel line above dots that are not, the end above the start (salish-mhyi). Within the same
       // key, the order the features come in decides, as before.
       layout: {'circle-sort-key': ['get', 'sort']},
       paint: {
