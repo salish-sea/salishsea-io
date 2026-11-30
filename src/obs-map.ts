@@ -15,7 +15,7 @@ import './obs-summary.ts';
 import { addImages, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HEARING_RING_COLOUR, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, type SourceId } from './style.ts';
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
-import { atHydrophone, latestStretch, markLines, lastHeardMs, type Names } from './stretches.ts';
+import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, type Names } from './stretches.ts';
 import { daySegments, imputedPositions, placeInSegment, segment2travelLine, travelArrows, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
@@ -99,7 +99,7 @@ export class ObsMap extends LitElement {
   /** Whether the stretches are today's, so a mark says how long ago a hydrophone last heard anything. */
   #stretchesAreToday = false;
   /** The marks on the map, by hydrophone. */
-  readonly #marks = new Map<string, Marker>();
+  readonly #marks = new Map<string, {marker: Marker, side: 'left' | 'right'}>();
 
   /** Which reference layers are drawn (GH #453). A change made with the map's own control is dispatched as `layers-change`. */
   @property({attribute: false})
@@ -606,7 +606,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     const map = this.#map;
     if (!map) return;
     const hidden = map.getZoom() < ObsMap.MARK_MIN_ZOOM;
-    for (const marker of this.#marks.values())
+    for (const {marker} of this.#marks.values())
       marker.getElement().hidden = hidden;
   }
 
@@ -614,7 +614,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     const map = this.#map;
     if (!map || !this.#loaded) return;
     const day = this.#stretchDay;
-    for (const [id, marker] of this.#marks)
+    for (const [id, {marker}] of this.#marks)
       if (!day.hydrophones.some(h => h.id === id)) {
         marker.remove();
         this.#marks.delete(id);
@@ -623,20 +623,25 @@ user-location-control.inactive svg { color: var(--color-text); }
       const lines = markLines(day, hydrophone.id, this.#names);
       const latest = latestStretch(day, hydrophone.id);
       if (!lines.length || !latest) continue;
-      let marker = this.#marks.get(hydrophone.id);
-      // On the side away from a neighbour that is to its east, so two that hear the same water
-      // (Andrews Bay and Orcasound Lab, 1.3 km apart) have their labels apart.
-      const eastNeighbour = day.hydrophones.some(o => o.id !== hydrophone.id && hydrophone.overlaps.includes(o.id) && o.location.lon > hydrophone.location.lon);
+      let marker = this.#marks.get(hydrophone.id)?.marker;
+      const side = markSide(day, hydrophone);
+      // A marker's anchor is fixed when it is made, so one whose side has changed (a neighbour
+      // came or went with another day) is made again, or its label would lie over the other's.
+      if (marker && this.#marks.get(hydrophone.id)!.side !== side) {
+        marker.remove();
+        this.#marks.delete(hydrophone.id);
+        marker = undefined;
+      }
       if (!marker) {
         const element = document.createElement('div');
         element.className = 'hmark';
         // The map would take a press on a label as a press on the map.
         for (const type of ['click', 'dblclick', 'mousedown', 'pointerdown', 'touchstart'])
           element.addEventListener(type, event => event.stopPropagation());
-        marker = new Marker({element, anchor: eastNeighbour ? 'top-right' : 'top-left', offset: [eastNeighbour ? -12 : 12, 12]})
+        marker = new Marker({element, anchor: side === 'left' ? 'top-right' : 'top-left', offset: [side === 'left' ? -12 : 12, 12]})
           .setLngLat([hydrophone.location.lon, hydrophone.location.lat])
           .addTo(map);
-        this.#marks.set(hydrophone.id, marker);
+        this.#marks.set(hydrophone.id, {marker, side});
       }
       renderMark(marker.getElement(), {
         name: hydrophone.name,

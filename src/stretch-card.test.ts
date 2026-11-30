@@ -183,6 +183,11 @@ describe('a hydrophone\'s mark', () => {
       expect([...line.children].map(c => c.className)).toEqual(['hmark-dot', 'hmark-animals', 'hmark-clock']);
   });
 
+  test('the screen reader\'s description says how long ago too, on the current day', () => {
+    expect(draw().element.querySelector('button')!.getAttribute('aria-label')).toContain('; heard 2 min ago. Opens');
+    expect(draw(null, null).element.querySelector('button')!.getAttribute('aria-label')).not.toContain('heard');
+  });
+
   test('says how long ago on the current day, in the head, and not on another', () => {
     expect(draw().element.querySelector('.hmark-heard')!.textContent).toBe('heard 2 min ago');
     expect(draw(null, null).element.querySelector('.hmark-heard')).toBeNull();
@@ -197,7 +202,7 @@ describe('a hydrophone\'s mark', () => {
 
   test('the button is described as a whole for a screen reader', () => {
     expect(draw().element.querySelector('button')!.getAttribute('aria-label'))
-      .toBe('Andrews Bay: Killer whale: Southern Resident 04:00–05:00; Humpback whale 06:00–06:10, none confirmed. Opens the latest stretch.');
+      .toBe('Andrews Bay: Killer whale: Southern Resident 04:00–05:00; Humpback whale 06:00–06:10, none confirmed; heard 2 min ago. Opens the latest stretch.');
   });
 
   test('the line of the open stretch\'s species shows as selected', () => {

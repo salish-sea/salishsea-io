@@ -131,6 +131,16 @@ export function latestStretch(day: StretchDay, hydrophone: string): Stretch | un
     .reduce<Stretch | undefined>((a, b) => !a || Date.parse(b.ended_at) > Date.parse(a.ended_at) ? b : a, undefined);
 }
 
+/**
+ * Which side of its icon a hydrophone's label goes: on the left when a hydrophone whose range
+ * overlaps its own lies to its east, so two that hear the same water (Andrews Bay and
+ * Orcasound Lab, 1.3 km apart) have their labels apart; else on the right.
+ */
+export function markSide(day: StretchDay, hydrophone: StretchHydrophone): 'left' | 'right' {
+  return day.hydrophones.some(o => o.id !== hydrophone.id && hydrophone.overlaps.includes(o.id) && o.location.lon > hydrophone.location.lon)
+    ? 'left' : 'right';
+}
+
 /** When a hydrophone last heard anything that day, in epoch milliseconds, or null for a day it heard nothing. */
 export function lastHeardMs(hydrophone: StretchHydrophone): number | null {
   const last = hydrophone.detections.at(-1);

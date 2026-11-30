@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { AnimalName } from './catalog.ts';
 import {
-  ago, animalsLabel, axisLabels, findStretch, latestStretch, insertStretches, markLines, parseStretchParam, stretchClock, stretchesWithin, stretchParam,
+  ago, animalsLabel, axisLabels, findStretch, latestStretch, markSide, insertStretches, markLines, parseStretchParam, stretchClock, stretchesWithin, stretchParam,
   stripSpan, taxonLabel, taxonParts, type Names,
 } from './stretches.ts';
 import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
@@ -173,5 +173,18 @@ describe('the strip\'s axis', () => {
     expect(taxonLabel(names, species, 'SSA:0000010')).toBe('Southern Resident');
     expect(taxonLabel(names, species, 'SSA:0000900')).toBe('Killer whale');
     expect(taxonLabel(names, species, 'SSA:0000934')).toBe('Whale');
+  });
+});
+
+describe('which side a hydrophone\'s label is on', () => {
+  const west = hydrophone({id: 'feed_W', location: {lon: -123.18, lat: 48.56}, overlaps: ['feed_E']});
+  const east = hydrophone({id: 'feed_E', location: {lon: -123.16, lat: 48.54}, overlaps: ['feed_W']});
+  test('on the left of a hydrophone with an overlapping neighbour to its east, else on the right', () => {
+    const both = dayOf([], [west, east]);
+    expect(markSide(both, west)).toBe('left');
+    expect(markSide(both, east)).toBe('right');
+  });
+  test('changes when the neighbour is not in the day, so a kept marker has to be made again', () => {
+    expect(markSide(dayOf([], [west]), west)).toBe('right');
   });
 });

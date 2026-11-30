@@ -36,7 +36,8 @@ export function lineDescription(line: MarkLine): string {
  * outlined rather than faded, with its text at full strength.
  */
 export function renderMark(into: HTMLElement, data: MarkData, open: (stretch: Stretch) => void): void {
-  const description = `${data.name}: ${data.lines.map(lineDescription).join('; ')}. Opens the latest stretch.`;
+  const heard = data.lastHeardMs !== null ? `; heard ${ago(data.lastHeardMs, data.nowMs)}` : '';
+  const description = `${data.name}: ${data.lines.map(lineDescription).join('; ')}${heard}. Opens the latest stretch.`;
   render(html`
     <button type="button" class="hmark-target" aria-label=${description} @click=${() => open(data.latest)}>
       <span class="hmark-head">

@@ -306,8 +306,9 @@ export default class SalishSea extends LitElement {
   private get focusedStretch(): Stretch | null {
     return this.stretchLink ? findStretch(this.stretchDay, this.stretchLink) ?? null : null;
   }
-  /** The date whose stretches `stretchDay` holds, or null before any arrive. */
+  /** The day and region whose stretches `stretchDay` holds, as `date|region`, or null before any arrive. */
   #stretchesFor: string | null = null;
+  #stretchesKey = (date: string, region: Region) => `${date}|${region.slug}`;
   #stretchRequest = 0;
   /** Set when a link opened the stretch (the address or Back), so the map goes to its hydrophone once the file arrives. */
   #centreOnStretch = initialParams.stretchLink !== null;
@@ -364,6 +365,8 @@ export default class SalishSea extends LitElement {
     if (r.slug === this.#region.slug)
       return;
     this.#region = r;
+    // Another region's stretches are not this one's.
+    this.#stretchesFor = null;
     this.requestUpdate();
     this.refetchOccurrences(this.date);
     // The calendar invalidates its own counts when the new slug reaches it —
@@ -540,13 +543,15 @@ export default class SalishSea extends LitElement {
       this.focusedOccurrenceId = params.occurrenceId;
       this.stretchLink = params.stretchLink;
       this.#centreOnStretch = params.stretchLink !== null;
-      this.#resolveStretchLink();
       this.mapRef.value?.setView(
         params.mapPosition.x,
         params.mapPosition.y,
         params.mapPosition.z,
         {skipEvent: true}
       );
+      // After the view is restored, which would otherwise put the map back where the entry was:
+      // a link to a stretch takes the map to its hydrophone.
+      this.#resolveStretchLink();
     } finally {
       this.#isRestoringFromHistory = false;
     }
@@ -986,10 +991,10 @@ export default class SalishSea extends LitElement {
       const day = stretchesWithin(await fetchDayStretches(date), region.extent);
       const entities = new Set([...Object.keys(day.species), ...Object.values(day.species)]);
       const names = day.stretches.length ? await fetchAnimalNames([...entities]).catch(() => undefined) : undefined;
-      if (request !== this.#stretchRequest || date !== this.date) return;
+      if (request !== this.#stretchRequest || date !== this.date || region.slug !== this.#region.slug) return;
       this.stretchDay = day;
       if (names) this.stretchNames = names;
-      this.#stretchesFor = date;
+      this.#stretchesFor = this.#stretchesKey(date, region);
       this.#drawStretches();
       this.#resolveStretchLink();
     } catch (err) {
@@ -1010,7 +1015,7 @@ export default class SalishSea extends LitElement {
    */
   #resolveStretchLink() {
     const link = this.stretchLink;
-    if (!link || this.#stretchesFor !== this.date) return;
+    if (!link || this.#stretchesFor !== this.#stretchesKey(this.date, this.#region)) return;
     const hydrophone = this.stretchDay.hydrophones.find(h => h.slug === link.hydrophone);
     const found = findStretch(this.stretchDay, link);
     if (!found) {

@@ -110,6 +110,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 }));
 
 import SalishSea from './salish-sea.ts';
+import { fromLonLat } from './map-view.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
@@ -796,4 +797,47 @@ test('opening a stretch from the map puts it in the address and focuses its card
   expect(new URLSearchParams(window.location.search).has('h')).toBe(false);
   // The sighting's own day was loaded, which has no stretches here.
   expect(el.shadowRoot!.querySelector('stretch-card.focused')).toBeNull();
+});
+
+// Back or Forward to an entry with a link to a stretch.
+const linkTo = (stretch: StretchDay['stretches'][number]) =>
+  `andrews-bay.0000901.${Math.ceil(Date.parse(stretch.started_at) / 1000)}`;
+const goTo = (search: string) => {
+  window.history.replaceState({}, '', `/?${search}`);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+};
+
+test('a link to a stretch waits for the new region\'s stretches when Back changes the region but not the day', async () => {
+  const day = stretchFixture();
+  const el = await mountWithSightings();
+  // The day loaded in the first region, with nothing heard.
+  await new Promise(resolve => setTimeout(resolve));
+  let release!: () => void;
+  stretchQuery.gate = new Promise<void>(resolve => { release = resolve; });
+  stretchQuery.day = day;
+  goTo(`d=${el.date}&r=san-juans&h=${linkTo(day.stretches[0]!)}`);
+  await el.updateComplete;
+  // The old region's file said nothing there: that is no answer for the new region.
+  expect(await toastText(el)).toBeNull();
+  expect(new URLSearchParams(window.location.search).get('h')).toBe(linkTo(day.stretches[0]!));
+  release();
+  await vi.waitFor(() => expect(el.shadowRoot!.querySelector('stretch-card.focused')).not.toBeNull());
+  expect(await toastText(el)).toBeNull();
+});
+
+test('a link to a stretch takes the map to its hydrophone after the entry\'s own view is restored', async () => {
+  const day = stretchFixture();
+  stretchQuery.day = day;
+  const el = await mountWithSightings();
+  await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+  const calls: number[][] = [];
+  const map = el.shadowRoot!.querySelector('obs-map') as unknown as {setView: (...args: number[]) => void};
+  const original = map.setView.bind(map);
+  map.setView = (...args: number[]) => { calls.push(args.slice(0, 3)); original(...args as [number, number, number]); };
+  goTo(`d=${el.date}&x=-13700000&y=6200000&z=9&h=${linkTo(day.stretches[0]!)}`);
+  await el.updateComplete;
+  expect(calls).toHaveLength(2);
+  expect(calls[0]).toEqual([-13700000, 6200000, 9]);
+  const [x, y] = fromLonLat([-123.17, 48.55]);
+  expect(calls[1]).toEqual([x, y, 12]);
 });
