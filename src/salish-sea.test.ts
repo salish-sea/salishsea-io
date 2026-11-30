@@ -111,6 +111,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 
 import SalishSea from './salish-sea.ts';
 import { fromLonLat } from './map-view.ts';
+import { regionBySlug } from './constants.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
@@ -840,4 +841,16 @@ test('a link to a stretch takes the map to its hydrophone after the entry\'s own
   expect(calls[0]).toEqual([-13700000, 6200000, 9]);
   const [x, y] = fromLonLat([-123.17, 48.55]);
   expect(calls[1]).toEqual([x, y, 12]);
+});
+
+test('a change of region takes the old region\'s stretches off the list at once, so a failed load leaves none under the new one', async () => {
+  stretchQuery.day = stretchFixture();
+  const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
+  await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+  stretchQuery.error = new Error('/read-path/stretches/x.json: HTTP 503');
+  el.region = regionBySlug('puget-sound');
+  await el.updateComplete;
+  expect(listOf(el)).not.toContain('stretch-card');
+  await vi.waitFor(async () => expect(await toastText(el)).toBe("Couldn't load what the hydrophones heard. The map may be missing it."));
+  expect(listOf(el)).not.toContain('stretch-card');
 });

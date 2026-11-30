@@ -100,8 +100,8 @@ describe('a stretch\'s card', () => {
 
   test('a label near either end of the axis is set so as to stay inside the card', async () => {
     const labels = [...(await mount(killer)).shadowRoot!.querySelectorAll('.axis span')];
-    // 03:52 to 05:28, so 04:00 lies in the first tenth; the labels are every hour.
-    expect(labels.map(l => [l.textContent, l.className])).toEqual([['04:00', 'start'], ['05:00', '']]);
+    // 03:52 to 05:28, so 04:00 lies in the first tenth; the labels are every half hour.
+    expect(labels.map(l => [l.textContent, l.className])).toEqual([['04:00', 'start'], ['04:30', ''], ['05:00', '']]);
   });
 
   test('the axis is the stretch\'s own time with a margin, labelled on the Pacific clock', async () => {
@@ -136,6 +136,11 @@ describe('a stretch\'s card', () => {
     const root = (await mount(quiet.stretches[0]!, quiet)).shadowRoot!;
     expect(root.querySelector('.strip-name')!.textContent).toContain('nothing heard then');
     expect(root.querySelectorAll('.strip')).toHaveLength(1);
+  });
+
+  test('the link to Orcasound is a touch target of 44px, its text centred', async () => {
+    const styles = (await import('./stretch-card.ts')).StretchCard.styles.toString();
+    expect(styles).toMatch(/\.listen \{[^}]*align-items: center;[^}]*min-height: 44px;/);
   });
 
   test('links to the hydrophone on live.orcasound.net by its slug', async () => {

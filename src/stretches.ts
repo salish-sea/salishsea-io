@@ -276,21 +276,32 @@ export function stripSpan(stretch: Pick<Stretch, 'started_at' | 'ended_at'>, at:
   return {startMs: from - margin, endMs: to + margin};
 }
 
-/** Steps between labels, in minutes: from a minute to six hours. */
-const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360];
+/** Steps between labels, in minutes: from a minute to a day. */
+const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360, 720, 1440];
+
+/** The most labels an axis has, counting both ends. */
+const MAX_LABELS = 4;
 
 /**
  * Labels for a time axis from `startMs` to `endMs`: the Pacific clock at whole multiples of
- * a step, the smallest step that gives no more than four labels, counting both ends (each is five characters of
+ * a step, the smallest step (a minute up to a day) that gives no more than four labels, counted, both ends included (each is five characters of
  * mono text, about forty pixels, and a card's track is little more than two hundred wide). A
- * span of ten minutes is labelled every five minutes, one of five hours every two hours.
+ * span of ten minutes is labelled every five minutes, one of five hours every two hours, one of a whole day every six or twelve.
  */
 export function axisLabels(startMs: number, endMs: number): {ms: number, label: string}[] {
-  const minutes = (endMs - startMs) / 60_000;
-  const step = STEPS.find(s => minutes / s <= 3) ?? STEPS.at(-1)!;
   const midnight = inObservationZone(new Date(startMs).toISOString()).startOfDay().epochMilliseconds;
-  const labels: {ms: number, label: string}[] = [];
-  for (let ms = midnight + Math.ceil((startMs - midnight) / (step * 60_000)) * step * 60_000; ms <= endMs; ms += step * 60_000)
-    labels.push({ms, label: observedClock(new Date(ms).toISOString())});
-  return labels;
+  const at = (step: number) => {
+    const labels: {ms: number, label: string}[] = [];
+    for (let ms = midnight + Math.ceil((startMs - midnight) / (step * 60_000)) * step * 60_000; ms <= endMs; ms += step * 60_000)
+      labels.push({ms, label: observedClock(new Date(ms).toISOString())});
+    return labels;
+  };
+  // Counted, not estimated from the span: where the span starts decides whether an end lands on a label.
+  for (const step of STEPS) {
+    const labels = at(step);
+    if (labels.length <= MAX_LABELS) return labels;
+  }
+  // Longer than the longest step reaches: the first and the last of its labels.
+  const labels = at(STEPS.at(-1)!);
+  return [labels[0]!, labels.at(-1)!].filter(Boolean);
 }

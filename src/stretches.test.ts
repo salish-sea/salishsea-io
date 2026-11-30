@@ -165,6 +165,8 @@ describe('the strip\'s axis', () => {
     expect(labelsFor('2026-11-19T11:55:00Z', '2026-11-19T12:05:00Z')).toEqual(['03:55', '04:00', '04:05']);
     expect(labelsFor('2026-11-19T11:36:00Z', '2026-11-19T16:24:00Z')).toEqual(['04:00', '06:00', '08:00']);
     expect(labelsFor('2026-11-19T00:00:00Z', '2026-11-20T00:00:00Z').length).toBeLessThanOrEqual(4);
+    // A whole day: six hours would give five labels (00, 06, 12, 18, 00), so it is twelve.
+    expect(labelsFor('2026-11-19T08:00:00Z', '2026-11-20T08:00:00Z')).toEqual(['00:00', '12:00', '00:00']);
     for (const [from, to] of [['12:00', '12:01'], ['12:00', '12:40'], ['12:00', '23:50']])
       expect(axisLabels(t(`2026-11-19T${from}:00Z`), t(`2026-11-19T${to}:00Z`)).length).toBeLessThanOrEqual(4);
   });

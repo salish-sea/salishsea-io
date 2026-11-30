@@ -32,7 +32,7 @@ import { reportError } from './report-error.ts';
 import { geolocationErrorIsReportable } from './geolocation-message.ts';
 import { fromLonLat, mapZoom, permalinkZoom, toLonLat } from './map-view.ts';
 import { SightingDrafts } from './sighting-drafts.ts';
-import { observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
+import { observationToday, observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
 
 setWorkerUrl(maplibreWorker);
 // The basemap's tiles are read from PMTiles archives on tiles.salishsea.io.
@@ -96,8 +96,8 @@ export class ObsMap extends LitElement {
   /** The day's stretches of detections, kept so the marks and rings are drawn again with the map (decision 125). */
   #stretchDay: StretchDay = NO_STRETCHES;
   #names: Names = new Map();
-  /** Whether the stretches are today's, so a mark says how long ago a hydrophone last heard anything. */
-  #stretchesAreToday = false;
+  /** The Pacific day the stretches are of, checked against today at each draw: a tab left open past midnight must stop saying "heard 2 min ago" of yesterday. */
+  #stretchesDate: string | null = null;
   /** The marks on the map, by hydrophone. */
   readonly #marks = new Map<string, {marker: Marker, side: 'left' | 'right'}>();
 
@@ -329,7 +329,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     this.#clock = setInterval(() => {
       this.#drawImputedPositions();
       // "Heard 2 min ago" goes stale as fast.
-      if (this.#stretchesAreToday) this.#drawMarks();
+      this.#drawMarks();
     }, 60_000);
   }
 
@@ -578,13 +578,13 @@ user-location-control.inactive svg { color: var(--color-text); }
 
   /**
    * The day's stretches of detections (decision 125): a label on the icon of each hydrophone
-   * that heard any, and the hydrophone's hearing-range ring. `today` makes each label say how
-   * long ago its hydrophone last heard anything.
+   * that heard any, and the hydrophone's hearing-range ring. `date` is the Pacific day they are
+   * of: while it is today, each label says how long ago its hydrophone last heard anything.
    */
-  public setStretches(day: StretchDay, names: Names, today: boolean) {
+  public setStretches(day: StretchDay, names: Names, date: string) {
     this.#stretchDay = day;
     this.#names = names;
-    this.#stretchesAreToday = today;
+    this.#stretchesDate = date;
     this.#drawRings();
     this.#drawMarks();
   }
@@ -647,7 +647,7 @@ user-location-control.inactive svg { color: var(--color-text); }
         name: hydrophone.name,
         lines,
         latest,
-        lastHeardMs: this.#stretchesAreToday ? lastHeardMs(hydrophone) : null,
+        lastHeardMs: this.#stretchesDate === observationToday().toString() ? lastHeardMs(hydrophone) : null,
         nowMs: now(),
         names: this.#names,
         focused: this.focusedStretch,

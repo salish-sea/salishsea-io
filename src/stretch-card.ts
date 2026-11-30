@@ -220,9 +220,12 @@ export class StretchCard extends LitElement {
       height: 12px;
       width: 16px;
     }
+    /* A touch target of 44px (rule 12), the text centred in it. */
     .listen {
-      display: inline-block;
-      margin-top: 0.5rem;
+      align-items: center;
+      display: inline-flex;
+      margin-top: 0.25rem;
+      min-height: 44px;
     }
   `];
 
