@@ -60,8 +60,11 @@ export const FETCH_BBOX = {
     swLng: FETCH_SW_LNG, swLat: FETCH_SW_LAT, neLng: FETCH_NE_LNG, neLat: FETCH_NE_LAT,
 } as const;
 
+/** iNaturalist's taxon for Cetacea, the infraorder of whales, dolphins and porpoises. */
+export const INAT_CETACEA_TAXON_ID = 152871;
+
 /** In-scope root taxa: Cetacea, Phocoidea (pinnipeds), Lutrinae (otters). */
-export const INAT_ROOT_TAXON_IDS: readonly number[] = [152871, 372843, 526556];
+export const INAT_ROOT_TAXON_IDS: readonly number[] = [INAT_CETACEA_TAXON_ID, 372843, 526556];
 
 /** iNat page-based pagination page size; also its per-page cap. */
 export const PER_PAGE = 200;

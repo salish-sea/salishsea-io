@@ -250,13 +250,6 @@ CREATE OR REPLACE TABLE memory.main.inaturalist_activity AS
   SELECT observation_id, coalesce(a.activity, []) AS activity, coalesce(i.identified_as, []) AS identified_as
   FROM identified i FULL JOIN activity a USING (observation_id);
 
--- The register's entities that are cetaceans: Cetacea itself and everything that implies it.
--- Written once, so the view below tests membership rather than walking the register per row.
-CREATE OR REPLACE TABLE memory.main.cetacean_entity AS
-  SELECT 'SSA:0000934' AS entity_id
-  UNION
-  SELECT entity_id FROM register_implies WHERE implied_id = 'SSA:0000934';
-
 -- derived.inaturalist_occurrences
 CREATE OR REPLACE TEMP VIEW inaturalist_occurrences AS
   SELECT 'inaturalist:' || o.id AS id,
@@ -284,7 +277,9 @@ CREATE OR REPLACE TEMP VIEW inaturalist_occurrences AS
          o.observed_at,
          CAST(NULL AS STRUCT(lat DOUBLE, lon DOUBLE)) AS observed_from,
          -- read by derive-occurrences.ts, which looks up the floor for these only
-         coalesce(reg.entity_id, par.entity_id) IN (SELECT entity_id FROM memory.main.cetacean_entity) AS cetacean,
+         -- a cetacean by iNaturalist's taxonomy (memory.cetacean_taxon, inaturalist-scope.ts), so a
+         -- taxon the register has no entity for counts too
+         t.id IN (SELECT id FROM memory.main.cetacean_taxon) AS cetacean,
          {'entity_id': coalesce(reg.entity_id, par.entity_id),
           'species_id': t.species_id,
           'scientific_name': t.scientific_name,

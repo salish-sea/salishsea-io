@@ -501,6 +501,7 @@ describe('the derivations over the fixture', () => {
                 [9100008, -124.5, 50.9, killerWhale, 30],    // north of the mask (killer whales are in scope there): unchanged
                 [9100009, -122.914, 48.45, harborSeal, 30],  // a seal on land: unchanged
                 [9100010, -122.914, 48.45, harborSeal, null],
+                [9100011, -123.2, 48.45, 41479, null],       // Delphinidae, a family the register has no entity for: 1000
             ];
             const inat = new DatabaseSync(mirrors.inaturalist);
             try {
@@ -519,10 +520,11 @@ describe('the derivations over the fixture', () => {
                 'inaturalist:9100006': 8000, 'inaturalist:9100007': 20000,
                 'inaturalist:9100008': 30,
                 'inaturalist:9100009': 30, 'inaturalist:9100010': null,
+                'inaturalist:9100011': 1000,
             });
             // Without the mask, the stated value alone, as before
             await deriveOccurrences(snapshot, mirrors, null);
-            expect(Object.values(await accuracies())).toEqual([null, 30, 30, null, 30, 8000, 20000, 30, 30, null]);
+            expect(Object.values(await accuracies())).toEqual([null, 30, 30, null, 30, 8000, 20000, 30, 30, null, null]);
         } finally {
             await rm(dir, {recursive: true, force: true});
         }

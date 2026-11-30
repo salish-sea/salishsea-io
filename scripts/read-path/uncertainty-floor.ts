@@ -5,6 +5,10 @@
  * the observer's, with the animals some distance off, so the occurrence's `accuracy` is
  * the larger of this floor and what iNaturalist states. It is our estimate and is not
  * drawn as a ring (decision 077); the Darwin Core archive leaves iNaturalist out.
+ *
+ * An observation is of a cetacean when its taxon is Cetacea or has Cetacea above it in
+ * iNaturalist's own taxonomy (derive/inaturalist-scope.ts, writeCetaceanTaxa), so a taxon
+ * the register has no entity for, such as a family, counts.
  */
 import type { WaterGrid } from '../../src/sea-distance.ts';
 import { onLandOrWithin } from '../../src/sea-distance.ts';

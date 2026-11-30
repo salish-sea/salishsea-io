@@ -41,7 +41,7 @@
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { readFile } from 'node:fs/promises';
 
-import { writeInaturalistOutOfScope } from './derive/inaturalist-scope.ts';
+import { writeCetaceanTaxa, writeInaturalistOutOfScope } from './derive/inaturalist-scope.ts';
 import { writeMaplifyEntities } from './derive/maplify-entities.ts';
 import { CREATE_READING, CREATE_REMARK_CLAIMS, readsText, writeReadings, writeRemarkClaims } from './derive/readings.ts';
 import { attachSources, mirrorArgs, type Mirrors } from './derive/sources.ts';
@@ -195,8 +195,7 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
     regionsPath: string | null = null,
     landmarkPaths: {list: string, osm: string, parks: string} | null = null,
     waterMask: {png: string, json: string} | null = null): Promise<{rows: number, arms: readonly Source[] | 'all'}> {
-    const waterGrid = waterMask ? loadWaterGrid(waterMask.png, waterMask.json) : null;
-    const regions = regionsPath ? waterRegions(JSON.parse(await readFile(regionsPath, 'utf8'))) : null;
+        const regions = regionsPath ? waterRegions(JSON.parse(await readFile(regionsPath, 'utf8'))) : null;
     let landmarks: Landmarks | null = null;
     if (regions && landmarkPaths) {
         const rows = parseLandmarks(await readFile(landmarkPaths.list, 'utf8'));
@@ -258,6 +257,8 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
             console.log(`build.occurrences: told ${changed.length} input(s) changed, re-deriving every arm: ${chosen.all}`);
         const all = 'all' in chosen;
         const arms: readonly Source[] = all ? SOURCES : chosen.arms;
+        // only the iNaturalist arm reads the mask, so only a run that derives it loads it
+        const waterGrid = waterMask && arms.includes('inaturalist') ? loadWaterGrid(waterMask.png, waterMask.json) : null;
         // Each arm's view, after the memory tables it binds to (writeMaplifyEntities,
         // writeInaturalistOutOfScope), and all of it BEFORE any transaction below: a DuckDB
         // transaction may write one attached database, and these write `memory`, while
@@ -269,6 +270,7 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
             if (source === 'maplify') await writeMaplifyEntities(conn);
             if (source === 'inaturalist') {
                 await writeInaturalistOutOfScope(conn);
+                await writeCetaceanTaxa(conn);
                 await writeRemarkClaims(conn);
             }
             if (readsText(source)) await writeReadings(conn, source);
