@@ -199,12 +199,13 @@ CREATE OR REPLACE TEMP VIEW dwc_maplify_occurrences AS
          CAST(NULL AS VARCHAR) AS "informationWithheld",
          CAST(NULL AS VARCHAR) AS "recordedByID",
          loc.locality AS "locality",
-         -- said only where there is an uncertainty to explain
+         -- said only where there is an uncertainty to explain; no number or forecast here, which
+         -- would go stale when collections.tsv changes
          CASE WHEN c_coll.maplify_uncertainty_m > 0
-              THEN 'Point placed by hand from the report by its sender or by the reporting organization''s staff; the position is not a measured one.' END AS "georeferenceProtocol",
+              THEN 'The position is as the reporter or the reporting organization''s staff gave it, and was not measured to the animals.' END AS "georeferenceProtocol",
          CASE WHEN c_coll.maplify_uncertainty_m > 0
-              THEN 'coordinateUncertaintyInMeters is SalishSea.io''s own estimate for reports filed under '
-                   || c_coll.name || ', not a value the reporter or Maplify stated. It is the radius we expect to hold the animals nine times in ten. The initial value, 5000 m, comes from how far Orca Network staff''s hand-placed points fall from the edge of the place a report names, and is expected to narrow as it is measured against independent positions.' END AS "georeferenceRemarks"
+              THEN 'coordinateUncertaintyInMeters is SalishSea.io''s estimate for reports from '
+                   || c_coll.name || ', not a value the reporter or Maplify stated: the radius we expect to hold the animals nine times in ten.' END AS "georeferenceRemarks"
   FROM archive.maplify.sightings s
   LEFT JOIN occurrence_locality loc ON loc.id = 'maplify:' || s.source || ':' || CAST(s.id AS VARCHAR)
   JOIN inaturalist_taxon xw ON xw.entity_id = s.entity_id

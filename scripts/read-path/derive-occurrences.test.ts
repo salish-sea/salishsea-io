@@ -432,6 +432,13 @@ describe('the derivations over the fixture', () => {
                 for (const view of ['individual_occurrences', 'group_occurrences', 'ecotype_occurrences', 'haulout_occurrences'])
                     expect(await documents(conn, `SELECT doc FROM store.build.${view}`), view)
                         .toEqual(await documents(conn, `SELECT doc FROM store.snapshot.${view}`));
+                // A Maplify report's accuracy is our estimate, not one it states, so a haul-out
+                // page must read it as none stated, though the occurrence itself carries 5000
+                // (decision 124, salish-quqf.1). The fixture's one Maplify report is at a haul-out.
+                const maplify = (await documents(conn, `SELECT doc FROM store.build.haulout_occurrences`))
+                    .map(d => JSON.parse(d)).filter(d => d.body === 'Hauled out at low tide');
+                expect(maplify).toHaveLength(1);
+                expect(maplify[0].accuracy).toBeNull();
             });
             // The Darwin Core archive's relations (salish-xv35.9): each against the fixture's
             // dwc.<view>, every column as text.
