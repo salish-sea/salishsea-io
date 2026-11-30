@@ -205,8 +205,7 @@ export interface IdentifiedAs {
  *   that is the only list that can run to hundreds of entries a day (812 on 2026-11-19)
  *   and a string of 29 characters is most of what each would weigh.
  * - Ids are the ones the rest of the site uses: a hydrophone is orcasite's feed id
- *   (`feed_…`, the id `build.detections` carries), a bout is its occurrence's id
- *   (`orcasound:<bout>:<taxon entity>`, which a `?o=` link takes), and a taxon or species
+ *   (`feed_…`, the id `build.detections` carries), and a taxon or species
  *   is a register entity id (`SSA:0000900`). A detection has no id here: nothing links to
  *   one, and a stretch is named by a hydrophone, a species and a time (125).
  * - Rejected detections are not in the file at all (122): they count for nothing.
@@ -217,8 +216,7 @@ export type StretchDay = {
   /** Sorted by `started_at`, then hydrophone, then species. */
   stretches: Stretch[];
   /**
-   * The species of each taxon a detection has on the day, and of each taxon a bout in
-   * `StretchHydrophone.bouts` has (the last part of its id), taxon entity id to species entity
+   * The species of each taxon a detection has on the day, taxon entity id to species entity
    * id, so the browser needs no register: `SSA:0000010` (Southern Resident) and
    * `SSA:0000002` (Bigg's) both map to the killer whale `SSA:0000900`; a taxon that is a
    * species maps to itself; `SSA:0000934` (Cetacea) maps to itself, the "species" a
@@ -249,23 +247,6 @@ export type StretchHydrophone = {
    * tuple, since this is the one list that is long.
    */
   detections: DetectionTick[];
-  /**
-   * The day's bouts at it, for the strip's spans: every bout whose span reaches into the
-   * Pacific day, of any species, whether or not a stretch overlaps it. A bout that began on an
-   * earlier day keeps its real start and the browser clips it. A bout with no end yet is on the
-   * day it began only. Sorted by start, then id.
-   */
-  bouts: StretchBout[];
-};
-
-/** An Orcasound bout, as its occurrence in the day file is (`id` is that occurrence's id). */
-export type StretchBout = {
-  id: string;
-  /** A register entity id, one of `StretchDay.species`'s values. */
-  species: string;
-  started_at: string;
-  /** Null for a bout moderators have not closed. */
-  ended_at: string | null;
 };
 
 /**
@@ -312,11 +293,4 @@ export type Stretch = {
    * Always 0 on a whale-only stretch.
    */
   whale_only: {detections: number, confirmed: number};
-  /**
-   * The bouts at the same hydrophone, of the same species, that overlap it in time, as their
-   * occurrences' ids (the day file's), sorted. A bout belongs to its species' stretch only
-   * (a killer whale bout is not named on a humpback stretch). A bout with no end yet names
-   * no stretch, as `build.detections` gives it no detections.
-   */
-  bouts: string[];
 };
