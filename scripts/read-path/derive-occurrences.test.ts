@@ -104,6 +104,8 @@ describe('armsFor', () => {
         'maplify_mirror.sightings': 'source_maplify_sightings',
         'maplify.collection_rule': 'maplify_collection',
         'maplify-names-hold': null,
+        // read in node, for the floor on a cetacean's accuracy, not by the arm's view
+        'water-mask.png': null, 'water-mask.json': null,
         'inaturalist_mirror.observations': 'source_inaturalist_observations',
         'inaturalist_mirror.observation_photos': 'source_inaturalist_observation_photos',
         'inaturalist_mirror.identifications': 'source_inaturalist_identifications',
@@ -262,6 +264,11 @@ describe('armsFor', () => {
     });
 });
 
+// The water mask the build passes (--water-mask): the part of the basemap's that covers the
+// fixture's points, which sets the floor on an iNaturalist cetacean's accuracy.
+const FIXTURE_MASK = {png: path.join(import.meta.dirname, 'fixtures/water-mask/water-mask.png'),
+                      json: path.join(import.meta.dirname, 'fixtures/water-mask/water-mask.json')};
+
 // Every derivation over the fixture (fixtures/twins/README.md, twin-fixture.ts), against the
 // rows it should derive, which the fixture holds beside its inputs: a change to a derivation
 // under derive/ that changes what it derives from these rows fails here. The build derives
@@ -284,7 +291,7 @@ describe('the derivations over the fixture', () => {
                 await documents(conn, 'SELECT doc FROM store.build.occurrences',
                     ['place', 'landmark', 'activity', 'identified_as', 'absent', 'behaviour', 'group_part']))
                 .toEqual(await documents(conn, 'SELECT doc FROM store.snapshot.occurrences')));
-            expect((await deriveOccurrences(snapshot, mirrors, null)).arms).toBe('all');
+            expect((await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK)).arms).toBe('all');
             await expectOccurrences();
             // A pod or a population a text names is among its identifiers (decision 121): one text
             // here names a pod ("J35 and J47 with Ls"), and a comment on 9000001 names J pod,
@@ -330,10 +337,10 @@ describe('the derivations over the fixture', () => {
             }
             // told the store's tables changed: the native arm re-derived over the same
             // rows, the others untouched, and the whole still as expected
-            expect((await deriveOccurrences(snapshot, mirrors, ['public.observations'])).arms).toEqual(['native']);
+            expect((await deriveOccurrences(snapshot, mirrors, ['public.observations'], null, null, FIXTURE_MASK)).arms).toEqual(['native']);
             await expectOccurrences();
             // the two arms that resolve into memory tables first, re-derived together
-            expect((await deriveOccurrences(snapshot, mirrors, ['inaturalist_mirror.observations', 'maplify_mirror.sightings'])).arms)
+            expect((await deriveOccurrences(snapshot, mirrors, ['inaturalist_mirror.observations', 'maplify_mirror.sightings'], null, null, FIXTURE_MASK)).arms)
                 .toEqual(['maplify', 'inaturalist']);
             await expectOccurrences();
             // Given the water regions (salish-fwyt.2), each document names the one its point
@@ -350,11 +357,11 @@ describe('the derivations over the fixture', () => {
                 FROM store.build.occurrences`)).getRows()[0]!.map(Number));
             const [, inside, total] = await places();
             expect(inside).toBeGreaterThan(0);
-            expect((await deriveOccurrences(snapshot, mirrors, null, regions)).arms).toBe('all');
+            expect((await deriveOccurrences(snapshot, mirrors, null, regions, null, FIXTURE_MASK)).arms).toBe('all');
             expect(await places()).toEqual([inside, inside, total]);
             await expectOccurrences();
             // one arm re-derived: the others keep the places they were given
-            await deriveOccurrences(snapshot, mirrors, ['public.observations'], regions);
+            await deriveOccurrences(snapshot, mirrors, ['public.observations'], regions, null, FIXTURE_MASK);
             expect(await places()).toEqual([inside, inside, total]);
             // Given the landmarks too (decision 100), a document with a place names the one
             // within 5 km of its point, and the rest of each document is unchanged. A point of
@@ -368,7 +375,7 @@ describe('the derivations over the fixture', () => {
             await writeFile(osm, JSON.stringify({columns: ['name', 'kind', 'lon', 'lat', 'zoom', 'other_names'], places: []}));
             const parks = path.join(dir, 'places-parks.json');
             await writeFile(parks, JSON.stringify({columns: ['name', 'kind', 'lon', 'lat', 'zoom', 'other_names'], places: []}));
-            await deriveOccurrences(snapshot, mirrors, null, regions, {list: landmarksTsv, osm, parks});
+            await deriveOccurrences(snapshot, mirrors, null, regions, {list: landmarksTsv, osm, parks}, FIXTURE_MASK);
             const [here, far, keyed] = (await query(`
                 SELECT count(*) FILTER (id = '${id}' AND (doc->>'landmark') = 'Here'),
                        count(*) FILTER ((doc->>'landmark') = 'Here' AND abs(location.lat - ${lat}) > 0.05),
@@ -465,6 +472,57 @@ describe('the derivations over the fixture', () => {
                        (SELECT no_agreement FROM archive.dwc.export_coverage WHERE branch = 'native'),
                        (SELECT exported_rows FROM archive.dwc.export_coverage WHERE branch = 'maplify')`)).getRows()[0]!.map(Number));
             expect(withheld).toEqual([0, 0, 2, 7]);
+        } finally {
+            await rm(dir, {recursive: true, force: true});
+        }
+    }, 120_000);
+
+    // The floor on an iNaturalist cetacean's accuracy (decision 124, salish-quqf.2): the larger of
+    // what iNaturalist states and 6000 m on land or within 500 m of it, 1000 m farther out, and
+    // nothing for a point outside the mask or a taxon that is not a cetacean. Points on the
+    // fixture's mask (fixtures/water-mask/): on land at -122.914, 48.45; in water within 500 m of
+    // it at -122.924; open water at -123.2. Each new observation copies 9000002's other columns.
+    test('iNaturalist cetaceans: the accuracy floor by distance from land', async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), 'derive-floor-'));
+        try {
+            const snapshot = path.join(dir, 'snapshot.duckdb');
+            await fixtureSnapshot(snapshot);
+            await promisify(execFile)('node', [path.join(import.meta.dirname, 'reference.ts'), snapshot]);
+            const mirrors = await mirrorsFromSnapshot(snapshot, dir);
+            const humpback = 41566, killerWhale = 41521, harborSeal = 41708;
+            const cases: [id: number, lon: number, lat: number, taxon: number, stated: number | null][] = [
+                [9100001, -122.914, 48.45, humpback, null],  // on land, none stated: 6000
+                [9100002, -122.914, 48.45, humpback, 30],    // on land, phone-sized: 6000
+                [9100003, -122.924, 48.45, humpback, 30],    // in water within 500 m of land: 6000
+                [9100004, -123.2, 48.45, humpback, null],    // open water, none stated: 1000
+                [9100005, -123.2, 48.45, humpback, 30],      // open water, phone-sized: 1000
+                [9100006, -123.2, 48.45, humpback, 8000],    // a stated value larger than the floor stays
+                [9100007, -122.924, 48.45, humpback, 20000], // so does one larger than the shore floor
+                [9100008, -124.5, 50.9, killerWhale, 30],    // north of the mask (killer whales are in scope there): unchanged
+                [9100009, -122.914, 48.45, harborSeal, 30],  // a seal on land: unchanged
+                [9100010, -122.914, 48.45, harborSeal, null],
+            ];
+            const inat = new DatabaseSync(mirrors.inaturalist);
+            try {
+                const insert = inat.prepare(`INSERT INTO observations
+                    SELECT ?, description, ?, ?, observed_at, uri, login, ?, ?, quality_metrics, annotations
+                    FROM observations WHERE id = 9000002`);
+                for (const [id, lon, lat, taxon, stated] of cases) insert.run(id, lon, lat, taxon, stated);
+            } finally { inat.close(); }
+            await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK);
+            const accuracies = async () => withStore(snapshot, async conn => Object.fromEntries(
+                (await conn.runAndReadAll(`SELECT id, doc->>'accuracy' FROM store.build.occurrences
+                    WHERE id LIKE 'inaturalist:91%' ORDER BY id`)).getRows().map(([id, a]) => [id, a === null ? null : Number(a)])));
+            expect(await accuracies()).toEqual({
+                'inaturalist:9100001': 6000, 'inaturalist:9100002': 6000, 'inaturalist:9100003': 6000,
+                'inaturalist:9100004': 1000, 'inaturalist:9100005': 1000,
+                'inaturalist:9100006': 8000, 'inaturalist:9100007': 20000,
+                'inaturalist:9100008': 30,
+                'inaturalist:9100009': 30, 'inaturalist:9100010': null,
+            });
+            // Without the mask, the stated value alone, as before
+            await deriveOccurrences(snapshot, mirrors, null);
+            expect(Object.values(await accuracies())).toEqual([null, 30, 30, null, 30, 8000, 20000, 30, 30, null]);
         } finally {
             await rm(dir, {recursive: true, force: true});
         }

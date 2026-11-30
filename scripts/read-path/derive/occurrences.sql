@@ -250,6 +250,13 @@ CREATE OR REPLACE TABLE memory.main.inaturalist_activity AS
   SELECT observation_id, coalesce(a.activity, []) AS activity, coalesce(i.identified_as, []) AS identified_as
   FROM identified i FULL JOIN activity a USING (observation_id);
 
+-- The register's entities that are cetaceans: Cetacea itself and everything that implies it.
+-- Written once, so the view below tests membership rather than walking the register per row.
+CREATE OR REPLACE TABLE memory.main.cetacean_entity AS
+  SELECT 'SSA:0000934' AS entity_id
+  UNION
+  SELECT entity_id FROM register_implies WHERE implied_id = 'SSA:0000934';
+
 -- derived.inaturalist_occurrences
 CREATE OR REPLACE TEMP VIEW inaturalist_occurrences AS
   SELECT 'inaturalist:' || o.id AS id,
@@ -259,6 +266,9 @@ CREATE OR REPLACE TEMP VIEW inaturalist_occurrences AS
          CAST(NULL AS INTEGER) AS count,
          reading_direction(r.direction) AS direction,
          {'lat': o.location_lat, 'lon': o.location_lon} AS location,
+         -- what iNaturalist states: how well the observer's phone knew where the observer was.
+         -- For a cetacean the document carries the larger of this and a floor by distance from
+         -- land (occurrence_doc's last argument; uncertainty-floor.ts, salish-quqf.2).
          o.public_positional_accuracy AS accuracy,
          coalesce((
            SELECT list({'src': p.url, 'thumb': CAST(NULL AS VARCHAR), 'license': p.license,
@@ -273,6 +283,8 @@ CREATE OR REPLACE TEMP VIEW inaturalist_occurrences AS
          ), []) AS photos,
          o.observed_at,
          CAST(NULL AS STRUCT(lat DOUBLE, lon DOUBLE)) AS observed_from,
+         -- read by derive-occurrences.ts, which looks up the floor for these only
+         coalesce(reg.entity_id, par.entity_id) IN (SELECT entity_id FROM memory.main.cetacean_entity) AS cetacean,
          {'entity_id': coalesce(reg.entity_id, par.entity_id),
           'species_id': t.species_id,
           'scientific_name': t.scientific_name,
@@ -548,8 +560,9 @@ CREATE OR REPLACE TEMP MACRO remark_absent(absent, claims) AS
 CREATE SCHEMA IF NOT EXISTS build;
 -- `place`, the water region its point is in (salish-fwyt.2), and `landmark`, the name
 -- reporters use nearest it (decision 100), are the keys Postgres never derived: looked up
--- in node, they come in beside the row (derive-occurrences.ts).
-CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark) AS CAST(to_json({
+-- in node, they come in beside the row (derive-occurrences.ts), as does the floor on an
+-- iNaturalist cetacean's accuracy (uncertainty-floor.ts).
+CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark, accuracy_floor) AS CAST(to_json({
            'id': o.id,
            'url': o.url,
            'body': o.body,
@@ -559,7 +572,8 @@ CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark) AS CAST(to_json(
            'taxon': o.taxon,
            'absent': o.absent,
            'photos': o.photos,
-           'accuracy': o.accuracy,
+           -- the larger of what the source states and our floor; greatest skips a missing one
+           'accuracy': greatest(o.accuracy, accuracy_floor),
            'activity': o.activity,
            'location': pg_lon_lat(o.location),
            'observer': o.observer,

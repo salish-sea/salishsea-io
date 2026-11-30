@@ -147,6 +147,11 @@
 ;; under none, so a new list re-derives every arm).
 (check-not-false (memq 'water-regions.json (inputs-of 'derive-occurrences)))
 (check-eq? (producer-of salishsea-graph 'water-regions.json) 'water-regions)
+;; The water mask sets the floor on an iNaturalist cetacean's accuracy (salish-quqf.2), so a
+;; new mask re-derives that arm; the mask is fetched before the derivation runs.
+(check-not-false (memq 'water-mask.png (inputs-of 'derive-occurrences)))
+(check-not-false (memq 'water-mask.json (inputs-of 'derive-occurrences)))
+(check-eq? (producer-of salishsea-graph 'water-mask.png) 'water-mask)
 ;; The archive names each record's water region, as its locality, from the derived
 ;; occurrences (rights policy §7.4), so a new regions list rewrites it too.
 (check-not-false (memq 'build.occurrences (inputs-of 'dwca)))

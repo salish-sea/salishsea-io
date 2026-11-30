@@ -41,6 +41,8 @@ A text's pods and populations are identifier candidates too, resolved to the gro
 
 The detections need Cetacea in the register (SSA:0000934, a bout's species is confirmed as a cetacean through it), which the fixture's register lacked. It was added by hand to `register_entities.csv` and `register_classification.csv` (taxon NCBITaxon:9721, the one orcas and humpbacks already have among their ancestors in `register_taxon_ancestor.csv`), and so to `snapshot_animal_names_answer.csv`, where every taxon entity has a row. Invented, as the other hand edits are.
 
+An iNaturalist cetacean's accuracy has a floor by its distance from land (decision 124, salish-quqf.2), set with the water mask in [`water-mask/`](../water-mask/README.md). Observations 9000001, 9000002 and 9000007 are all in open water, so each one's `accuracy` in `snapshot_occurrences.csv` is now 1000 (9000001 stated 30; the others stated none). The build's answer, checked by hand. The other bands, a stated value larger than the floor, a point outside the mask and a seal are in `derive-occurrences.test.ts`, which adds observations to the mirror for them.
+
 ## When a derivation changes on purpose
 
 The test then fails, naming the rows that differ. With no Postgres to ask, the new answer is the build's: check that the difference is the one you meant, then edit the expected rows in `snapshot/` to match, as a reviewed change.
