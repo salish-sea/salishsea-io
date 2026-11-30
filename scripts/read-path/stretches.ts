@@ -176,12 +176,10 @@ export function stretchesOfDay(
     };
 }
 
-type Raw = {day: string, feed_id: string, at_ms: number, taxon_entity: string, confirmation: string};
-
 /**
- * The species each taxon (or group) entity belongs to, by the register's ancestry, which
- * stops at the species (derive/sources.sql's register_implies is the same ancestry, and what
- * detections.sql asks for the killer whale): the entity itself when it is a taxon
+ * The species each taxon (or group) entity belongs to, by the register's ancestry
+ * (register.ancestor, which stops at the species, and is the first half of derive/sources.sql's
+ * register_implies, which detections.sql asks for the killer whale): the entity itself when it is a taxon
  * (Orcinus orca, a humpback, Cetacea), else the nearest taxon above it (Southern Resident
  * and Bigg's both reach the killer whale), else itself.
  */
