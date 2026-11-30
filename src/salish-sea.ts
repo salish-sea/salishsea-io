@@ -708,7 +708,7 @@ export default class SalishSea extends LitElement {
             if ('stretch' in item) {
               const focused = item.stretch === this.focusedStretch;
               return html`<stretch-card class=${classMap({focused})} ?focused=${focused} .stretch=${item.stretch} .day=${this.stretchDay}
-                .names=${this.stretchNames} .occurrences=${this.sightings} date=${this.date} .nowMs=${this.date === observationToday().toString() ? Date.now() : null}></stretch-card>`;
+                .names=${this.stretchNames}></stretch-card>`;
             }
             if (item.reports)
               return html`<segment-summary .sightings=${item.reports} .focusedId=${this.focusedOccurrenceId}></segment-summary>`;

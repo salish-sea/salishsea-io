@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import type { AnimalName } from './catalog.ts';
 import {
-  ago, animalsLabel, findStretch, insertStretches, markLines, parseStretchParam, stretchClock, stretchesWithin, stretchParam,
-  taxonParts, type Names,
+  ago, animalsLabel, axisLabels, findStretch, insertStretches, markLines, parseStretchParam, stretchClock, stretchesWithin, stretchParam,
+  stripSpan, taxonLabel, taxonParts, type Names,
 } from './stretches.ts';
 import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
 
@@ -18,11 +18,11 @@ const names: Names = new Map([
 
 const stretch = (over: Partial<Stretch>): Stretch => ({
   hydrophone: 'feed_A', species: 'SSA:0000900', started_at: '2026-11-19T12:00:00+00:00', ended_at: '2026-11-19T13:00:00+00:00',
-  detections: 10, confirmed: 0, taxa: {'SSA:0000010': {detections: 10, confirmed: 0}}, whale_only: {detections: 0, confirmed: 0}, bouts: [],
+  detections: 10, confirmed: 0, taxa: {'SSA:0000010': {detections: 10, confirmed: 0}}, whale_only: {detections: 0, confirmed: 0},
   ...over,
 });
 const hydrophone = (over: Partial<StretchHydrophone> = {}): StretchHydrophone => ({
-  id: 'feed_A', slug: 'andrews-bay', name: 'Andrews Bay', location: {lon: -123.17, lat: 48.55}, hearing_range_m: 5000, overlaps: [], detections: [], bouts: [], ...over,
+  id: 'feed_A', slug: 'andrews-bay', name: 'Andrews Bay', location: {lon: -123.17, lat: 48.55}, hearing_range_m: 5000, overlaps: [], detections: [], ...over,
 });
 const dayOf = (stretches: Stretch[], hydrophones = [hydrophone()]): StretchDay => ({hydrophones, stretches, species: {}});
 
@@ -133,5 +133,37 @@ describe('the region', () => {
   });
   test('everywhere keeps all of it', () => {
     expect(stretchesWithin(day, null)).toBe(day);
+  });
+});
+
+describe('the strip\'s axis', () => {
+  const t = (iso: string) => Date.parse(iso);
+  test('covers the stretch with a tenth of its length either side', () => {
+    const {startMs, endMs} = stripSpan({started_at: '2026-11-19T12:00:00+00:00', ended_at: '2026-11-19T16:00:00+00:00'});
+    expect(startMs).toBe(t('2026-11-19T11:36:00Z'));
+    expect(endMs).toBe(t('2026-11-19T16:24:00Z'));
+  });
+  test('is at least ten minutes, so a single detection can be read', () => {
+    const {startMs, endMs} = stripSpan({started_at: '2026-11-19T12:00:00+00:00', ended_at: '2026-11-19T12:00:00+00:00'});
+    expect(endMs - startMs).toBe(10 * 60_000);
+    expect(startMs).toBe(t('2026-11-19T11:55:00Z'));
+  });
+  test('reaches a detection counted on the stretch that lies beyond it', () => {
+    const {endMs} = stripSpan({started_at: '2026-11-19T12:00:00+00:00', ended_at: '2026-11-19T13:00:00+00:00'}, [t('2026-11-19T13:20:00Z') / 1000]);
+    expect(endMs).toBeGreaterThan(t('2026-11-19T13:20:00Z'));
+  });
+  test('is labelled on the Pacific clock at a step that suits the span', () => {
+    const labelsFor = (from: string, to: string) => axisLabels(t(from), t(to)).map(l => l.label);
+    expect(labelsFor('2026-11-19T11:55:00Z', '2026-11-19T12:05:00Z')).toEqual(['03:56', '03:58', '04:00', '04:02', '04:04']);
+    expect(labelsFor('2026-11-19T11:36:00Z', '2026-11-19T16:24:00Z')).toEqual(['04:00', '05:00', '06:00', '07:00', '08:00']);
+    expect(labelsFor('2026-11-19T00:00:00Z', '2026-11-20T00:00:00Z').length).toBeLessThanOrEqual(5);
+    for (const [from, to] of [['12:00', '12:01'], ['12:00', '12:40'], ['12:00', '23:50']])
+      expect(axisLabels(t(`2026-11-19T${from}:00Z`), t(`2026-11-19T${to}:00Z`)).length).toBeLessThanOrEqual(5);
+  });
+  test('names a tick\'s taxon as a row is named', () => {
+    const species = {'SSA:0000010': 'SSA:0000900', 'SSA:0000900': 'SSA:0000900', 'SSA:0000934': 'SSA:0000934'};
+    expect(taxonLabel(names, species, 'SSA:0000010')).toBe('Southern Resident');
+    expect(taxonLabel(names, species, 'SSA:0000900')).toBe('Killer whale');
+    expect(taxonLabel(names, species, 'SSA:0000934')).toBe('Whale');
   });
 });

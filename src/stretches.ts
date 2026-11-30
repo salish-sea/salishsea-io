@@ -5,7 +5,7 @@
  * words, lines and an address. Nothing here sorts a detection into a stretch again.
  */
 
-import { observedClock, type Extent } from './constants.ts';
+import { inObservationZone, observedClock, type Extent } from './constants.ts';
 import type { AnimalName } from './catalog.ts';
 import { GROUPS, taxonGroup } from './symbology.ts';
 import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
@@ -29,13 +29,6 @@ export const MARK_LINES = 3;
 export function speciesColour(names: Names, species: string): string {
   return GROUPS[taxonGroup(names.get(species)?.inaturalist_scientific_name ?? null)].color;
 }
-
-/**
- * How opaque a bout's span is under a strip's ticks: a bout is a moderator's span, drawn as a
- * bar in its species' colour (a data colour, as above), light enough that the ticks it
- * contains show through.
- */
-export const BOUT_ALPHA = 0.28;
 
 /** A species' name as the register's file gives it, "Whale" for Cetacea as decision 125 says. */
 export function speciesName(names: Names, species: string): string {
@@ -240,4 +233,49 @@ export function insertStretches<T extends {ms: number}>(items: readonly T[], str
 export function atHydrophone({location}: {location: {lon: number | null, lat: number | null}}, hydrophone: Pick<StretchHydrophone, 'location'>): boolean {
   return location.lon !== null && location.lat !== null
     && Math.abs(location.lon - hydrophone.location.lon) < 1e-4 && Math.abs(location.lat - hydrophone.location.lat) < 1e-4;
+}
+
+/** What a tick's taxon is called on a row of the strip: an ecotype as "Southern Resident", a species or Cetacea as on the mark. */
+export function taxonLabel(names: Names, species: Record<string, string>, taxon: string): string {
+  return species[taxon] === taxon || taxon === CETACEA
+    ? speciesName(names, taxon)
+    : ecotypeName(names.get(taxon)?.common_name ?? speciesName(names, taxon));
+}
+
+// ---------------------------------------------------------------------------
+// The strip's time axis
+// ---------------------------------------------------------------------------
+
+/** The least a strip spans, so a stretch of one detection is still readable: ten minutes. */
+export const MIN_STRIP_MS = 10 * 60_000;
+
+/**
+ * The span a card's strip covers: the stretch's own time, and that of any detection counted
+ * on it that lies outside (`at` are those detections' times in seconds), with a margin of a
+ * tenth of its length each side, and at least ten minutes in all, so a stretch of one
+ * detection has room to be seen.
+ */
+export function stripSpan(stretch: Pick<Stretch, 'started_at' | 'ended_at'>, at: readonly number[] = []): {startMs: number, endMs: number} {
+  const from = Math.min(Date.parse(stretch.started_at), ...at.map(t => t * 1000));
+  const to = Math.max(Date.parse(stretch.ended_at), ...at.map(t => t * 1000));
+  const margin = Math.max((to - from) * 0.1, (MIN_STRIP_MS - (to - from)) / 2);
+  return {startMs: from - margin, endMs: to + margin};
+}
+
+/** Steps between labels, in minutes: from a minute to six hours. */
+const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360];
+
+/**
+ * Labels for a time axis from `startMs` to `endMs`: the Pacific clock at whole multiples of
+ * a step, the smallest step that gives no more than five labels. A span of ten minutes is
+ * labelled every two or five minutes, one of four hours every hour.
+ */
+export function axisLabels(startMs: number, endMs: number): {ms: number, label: string}[] {
+  const minutes = (endMs - startMs) / 60_000;
+  const step = STEPS.find(s => minutes / s <= 5) ?? STEPS.at(-1)!;
+  const midnight = inObservationZone(new Date(startMs).toISOString()).startOfDay().epochMilliseconds;
+  const labels: {ms: number, label: string}[] = [];
+  for (let ms = midnight + Math.ceil((startMs - midnight) / (step * 60_000)) * step * 60_000; ms <= endMs; ms += step * 60_000)
+    labels.push({ms, label: observedClock(new Date(ms).toISOString())});
+  return labels;
 }

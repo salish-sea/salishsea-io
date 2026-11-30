@@ -743,10 +743,10 @@ const stretchFixture = (): StretchDay => ({
   species: {'SSA:0000901': 'SSA:0000901'},
   stretches: [{
     hydrophone: 'feed_A', species: 'SSA:0000901', started_at: '2024-07-15T18:40:00+00:00', ended_at: '2024-07-15T19:10:00+00:00',
-    detections: 2, confirmed: 1, taxa: {'SSA:0000901': {detections: 2, confirmed: 1}}, whale_only: {detections: 0, confirmed: 0}, bouts: [],
+    detections: 2, confirmed: 1, taxa: {'SSA:0000901': {detections: 2, confirmed: 1}}, whale_only: {detections: 0, confirmed: 0},
   }],
   hydrophones: [{id: 'feed_A', slug: 'andrews-bay', name: 'Andrews Bay', location: {lon: -123.17, lat: 48.55}, hearing_range_m: 5000,
-    overlaps: [], bouts: [], detections: [[Date.parse('2024-07-15T18:40:00Z') / 1000, 'SSA:0000901', 1, 0], [Date.parse('2024-07-15T19:10:00Z') / 1000, 'SSA:0000901', 0, 0]]}],
+    overlaps: [], detections: [[Date.parse('2024-07-15T18:40:00Z') / 1000, 'SSA:0000901', 1, 0], [Date.parse('2024-07-15T19:10:00Z') / 1000, 'SSA:0000901', 0, 0]]}],
 });
 const listOf = (el: SalishSea) => [...el.shadowRoot!.querySelectorAll('obs-panel > *')].map(card => card.tagName.toLowerCase());
 
