@@ -53,6 +53,15 @@
 			}
 		}
 		rewrite @dayFile {file_match.relative}
+		# Most days have no Orcasound detections, so no stretches file (decision 125).
+		# Such a day is answered with an empty one, NO_STRETCHES in src/read-path.ts,
+		# so the browser's request for it is not a 404 in the console.
+		@noStretches {
+			path /stretches/*.json
+			not file
+		}
+		header @noStretches Content-Type application/json
+		respond @noStretches `{"hydrophones":[],"stretches":[],"species":{}}` 200
 		file_server
 	}
 
