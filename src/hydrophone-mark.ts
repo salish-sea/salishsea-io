@@ -83,6 +83,7 @@ export const markStyles = css`
   border-top: 1px solid var(--color-border);
   box-sizing: border-box;
   color: inherit;
+  align-content: center;
   column-gap: 0.375rem;
   cursor: pointer;
   display: grid;

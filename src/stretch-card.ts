@@ -151,7 +151,7 @@ export class StretchCard extends LitElement {
     /* The strip of a hydrophone's day: names in a column, a track for each species. */
     .strip {
       display: grid;
-      grid-template-columns: 6rem 1fr;
+      grid-template-columns: 7rem 1fr;
       margin-top: 0.25rem;
       position: relative;
     }
