@@ -694,6 +694,9 @@ user-location-control.inactive svg { color: var(--color-text); }
         this.ensureInViewport([occurrence.location.lon, occurrence.location.lat]);
       }
     }
+    // Another kind of card opened (a stretch's): no dot is selected any more.
+    else if (changedProperties.has('focusedOccurrenceId') && !this.focusedOccurrenceId && this.#selectedId)
+      this.#select(null);
   }
 
   /**
