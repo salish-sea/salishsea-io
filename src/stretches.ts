@@ -64,14 +64,15 @@ export function taxonParts(stretch: Pick<Stretch, 'taxa' | 'species'>, names: Na
 }
 
 /**
- * What a line of the mark or a card calls its animals: the ecotypes where the detections
- * name any, each confirmed one plainly and each unanswered claim hedged with a question
- * mark (decisions 054, 121), else the species' name.
+ * What a line of the mark calls its animals, as a card gives them: the species, and where
+ * the detections name ecotypes, a colon and the ecotypes, each one a person has confirmed
+ * plainly and each unanswered claim of a detector hedged with a question mark (decisions
+ * 054, 121): "Killer whale: Southern Resident, Bigg's?". Else the species' name alone.
  */
 export function animalsLabel(stretch: Pick<Stretch, 'taxa' | 'species'>, names: Names): string {
   const ecotypes = taxonParts(stretch, names).filter(part => part.ecotype);
   return ecotypes.length
-    ? ecotypes.map(part => part.confirmed > 0 ? part.label : `${part.label}?`).join(', ')
+    ? `${speciesName(names, stretch.species)}: ${ecotypes.map(part => part.confirmed > 0 ? part.label : `${part.label}?`).join(', ')}`
     : speciesName(names, stretch.species);
 }
 
@@ -90,8 +91,6 @@ export type MarkLine = {
   name: string;
   animals: string;
   clock: string;
-  /** How many of the species' stretches that day came before this one. */
-  earlier: number;
   /** Its detections that day that nobody has confirmed. */
   unconfirmed: number;
   /** Any detection of the species that day is confirmed. A line with none is drawn as unconfirmed. */
@@ -115,7 +114,6 @@ export function markLines(day: StretchDay, hydrophone: string, names: Names): Ma
       name: speciesName(names, species),
       animals: animalsLabel(latest, names),
       clock: stretchClock(latest),
-      earlier: stretches.length - 1,
       unconfirmed: stretches.reduce((n, s) => n + s.detections - s.confirmed, 0),
       confirmed: stretches.some(s => s.confirmed > 0),
     };
@@ -125,6 +123,12 @@ export function markLines(day: StretchDay, hydrophone: string, names: Names): Ma
       || Date.parse(b.stretch.ended_at) - Date.parse(a.stretch.ended_at)
       || a.species.localeCompare(b.species))
     .slice(0, MARK_LINES);
+}
+
+/** The stretch at a hydrophone heard most recently, whatever its species: what a press on its mark opens. */
+export function latestStretch(day: StretchDay, hydrophone: string): Stretch | undefined {
+  return day.stretches.filter(s => s.hydrophone === hydrophone)
+    .reduce<Stretch | undefined>((a, b) => !a || Date.parse(b.ended_at) > Date.parse(a.ended_at) ? b : a, undefined);
 }
 
 /** When a hydrophone last heard anything that day, in epoch milliseconds, or null for a day it heard nothing. */
@@ -267,12 +271,13 @@ const STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 360];
 
 /**
  * Labels for a time axis from `startMs` to `endMs`: the Pacific clock at whole multiples of
- * a step, the smallest step that gives no more than five labels. A span of ten minutes is
- * labelled every two or five minutes, one of four hours every hour.
+ * a step, the smallest step that gives no more than four labels, counting both ends (each is five characters of
+ * mono text, about forty pixels, and a card's track is little more than two hundred wide). A
+ * span of ten minutes is labelled every five minutes, one of five hours every two hours.
  */
 export function axisLabels(startMs: number, endMs: number): {ms: number, label: string}[] {
   const minutes = (endMs - startMs) / 60_000;
-  const step = STEPS.find(s => minutes / s <= 5) ?? STEPS.at(-1)!;
+  const step = STEPS.find(s => minutes / s <= 3) ?? STEPS.at(-1)!;
   const midnight = inObservationZone(new Date(startMs).toISOString()).startOfDay().epochMilliseconds;
   const labels: {ms: number, label: string}[] = [];
   for (let ms = midnight + Math.ceil((startMs - midnight) / (step * 60_000)) * step * 60_000; ms <= endMs; ms += step * 60_000)

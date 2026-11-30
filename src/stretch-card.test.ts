@@ -100,15 +100,15 @@ describe('a stretch\'s card', () => {
 
   test('a label near either end of the axis is set so as to stay inside the card', async () => {
     const labels = [...(await mount(killer)).shadowRoot!.querySelectorAll('.axis span')];
-    // 03:52 to 05:28, so 04:00 lies in the first tenth.
-    expect(labels.map(l => [l.textContent, l.className])).toEqual([['04:00', 'start'], ['04:30', ''], ['05:00', '']]);
+    // 03:52 to 05:28, so 04:00 lies in the first tenth; the labels are every hour.
+    expect(labels.map(l => [l.textContent, l.className])).toEqual([['04:00', 'start'], ['05:00', '']]);
   });
 
   test('the axis is the stretch\'s own time with a margin, labelled on the Pacific clock', async () => {
     const root = (await mount(killer)).shadowRoot!;
     const labels = [...root.querySelectorAll('.axis span')].map(l => l.textContent);
     expect(labels.length).toBeGreaterThanOrEqual(2);
-    expect(labels.length).toBeLessThanOrEqual(5);
+    expect(labels.length).toBeLessThanOrEqual(4);
     // 04:00 to 05:20 (the whale counted on it), not a day: no label is outside the afternoon's morning.
     for (const label of labels) expect(label).toMatch(/^0[3-5]:\d\d$/);
   });
@@ -118,7 +118,7 @@ describe('a stretch\'s card', () => {
     const single = {...day, stretches: [killer, one]};
     const root = (await mount(one, single)).shadowRoot!;
     const labels = [...root.querySelectorAll('.axis span')].map(l => l.textContent);
-    expect(labels).toEqual(['05:56', '05:58', '06:00', '06:02', '06:04']);
+    expect(labels).toEqual(['05:55', '06:00', '06:05']);
     expect(ticks(root.querySelector('.track')!)).toHaveLength(1);
   });
 
@@ -146,18 +146,22 @@ describe('a stretch\'s card', () => {
 });
 
 describe('a hydrophone\'s mark', () => {
-  const draw = (focused: Stretch | null = null) => {
+  const draw = (focused: Stretch | null = null, lastHeardMs: number | null = Date.parse('2026-11-19T14:00:00Z')) => {
     const element = document.createElement('div');
     const opened: Stretch[] = [];
-    renderMark(element, {name: 'Andrews Bay', lines: markLines(day, 'feed_A', names), lastHeardMs: Date.parse('2026-11-19T14:00:00Z'),
+    renderMark(element, {name: 'Andrews Bay', lines: markLines(day, 'feed_A', names), latest: humpback, lastHeardMs,
       nowMs: Date.parse('2026-11-19T14:02:00Z'), names, focused}, s => opened.push(s));
     return {element, opened};
   };
 
-  test('a line for each species, the confirmed one first, each with its times', () => {
+  test('a line for each species, the confirmed one first, each with its ecotypes and times', () => {
     const lines = [...draw().element.querySelectorAll('.hmark-line')];
-    expect(lines.map(l => l.querySelector('.hmark-animals')!.textContent)).toEqual(['Southern Resident', 'Humpback whale']);
+    expect(lines.map(l => l.querySelector('.hmark-animals')!.textContent)).toEqual(['Killer whale: Southern Resident', 'Humpback whale']);
     expect(lines.map(l => l.querySelector('.hmark-clock')!.textContent)).toEqual(['04:00–05:00', '06:00–06:10']);
+  });
+
+  test('says nothing of earlier stretches', () => {
+    expect(draw().element.textContent).not.toMatch(/earlier/);
   });
 
   test('a line with no confirmed detection is drawn unconfirmed, with its text at full strength', () => {
@@ -168,16 +172,33 @@ describe('a hydrophone\'s mark', () => {
     expect(unconfirmed!.getAttribute('style')).not.toMatch(/opacity/);
   });
 
-  test('says how many are unconfirmed, and how long ago on the current day', () => {
-    const {element} = draw();
-    expect(element.querySelector('.hmark-meta')!.textContent).toBe('2 unconfirmed');
-    expect(element.querySelector('.hmark-foot')!.textContent).toBe('Heard 2 min ago');
+  test('the number of unconfirmed detections is a small badge on the line', () => {
+    const badges = [...draw().element.querySelectorAll('.hmark-badge')];
+    expect(badges.map(b => b.textContent)).toEqual(['2', '1']);
   });
 
-  test('selecting a line opens its latest stretch', () => {
+  test('a line with every detection confirmed has no badge', () => {
+    const element = document.createElement('div');
+    const all = {...killer, confirmed: 3};
+    renderMark(element, {name: 'Andrews Bay', lines: markLines({...day, stretches: [all]}, 'feed_A', names), latest: all, lastHeardMs: null, nowMs: 0, names, focused: null}, () => {});
+    expect(element.querySelector('.hmark-badge')).toBeNull();
+  });
+
+  test('says how long ago on the current day, in the head, and not on another', () => {
+    expect(draw().element.querySelector('.hmark-heard')!.textContent).toBe('heard 2 min ago');
+    expect(draw(null, null).element.querySelector('.hmark-heard')).toBeNull();
+  });
+
+  test('the whole label is one button, which opens the stretch heard most recently', () => {
     const {element, opened} = draw();
-    element.querySelectorAll<HTMLButtonElement>('.hmark-line')[1]!.click();
+    expect(element.querySelectorAll('button')).toHaveLength(1);
+    element.querySelector('button')!.click();
     expect(opened).toEqual([humpback]);
+  });
+
+  test('the button is described as a whole for a screen reader', () => {
+    expect(draw().element.querySelector('button')!.getAttribute('aria-label'))
+      .toBe('Andrews Bay: Killer whale: Southern Resident 04:00–05:00, 2 unconfirmed; Humpback whale 06:00–06:10, 1 unconfirmed, none confirmed. Opens the latest stretch.');
   });
 
   test('the line of the open stretch\'s species shows as selected', () => {
@@ -186,6 +207,6 @@ describe('a hydrophone\'s mark', () => {
   });
 
   test('a line is described for a screen reader', () => {
-    expect(lineDescription(markLines(day, 'feed_A', names)[1]!)).toBe('Humpback whale 06:00–06:10, unconfirmed');
+    expect(lineDescription(markLines(day, 'feed_A', names)[1]!)).toBe('Humpback whale 06:00–06:10, 1 unconfirmed, none confirmed');
   });
 });

@@ -15,7 +15,7 @@ import './obs-summary.ts';
 import { addImages, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HEARING_RING_COLOUR, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, type SourceId } from './style.ts';
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
-import { atHydrophone, markLines, lastHeardMs, type Names } from './stretches.ts';
+import { atHydrophone, latestStretch, markLines, lastHeardMs, type Names } from './stretches.ts';
 import { daySegments, imputedPositions, placeInSegment, segment2travelLine, travelArrows, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
@@ -589,10 +589,10 @@ user-location-control.inactive svg { color: var(--color-text); }
     this.#drawMarks();
   }
 
-  /** The newest stretch on the first line of the mark of the hydrophone at a point, if it has a mark. */
+  /** The stretch heard most recently at the hydrophone at a point, if it has a mark. */
   #markedAt([lon, lat]: [number, number]): Stretch | undefined {
     const hydrophone = this.#stretchDay.hydrophones.find(h => atHydrophone({location: {lon, lat}}, h));
-    return hydrophone ? markLines(this.#stretchDay, hydrophone.id, this.#names)[0]?.stretch : undefined;
+    return hydrophone ? latestStretch(this.#stretchDay, hydrophone.id) : undefined;
   }
 
   #openStretch(stretch: Stretch) {
@@ -621,7 +621,8 @@ user-location-control.inactive svg { color: var(--color-text); }
       }
     for (const hydrophone of day.hydrophones) {
       const lines = markLines(day, hydrophone.id, this.#names);
-      if (!lines.length) continue;
+      const latest = latestStretch(day, hydrophone.id);
+      if (!lines.length || !latest) continue;
       let marker = this.#marks.get(hydrophone.id);
       // On the side away from a neighbour that is to its east, so two that hear the same water
       // (Andrews Bay and Orcasound Lab, 1.3 km apart) have their labels apart.
@@ -640,6 +641,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       renderMark(marker.getElement(), {
         name: hydrophone.name,
         lines,
+        latest,
         lastHeardMs: this.#stretchesAreToday ? lastHeardMs(hydrophone) : null,
         nowMs: now(),
         names: this.#names,

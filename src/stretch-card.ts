@@ -123,9 +123,9 @@ export class StretchCard extends LitElement {
     .strip .axis {
       color: var(--color-text-muted);
       font-family: var(--font-mono);
-      font-size: var(--fs-caption);
+      font-size: var(--fs-mono);
       font-weight: 400;
-      height: 16px;
+      height: 20px;
       position: relative;
     }
     .strip .axis span {

@@ -46,7 +46,7 @@ describe('every style takes its type from src/site.css', () => {
   it.each(sources)('%s names no typeface', file => {
     const text = fs.readFileSync(path.join(process.cwd(), file), 'utf-8');
     const families = [...text.matchAll(/font-family:\s*([^;}]+)/g)].map(m => m[1]!.trim());
-    expect(families.filter(f => f !== 'inherit' && f !== 'var(--font-mono)')).toEqual([]);
+    expect(families.filter(f => f !== 'inherit' && f !== 'var(--font-mono)' && f !== 'var(--font-sans)')).toEqual([]);
   });
 });
 

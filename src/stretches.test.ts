@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { AnimalName } from './catalog.ts';
 import {
-  ago, animalsLabel, axisLabels, findStretch, insertStretches, markLines, parseStretchParam, stretchClock, stretchesWithin, stretchParam,
+  ago, animalsLabel, axisLabels, findStretch, latestStretch, insertStretches, markLines, parseStretchParam, stretchClock, stretchesWithin, stretchParam,
   stripSpan, taxonLabel, taxonParts, type Names,
 } from './stretches.ts';
 import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
@@ -30,7 +30,7 @@ describe('what a stretch is called', () => {
   test('a confirmed ecotype first, the detectors\' unanswered claims after it with a question mark', () => {
     const s = stretch({taxa: {'SSA:0000002': {detections: 30, confirmed: 0}, 'SSA:0000010': {detections: 5, confirmed: 2}}});
     expect(taxonParts(s, names).map(p => p.label)).toEqual(['Southern Resident', "Bigg's"]);
-    expect(animalsLabel(s, names)).toBe("Southern Resident, Bigg's?");
+    expect(animalsLabel(s, names)).toBe("Killer whale: Southern Resident, Bigg's?");
   });
   test('with no ecotype named, the species', () => {
     expect(animalsLabel(stretch({species: 'SSA:0000901', taxa: {'SSA:0000901': {detections: 3, confirmed: 3}}}), names)).toBe('Humpback whale');
@@ -53,9 +53,9 @@ describe('the lines of a hydrophone\'s mark', () => {
     started_at: `2026-11-19T${hour}:00:00+00:00`, ended_at: `2026-11-19T${hour}:30:00+00:00`, detections: 4, confirmed,
   });
 
-  test('one line for each species, speaking for its latest stretch, with those before it counted', () => {
+  test('one line for each species, speaking for its latest stretch, with its unconfirmed detections counted', () => {
     const [line] = markLines(dayOf([killer(10, 1), killer(12, 0), killer(14, 0)]), 'feed_A', names);
-    expect(line).toMatchObject({species: 'SSA:0000900', earlier: 2, unconfirmed: 11, confirmed: true});
+    expect(line).toMatchObject({species: 'SSA:0000900', unconfirmed: 11, confirmed: true});
     expect(line!.stretch.started_at).toBe('2026-11-19T14:00:00+00:00');
   });
   test('confirmed lines first, then the most recently heard, at most three', () => {
@@ -70,6 +70,14 @@ describe('the lines of a hydrophone\'s mark', () => {
   test('another hydrophone\'s stretches are not on the line', () => {
     expect(markLines(dayOf([stretch({hydrophone: 'feed_B'})]), 'feed_A', names)).toEqual([]);
   });
+});
+
+test('the stretch heard most recently at a hydrophone, whatever its species', () => {
+  const a = stretch({started_at: '2026-11-19T10:00:00+00:00', ended_at: '2026-11-19T11:00:00+00:00'});
+  const b = stretch({species: 'SSA:0000901', started_at: '2026-11-19T12:00:00+00:00', ended_at: '2026-11-19T12:30:00+00:00'});
+  const other = stretch({hydrophone: 'feed_B', ended_at: '2026-11-19T20:00:00+00:00'});
+  expect(latestStretch(dayOf([a, b, other]), 'feed_A')).toBe(b);
+  expect(latestStretch(dayOf([]), 'feed_A')).toBeUndefined();
 });
 
 test('how long ago', () => {
@@ -154,11 +162,11 @@ describe('the strip\'s axis', () => {
   });
   test('is labelled on the Pacific clock at a step that suits the span', () => {
     const labelsFor = (from: string, to: string) => axisLabels(t(from), t(to)).map(l => l.label);
-    expect(labelsFor('2026-11-19T11:55:00Z', '2026-11-19T12:05:00Z')).toEqual(['03:56', '03:58', '04:00', '04:02', '04:04']);
-    expect(labelsFor('2026-11-19T11:36:00Z', '2026-11-19T16:24:00Z')).toEqual(['04:00', '05:00', '06:00', '07:00', '08:00']);
-    expect(labelsFor('2026-11-19T00:00:00Z', '2026-11-20T00:00:00Z').length).toBeLessThanOrEqual(5);
+    expect(labelsFor('2026-11-19T11:55:00Z', '2026-11-19T12:05:00Z')).toEqual(['03:55', '04:00', '04:05']);
+    expect(labelsFor('2026-11-19T11:36:00Z', '2026-11-19T16:24:00Z')).toEqual(['04:00', '06:00', '08:00']);
+    expect(labelsFor('2026-11-19T00:00:00Z', '2026-11-20T00:00:00Z').length).toBeLessThanOrEqual(4);
     for (const [from, to] of [['12:00', '12:01'], ['12:00', '12:40'], ['12:00', '23:50']])
-      expect(axisLabels(t(`2026-11-19T${from}:00Z`), t(`2026-11-19T${to}:00Z`)).length).toBeLessThanOrEqual(5);
+      expect(axisLabels(t(`2026-11-19T${from}:00Z`), t(`2026-11-19T${to}:00Z`)).length).toBeLessThanOrEqual(4);
   });
   test('names a tick\'s taxon as a row is named', () => {
     const species = {'SSA:0000010': 'SSA:0000900', 'SSA:0000900': 'SSA:0000900', 'SSA:0000934': 'SSA:0000934'};
