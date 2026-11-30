@@ -1011,7 +1011,7 @@ export default class SalishSea extends LitElement {
   #resolveStretchLink() {
     const link = this.stretchLink;
     if (!link || this.#stretchesFor !== this.date) return;
-    const hydrophone = this.stretchDay.hydrophones.find(h => h.id === link.hydrophone);
+    const hydrophone = this.stretchDay.hydrophones.find(h => h.slug === link.hydrophone);
     const found = findStretch(this.stretchDay, link);
     if (!found) {
       reportError(this, hydrophone
@@ -1031,8 +1031,10 @@ export default class SalishSea extends LitElement {
   #onFocusStretch = (evt: Event) => {
     const stretch = (evt as CustomEvent<Stretch>).detail;
     this.focusedOccurrenceId = null;
-    this.stretchLink = {hydrophone: stretch.hydrophone, species: stretch.species, at: Math.ceil(Date.parse(stretch.started_at) / 1000)};
-    setQueryParams({[STRETCH_PARAM]: stretchParam(stretch)}, {remove: ['o']});
+    const hydrophone = this.stretchDay.hydrophones.find(h => h.id === stretch.hydrophone);
+    if (!hydrophone) return;
+    this.stretchLink = parseStretchParam(stretchParam(stretch, hydrophone));
+    setQueryParams({[STRETCH_PARAM]: stretchParam(stretch, hydrophone)}, {remove: ['o']});
   };
 
   /**

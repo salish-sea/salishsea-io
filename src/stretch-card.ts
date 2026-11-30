@@ -1,14 +1,13 @@
 import { css, html, LitElement, nothing, svg, type PropertyValues } from 'lit';
-import { customElement, property, state } from 'lit/decorators.js';
+import { customElement, property } from 'lit/decorators.js';
 import { Temporal } from 'temporal-polyfill';
 import { linkStyles } from './icons.ts';
-import { hydrophoneUrls } from './hydrophone-links.ts';
 import { observedClock, OBSERVATION_TIME_ZONE } from './constants.ts';
 import {
-  BOUT_ALPHA, CETACEA, hydrophoneBouts, speciesColour, speciesName, stretchClock, taxonParts,
-  type Names, type StripBout,
+  BOUT_ALPHA, CETACEA, speciesColour, speciesName, stretchClock, taxonParts,
+  type Names,
 } from './stretches.ts';
-import type { Occurrence, Stretch, StretchDay, StretchHydrophone } from './types.ts';
+import type { Occurrence, Stretch, StretchBout, StretchDay, StretchHydrophone } from './types.ts';
 
 /** The width of a strip's track in its own units; the SVG stretches it to the card. */
 const TRACK_W = 1000;
@@ -200,11 +199,16 @@ export class StretchCard extends LitElement {
       position: absolute;
       top: 0;
     }
-    .strip .band .stretch {
-      background: color-mix(in srgb, var(--color-primary) 18%, transparent);
-      border-left: 1px solid var(--color-primary);
-      border-right: 1px solid var(--color-primary);
-      min-width: 2px;
+    /* The stretch on its species' row, and the detections counted on it that lie in other rows. */
+    svg .stretch {
+      fill: color-mix(in srgb, var(--color-primary) 22%, transparent);
+      stroke: var(--color-primary);
+      stroke-width: 1px;
+      vector-effect: non-scaling-stroke;
+    }
+    svg rect.own {
+      stroke: var(--color-primary);
+      stroke-width: 1.5px;
     }
     .strip .band .not-yet {
       background: var(--color-surface-subtle);
@@ -256,13 +260,6 @@ export class StretchCard extends LitElement {
   @property({attribute: false}) nowMs: number | null = null;
   @property({type: Boolean, reflect: true}) focused = false;
 
-  @state() private listenUrl: string | null = null;
-
-  protected willUpdate(changed: PropertyValues<this>): void {
-    if (changed.has('stretch'))
-      hydrophoneUrls().then(urls => { this.listenUrl = urls.get(this.stretch.hydrophone) ?? null; }, () => { /* no link */ });
-  }
-
   protected updated(changed: PropertyValues<this>): void {
     // Optional because jsdom, which the tests run in, has no scrollIntoView; every browser does.
     if (changed.has('focused') && this.focused)
@@ -281,6 +278,7 @@ export class StretchCard extends LitElement {
     const others = hydrophone.overlaps.flatMap(id => day.hydrophones.filter(h => h.id === id));
     const counts = `${stretch.detections} detection${stretch.detections === 1 ? '' : 's'}`
       + (stretch.confirmed ? `, ${stretch.confirmed} confirmed` : ', none confirmed yet');
+    const whale = stretch.whale_only.detections;
     return html`
       <header>
         <span class="dot ${unconfirmed ? 'unconfirmed' : ''}"
@@ -292,8 +290,8 @@ export class StretchCard extends LitElement {
       ${ecotypes.length ? html`<ul class="taxa">${ecotypes.map(part => html`
         <li class=${part.confirmed ? '' : 'claim'} title=${`${part.detections} detections, ${part.confirmed} confirmed`}>${
           part.confirmed ? part.label : `${part.label}?`}<span class="support">${part.detections}</span></li>`)}</ul>` : nothing}
-      <p class="counts">${counts}${stretch.whale_only
-        ? html`, and also ${stretch.whale_only} listener detection${stretch.whale_only === 1 ? '' : 's'} within 30 minutes` : nothing}.</p>
+      <p class="counts">${counts}${whale
+        ? html`, and also ${whale} detection${whale === 1 ? '' : 's'} of a whale, species not known, within 30 minutes` : nothing}.</p>
       ${bouts.length ? html`<h4>Bouts it overlaps</h4><ul class="bouts">${bouts.map(bout => html`
         <li><button type="button" @click=${() => this.focusBout(bout)}>${observedClock(bout.observed_at)}${
           bout.observed_until ? `–${observedClock(bout.observed_until)}` : ''} ${bout.body || speciesName(this.names, bout.taxon.entity_id ?? CETACEA)}</button>${
@@ -302,7 +300,7 @@ export class StretchCard extends LitElement {
       ${this.strip(hydrophone, stretch)}
       ${others.map(other => html`<p class="strip-name">${other.name}, which hears the same water</p>${this.strip(other, null)}`)}
       ${this.key(colour)}
-      ${this.listenUrl ? html`<a class="listen" href=${this.listenUrl} target="_blank" rel="noopener">Listen at ${hydrophone.name} on Orcasound</a>` : nothing}
+      <a class="listen" href=${`https://live.orcasound.net/listen/${hydrophone.slug}`} target="_blank" rel="noopener">Listen at ${hydrophone.name} on Orcasound</a>
     `;
   }
 
@@ -316,13 +314,17 @@ export class StretchCard extends LitElement {
     const span = endMs - startMs;
     const x = (ms: number) => Math.max(0, Math.min(TRACK_W, (ms - startMs) / span * TRACK_W));
     const pct = (ms: number) => `${Math.max(0, Math.min(1, (ms - startMs) / span)) * 100}%`;
-    const bouts = hydrophoneBouts(this.day, hydrophone, this.occurrences);
+    const bouts = hydrophone.bouts;
+    const own = highlight ? this.day.stretches.indexOf(highlight) : -1;
     const perSpecies = new Map<string, number>();
     for (const [, taxon] of hydrophone.detections) {
       const species = this.day.species[taxon] ?? taxon;
       perSpecies.set(species, (perSpecies.get(species) ?? 0) + 1);
     }
-    for (const bout of bouts) perSpecies.set(bout.species, perSpecies.get(bout.species) ?? 0);
+    for (const bout of bouts) {
+      const species = this.day.species[bout.species] ?? bout.species;
+      perSpecies.set(species, perSpecies.get(species) ?? 0);
+    }
     const rows = [...perSpecies].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([species]) => species);
     const nowShown = this.nowMs !== null && this.nowMs >= startMs && this.nowMs < endMs;
     return html`<div class="strip" role="img" aria-label=${this.stripSummary(hydrophone, rows)}>
@@ -331,8 +333,6 @@ export class StretchCard extends LitElement {
         html`<span style="left: ${at * 100}%">${String(hour % 24).padStart(2, '0')}</span>`)}</div>
       <div class="band" style="grid-row: 2 / span ${Math.max(1, rows.length)}">
         ${hours.slice(1, -1).map(({at}) => html`<div class="grid" style="left: ${at * 100}%"></div>`)}
-        ${highlight ? html`<div class="stretch" style="left: ${pct(Date.parse(highlight.started_at))}; width: calc(${
-          pct(Date.parse(highlight.ended_at))} - ${pct(Date.parse(highlight.started_at))})"></div>` : nothing}
         ${nowShown ? html`<div class="not-yet" style="left: ${pct(this.nowMs!)}"></div>` : nothing}
       </div>
       ${rows.map((species, i) => {
@@ -341,19 +341,21 @@ export class StretchCard extends LitElement {
         return html`
           <span class="label" style="grid-column: 1; grid-row: ${i + 2}">${speciesName(this.names, species)}</span>
           <svg viewBox="0 0 ${TRACK_W} ${ROW_H}" preserveAspectRatio="none" style="grid-column: 2; grid-row: ${i + 2}" aria-hidden="true">
-            ${bouts.filter(b => b.species === species).map(b => this.boutSpan(b, colour, x))}
-            ${mine.map(([at, , confirmed]) => confirmed
-              ? svg`<rect x=${x(at * 1000) - TICK_W / 2} y="1" width=${TICK_W} height="10" fill=${colour}></rect>`
-              : svg`<rect x=${x(at * 1000) - TICK_W / 2} y="1.5" width=${TICK_W} height="9" fill="#ffffff" stroke=${colour} stroke-width="1" vector-effect="non-scaling-stroke"></rect>`)}
+            ${highlight && highlight.species === species ? svg`<rect class="stretch" x=${x(Date.parse(highlight.started_at)) - TICK_W} y="0" width=${x(Date.parse(highlight.ended_at)) - x(Date.parse(highlight.started_at)) + 2 * TICK_W} height=${ROW_H}></rect>` : nothing}
+            ${bouts.filter(b => (this.day.species[b.species] ?? b.species) === species).map(b => this.boutSpan(b, colour, x))}
+            ${mine.map(([at, , confirmed, index]) => svg`<rect class=${index === own && species !== highlight?.species ? 'own' : ''} x=${x(at * 1000) - TICK_W / 2} y=${confirmed ? 1 : 1.5} width=${TICK_W} height=${confirmed ? 10 : 9}
+              fill=${confirmed ? colour : '#ffffff'} stroke=${confirmed ? 'none' : colour} stroke-width="1" vector-effect="non-scaling-stroke"></rect>`)}
           </svg>`;
       })}
     </div>`;
   }
 
-  private boutSpan(bout: StripBout, colour: string, x: (ms: number) => number) {
-    const from = x(bout.fromMs);
-    return svg`<rect x=${from} y="0" width=${Math.max(TICK_W, x(bout.toMs) - from)} height=${ROW_H} fill=${colour} fill-opacity=${BOUT_ALPHA}></rect>
-      <rect x=${from} y="10" width=${Math.max(TICK_W, x(bout.toMs) - from)} height="2" fill=${colour}></rect>`;
+  private boutSpan(bout: StretchBout, colour: string, x: (ms: number) => number) {
+    const from = x(Date.parse(bout.started_at));
+    // A bout moderators have not closed is as long as it has been so far, so a tick wide.
+    const width = Math.max(TICK_W, (bout.ended_at ? x(Date.parse(bout.ended_at)) : from) - from);
+    return svg`<rect x=${from} y="0" width=${width} height=${ROW_H} fill=${colour} fill-opacity=${BOUT_ALPHA}></rect>
+      <rect x=${from} y="10" width=${width} height="2" fill=${colour}></rect>`;
   }
 
   private stripSummary(hydrophone: StretchHydrophone, rows: string[]): string {
@@ -366,6 +368,7 @@ export class StretchCard extends LitElement {
       <span><svg viewBox="0 0 12 12" aria-hidden="true">${svg`<rect x="4" y="1" width="4" height="10" fill=${colour}></rect>`}</svg>confirmed detection</span>
       <span><svg viewBox="0 0 12 12" aria-hidden="true">${svg`<rect x="4" y="1.5" width="4" height="9" fill="#ffffff" stroke=${colour}></rect>`}</svg>unconfirmed detection</span>
       <span><svg viewBox="0 0 12 12" aria-hidden="true">${svg`<rect x="1" y="0" width="10" height="12" fill=${colour} fill-opacity=${BOUT_ALPHA}></rect><rect x="1" y="10" width="10" height="2" fill=${colour}></rect>`}</svg>bout</span>
+      <span><svg viewBox="0 0 12 12" aria-hidden="true"><rect class="stretch" x="0" y="0" width="12" height="12"></rect></svg>this stretch</span>
     </p>`;
   }
 }

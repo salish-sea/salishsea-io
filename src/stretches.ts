@@ -8,7 +8,7 @@
 import { observedClock, type Extent } from './constants.ts';
 import type { AnimalName } from './catalog.ts';
 import { GROUPS, taxonGroup } from './symbology.ts';
-import type { Occurrence, Stretch, StretchDay, StretchHydrophone } from './types.ts';
+import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
 
 /** Cetacea, the "species" of a detection that claims only a whale (src/types.ts's `Stretch`). */
 export const CETACEA = 'SSA:0000934';
@@ -156,37 +156,39 @@ export function ago(thenMs: number, nowMs: number): string {
 /** The query parameter a link to a stretch uses (`h`, for the hydrophone it names). */
 export const STRETCH_PARAM = 'h';
 
-/** What a link to a stretch names: a hydrophone, a species, and a moment, in epoch seconds. */
+/** What a link to a stretch names: a hydrophone's slug, a species, and a moment in epoch seconds. */
 export type StretchLink = {hydrophone: string, species: string, at: number};
 
 /**
- * The link's value: `<orcasite feed id>.<register number of the species>.<epoch seconds>`,
- * as in `feed_02y0cKla21bfTG7d8DQgPl.0000901.1763581200`, beside the page's `d=` day.
+ * The link's value: `<hydrophone's slug>.<register number of the species>.<epoch seconds>`,
+ * as in `andrews-bay.0000901.1795111360`, beside the page's `d=` day.
  *
  * Why this form: a stretch has no lasting identity, since it grows, merges and splits
  * (decision 125), so the link names only things that last, a hydrophone, a species and a
- * moment. The moment is the stretch's first detection (rounded up to a whole second, so it
- * is not before it): later detections extend a stretch at either end without moving that
- * moment out of it, which is the commonest way a stretch changes. The species is the
- * register's seven-digit number as `s=` has them (`SSA:0000901` is `0000901`), because
- * `:` would be written `%3A`. The separator is `.`, which neither an orcasite id nor a
- * number contains. It is not `o=`, which names an occurrence in the id index, nor `s=`,
- * the subject in the sidebar, and a stretch is neither.
+ * moment. The hydrophone is its slug, the name its page on live.orcasound.net has, which a
+ * person can read and which the file gives. The moment is the stretch's first detection:
+ * later detections extend a stretch at either end without moving that moment out of it,
+ * which is the commonest way a stretch changes. The species is the register's seven-digit
+ * number as `s=` has them (`SSA:0000901` is `0000901`), because `:` would be written `%3A`.
+ * The separator is `.`, which neither a slug nor a number contains. It is not `o=`, which
+ * names an occurrence in the id index, nor `s=`, the subject in the sidebar: a stretch is
+ * neither.
  */
-export function stretchParam(stretch: Pick<Stretch, 'hydrophone' | 'species' | 'started_at'>): string {
+export function stretchParam(stretch: Pick<Stretch, 'species' | 'started_at'>, hydrophone: Pick<StretchHydrophone, 'slug'>): string {
   const at = Math.ceil(Date.parse(stretch.started_at) / 1000);
-  return `${stretch.hydrophone}.${stretch.species.replace(/^SSA:/, '')}.${at}`;
+  return `${hydrophone.slug}.${stretch.species.replace(/^SSA:/, '')}.${at}`;
 }
 
 export function parseStretchParam(value: string | null): StretchLink | null {
-  const match = value?.match(/^(feed_[A-Za-z0-9]+)\.(\d{7})\.(\d+)$/);
+  const match = value?.match(/^([a-z0-9][a-z0-9-]*)\.(\d{7})\.(\d+)$/);
   return match ? {hydrophone: match[1]!, species: `SSA:${match[2]}`, at: Number(match[3])} : null;
 }
 
 /** The stretch a link names: the species' stretch at that hydrophone that contains the moment, or undefined. */
 export function findStretch(day: StretchDay, {hydrophone, species, at}: StretchLink): Stretch | undefined {
+  const id = day.hydrophones.find(h => h.slug === hydrophone)?.id;
   const ms = at * 1000;
-  return day.stretches.find(s => s.hydrophone === hydrophone && s.species === species
+  return id === undefined ? undefined : day.stretches.find(s => s.hydrophone === id && s.species === species
     && Date.parse(s.started_at) <= ms && ms <= Date.parse(s.ended_at));
 }
 
@@ -194,15 +196,25 @@ export function findStretch(day: StretchDay, {hydrophone, species, at}: StretchL
 // In the day
 // ---------------------------------------------------------------------------
 
-/** The day's stretches inside the region, as the day's occurrences are: by their hydrophone's position. */
+/**
+ * The day's stretches inside the region, as the day's occurrences are: by their hydrophone's
+ * position. A tick names its stretch by its place in the list, so the ticks are renumbered
+ * for the shorter list; a tick's stretch is always at its own hydrophone, so it is kept.
+ */
 export function stretchesWithin(day: StretchDay, extent: Extent | null): StretchDay {
   if (!extent) return day;
   const [minx, miny, maxx, maxy] = extent;
   const hydrophones = day.hydrophones.filter(({location: {lon, lat}}) => lon >= minx && lon <= maxx && lat >= miny && lat <= maxy);
   const kept = new Set(hydrophones.map(h => h.id));
+  const renumbered = new Map<number, number>();
+  const stretches = day.stretches.filter((s, i) => kept.has(s.hydrophone) && renumbered.set(i, renumbered.size));
   return {
-    hydrophones: hydrophones.map(h => ({...h, overlaps: h.overlaps.filter(id => kept.has(id))})),
-    stretches: day.stretches.filter(s => kept.has(s.hydrophone)),
+    hydrophones: hydrophones.map(h => ({
+      ...h,
+      overlaps: h.overlaps.filter(id => kept.has(id)),
+      detections: h.detections.map(([at, taxon, confirmed, stretch]) => [at, taxon, confirmed, renumbered.get(stretch)!]),
+    })),
+    stretches,
     species: day.species,
   };
 }
@@ -224,26 +236,8 @@ export function insertStretches<T extends {ms: number}>(items: readonly T[], str
   return merged;
 }
 
-/** Whether a located thing is at a hydrophone: Orcasound places a bout exactly at its hydrophone, which this allows a rounding of. */
+/** Whether a located thing is at a hydrophone: Orcasound places a bout exactly at its hydrophone, which this allows a rounding of; for the map's ring of a bout, which the hydrophone's ring stands for. */
 export function atHydrophone({location}: {location: {lon: number | null, lat: number | null}}, hydrophone: Pick<StretchHydrophone, 'location'>): boolean {
   return location.lon !== null && location.lat !== null
     && Math.abs(location.lon - hydrophone.location.lon) < 1e-4 && Math.abs(location.lat - hydrophone.location.lat) < 1e-4;
-}
-
-/** A bout at a hydrophone, for the strip of its day: the span of a moderator's, in one species. */
-export type StripBout = {id: string, species: string, fromMs: number, toMs: number};
-
-/**
- * The day's bouts at a hydrophone: Orcasound's occurrences at its position. The file names
- * a stretch's bouts by id, but a strip draws every bout at the hydrophone, which the file
- * leaves to the day's occurrences. A bout's species is its taxon's (053).
- */
-export function hydrophoneBouts(day: StretchDay, hydrophone: StretchHydrophone, occurrences: readonly Occurrence[]): StripBout[] {
-  return occurrences
-    .filter(o => o.provider_slug === 'orcasound' && atHydrophone(o, hydrophone))
-    .map(o => {
-      const taxon = o.taxon.entity_id ?? CETACEA;
-      const fromMs = Date.parse(o.observed_at);
-      return {id: o.id, species: day.species[taxon] ?? taxon, fromMs, toMs: o.observed_until ? Date.parse(o.observed_until) : fromMs};
-    });
 }
