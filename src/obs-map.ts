@@ -632,7 +632,7 @@ user-location-control.inactive svg { color: var(--color-text); }
         // The map would take a press on a label as a press on the map.
         for (const type of ['click', 'dblclick', 'mousedown', 'pointerdown', 'touchstart'])
           element.addEventListener(type, event => event.stopPropagation());
-        marker = new Marker({element, anchor: eastNeighbour ? 'top-right' : 'top-left', offset: [eastNeighbour ? -12 : 12, -8]})
+        marker = new Marker({element, anchor: eastNeighbour ? 'top-right' : 'top-left', offset: [eastNeighbour ? -12 : 12, 12]})
           .setLngLat([hydrophone.location.lon, hydrophone.location.lat])
           .addTo(map);
         this.#marks.set(hydrophone.id, marker);
