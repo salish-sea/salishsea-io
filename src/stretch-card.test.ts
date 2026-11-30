@@ -47,7 +47,8 @@ async function mount(stretch: Stretch, forDay = day) {
 }
 afterEach(() => { document.body.innerHTML = ''; });
 
-const ticks = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('.tick')];
+/** One per detection: a confirmed bar, or an unconfirmed one's edge. */
+const ticks = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('.tick.confirmed, .tick.edge')];
 
 describe('a stretch\'s card', () => {
   test('says the species, the clock, the hydrophone, the ecotypes with counts and how many are confirmed', async () => {
@@ -77,16 +78,30 @@ describe('a stretch\'s card', () => {
     const strip = root.querySelector('.strip')!;
     expect([...strip.querySelectorAll('.label')].map(l => l.textContent)).toEqual(['Southern Resident', 'Whale']);
     // Three of the ecotype's and one whale; the humpback stretch's detection is not on it.
-    expect(strip.querySelectorAll('.track')[0]!.querySelectorAll('.tick')).toHaveLength(3);
-    expect(strip.querySelectorAll('.track')[1]!.querySelectorAll('.tick')).toHaveLength(1);
+    expect(ticks(strip.querySelectorAll('.track')[0]!)).toHaveLength(3);
+    expect(ticks(strip.querySelectorAll('.track')[1]!)).toHaveLength(1);
   });
 
-  test('draws confirmed detections as solid bars and unconfirmed ones as outlined bars, the solid over the outlined', async () => {
+  test('draws unconfirmed edges, then their white interiors over them, then the confirmed bars over all', async () => {
     const track = (await mount(killer)).shadowRoot!.querySelector('.strip .track')!;
-    const classes = ticks(track).map(d => d.classList.contains('confirmed') ? 'confirmed' : 'unconfirmed');
-    // Drawn in DOM order, so the later is on top: outlined first, then solid.
-    expect(classes).toEqual(['unconfirmed', 'unconfirmed', 'confirmed']);
-    expect(ticks(track)[2]!.style.backgroundColor).not.toBe('');
+    const order = [...track.querySelectorAll('.tick')].map(t => t.classList.contains('edge') ? 'edge' : t.classList.contains('interior') ? 'interior' : 'confirmed');
+    // Later in the document is drawn over: so overlapping unconfirmed bars merge into one outlined block.
+    expect(order).toEqual(['edge', 'edge', 'interior', 'interior', 'confirmed']);
+    const confirmed = track.querySelector<HTMLElement>('.tick.confirmed')!;
+    expect(confirmed.style.backgroundColor).not.toBe('');
+  });
+
+  test('an interior is inset from its edge, at the same place', async () => {
+    const track = (await mount(killer)).shadowRoot!.querySelector('.strip .track')!;
+    const edges = [...track.querySelectorAll<HTMLElement>('.tick.edge')].map(e => e.style.left);
+    const interiors = [...track.querySelectorAll<HTMLElement>('.tick.interior')].map(e => e.style.left);
+    expect(interiors).toEqual(edges);
+  });
+
+  test('a label near either end of the axis is set so as to stay inside the card', async () => {
+    const labels = [...(await mount(killer)).shadowRoot!.querySelectorAll('.axis span')];
+    // 03:52 to 05:28, so 04:00 lies in the first tenth.
+    expect(labels.map(l => [l.textContent, l.className])).toEqual([['04:00', 'start'], ['04:30', ''], ['05:00', '']]);
   });
 
   test('the axis is the stretch\'s own time with a margin, labelled on the Pacific clock', async () => {

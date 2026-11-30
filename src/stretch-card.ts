@@ -132,6 +132,13 @@ export class StretchCard extends LitElement {
       position: absolute;
       transform: translateX(-50%);
     }
+    /* A label near either end stays inside the card. */
+    .strip .axis span.start {
+      transform: none;
+    }
+    .strip .axis span.end {
+      transform: translateX(-100%);
+    }
     /* Behind the rows of a hydrophone: the lines of the axis, and where the stretch itself lies. */
     .strip .band {
       grid-column: 2;
@@ -167,6 +174,21 @@ export class StretchCard extends LitElement {
     }
     .tick.unconfirmed {
       background: var(--color-surface);
+    }
+    /* In a track an unconfirmed detection is two layers: every bar's edge, then every bar's
+       white interior, inset by the edge's width, over them all. So bars that overlap merge into
+       one outlined block, whose inner edges the interiors erase, and a run of unconfirmed
+       detections doesn't stack its edges into a block that looks solid. */
+    .tick.edge {
+      background: var(--species-color);
+      border: 0;
+    }
+    .tick.interior {
+      background: var(--color-surface);
+      border: 0;
+      height: 14px;
+      margin: -7px 0 0 calc(-4px / 2);
+      width: 4px;
     }
     .strip-name {
       color: var(--color-text-secondary);
@@ -265,7 +287,7 @@ export class StretchCard extends LitElement {
     const rows = [...perTaxon].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
     const labels = axisLabels(startMs, endMs);
     return html`<div class="strip" role="img" aria-label=${`${hydrophone.name}: ${ticks.length} detections`}>
-      ${axis ? html`<span></span><div class="axis">${labels.map(({ms, label}) => html`<span style="left: ${at(ms)}">${label}</span>`)}</div>` : nothing}
+      ${axis ? html`<span></span><div class="axis">${labels.map(({ms, label}) => html`<span class=${(ms - startMs) / (endMs - startMs) > 0.9 ? 'end' : (ms - startMs) / (endMs - startMs) < 0.1 ? 'start' : ''} style="left: ${at(ms)}">${label}</span>`)}</div>` : nothing}
       <div class="band" style="grid-row: ${axis ? 2 : 1} / span ${rows.length}">
         ${labels.map(({ms}) => html`<div class="grid" style="left: ${at(ms)}"></div>`)}
         ${highlight ? html`<div class="stretch" style="left: ${at(Date.parse(highlight.started_at))}; width: calc(${
@@ -274,12 +296,16 @@ export class StretchCard extends LitElement {
       ${rows.map(([taxon, mine], i) => {
         const colour = speciesColour(this.names, this.day.species[taxon] ?? taxon);
         const row = (axis ? 2 : 1) + i;
-        // The hollow ones first, so the solid ones are drawn over them.
-        const bars = [...mine.filter(t => !t[2]), ...mine.filter(t => t[2])];
+        const left = (time: number) => `left: ${at(time * 1000)}`;
+        const unconfirmed = mine.filter(t => !t[2]);
+        // Unconfirmed edges, then their interiors over them, then the confirmed over all.
         return html`
           <span class="label" style="grid-column: 1; grid-row: ${row}">${taxonLabel(this.names, this.day.species, taxon)}</span>
-          <div class="track" style="grid-column: 2; grid-row: ${row}; --species-color: ${colour}">${bars.map(([time, , confirmed]) =>
-            html`<span class="tick ${confirmed ? 'confirmed' : 'unconfirmed'}" style="left: ${at(time * 1000)}${confirmed ? `; background-color: ${colour}` : ''}"></span>`)}</div>`;
+          <div class="track" style="grid-column: 2; grid-row: ${row}; --species-color: ${colour}">${[
+            ...unconfirmed.map(([time]) => html`<span class="tick edge unconfirmed" style=${left(time)}></span>`),
+            ...unconfirmed.map(([time]) => html`<span class="tick interior unconfirmed" style=${left(time)}></span>`),
+            ...mine.filter(t => t[2]).map(([time]) => html`<span class="tick confirmed" style="${left(time)}; background-color: ${colour}"></span>`),
+          ]}</div>`;
       })}
     </div>`;
   }
