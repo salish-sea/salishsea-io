@@ -172,16 +172,15 @@ describe('a hydrophone\'s mark', () => {
     expect(unconfirmed!.getAttribute('style')).not.toMatch(/opacity/);
   });
 
-  test('the number of unconfirmed detections is a small badge on the line', () => {
-    const badges = [...draw().element.querySelectorAll('.hmark-badge')];
-    expect(badges.map(b => b.textContent)).toEqual(['2', '1']);
+  test('says nothing of how many detections are unconfirmed: the card has that', () => {
+    const {element} = draw();
+    expect(element.querySelector('.hmark-badge')).toBeNull();
+    expect(element.textContent).not.toMatch(/unconfirmed/);
   });
 
-  test('a line with every detection confirmed has no badge', () => {
-    const element = document.createElement('div');
-    const all = {...killer, confirmed: 3};
-    renderMark(element, {name: 'Andrews Bay', lines: markLines({...day, stretches: [all]}, 'feed_A', names), latest: all, lastHeardMs: null, nowMs: 0, names, focused: null}, () => {});
-    expect(element.querySelector('.hmark-badge')).toBeNull();
+  test('each line has its times in a column of their own, after the animals', () => {
+    for (const line of draw().element.querySelectorAll('.hmark-line'))
+      expect([...line.children].map(c => c.className)).toEqual(['hmark-dot', 'hmark-animals', 'hmark-clock']);
   });
 
   test('says how long ago on the current day, in the head, and not on another', () => {
@@ -198,7 +197,7 @@ describe('a hydrophone\'s mark', () => {
 
   test('the button is described as a whole for a screen reader', () => {
     expect(draw().element.querySelector('button')!.getAttribute('aria-label'))
-      .toBe('Andrews Bay: Killer whale: Southern Resident 04:00–05:00, 2 unconfirmed; Humpback whale 06:00–06:10, 1 unconfirmed, none confirmed. Opens the latest stretch.');
+      .toBe('Andrews Bay: Killer whale: Southern Resident 04:00–05:00; Humpback whale 06:00–06:10, none confirmed. Opens the latest stretch.');
   });
 
   test('the line of the open stretch\'s species shows as selected', () => {
@@ -207,6 +206,6 @@ describe('a hydrophone\'s mark', () => {
   });
 
   test('a line is described for a screen reader', () => {
-    expect(lineDescription(markLines(day, 'feed_A', names)[1]!)).toBe('Humpback whale 06:00–06:10, 1 unconfirmed, none confirmed');
+    expect(lineDescription(markLines(day, 'feed_A', names)[1]!)).toBe('Humpback whale 06:00–06:10, none confirmed');
   });
 });

@@ -17,17 +17,17 @@ export type MarkData = {
   focused: Stretch | null;
 };
 
-/** What one line says, for a screen reader: "Killer whale: Southern Resident? 04:17–07:48, 27 unconfirmed". */
+/** What one line says, for a screen reader: "Killer whale: Southern Resident? 04:17–07:48, none confirmed". */
 export function lineDescription(line: MarkLine): string {
-  const unconfirmed = line.confirmed ? (line.unconfirmed ? `${line.unconfirmed} unconfirmed` : '') : (line.unconfirmed ? `${line.unconfirmed} unconfirmed, none confirmed` : 'none confirmed');
-  return [`${line.animals} ${line.clock}`, unconfirmed].filter(Boolean).join(', ');
+  return `${line.animals} ${line.clock}${line.confirmed ? '' : ', none confirmed'}`;
 }
 
 /**
  * Draw a hydrophone's label into `into`: its name, and a line for each species heard
- * (decision 125) giving the species, its ecotypes and the times of its latest stretch, with
- * a small hollow badge for how many of its detections are unconfirmed. On the current day
- * the head also says how long ago the hydrophone last heard anything.
+ * (decision 125) giving the species, its ecotypes and the times of its latest stretch, the
+ * times in a column of their own so they start at the same place on every line. How many
+ * detections are unconfirmed is on the card, not here. On the current day the head also
+ * says how long ago the hydrophone last heard anything.
  *
  * The whole label is one button, which opens the card of the stretch heard most recently
  * there: a row to touch for each species would be 44px tall (rule 12) and three of them
@@ -50,7 +50,6 @@ export function renderMark(into: HTMLElement, data: MarkData, open: (stretch: St
           <span class="hmark-dot" style="background-color: ${line.confirmed ? colour : '#ffffff'}"></span>
           <span class="hmark-animals">${line.animals}</span>
           <time class="hmark-clock">${line.clock}</time>
-          ${line.unconfirmed ? html`<span class="hmark-badge" title=${`${line.unconfirmed} unconfirmed`}>${line.unconfirmed}</span>` : nothing}
         </span>`;
       })}
     </button>
@@ -62,7 +61,7 @@ export function renderMark(into: HTMLElement, data: MarkData, open: (stretch: St
  * container sets its own face (Helvetica Neue) and a marker inherits it, so the mark names
  * Work Sans through `--font-sans` as the rest of the page does, and sets its text as a
  * sighting's card does: a name in Regular at body2, a time in mono at its own step in the
- * muted grey and the card's Light, the small badge at caption (rules 1 to 6).
+ * muted grey and the card's Light (rules 1 to 6).
  */
 export const markStyles = css`
 .hmark {
@@ -88,8 +87,12 @@ export const markStyles = css`
   border: 0;
   color: inherit;
   cursor: pointer;
-  display: block;
+  /* Three columns, the dot, the animals and the times, which every line shares (a subgrid),
+     so the times begin at the same place down the label. */
+  column-gap: 0.375rem;
+  display: grid;
   font: inherit;
+  grid-template-columns: 0.75rem auto auto;
   padding: 0.25rem 0.5rem;
   text-align: left;
   width: 100%;
@@ -104,6 +107,7 @@ export const markStyles = css`
 .hmark-head {
   align-items: baseline;
   display: flex;
+  grid-column: 1 / -1;
   gap: 0.5rem;
   justify-content: space-between;
 }
@@ -117,13 +121,13 @@ export const markStyles = css`
 }
 .hmark-line {
   align-items: baseline;
-  display: flex;
-  gap: 0.375rem;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
 }
 .hmark-line.selected {
   background: var(--color-primary-tint);
-  margin: 0 -0.5rem;
-  padding: 0 0.5rem;
+  box-shadow: -0.5rem 0 0 var(--color-primary-tint), 0.5rem 0 0 var(--color-primary-tint);
 }
 /* The species' dot, as a report's is drawn (decisions 029, 080): filled when someone has
    confirmed a detection, white inside and edged in its colour when none has. */
@@ -141,7 +145,6 @@ export const markStyles = css`
   box-shadow: 0 0 0 1px var(--color-border-strong);
 }
 .hmark-animals {
-  flex: 1;
   font-weight: 400;
 }
 .hmark-clock {
@@ -149,18 +152,5 @@ export const markStyles = css`
   font-family: var(--font-mono);
   font-size: var(--fs-mono);
   white-space: nowrap;
-}
-/* How many of its detections nobody has confirmed: a small badge, hollow as an unconfirmed dot is. */
-.hmark-badge {
-  background: var(--color-surface);
-  border: 1px solid var(--species-color);
-  border-radius: 999px;
-  color: var(--color-text);
-  font-size: var(--fs-caption);
-  font-weight: 400;
-  line-height: 16px;
-  min-width: 16px;
-  padding: 0 4px;
-  text-align: center;
 }
 `;
