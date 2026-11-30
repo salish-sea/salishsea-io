@@ -26,7 +26,7 @@
 
 *Measured on copies of the Fly machine's mirrors and store; the copies were deleted afterwards. The water mask treats as water the ground that dries at low tide, in cells of about 90 m, so "in water" includes beaches and piers.*
 
-**A named place means within a couple of kilometres of its edge.** Orca Network's reports in Maplify (18,808, tagged `[Orca Network]`, about 3,000 to 5,000 a year since 2022) are placed by its staff by hand. 83% name no place in their text ("Northbound. Surfaced at least 10 times…"): the staff's point is the only position. For the rest, the distance from the staff's point to the first place the text names, measured to the place's edge (an island's outline from the water mask, a water's from the basemap's water regions) rather than its centre:
+**Where the place's extent is counted, a named place means within a couple of kilometres of its edge.** Orca Network's reports in Maplify (18,808, tagged `[Orca Network]`, about 3,000 to 5,000 a year since 2022) are placed by its staff by hand. 83% name no place in their text ("Northbound. Surfaced at least 10 times…"): the staff's point is the only position. For the rest, the distance from the staff's point to the first place the text names, measured to the place's edge (an island's outline from the water mask, a water's from the basemap's water regions) rather than its centre:
 
 | Report names first | Reports | Median distance from the place's edge | Within 5 km |
 |---|---|---|---|
@@ -38,11 +38,11 @@
 | A ferry landing | 132 | 3.8 km | 61% |
 | A town | 119 | 5.8 km | 43% |
 
-Measured to the centre instead, an island's median was 63 km and a water's 9.4 km: the distance measured the feature's size, not the animals' offset. Towns and ferry landings are still measured to a point, for want of an outline. The staff's points are not independent of the reports: they may have read the Facebook thread and know where observers watch from.
+Measured to the centre instead, an island's median was 63 km and a water's 9.4 km: the distance measured the feature's size, not the animals' offset. Headlands, communities, parks, ferry landings and towns are measured to a point, for want of outlines; the edge is measured only for islands and waters, so the wider medians for ferry landings and towns may shrink once they have outlines. The staff's points are not independent of the reports: they may have read the Facebook thread and know where observers watch from.
 
 **People's names get read as places.** 94% of these reports end with the observers' names in parentheses. The place finder the demo uses ([`tools/facebook-demo/places.mjs`](../../tools/facebook-demo/places.mjs)) drops a generic word such as "Island" when matching, so a surname alone matched a place: 445 reports were read as Smith Island and 140 as John Passage. Removing the parentheses cut the share of islands more than 20 km off from 25% to 6%; the table above is after removing them.
 
-**iNaturalist's whale points are about half taken from shore.** Of 21,815 cetacean observations in the mirror, 10,387 are in California and 1,000 or so elsewhere outside the mask (42 to 51.5° N, 122 to 129° W). Of the 10,669 inside it, by distance from land:
+**iNaturalist's whale points with a phone's own fix are about half taken from shore.** Of 21,815 cetacean observations in the mirror, 10,387 are in California and 1,000 or so elsewhere outside the mask (42 to 51.5° N, 122 to 129° W). Of the 10,669 inside it, by distance from land:
 
 | Where the point is | All | Accuracy 65 m or less | No accuracy |
 |---|---|---|---|
