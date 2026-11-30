@@ -25,17 +25,18 @@ const CACHE = new URL('../node_modules/.cache/place-lists/', import.meta.url);
 
 /** fetch, answered from the cache when the list has been fetched before. */
 async function cachedFetch(url: string): Promise<{ok: boolean, status: number, json(): Promise<unknown>}> {
-    const file = new URL(new URL(url).pathname.split("/").at(-1)!, CACHE);
+    const file = new URL(new URL(url).pathname.split('/').at(-1)!, CACHE);
+    const answer = (list: unknown) => ({ok: true, status: 200, json: async () => list});
     try {
-        const text = readFileSync(file, 'utf8');
-        return {ok: true, status: 200, json: async () => JSON.parse(text)};
-    } catch { /* not cached yet */ }
+        return answer(JSON.parse(readFileSync(file, 'utf8')));
+    } catch { /* not cached yet, or a broken copy: fetch it again */ }
     const res = await fetch(url);
     if (!res.ok) return res;
     const text = await res.text();
+    const list: unknown = JSON.parse(text); // a list that doesn't parse fails here and is never cached
     mkdirSync(CACHE, {recursive: true});
     writeFileSync(file, text);
-    return {ok: true, status: 200, json: async () => JSON.parse(text)};
+    return answer(list);
 }
 
 /**
