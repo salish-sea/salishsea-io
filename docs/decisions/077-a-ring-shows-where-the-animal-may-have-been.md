@@ -17,6 +17,8 @@ Both objections are about values that describe the reporter. A bout's hearing ra
 
 **The map draws a ring for a position whose stated uncertainty describes the animal, and for nothing else.** Two sources qualify:
 
+*Amended 2026-11-30 ([decision 124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md)):* the radius we set for Maplify occurrences, and the floor we set for iNaturalist cetacean points, will describe the animal too, but are not drawn until their presentation is settled with pictures. They are several kilometres wide and would surround most of the map's dots.
+
 - **Our own sightings**, whose author can say how far the animal may have been from the point they placed. The form takes it as a distance in metres, and on the map as a ring around the subject with a handle to drag its radius. Empty means not stated. The write API stores it (it used to accept the value and drop it, as Postgres had), and the export carries it as `coordinateUncertaintyInMeters`, which in Darwin Core describes the location of the occurrence, the same sense.
 - **Orcasound bouts**, whose ring is the hydrophone's hearing range.
 
