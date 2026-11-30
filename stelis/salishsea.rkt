@@ -439,9 +439,10 @@
    (make-artifact 'quiet-days 'dir)
    ;; One file per Pacific day with Orcasound detections: the day's stretches, the
    ;; hydrophones that heard them and each detection as a tuple (salishsea decision 125,
-   ;; salish-fizm.4). Beside days/ rather than in it: the day file is a list of occurrences
-   ;; and a detection is not one. Replaced whole each run: build.detections is replaced whole
-   ;; by derive-occurrences and not observed by day, so no run can be told which days moved.
+   ;; salish-fizm.4), and built.json, which says when the task last ran. Beside days/ rather
+   ;; than in it: the day file is a list of occurrences and a detection is not one. Every day is
+   ;; computed each run and only a file that differs is written: build.detections is replaced
+   ;; whole by derive-occurrences and not observed by day, so no run can be told which days moved.
    (make-artifact 'stretches 'dir)
    ;; The calendar's day counts, one file per Pacific month, per region — what
    ;; the occurrence_days RPC returns (decision 056).
@@ -519,6 +520,10 @@
      ;; Derived by derive-occurrences beside the occurrences, and read by nothing yet: no file
      ;; the site serves depends on it.
      (make-artifact 'build.detections 'db-relation)
+   ;; Orcasound's bouts, narrowed to what the stretches read (salish-fizm.4): an occurrence's
+   ;; id, its hydrophone, its taxon and its span. Written with build.detections, whenever the
+   ;; orcasound arm is, so a Maplify or iNaturalist change or a save doesn't rerun stretches.
+   (make-artifact 'build.orcasound_bouts 'db-relation)
      ;; That every Maplify name Postgres resolved still resolves in the register the
      ;; build was given.
      (make-artifact 'maplify-names-hold 'token)
@@ -605,16 +610,26 @@
               #:outputs '(quiet-days)
               #:invoke (snapshot-script "quiet-days.ts"))
    ;; A hydrophone's day as stretches of detections (salishsea decision 125). Reads the
-   ;; detections the derivation writes beside the occurrences, the bouts among those
-   ;; occurrences, the hydrophones' ranges and the register's ancestry, which says what
-   ;; species a taxon is of. Not a manifest input, as the encounters aren't: a failure
-   ;; leaves the cards a build behind and must not hold the map's files back, and a day
-   ;; with no file reads as no stretches.
+   ;; detections and the bouts the derivation writes beside the occurrences (a narrower
+   ;; table than build.occurrences, so a Maplify or iNaturalist change or a save does not
+   ;; rerun it), the hydrophones' ranges, the register's ancestry, which says what species a
+   ;; taxon is of, and the water mask, which the overlap of two hydrophones' ranges is
+   ;; measured on by sea. snapshot-day makes it run at least daily, as the archive does, so
+   ;; that the age of stretches/built.json tells the heartbeat the task is failing (it is
+   ;; not a manifest input: Stelis has no way to order it before the manifest without the
+   ;; manifest waiting on its success, and a failure here must not hold the map's files
+   ;; back). A day with no file is answered with an empty one by the Fly app's Caddy.
    (make-task 'stretches 'transform
-              #:inputs '(build.detections build.occurrences public.hydrophones
-                         register.entities register.ancestor)
+              #:inputs '(build.detections build.orcasound_bouts public.hydrophones
+                         register.entities register.ancestor snapshot-day
+                         water-mask.png water-mask.json)
               #:outputs '(stretches)
-              #:invoke (snapshot-script "stretches.ts"))
+              #:invoke (node-script/code "scripts/read-path/stretches.ts"
+                                 '()
+                                 (list SNAPSHOT-DB
+                                       "--water-mask"
+                                       (path->string water-mask-png)
+                                       (path->string water-mask-json))))
    ;; The region boxes are the map's own, so the files they come from are code.
    (make-task 'calendar 'transform
               #:inputs '(build.occurrences)
@@ -761,7 +776,7 @@
                                '(water-regions.json places-osm.json places-parks.json reference/landmarks.tsv
                                  ;; a Maplify point's accuracy and an iNaturalist cetacean's floor, by distance from land
                                  water-mask.png water-mask.json))
-              #:outputs '(build.occurrences build.detections)
+              #:outputs '(build.occurrences build.detections build.orcasound_bouts)
               #:invoke (node-script/code "scripts/read-path/derive-occurrences.ts"
                                  '()
                                  (append (list* SNAPSHOT-DB DETECTION-MIRRORS)

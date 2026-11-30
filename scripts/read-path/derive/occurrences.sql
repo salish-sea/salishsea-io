@@ -449,6 +449,8 @@ CREATE OR REPLACE TEMP VIEW orcasound_occurrences AS
     GROUP BY bout_id, taxon_entity_id
   )
   SELECT 'orcasound:' || b.id || ':' || tx.taxon_entity_id AS id,
+         -- not in the document: the bouts table (derive-occurrences.ts) names the hydrophone by it
+         b.feed_id AS feed_id,
          'https://live.orcasound.net/bouts/' || b.id AS url,
          'Orcasound moderators at ' || b.feed_name AS attribution,
          b.title AS body,
