@@ -88,7 +88,7 @@ export const markStyles = css`
   cursor: pointer;
   display: grid;
   font-family: inherit;
-  font-size: inherit;
+  font-size: var(--fs-body2);
   grid-template-columns: 0.75rem 1fr auto;
   line-height: inherit;
   min-height: 44px;

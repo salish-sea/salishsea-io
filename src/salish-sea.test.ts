@@ -16,6 +16,13 @@ const occurrenceQuery = vi.hoisted(() => ({
   /** Read the files for real, from whatever the test's fetch stub serves. */
   files: false,
 }));
+/** What the day's stretches file says, when a test doesn't serve the files itself. */
+const stretchQuery = vi.hoisted(() => ({
+  day: null as unknown,
+  error: null as unknown,
+  /** Set to hold the file back, so a test can show the day does not wait for it. */
+  gate: null as Promise<void> | null,
+}));
 const api = vi.hoisted(() => ({
   /** Who GET /api/me (and a sign-in) says is signed in. */
   me: null as unknown,
@@ -37,6 +44,12 @@ vi.mock('./read-path.ts', async (importOriginal) => {
         return rows;
       })();
     }) as typeof actual.fetchDayOccurrences,
+    fetchDayStretches: (async (...args: Parameters<typeof actual.fetchDayStretches>) => {
+      if (occurrenceQuery.files) return actual.fetchDayStretches(...args);
+      if (stretchQuery.gate) await stretchQuery.gate;
+      if (stretchQuery.error) throw stretchQuery.error;
+      return stretchQuery.day ?? actual.NO_STRETCHES;
+    }) as typeof actual.fetchDayStretches,
     findOccurrence: (async (id: string) => {
       if (occurrenceQuery.files) return actual.findOccurrence(id);
       if (occurrenceQuery.single.error) throw occurrenceQuery.single.error;
@@ -97,7 +110,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 }));
 
 import SalishSea from './salish-sea.ts';
-import type { Occurrence } from './types.ts';
+import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
   occurrenceQuery.rows = [];
@@ -105,6 +118,9 @@ beforeEach(() => {
   occurrenceQuery.gate = null;
   occurrenceQuery.single = {data: null, error: null};
   occurrenceQuery.files = false;
+  stretchQuery.day = null;
+  stretchQuery.error = null;
+  stretchQuery.gate = null;
   api.me = null;
   api.own = [];
   captureException.mockClear();
@@ -720,4 +736,64 @@ test('a copy of the page that is never attached asks nothing and reports nothing
   document.createElement('salish-sea');
   await new Promise(resolve => setTimeout(resolve));
   expect(captureException).not.toHaveBeenCalled();
+});
+
+// Decision 125: a hydrophone's stretches of detections come beside the day, as cards in its list.
+const stretchFixture = (): StretchDay => ({
+  species: {'SSA:0000901': 'SSA:0000901'},
+  stretches: [{
+    hydrophone: 'feed_A', species: 'SSA:0000901', started_at: '2024-07-15T18:40:00+00:00', ended_at: '2024-07-15T19:10:00+00:00',
+    detections: 2, confirmed: 1, taxa: {'SSA:0000901': {detections: 2, confirmed: 1}}, whale_only: {detections: 0, confirmed: 0}, bouts: [],
+  }],
+  hydrophones: [{id: 'feed_A', slug: 'andrews-bay', name: 'Andrews Bay', location: {lon: -123.17, lat: 48.55}, hearing_range_m: 5000,
+    overlaps: [], bouts: [], detections: [[Date.parse('2024-07-15T18:40:00Z') / 1000, 'SSA:0000901', 1, 0], [Date.parse('2024-07-15T19:10:00Z') / 1000, 'SSA:0000901', 0, 0]]}],
+});
+const listOf = (el: SalishSea) => [...el.shadowRoot!.querySelectorAll('obs-panel > *')].map(card => card.tagName.toLowerCase());
+
+test('a stretch is a card in the day\'s list, among the sightings by its last detection', async () => {
+  stretchQuery.day = stretchFixture();
+  // Sightings at 18:23 and 19:23 UTC; the stretch ends between them, at 19:10.
+  const el = await mountWithSightings(occurrenceFixture('bbb', '2024-07-15T19:23:00Z'), occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
+  await vi.waitFor(() => expect(listOf(el)).toEqual(['obs-summary', 'stretch-card', 'obs-summary']));
+});
+
+test('the day\'s list and map do not wait for the stretches', async () => {
+  let release!: () => void;
+  stretchQuery.gate = new Promise<void>(resolve => { release = resolve; });
+  stretchQuery.day = stretchFixture();
+  const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
+  expect(listOf(el)).toEqual(['obs-summary']);
+  release();
+  await vi.waitFor(() => expect(listOf(el)).toEqual(['stretch-card', 'obs-summary']));
+});
+
+test('a day with no stretches reads as none, and says nothing', async () => {
+  const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(listOf(el)).toEqual(['obs-summary']);
+  expect(await toastText(el)).toBeNull();
+});
+
+test('a stretches file that fails to load is reported, and the day still shows', async () => {
+  stretchQuery.error = new Error('/read-path/stretches/2024-07-15.json: HTTP 503');
+  const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
+  await vi.waitFor(async () => expect(await toastText(el)).toBe("Couldn't load what the hydrophones heard. The map may be missing it."));
+  expect(listOf(el)).toEqual(['obs-summary']);
+});
+
+test('opening a stretch from the map puts it in the address and focuses its card; a sighting takes the focus back', async () => {
+  const day = stretchFixture();
+  stretchQuery.day = day;
+  const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
+  await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+  el.shadowRoot!.querySelector('obs-map')!.dispatchEvent(new CustomEvent('focus-stretch', {bubbles: true, composed: true, detail: day.stretches[0]}));
+  await el.updateComplete;
+  expect(new URLSearchParams(window.location.search).get('h')).toBe(`andrews-bay.0000901.${Date.parse('2024-07-15T18:40:00Z') / 1000}`);
+  expect(el.shadowRoot!.querySelector('stretch-card')!.classList.contains('focused')).toBe(true);
+
+  el.focusOccurrence(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
+  await el.updateComplete;
+  expect(new URLSearchParams(window.location.search).has('h')).toBe(false);
+  // The sighting's own day was loaded, which has no stretches here.
+  expect(el.shadowRoot!.querySelector('stretch-card.focused')).toBeNull();
 });
