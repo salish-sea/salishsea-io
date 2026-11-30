@@ -554,7 +554,7 @@ describe('the derivations over the fixture', () => {
                 [91005, 'whale_alert', near, phone],
                 [91006, 'whale_alert', far, phone],
                 [91007, 'whale_alert', outside, phone],       // outside the mask: 6000, as we cannot tell
-                [91008, 'acartia', land, phone],              // filed under no collection: none
+                [91008, 'acartia', land, phone],              // filed under no collection: read as the public's phones are, by position
                 [91009, 'acartia', far, phone],
             ];
             const sightings = new DatabaseSync(mirrors.maplify);
@@ -573,11 +573,11 @@ describe('the derivations over the fixture', () => {
                 '91001': [1500, 'staff'], '91002': [1500, 'staff'], '91003': [1500, 'staff'],
                 '91004': [6000, 'near-shore'], '91005': [6000, 'near-shore'], '91006': [1500, 'open-water'],
                 '91007': [6000, 'position-unknown'],
-                '91008': [null, null], '91009': [null, null],
+                '91008': [6000, 'no-collection'], '91009': [1500, 'no-collection'],
             });
             // A partial re-derivation of the Maplify arm reads the mask too
             expect((await deriveOccurrences(snapshot, mirrors, ['maplify_mirror.sightings'], null, null, FIXTURE_MASK)).arms).toEqual(['maplify']);
-            expect(Object.values(await accuracies()).map(([a]) => a)).toEqual([1500, 1500, 1500, 6000, 6000, 1500, 6000, null, null]);
+            expect(Object.values(await accuracies()).map(([a]) => a)).toEqual([1500, 1500, 1500, 6000, 6000, 1500, 6000, 6000, 1500]);
             // The archive carries the occurrence's value, and says which case applied
             const archive = await withDwc(snapshot, mirrors, async conn => Object.fromEntries(
                 (await conn.runAndReadAll(`SELECT "occurrenceID", "coordinateUncertaintyInMeters", "georeferenceProtocol", "georeferenceRemarks"
@@ -590,13 +590,21 @@ describe('the derivations over the fixture', () => {
             expect(archive['91004']).toEqual([6000, protocol, ours + "for a point from a reporter's phone on or near the shore, which is likely the observer's position."]);
             expect(archive['91006']).toEqual([1500, protocol, ours + "for a point from a reporter's phone well out on the water."]);
             expect(archive['91007']).toEqual([6000, protocol, ours + "for a point from a reporter's phone whose distance from the shore we could not tell."]);
-            expect(archive['91008']).toEqual([null, null, null]);
+            expect(archive['91008']).toEqual([6000, protocol, ours + 'for a report that names no collection, so we treat its point as we do one from a reporter\'s phone.']);
+            // every Maplify record states a value and says which case applied, or neither
+            const mismatched = await withDwc(snapshot, mirrors, async conn => (await conn.runAndReadAll(`
+                SELECT "occurrenceID" FROM archive.dwc.occurrences WHERE "occurrenceID" LIKE 'maplify:%'
+                  AND (coalesce("coordinateUncertaintyInMeters", 0) > 0) <> ("georeferenceRemarks" IS NOT NULL)`)).getRows());
+            expect(mismatched).toEqual([]);
+            const stated = await withDwc(snapshot, mirrors, async conn => (await conn.runAndReadAll(`
+                SELECT count(*) FROM archive.dwc.occurrences WHERE "occurrenceID" LIKE 'maplify:%' AND "coordinateUncertaintyInMeters" IS NULL`)).getRows()[0]![0]);
+            expect(Number(stated)).toBe(0);
             // Without the mask, a staff point is as before, and the public's phones have the wide value
             await deriveOccurrences(snapshot, mirrors, null);
             expect(Object.values(await accuracies())).toEqual([
                 [1500, 'staff'], [1500, 'staff'], [1500, 'staff'],
                 [6000, 'position-unknown'], [6000, 'position-unknown'], [6000, 'position-unknown'], [6000, 'position-unknown'],
-                [null, null], [null, null]]);
+                [6000, 'no-collection'], [6000, 'no-collection']]);
         } finally {
             await rm(dir, {recursive: true, force: true});
         }

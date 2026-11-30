@@ -68,7 +68,7 @@ With a phone's own fix (65 m or less), about half were taken at or near the shor
 
 The columns add to 5,988; the other 36 occurrences lie outside the water mask (18 of them from Whale Alert and 11 from Whale Alert (Alaska)). Orca Network's staff put almost none of their points on land, and four in five far from shore, which is where staff placing a point at the animals would put it. More than a quarter of Whale Alert's are on land, a median 105 m from water, on the shoreline, and the mask counts beaches as water, so many of its points close to shore are phones on a beach too. That is why decision 124 gives a point from the public's phones the shore value near land and a point staff placed the same value everywhere (salish-quqf.10).
 
-On six sampled days, a party's consecutive Orca Network reports that share a travel segment were a median 1.7 km apart (67 pairs).
+A party's consecutive Orca Network reports that share a travel segment were a median 1.7 km apart. Measured on 2026-11-30 from the published day files of six days (2026-01-29, 2026-08-04, 2026-08-26, 2026-09-13, 2026-09-27 and 2026-11-22): 67 pairs.
 
 ## What it means for us
 

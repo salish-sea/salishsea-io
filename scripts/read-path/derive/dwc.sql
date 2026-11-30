@@ -183,7 +183,7 @@ CREATE OR REPLACE TEMP VIEW dwc_maplify_occurrences AS
          round(s.location_lon, 6) AS "decimalLongitude",
          'WGS84' AS "geodeticDatum",
          -- SalishSea.io's estimate, the occurrence's own `accuracy` (never zero), by who placed
-         -- the point and where it is; none for a report filed under no collection
+         -- the point and where it is, for every Maplify record
          -- (decision 124, salish-quqf.10; data/README.md says how it was chosen)
          nullif(loc.accuracy, 0) AS "coordinateUncertaintyInMeters",
          s.number_sighted AS "individualCount",
@@ -214,7 +214,8 @@ CREATE OR REPLACE TEMP VIEW dwc_maplify_occurrences AS
                         WHEN 'staff' THEN 'for a point ' || c_coll.name || '''s staff placed.'
                         WHEN 'near-shore' THEN 'for a point from a reporter''s phone on or near the shore, which is likely the observer''s position.'
                         WHEN 'open-water' THEN 'for a point from a reporter''s phone well out on the water.'
-                        ELSE 'for a point from a reporter''s phone whose distance from the shore we could not tell.' END
+                        WHEN 'position-unknown' THEN 'for a point from a reporter''s phone whose distance from the shore we could not tell.'
+                        WHEN 'no-collection' THEN 'for a report that names no collection, so we treat its point as we do one from a reporter''s phone.' END
               END AS "georeferenceRemarks"
   FROM archive.maplify.sightings s
   LEFT JOIN occurrence_locality loc ON loc.id = 'maplify:' || s.source || ':' || CAST(s.id AS VARCHAR)

@@ -83,18 +83,22 @@ export type Placement = 'staff' | 'public';
  * - `staff`: placed by the reporting organization's staff.
  * - `near-shore`: from the public's phones, on land or in water within NEAR_LAND_M of land.
  * - `open-water`: from the public's phones, in water farther out.
+ * - `no-collection`: a report filed under no collection, whose point we read by position as for
+ *   the public's phones, since we don't know who placed it. Recorded whatever the position.
  * - `position-unknown`: from the public's phones, where we cannot tell how far from land
  *   the point is: outside the water mask's range, or the build has no water mask.
  */
-export type AccuracyBasis = 'staff' | 'near-shore' | 'open-water' | 'position-unknown';
+export type AccuracyBasis = 'staff' | 'near-shore' | 'open-water' | 'position-unknown' | 'no-collection';
 
-/** The uncertainty of a Maplify point and why, or null for a report filed under no collection. */
+/** The uncertainty of a Maplify point and why, for a report filed under no collection too: we don't know who placed its point, so it is read as a public's phone's is. */
 export function maplifyUncertainty(placement: Placement | null, grid: WaterGrid | null,
-    lon: number, lat: number): {metres: number, basis: AccuracyBasis} | null {
-    if (placement === null) return null;
+    lon: number, lat: number): {metres: number, basis: AccuracyBasis} {
     if (placement === 'staff') return {metres: STAFF_PLACED_M, basis: 'staff'};
     // The public's phones. Where we cannot tell the point's distance from land, the wide value:
     // the point is most likely the observer's, and claiming less would be unearned.
     const byPosition = grid === null ? null : uncertaintyByPosition(grid, lon, lat);
-    return byPosition ?? {metres: NEAR_SHORE_FLOOR_M, basis: 'position-unknown'};
+    const found = byPosition ?? {metres: NEAR_SHORE_FLOOR_M, basis: 'position-unknown' as const};
+    // We don't know who placed a point filed under no collection (about a third are on land, and
+    // the archive already labels them Whale Alert (Global)), so the cautious rule applies.
+    return placement === null ? {metres: found.metres, basis: 'no-collection'} : found;
 }

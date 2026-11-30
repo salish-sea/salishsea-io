@@ -32,7 +32,7 @@ Curators' corrections and the review interface follow in phase 1 when they can b
 
 - **A point the reporting organization's staff placed at the animals** (Orca Network, Cascadia Research Collective and the small groups): 1,500 m, wherever the point is and whatever the taxon. This is Peter's judgement that Orca Network's staff place points with good judgement and context. It is not a measurement. The 5,000 m it replaces came from how far their points sit from a place the report's text names, which is not their error, and in central Puget Sound a 5 km circle reaches both shores.
 - **A point from the public's phones** (Whale Alert, Whale Alert (Global) and Whale Alert (Alaska)): by the point's position, by the function an iNaturalist cetacean uses, so there is one implementation. On land, or in water within 500 m of land, 6,000 m, since the point is most likely the observer's. In water farther out, 1,500 m. Where we cannot tell, outside the water mask's range or in a build without the mask, 6,000 m, since claiming less would be unearned.
-- **A report filed under no collection** states none.
+- **A report filed under no collection** follows the public's rule, by position. We don't know who placed such a point, the archive already labels these records Whale Alert (Global), and about a third are on land, so the cautious rule fits. Every Maplify occurrence therefore states a value.
 
 The counts that led here are in [the research note](../research/placing-reports-from-their-text.md) ("What our own data shows"): of 6,024 Maplify occurrences in the past 12 months' day files, 28% of Whale Alert's are on land, and their points on land are a median 105 m from water, on the shoreline, so many of its points near shore are phones on a beach. The archive carries the occurrence's value, from the same computation, and its `georeferenceRemarks` says which case applied.
 
@@ -59,4 +59,4 @@ The counts that led here are in [the research note](../research/placing-reports-
 - The work is the epic `salish-quqf`: phase 1 is `salish-quqf.1`, `.2`, `.8` and `salish-i1a.3.18` (the initial phase), then `salish-quqf.3` and `.9`; phase 2 is `salish-quqf.4`, `.5` and `.6`; phase 3 is `salish-quqf.7`.
 - The archive states `coordinateUncertaintyInMeters` for Maplify records filed under a collection, with `georeferenceRemarks` saying which case applied; [the rights policy](../rights-policy.md)'s mapping of Maplify's fields is amended to match, since it said to omit the field rather than state an estimate.
 - The review interface (`salish-i1a.3.17`) records each correction as data, not only as a change to the point.
-- [CONTEXT.md](../../CONTEXT.md)'s **Accuracy** notes that Maplify states none.
+- [CONTEXT.md](../../CONTEXT.md)'s **Accuracy** notes that Maplify states none and that we state a value for every occurrence.

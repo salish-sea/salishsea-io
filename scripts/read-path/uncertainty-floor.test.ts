@@ -67,9 +67,11 @@ describe('a Maplify point\'s uncertainty', () => {
         expect(maplifyUncertainty('public', null, ...far)).toEqual({metres: 6000, basis: 'position-unknown'});
     });
 
-    test('a report filed under no collection states none', () => {
-        expect(maplifyUncertainty(null, grid, ...far)).toBeNull();
-        expect(maplifyUncertainty(null, null, ...far)).toBeNull();
+    test('a report filed under no collection is read as the public\'s phones are, by position', () => {
+        expect(maplifyUncertainty(null, grid, ...land)).toEqual({metres: 6000, basis: 'no-collection'});
+        expect(maplifyUncertainty(null, grid, ...far)).toEqual({metres: 1500, basis: 'no-collection'});
+        expect(maplifyUncertainty(null, grid, ...outside)).toEqual({metres: 6000, basis: 'no-collection'});
+        expect(maplifyUncertainty(null, null, ...far)).toEqual({metres: 6000, basis: 'no-collection'});
     });
 
     test('it gives the same value as an iNaturalist cetacean\'s floor for the same point', () => {

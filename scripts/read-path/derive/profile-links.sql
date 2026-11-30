@@ -340,8 +340,8 @@ CREATE OR REPLACE TABLE build.haulout_occurrences AS
            'body': f[2],
            'taxon': f[3],
            'photos': f[4],
-           -- A Maplify report's accuracy is our estimate for its collection, not one the report
-           -- states, so a haul-out page reads it as none stated (decision 124, salish-quqf.1).
+           -- A Maplify report's accuracy is our estimate, by who placed its point and where it is,
+           -- not one the report states, so a haul-out page reads it as none stated (decision 124, salish-quqf.1).
            'accuracy': CASE WHEN f[11] = '"maplify"' THEN NULL ELSE f[5] END,
            'location': f[6],
            'observer': f[7],

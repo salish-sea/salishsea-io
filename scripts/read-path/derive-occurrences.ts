@@ -30,7 +30,7 @@
  * `accuracy` the larger of what iNaturalist states and a floor by its distance from land
  * (uncertainty-floor.ts, decision 124, salish-quqf.2). Without it, the stated value.
  * A Maplify occurrence states none, so its `accuracy` is ours, by who placed its point
- * (its collection's `maplify_placement`) and, for a point from the public's phones, by
+ * (its collection's `maplify_placement`; a report under no collection is read as the public's) and, for a point from the public's phones, by
  * its distance from land (salish-quqf.10). Without the mask that is the wide value, since
  * we cannot tell. The column `accuracy_basis` says which case applied, for the archive.
  *
@@ -178,7 +178,7 @@ async function writePlaces(conn: DuckDBConnection, source: Source, regions: Wate
     const appender = await conn.createAppender('occurrence_place', 'main', 'memory');
     try {
         // what each arm's view says about the point besides where it is: whether an iNaturalist
-        // observation is of a cetacean; who placed a Maplify point, or null if no collection
+        // observation is of a cetacean; who placed a Maplify point, or null if no collection (read as the public's)
         const kind = source === 'inaturalist' ? 'cetacean' : source === 'maplify' ? 'maplify_placement' : null;
         if (regions || kind !== null) {
             const rows = (await conn.runAndReadAll(
