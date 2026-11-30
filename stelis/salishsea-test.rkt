@@ -352,12 +352,10 @@
 ;; ancestry. Beside days/, replaced whole, and off the manifest's inputs so a failure can't
 ;; hold the map's files back (a day with no file reads as no stretches).
 (check-equal? (sort (inputs-of 'stretches) symbol<?)
-              '(build.detections build.orcasound_bouts public.hydrophones register.ancestor register.entities
+              '(build.detections public.hydrophones register.ancestor register.entities
                 snapshot-day water-mask.json water-mask.png)
               "the stretches' inputs are what stretches.ts reads, and build.occurrences is not one: a save does not rerun it")
-(check-not-false (memq 'build.orcasound_bouts (outputs-of 'derive-occurrences)))
 (check-eq? (producer-of salishsea-graph 'build.detections) 'derive-occurrences)
-(check-eq? (producer-of salishsea-graph 'build.orcasound_bouts) 'derive-occurrences)
 (check-eq? (producer-of salishsea-graph 'stretches) 'stretches)
 (check-false (memq 'stretches manifest-plan) "the manifest doesn't wait on the stretches")
 (check-equal? ((project-path salishsea-project) 'stretches (string->path "/x"))

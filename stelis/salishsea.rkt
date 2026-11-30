@@ -520,10 +520,6 @@
      ;; Derived by derive-occurrences beside the occurrences, and read by nothing yet: no file
      ;; the site serves depends on it.
      (make-artifact 'build.detections 'db-relation)
-   ;; Orcasound's bouts, narrowed to what the stretches read (salish-fizm.4): an occurrence's
-   ;; id, its hydrophone, its taxon and its span. Written with build.detections, whenever the
-   ;; orcasound arm is, so a Maplify or iNaturalist change or a save doesn't rerun stretches.
-   (make-artifact 'build.orcasound_bouts 'db-relation)
      ;; That every Maplify name Postgres resolved still resolves in the register the
      ;; build was given.
      (make-artifact 'maplify-names-hold 'token)
@@ -610,9 +606,8 @@
               #:outputs '(quiet-days)
               #:invoke (snapshot-script "quiet-days.ts"))
    ;; A hydrophone's day as stretches of detections (salishsea decision 125). Reads the
-   ;; detections and the bouts the derivation writes beside the occurrences (a narrower
-   ;; table than build.occurrences, so a Maplify or iNaturalist change or a save does not
-   ;; rerun it), the hydrophones' ranges, the register's ancestry, which says what species a
+   ;; detections the derivation writes beside the occurrences (so a Maplify or iNaturalist
+   ;; change or a save does not rerun it), the hydrophones' ranges, the register's ancestry, which says what species a
    ;; taxon is of, and the water mask, which the overlap of two hydrophones' ranges is
    ;; measured on by sea. snapshot-day makes it run at least daily, as the archive does, so
    ;; that the age of stretches/built.json tells the heartbeat the task is failing (it is
@@ -620,7 +615,7 @@
    ;; manifest waiting on its success, and a failure here must not hold the map's files
    ;; back). A day with no file is answered with an empty one by the Fly app's Caddy.
    (make-task 'stretches 'transform
-              #:inputs '(build.detections build.orcasound_bouts public.hydrophones
+              #:inputs '(build.detections public.hydrophones
                          register.entities register.ancestor snapshot-day
                          water-mask.png water-mask.json)
               #:outputs '(stretches)
@@ -776,7 +771,7 @@
                                '(water-regions.json places-osm.json places-parks.json reference/landmarks.tsv
                                  ;; a Maplify point's accuracy and an iNaturalist cetacean's floor, by distance from land
                                  water-mask.png water-mask.json))
-              #:outputs '(build.occurrences build.detections build.orcasound_bouts)
+              #:outputs '(build.occurrences build.detections)
               #:invoke (node-script/code "scripts/read-path/derive-occurrences.ts"
                                  '()
                                  (append (list* SNAPSHOT-DB DETECTION-MIRRORS)

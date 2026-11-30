@@ -16,8 +16,7 @@
  * Given the two mirrors of Orcasound's detections as well (salish-fizm.1, decision 122), the
  * orcasound arm also writes `build.detections`: each detection marked as a whale, what it
  * claims, and whether a moderator or a confirmed bout has confirmed or rejected it
- * (derive/detections.sql). Not an occurrence: only the stretches (stretches.ts) read it. With it
- * the arm writes `build.orcasound_bouts`, the bouts' id, hydrophone, taxon and span.
+ * (derive/detections.sql). Not an occurrence, and nothing that publishes reads it yet.
  *
  * Each document also names the water region its point is in (`place`, salish-fwyt.2),
  * which Postgres never derived: looked up here in node, in the basemap's regions list
@@ -268,13 +267,10 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
         // build.detections comes with the orcasound arm, so a store that lacks it, as one built
         // before it existed does, is derived whole once.
         const detectionsPresent = !detectionsOn || await tablePresent('detections');
-        // likewise build.orcasound_bouts, written with it (salish-fizm.4)
-        const boutsPresent = await tablePresent('orcasound_bouts');
         // Told, but every arm goes anyway: say why, since the engine's own line lists
         // what changed and the two are read side by side.
         const chosen: Arms = !present ? {all: 'no table yet to replace into'}
-            : !detectionsPresent ? {all: 'no build.detections yet to replace'}
-            : !boutsPresent ? {all: 'no build.orcasound_bouts yet to replace'} : wanted;
+            : !detectionsPresent ? {all: 'no build.detections yet to replace'} : wanted;
         if (changed !== null && 'all' in chosen)
             console.log(`build.occurrences: told ${changed.length} input(s) changed, re-deriving every arm: ${chosen.all}`);
         const all = 'all' in chosen;
@@ -343,20 +339,6 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
         if (detectionsOn && arms.includes('orcasound')) {
             try { await conn.run('CREATE OR REPLACE TABLE build.detections AS SELECT * FROM detections_derived'); } catch (error) {
                 console.error(`build.detections: not derived this run, the last one stays: ${String(error)}`);
-            }
-        }
-        // The bouts again, in a table of their own and narrower than build.occurrences: the
-        // stretches (stretches.ts, decision 125) read them and the detections, and nothing from
-        // Maplify, iNaturalist or a save, so a change to those does not rerun that task. Which
-        // hydrophone a bout is at, which the occurrence's document does not say. Replaced whole
-        // with the arm, and a failure leaves the last, as for the detections.
-        if (arms.includes('orcasound')) {
-            try {
-                await conn.run(`CREATE OR REPLACE TABLE build.orcasound_bouts AS
-                    SELECT id, feed_id, taxon.entity_id AS taxon_entity, observed_at AS started_at, observed_until AS ended_at
-                    FROM orcasound_occurrences WHERE taxon.entity_id IS NOT NULL`);
-            } catch (error) {
-                console.error(`build.orcasound_bouts: not derived this run, the last one stays: ${String(error)}`);
             }
         }
         // Rows replaced in place leave dead rows in the file until a checkpoint compacts

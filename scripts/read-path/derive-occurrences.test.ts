@@ -685,12 +685,6 @@ describe('the derivations over the fixture', () => {
                 // a listener's whale is under neither: the lowest identifier
                 ['orcasound:det_T22', 'SSA:0000900', 'confirmed', 'bout', 'bout_twin0000000000000003'],
             ]);
-            // build.orcasound_bouts (decision 125's stretches read it): one row for each bout occurrence,
-            // with its hydrophone, its taxon and its span
-            expect(await query(`SELECT (SELECT count(*) FROM store.build.orcasound_bouts) =
-                    (SELECT count(*) FROM store.build.occurrences WHERE source = 'orcasound'),
-                (SELECT count(*) FROM store.build.orcasound_bouts WHERE feed_id IS NULL OR taxon_entity IS NULL OR started_at IS NULL)`))
-                .toEqual([[true, 0n]]);
             // a change only to the detections' mirrors re-derives the same arm, and only it
             expect((await deriveOccurrences(snapshot, mirrors, ['orcahello.detections'])).arms).toEqual(['orcasound']);
 

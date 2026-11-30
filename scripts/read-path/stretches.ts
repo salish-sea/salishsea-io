@@ -6,8 +6,7 @@
  *   EXPORT_DIR=… node scripts/read-path/stretches.ts <snapshot.duckdb>
  *
  * Writes $EXPORT_DIR/stretches/<YYYY-MM-DD>.json, shaped as src/types.ts's StretchDay, from
- * `build.detections` (derive/detections.sql), the bouts among `build.occurrences`, the
- * snapshot's `public.hydrophones` and the register's ancestry, which says what species a
+ * `build.detections` (derive/detections.sql), the snapshot's `public.hydrophones` and the register's ancestry, which says what species a
  * taxon is of. A day with no detections has no file; src/read-path.ts reads that as no
  * stretches. Nothing else reads build.detections, and the day files are unchanged.
  *
@@ -24,9 +23,6 @@
  * as the archive does): the heartbeat reads its age (scripts/ingest/heartbeat.ts), since
  * the manifest does not wait on this task and nothing else would say it was failing.
  *
- * It reads `build.orcasound_bouts` rather than `build.occurrences`, so a Maplify or iNaturalist
- * change or a save does not rerun it.
- *
  * A stretch is computed in `stretchesOfDay`, a function of rows with no database in it, so
  * the rule can be tested alone (stretches.test.ts).
  */
@@ -35,9 +31,9 @@ import * as path from 'node:path';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 
 import { seaDistance, type WaterGrid } from '../../src/sea-distance.ts';
-import type { DetectionTick, Stretch, StretchBout, StretchDay, StretchHydrophone } from '../../src/types.ts';
+import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from '../../src/types.ts';
 import { withSnapshot } from './duckdb-budget.ts';
-import { dayOf, DAY_ZONE } from './pacific-day.ts';
+import { dayOf } from './pacific-day.ts';
 import { attachRegister, registerFile } from './register-file.ts';
 import { recoverDir } from './replace-dir.ts';
 import { loadWaterGrid } from './water-mask.ts';
@@ -51,13 +47,7 @@ export const WHALE_ONLY = 'SSA:0000934';
 /** A detection that is not rejected. */
 export type DetectionRow = {feed: string, atMs: number, taxon: string, confirmed: boolean};
 
-/** An Orcasound bout's occurrence: where, of what, and when; `endMs` null while it is open. */
-export type BoutRow = {id: string, feed: string, taxon: string, startMs: number, endMs: number | null};
-
 export type HydrophoneRow = {id: string, slug: string, name: string, lat: number, lon: number, rangeM: number};
-
-/** A Pacific calendar day, from its midnight to the next (they are 23 or 25 hours long twice a year). */
-export type DayWindow = {startMs: number, endMs: number};
 
 const iso = (ms: number): string => new Date(ms).toISOString().replace('Z', '+00:00');
 const seconds = (ms: number): number => Math.floor(ms / 1000);
@@ -109,7 +99,7 @@ type Item = {feed: string, species: string, run: Run, counted: DetectionRow[]};
 
 /**
  * One Pacific day's file. `detections` are the day's, rejected ones left out already;
- * `bouts` may be any (the day's are taken); `hydrophones` are the places detections can be (a
+ * `hydrophones` are the places detections can be (a
  * detection at one that is not listed is left out); `speciesOf` says what species a taxon is
  * of; `apartM` how far apart two hydrophones are, which is what overlaps are judged by.
  *
@@ -119,15 +109,12 @@ type Item = {feed: string, species: string, run: Run, counted: DetectionRow[]};
  * equally near, the one that began first is taken, then the lower species id, so a run
  * gives one answer. The rest make stretches of Cetacea, by the same gap rule among themselves.
  * Only the day's own detections count, so a stretch is cut at midnight and a whale-only
- * detection just after it counts on none of the day before's. A bout with no end yet
- * overlaps no stretch (build.detections gives it no detections either: "no span yet").
+ * detection just after it counts on none of the day before's.
  */
 export function stretchesOfDay(
     detections: readonly DetectionRow[],
-    bouts: readonly BoutRow[],
     hydrophones: readonly HydrophoneRow[],
     speciesOf: (taxon: string) => string,
-    window: DayWindow,
     apartM: (a: HydrophoneRow, b: HydrophoneRow) => number = distanceM,
 ): StretchDay {
     const known = new Map(hydrophones.map(h => [h.id, h]));
@@ -188,18 +175,8 @@ export function stretchesOfDay(
             confirmed: item.run.rows.filter(d => d.confirmed).length,
             taxa: Object.fromEntries(Object.entries(taxa).toSorted(([a], [b]) => compare(a, b))),
             whale_only: {detections: item.counted.length, confirmed: item.counted.filter(d => d.confirmed).length},
-            bouts: bouts
-                .filter(b => b.endMs !== null && b.feed === item.feed && speciesOf(b.taxon) === item.species
-                    && b.startMs <= item.run.last && b.endMs >= item.run.first)
-                .map(b => b.id).toSorted(),
         };
     });
-
-    // A bout is on the day its span reaches into; an open one only on the day it began.
-    const onDay = (b: BoutRow) => b.endMs === null
-        ? b.startMs >= window.startMs && b.startMs < window.endMs
-        : b.startMs < window.endMs && b.endMs > window.startMs;
-    const dayBouts = bouts.filter(onDay);
 
     const here = feeds.map(id => known.get(id)!).toSorted((a, b) => compare(a.name, b.name) || compare(a.id, b.id));
     const hydrophoneList: StretchHydrophone[] = here.map(h => ({
@@ -213,19 +190,10 @@ export function stretchesOfDay(
             .map(o => o.id).toSorted(),
         detections: sorted.filter(d => d.feed === h.id)
             .map((d): DetectionTick => [seconds(d.atMs), d.taxon, d.confirmed ? 1 : 0, stretchOf.get(d)!]),
-        bouts: dayBouts.filter(b => b.feed === h.id)
-            .toSorted((a, b) => a.startMs - b.startMs || compare(a.id, b.id))
-            .map((b): StretchBout => ({
-                id: b.id,
-                species: speciesOf(b.taxon),
-                started_at: iso(seconds(b.startMs) * 1000),
-                ended_at: b.endMs === null ? null : iso(seconds(b.endMs) * 1000),
-            })),
     }));
 
     const species: Record<string, string> = {};
     for (const d of sorted) species[d.taxon] = speciesOf(d.taxon);
-    for (const h of hydrophoneList) for (const b of dayBouts.filter(b => b.feed === h.id)) species[b.taxon] = speciesOf(b.taxon);
     return {
         hydrophones: hydrophoneList,
         stretches,
@@ -248,8 +216,7 @@ const SPECIES_SQL = `
               WHERE a.entity_id = t.entity_id AND a.ancestor_kind = 'taxon'
               ORDER BY a.depth LIMIT 1),
              t.entity_id) AS species
-    FROM (SELECT DISTINCT taxon_entity AS entity_id FROM store.build.detections
-          UNION SELECT DISTINCT taxon_entity FROM store.build.orcasound_bouts) t
+    FROM (SELECT DISTINCT taxon_entity AS entity_id FROM store.build.detections) t
     LEFT JOIN register.entities e ON e.entity_id = t.entity_id
     WHERE t.entity_id IS NOT NULL`;
 
@@ -284,7 +251,7 @@ export async function writeChanged(dir: string, files: ReadonlyMap<string, strin
 }
 
 export type Counts = {
-    files: number, detections: number, skipped: number, skippedBouts: number, written: number, removed: number,
+    files: number, detections: number, skipped: number, written: number, removed: number,
 };
 
 /**
@@ -295,7 +262,7 @@ export async function writeStretches(
     snapshot: string, exportDir: string, grid?: WaterGrid, now = new Date(),
 ): Promise<Counts> {
     const outDir = path.join(exportDir, 'stretches');
-    const counts: Counts = {files: 0, detections: 0, skipped: 0, skippedBouts: 0, written: 0, removed: 0};
+    const counts: Counts = {files: 0, detections: 0, skipped: 0, written: 0, removed: 0};
     const files = new Map<string, string>();
     // The detections are 27,000 small rows over three years: all of them are held at once, as
     // a few MB. Measured on production's snapshot (docs/runbook/read-path-build.md).
@@ -315,16 +282,6 @@ export async function writeStretches(
             JOIN store.build.detections d ON d.feed_id = h.feed_id
             GROUP BY h.feed_id, h.slug, h.name, h.hearing_range_m`)).getRows() as [string, string, string, number, number, number][];
         for (const [id, slug, name, lat, lon, rangeM] of positions) hydrophones.set(id, {id, slug, name, lat, lon, rangeM: Number(rangeM)});
-
-        const bouts: BoutRow[] = [];
-        const boutRows = (await conn.runAndReadAll(`
-            SELECT id, feed_id, taxon_entity, CAST(epoch_ms(started_at) AS DOUBLE), CAST(epoch_ms(ended_at) AS DOUBLE)
-            FROM store.build.orcasound_bouts WHERE started_at IS NOT NULL`)).getRows() as [string, string, string, number, number | null][];
-        for (const [id, feed, taxon, startMs, endMs] of boutRows) {
-            if (hydrophones.has(feed)) bouts.push({id, feed, taxon, startMs, endMs});
-            else counts.skippedBouts++;
-        }
-
         const result = await conn.runAndReadAll(`
             SELECT ${dayOf('observed_at')} AS day, feed_id, CAST(epoch_ms(observed_at) AS DOUBLE), taxon_entity, confirmation
             FROM store.build.detections
@@ -337,15 +294,6 @@ export async function writeStretches(
             list.push({feed, atMs, taxon, confirmed: confirmation === 'confirmed'});
             byDay.set(day, list);
         }
-        const windows = new Map<string, DayWindow>();
-        if (byDay.size) {
-            const rows = (await conn.runAndReadAll(`
-                SELECT day, CAST(epoch_ms(timezone('${DAY_ZONE}', CAST(day AS TIMESTAMP))) AS DOUBLE),
-                       CAST(epoch_ms(timezone('${DAY_ZONE}', CAST(day AS TIMESTAMP) + INTERVAL 1 DAY)) AS DOUBLE)
-                FROM (VALUES ${[...byDay.keys()].map(day => `('${day}')`).join(', ')}) AS days(day)`)).getRows() as [string, number, number][];
-            for (const [day, startMs, endMs] of rows) windows.set(day, {startMs, endMs});
-        }
-
         const memo = new Map<string, number>();
         const base = grid ? seaApart(grid) : distanceM;
         const apartM = (a: HydrophoneRow, b: HydrophoneRow) => {
@@ -356,7 +304,7 @@ export async function writeStretches(
         };
         const all = [...hydrophones.values()];
         for (const [day, rows] of byDay) {
-            files.set(`${day}.json`, JSON.stringify(stretchesOfDay(rows, bouts, all, speciesOf, windows.get(day)!, apartM)));
+            files.set(`${day}.json`, JSON.stringify(stretchesOfDay(rows, all, speciesOf, apartM)));
             counts.files++;
             counts.detections += rows.length;
         }
@@ -379,8 +327,7 @@ export async function main(): Promise<void> {
     const grid = mask ? loadWaterGrid(mask[0]!, mask[1]!) : undefined;
     const c = await writeStretches(snapshot, exportDir, grid);
     console.log(`stretches/: ${c.files} files (${c.written} written, ${c.removed} removed, the rest unchanged), ${c.detections} detections`
-        + (c.skipped ? `; ${c.skipped} detections at a hydrophone public.hydrophones lacks, left out` : '')
-        + (c.skippedBouts ? `; ${c.skippedBouts} bouts at a hydrophone public.hydrophones lacks, left out` : ''));
+        + (c.skipped ? `; ${c.skipped} detections at a hydrophone public.hydrophones lacks, left out` : ''));
 }
 
 if (import.meta.main) {

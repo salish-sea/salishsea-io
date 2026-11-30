@@ -1,8 +1,7 @@
 /**
  * The rule that turns a day's detections into stretches (decision 125), tested on rows with
  * no database, and the files written from a small snapshot: which day a detection is on,
- * which species a taxon is of by the register's ancestry, which bouts a stretch overlaps, and
- * which files a run writes.
+ * which species a taxon is of by the register's ancestry, and which files a run writes.
  */
 
 import { afterEach, describe, expect, test } from 'vitest';
@@ -15,7 +14,7 @@ import { WaterGrid } from '../../src/sea-distance.ts';
 import type { StretchDay } from '../../src/types.ts';
 import {
     BUILT_FILE, distanceM, GAP_MS, seaApart, stretchesOfDay, WHALE_ONLY, writeChanged, writeStretches,
-    type BoutRow, type DayWindow, type DetectionRow, type HydrophoneRow,
+    type DetectionRow, type HydrophoneRow,
 } from './stretches.ts';
 
 const KW = 'SSA:0000900', HW = 'SSA:0000901', SR = 'SSA:0000010', BG = 'SSA:0000002';
@@ -24,8 +23,6 @@ const speciesOf = (taxon: string) => SPECIES[taxon] ?? taxon;
 
 const MIN = 60_000;
 const T0 = Date.parse('2026-11-19T20:00:00Z');
-// Pacific midnight, in PST, on the day of T0 and the next.
-const WINDOW: DayWindow = {startMs: Date.parse('2026-11-19T08:00:00Z'), endMs: Date.parse('2026-11-20T08:00:00Z')};
 const A = 'feed_a', B = 'feed_b', FAR = 'feed_far';
 // A and B are 1.3 km apart, FAR is 200 km away: with a 5 km range each, A and B overlap.
 const HYDROPHONES: HydrophoneRow[] = [
@@ -36,14 +33,10 @@ const HYDROPHONES: HydrophoneRow[] = [
 
 const det = (minutes: number, taxon: string, over: Partial<DetectionRow> = {}): DetectionRow =>
     ({feed: A, atMs: T0 + minutes * MIN, taxon, confirmed: false, ...over});
-const day = (detections: DetectionRow[], bouts: BoutRow[] = [], apartM?: (a: HydrophoneRow, b: HydrophoneRow) => number): StretchDay =>
-    stretchesOfDay(detections, bouts, HYDROPHONES, speciesOf, WINDOW, apartM);
+const day = (detections: DetectionRow[], apartM?: (a: HydrophoneRow, b: HydrophoneRow) => number): StretchDay =>
+    stretchesOfDay(detections, HYDROPHONES, speciesOf, apartM);
 const spans = (d: StretchDay) =>
     d.stretches.map(s => [s.species, (Date.parse(s.started_at) - T0) / MIN, (Date.parse(s.ended_at) - T0) / MIN, s.detections, s.whale_only.detections]);
-const bout = (id: string, taxon: string, startMs: number, endMs: number | null, feed = A): BoutRow => ({id, feed, taxon, startMs, endMs});
-const boutAt = (id: string, taxon: string, startMin: number, endMin: number | null, feed = A): BoutRow =>
-    bout(id, taxon, T0 + startMin * MIN, endMin === null ? null : T0 + endMin * MIN, feed);
-
 describe('a stretch', () => {
     test('breaks where two detections are more than 30 minutes apart, not at exactly 30', () => {
         const d = day([det(0, KW), det(30, KW), det(60.5, KW)]);
@@ -153,72 +146,6 @@ describe('a tick', () => {
     });
 });
 
-describe('a stretch\'s bouts', () => {
-    test('are those of its own species and hydrophone that overlap it in time', () => {
-        const d = day([det(10, KW), det(20, KW), det(50, HW)], [
-            boutAt('overlaps', KW, 15, 30), boutAt('before', KW, 0, 9), boutAt('touches', KW, 0, 10),
-            boutAt('other species', HW, 0, 100), boutAt('other hydrophone', KW, 0, 100, B),
-            boutAt('contains', KW, -60, 60),
-        ]);
-        expect(d.stretches.find(s => s.species === KW)!.bouts).toEqual(['contains', 'overlaps', 'touches']);
-        expect(d.stretches.find(s => s.species === HW)!.bouts).toEqual(['other species']);
-    });
-
-    test('are not named on a stretch of a species that only overlaps in time', () => {
-        expect(day([det(10, KW)], [boutAt('humpback', HW, 0, 60)]).stretches[0]!.bouts).toEqual([]);
-    });
-
-    test('are of the stretch\'s species by the bout\'s taxon: an ecotype\'s bout is a killer whale\'s', () => {
-        expect(day([det(10, KW)], [boutAt('srkw', SR, 0, 60)]).stretches[0]!.bouts).toEqual(['srkw']);
-    });
-
-    test('with no end yet name no stretch', () => {
-        const d = day([det(10, KW), det(20, KW)], [boutAt('open', KW, 0, null), boutAt('closed', KW, 0, 30)]);
-        expect(d.stretches[0]!.bouts).toEqual(['closed']);
-    });
-});
-
-describe('the bouts of the day at a hydrophone', () => {
-    const at = (iso: string) => Date.parse(iso);
-
-    test('are all of the day\'s whether or not a stretch overlaps, in the order they began', () => {
-        const d = day([det(0, KW)], [
-            boutAt('later', HW, 100, 200), boutAt('first', HW, 50, 60), boutAt('elsewhere', HW, 50, 60, B),
-        ]);
-        expect(d.hydrophones[0]!.bouts.map(b => b.id)).toEqual(['first', 'later']);
-        expect(d.stretches[0]!.bouts).toEqual([]);
-    });
-
-    test('include one from the day before with its real start, and exclude those wholly outside the day', () => {
-        const d = day([det(0, KW)], [
-            bout('from-yesterday', HW, at('2026-11-18T23:00:00Z'), at('2026-11-19T10:00:00.900Z')),
-            bout('ends-at-midnight', HW, at('2026-11-18T20:00:00Z'), WINDOW.startMs),
-            bout('yesterday', HW, at('2026-11-18T10:00:00Z'), at('2026-11-18T11:00:00Z')),
-            bout('tomorrow', HW, WINDOW.endMs, WINDOW.endMs + MIN),
-            bout('into-tomorrow', HW, at('2026-11-20T07:00:00Z'), at('2026-11-20T09:00:00Z')),
-        ]);
-        expect(d.hydrophones[0]!.bouts).toEqual([
-            {id: 'from-yesterday', species: HW, started_at: '2026-11-18T23:00:00.000+00:00', ended_at: '2026-11-19T10:00:00.000+00:00'},
-            {id: 'into-tomorrow', species: HW, started_at: '2026-11-20T07:00:00.000+00:00', ended_at: '2026-11-20T09:00:00.000+00:00'},
-        ]);
-    });
-
-    test('include one with no end only on the day it began', () => {
-        const open = bout('open', KW, at('2026-11-19T12:00:00Z'), null);
-        expect(day([det(0, KW)], [open]).hydrophones[0]!.bouts).toEqual([
-            {id: 'open', species: KW, started_at: '2026-11-19T12:00:00.000+00:00', ended_at: null},
-        ]);
-        const next = stretchesOfDay([{...det(0, KW), atMs: WINDOW.endMs + MIN}], [open], HYDROPHONES, speciesOf,
-            {startMs: WINDOW.endMs, endMs: WINDOW.endMs + 24 * 60 * MIN});
-        expect(next.hydrophones[0]!.bouts).toEqual([]);
-    });
-
-    test('add their taxa to the species map', () => {
-        const d = day([det(0, HW)], [boutAt('srkw', SR, 0, 60)]);
-        expect(d.species).toEqual({[HW]: HW, [SR]: KW});
-    });
-});
-
 describe('the hydrophones', () => {
     test('are those with a detection that day, sorted by name then id, with their slugs and overlaps among themselves', () => {
         const d = day([det(0, KW, {feed: FAR}), det(1, KW, {feed: B}), det(2, KW)]);
@@ -230,22 +157,22 @@ describe('the hydrophones', () => {
 
     test('with the same name come in the order of their ids', () => {
         const twins: HydrophoneRow[] = [{...HYDROPHONES[1]!, name: 'Same'}, {...HYDROPHONES[0]!, name: 'Same'}];
-        const d = stretchesOfDay([det(0, KW), det(0, KW, {feed: B})], [], twins, speciesOf, WINDOW);
+        const d = stretchesOfDay([det(0, KW), det(0, KW, {feed: B})], twins, speciesOf);
         expect(d.hydrophones.map(h => h.id)).toEqual([A, B]);
     });
 
     test('overlap when less than the sum of their ranges apart, not at it', () => {
         const apart = distanceM(HYDROPHONES[0]!, HYDROPHONES[1]!);
         const at = (range: number): string[] => stretchesOfDay(
-            [det(0, KW), det(0, KW, {feed: B})], [],
-            [{...HYDROPHONES[0]!, rangeM: range}, {...HYDROPHONES[1]!, rangeM: range}], speciesOf, WINDOW,
+            [det(0, KW), det(0, KW, {feed: B})],
+            [{...HYDROPHONES[0]!, rangeM: range}, {...HYDROPHONES[1]!, rangeM: range}], speciesOf,
         ).hydrophones[0]!.overlaps;
         expect(at(apart / 2 + 1)).toEqual([B]);
         expect(at(apart / 2)).toEqual([]);
     });
 
     test('overlap by the distance the caller measures, not the straight line', () => {
-        const d = day([det(0, KW), det(0, KW, {feed: B})], [], () => Infinity);
+        const d = day([det(0, KW), det(0, KW, {feed: B})], () => Infinity);
         expect(d.hydrophones.map(h => h.overlaps)).toEqual([[], []]);
     });
 
@@ -288,11 +215,10 @@ describe('seaApart', () => {
 /** A small snapshot, and the register beside it: the files a writer test runs on. */
 type SnapshotRows = {
     detections?: [id: string, at: string, feed: string, taxon: string, confirmation: string][];
-    bouts?: [id: string, feed: string, taxon: string, start: string, end: string | null][];
 };
 const loc = '{lat: 48.55, lon: -123.17}';
 
-async function makeSnapshot(dir: string, {detections = [], bouts = []}: SnapshotRows): Promise<string> {
+async function makeSnapshot(dir: string, {detections = []}: SnapshotRows): Promise<string> {
     const snapshot = path.join(dir, 'snapshot.duckdb');
     await mkdir(path.join(dir, 'mirrors'), {recursive: true});
     // the register: Southern Resident is a group under the killer whale taxon
@@ -320,10 +246,6 @@ async function makeSnapshot(dir: string, {detections = [], bouts = []}: Snapshot
         location STRUCT(lat DOUBLE, lon DOUBLE), taxon_entity VARCHAR, confirmation VARCHAR)`);
     for (const [id, at, feed, taxon, confirmation] of detections)
         await conn.run(`INSERT INTO store.build.detections VALUES ('${id}', '${at}', '${feed}', ${loc}, '${taxon}', '${confirmation}')`);
-    await conn.run(`CREATE TABLE store.build.orcasound_bouts (id VARCHAR, feed_id VARCHAR, taxon_entity VARCHAR,
-        started_at TIMESTAMPTZ, ended_at TIMESTAMPTZ)`);
-    for (const [id, feed, taxon, start, end] of bouts)
-        await conn.run(`INSERT INTO store.build.orcasound_bouts VALUES ('${id}', '${feed}', '${taxon}', '${start}', ${end ? `'${end}'` : 'NULL'})`);
     await conn.run('DETACH store');
     conn.closeSync();
     db.closeSync();
@@ -349,45 +271,28 @@ describe('writeStretches', () => {
             // a hydrophone public.hydrophones does not list is left out
             ['d5', '2026-11-26T20:00:00Z', 'feed_unlisted', KW, 'confirmed'],
         ],
-        bouts: [
-            ['orcasound:bout_x:' + KW, A, KW, '2026-11-20T08:00:00Z', '2026-11-20T08:30:00Z'],
-            ['orcasound:bout_y:' + KW, 'feed_unlisted', KW, '2026-11-20T08:00:00Z', '2026-11-20T08:30:00Z'],
-        ],
     };
 
     test('writes a file for each Pacific day that has a detection that counts, and a marker', async () => {
         const dir = await fresh();
         const snapshot = await makeSnapshot(dir, BASIC);
         const counts = await writeStretches(snapshot, path.join(dir, 'export'), undefined, new Date('2026-11-30T12:00:00Z'));
-        expect(counts).toMatchObject({files: 2, detections: 2, skipped: 1, skippedBouts: 1, written: 3, removed: 0});
+        expect(counts).toMatchObject({files: 2, detections: 2, skipped: 1, written: 3, removed: 0});
         expect(await names(dir)).toEqual([BUILT_FILE, '2026-11-19.json', '2026-11-20.json'].sort());
         expect(await readdir(path.join(dir, 'export'))).toEqual(['stretches']);
         expect(JSON.parse(await readFile(path.join(dir, 'export', 'stretches', BUILT_FILE), 'utf8'))).toEqual({built_at: '2026-11-30T12:00:00.000Z'});
     });
 
-    test('puts each side of Pacific midnight on its own day, the Southern Resident under the killer whale, and the bout on the later', async () => {
+    test('puts each side of Pacific midnight on its own day, and the Southern Resident under the killer whale', async () => {
         const dir = await fresh();
         await writeStretches(await makeSnapshot(dir, BASIC), path.join(dir, 'export'));
         const before = await read(dir, '2026-11-19.json');
         const after = await read(dir, '2026-11-20.json');
-        expect(before.stretches).toMatchObject([{species: KW, detections: 1, confirmed: 1, taxa: {[SR]: {detections: 1, confirmed: 1}}, bouts: []}]);
-        expect(after.stretches).toMatchObject([{species: KW, detections: 1, confirmed: 0, bouts: ['orcasound:bout_x:' + KW]}]);
+        expect(before.stretches).toMatchObject([{species: KW, detections: 1, confirmed: 1, taxa: {[SR]: {detections: 1, confirmed: 1}}}]);
+        expect(after.stretches).toMatchObject([{species: KW, detections: 1, confirmed: 0}]);
         expect(before.species).toEqual({[SR]: KW});
         expect(before.stretches[0]!.ended_at).toBe('2026-11-20T07:55:00.000+00:00');
-        expect(before.hydrophones[0]).toMatchObject({slug: 'a-slug', bouts: []});
-        expect(after.hydrophones[0]!.bouts.map(b => b.id)).toEqual(['orcasound:bout_x:' + KW]);
-    });
-
-    test('keeps a bout from another day with its real start, on the day it reaches into', async () => {
-        const dir = await fresh();
-        const snapshot = await makeSnapshot(dir, {
-            detections: [['d1', '2026-11-20T20:00:00Z', A, HW, 'unconfirmed']],
-            bouts: [['orcasound:bout_long:' + HW, A, HW, '2026-11-19T22:00:00Z', '2026-11-20T10:00:00Z']],
-        });
-        await writeStretches(snapshot, path.join(dir, 'export'));
-        expect((await read(dir, '2026-11-20.json')).hydrophones[0]!.bouts).toEqual([
-            {id: 'orcasound:bout_long:' + HW, species: HW, started_at: '2026-11-19T22:00:00.000+00:00', ended_at: '2026-11-20T10:00:00.000+00:00'},
-        ]);
+        expect(before.hydrophones[0]).toMatchObject({slug: 'a-slug'});
     });
 
     test('cuts whale-only detections at Pacific midnight: one just before it is on the day before, not counted on a stretch just after', async () => {
