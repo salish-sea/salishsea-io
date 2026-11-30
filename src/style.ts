@@ -140,6 +140,13 @@ export function uncertaintyRadius({accuracy, provider_slug}: Pick<Occurrence, 'a
   return accuracy && accuracy > 0 && ANIMAL_POSITION_SOURCES.has(provider_slug ?? '') ? accuracy : null;
 }
 
+/**
+ * The colour of a hydrophone's hearing-range ring (decision 125): data colour, the slate
+ * of a travel line, because the ring is drawn once for the hydrophone whatever species it
+ * heard, and a colour of its own would claim one.
+ */
+export const HEARING_RING_COLOUR = '#475569';
+
 /** A ring's fill and edge, in its taxon's colour (decision 077). */
 export function ringColours(color: string) {
   return {fill: rgba(color, 0.08), edge: rgba(color, 0.6)};

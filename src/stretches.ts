@@ -224,6 +224,12 @@ export function insertStretches<T extends {ms: number}>(items: readonly T[], str
   return merged;
 }
 
+/** Whether a located thing is at a hydrophone: Orcasound places a bout exactly at its hydrophone, which this allows a rounding of. */
+export function atHydrophone({location}: {location: {lon: number | null, lat: number | null}}, hydrophone: Pick<StretchHydrophone, 'location'>): boolean {
+  return location.lon !== null && location.lat !== null
+    && Math.abs(location.lon - hydrophone.location.lon) < 1e-4 && Math.abs(location.lat - hydrophone.location.lat) < 1e-4;
+}
+
 /** A bout at a hydrophone, for the strip of its day: the span of a moderator's, in one species. */
 export type StripBout = {id: string, species: string, fromMs: number, toMs: number};
 
@@ -234,8 +240,7 @@ export type StripBout = {id: string, species: string, fromMs: number, toMs: numb
  */
 export function hydrophoneBouts(day: StretchDay, hydrophone: StretchHydrophone, occurrences: readonly Occurrence[]): StripBout[] {
   return occurrences
-    .filter(o => o.provider_slug === 'orcasound'
-      && Math.abs(o.location.lon - hydrophone.location.lon) < 1e-4 && Math.abs(o.location.lat - hydrophone.location.lat) < 1e-4)
+    .filter(o => o.provider_slug === 'orcasound' && atHydrophone(o, hydrophone))
     .map(o => {
       const taxon = o.taxon.entity_id ?? CETACEA;
       const fromMs = Date.parse(o.observed_at);

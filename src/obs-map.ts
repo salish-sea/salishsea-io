@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from 'lit'
 import type { PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js'
-import { addProtocol, AttributionControl, GPUInitializationError, Map as MapLibreMap, NavigationControl, setWorkerUrl } from 'maplibre-gl';
+import { addProtocol, AttributionControl, GPUInitializationError, Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
 import type { GeoJSONSource, LngLatBoundsLike, MapGeoJSONFeature, MapMouseEvent, PointLike } from 'maplibre-gl';
 import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
@@ -12,8 +12,10 @@ import { Temporal } from 'temporal-polyfill';
 import './obs-panel.ts';
 import './obs-summary.ts';
 
-import { addImages, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, type SourceId } from './style.ts';
-import type { Occurrence } from './types.ts';
+import { addImages, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HEARING_RING_COLOUR, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, type SourceId } from './style.ts';
+import type { Occurrence, Stretch, StretchDay } from './types.ts';
+import { renderMark, markStyles } from './hydrophone-mark.ts';
+import { atHydrophone, markLines, lastHeardMs, type Names } from './stretches.ts';
 import { daySegments, imputedPositions, placeInSegment, segment2travelLine, travelArrows, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
@@ -25,7 +27,7 @@ import { hauloutPath, type HauloutSite } from './catalog.ts';
 import { catalogCodes, loadCatalogCodes } from './individual-links.ts';
 import { formatDate } from './date-format.ts';
 import { KIND_COLOR, KINDS, type DotKind } from './profile-map.ts';
-import { fetchHauloutSites } from './read-path.ts';
+import { fetchHauloutSites, NO_STRETCHES } from './read-path.ts';
 import { reportError } from './report-error.ts';
 import { geolocationErrorIsReportable } from './geolocation-message.ts';
 import { fromLonLat, mapZoom, permalinkZoom, toLonLat } from './map-view.ts';
@@ -89,6 +91,15 @@ export class ObsMap extends LitElement {
   #cannotDraw = false;
   /** Stops waiting for a size to frame a region in, handing the region back for the next map. */
   #stopWaitingToFrame: (() => void) | null = null;
+  /** The day's occurrences as placed in their segments, which the hearing-range rings of bouts are drawn from. */
+  #placed: Occurrence[] = [];
+  /** The day's stretches of detections, kept so the marks and rings are drawn again with the map (decision 125). */
+  #stretchDay: StretchDay = NO_STRETCHES;
+  #names: Names = new Map();
+  /** Whether the stretches are today's, so a mark says how long ago a hydrophone last heard anything. */
+  #stretchesAreToday = false;
+  /** The marks on the map, by hydrophone. */
+  readonly #marks = new Map<string, Marker>();
 
   /** Which reference layers are drawn (GH #453). A change made with the map's own control is dispatched as `layers-change`. */
   @property({attribute: false})
@@ -102,6 +113,10 @@ export class ObsMap extends LitElement {
 
   @property({type: String, reflect: true})
   public focusedOccurrenceId: string | undefined
+
+  /** The stretch whose card the list shows as open, whose line in its hydrophone's mark shows as selected. */
+  @property({attribute: false})
+  public focusedStretch: Stretch | null = null;
 
   /**
    * Lon/lat bounds of the active region, or `null` for "Everywhere".
@@ -128,7 +143,7 @@ export class ObsMap extends LitElement {
 
   mapRef = createRef<HTMLDivElement>();
 
-  static styles = css`
+  static styles = [css`
 :host {
   align-items: stretch;
   display: flex;
@@ -216,7 +231,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     padding: 0.45em 0;
   }
 }
-  `
+  `, markStyles];
 
   public render() {
     return html`
@@ -308,9 +323,14 @@ user-location-control.inactive svg { color: var(--color-text); }
     map.on('mousemove', this.onPointerMove.bind(this));
     map.on('mouseout', () => { this.regionName = null; });
     map.on('moveend', this.onMoveEnd.bind(this));
+    map.on('zoom', () => this.#applyMarkZoom());
 
     // The arrows' imputed positions say where the animals are now, so they move on with the clock.
-    this.#clock = setInterval(() => this.#drawImputedPositions(), 60_000);
+    this.#clock = setInterval(() => {
+      this.#drawImputedPositions();
+      // "Heard 2 min ago" goes stale as fast.
+      if (this.#stretchesAreToday) this.#drawMarks();
+    }, 60_000);
   }
 
   #createMap(): MapLibreMap {
@@ -354,6 +374,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     const {lng, lat} = map.getCenter();
     [this.centerX, this.centerY] = fromLonLat([lng, lat]);
     this.zoom = permalinkZoom(map.getZoom());
+    this.#marks.clear();
     map.remove();
     this.#map = undefined;
     this.#loaded = false;
@@ -365,6 +386,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       map.getSource<GeoJSONSource>(id)!.setData(data);
     this.#applyVisibility();
     this.#select(this.#selectedId);
+    this.#drawMarks();
   }
 
   #setData(id: SourceId, data: FeatureCollection) {
@@ -405,7 +427,12 @@ user-location-control.inactive svg { color: var(--color-text); }
       this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: null}));
     }
     const kind = top?.properties['kind'];
-    if (kind === 'Hydrophone' || kind === 'SalmonCountingSite')
+    // A hydrophone that heard something today is the mark of its day, and opens its newest
+    // stretch's card, which links to the hydrophone's page (decision 125).
+    const marked = kind === 'Hydrophone' && top!.geometry.type === 'Point' ? this.#markedAt(top!.geometry.coordinates as [number, number]) : undefined;
+    if (marked)
+      this.#openStretch(marked);
+    else if (kind === 'Hydrophone' || kind === 'SalmonCountingSite')
       window.open(top!.properties['url'], '_blank');
     // Our own page, so the same tab: the map's state, this layer included, is
     // in the URL, and Back returns to it.
@@ -509,6 +536,7 @@ user-location-control.inactive svg { color: var(--color-text); }
   public setOccurrences(occurrences: Occurrence[]) {
     const segments = daySegments(occurrences);
     const placed = segments.flatMap(placeInSegment);
+    this.#placed = placed;
     this.#occurrences = new Map(placed.map(occurrence => [occurrence.id, occurrence]));
     this.#setData('occurrences', {type: 'FeatureCollection', features: compactMap(placed, occurrenceFeature)});
     // A label rolls its identifiers up to matrilines, which only the catalogue knows: drawn
@@ -518,10 +546,7 @@ user-location-control.inactive svg { color: var(--color-text); }
         this.#setData('occurrences', {type: 'FeatureCollection', features: compactMap([...this.#occurrences.values()], occurrenceFeature)});
         this.#select(this.#selectedId);
       }, () => { /* labels keep every identifier, capped */ });
-    // One ring per place, radius and colour: a hydrophone that heard several bouts in a
-    // day would otherwise stack their rings into a darker one, claiming nothing more.
-    const rings = new Map(compactMap(placed, uncertaintyRing).map(ring => [JSON.stringify([ring.geometry, ring.properties]), ring]));
-    this.#setData('uncertainty', {type: 'FeatureCollection', features: [...rings.values()]});
+    this.#drawRings();
 
     this.#travelLines = compactMap(segments, segment2travelLine);
     this.#setData('travel', {type: 'FeatureCollection', features: this.#travelLines});
@@ -532,6 +557,96 @@ user-location-control.inactive svg { color: var(--color-text); }
     // whose occurrence is no longer on the map.
     const keep = this.focusedOccurrenceId ?? this.#selectedId;
     this.#select(keep && this.#occurrences.has(keep) ? keep : null);
+  }
+
+  /**
+   * Where the animals may have been (decision 077): a ring for each sighting that states how
+   * far, and one for each hydrophone with stretches, whatever the species (decision 125),
+   * which stands for the bouts there too. One ring per place, radius and colour: a hydrophone
+   * that heard several bouts in a day would otherwise stack their rings into a darker one,
+   * claiming nothing more.
+   */
+  #drawRings() {
+    const hydrophones = this.#stretchDay.hydrophones;
+    const rings = new Map(compactMap(this.#placed.filter(o => !hydrophones.some(h => atHydrophone(o, h))), uncertaintyRing)
+      .map(ring => [JSON.stringify([ring.geometry, ring.properties]), ring]));
+    for (const {id, location, hearing_range_m} of hydrophones)
+      rings.set(`hearing:${id}`, {...circle([location.lon, location.lat], hearing_range_m / 1000, {steps: 64, units: 'kilometers'}),
+        properties: ringColours(HEARING_RING_COLOUR)});
+    this.#setData('uncertainty', {type: 'FeatureCollection', features: [...rings.values()]});
+  }
+
+  /**
+   * The day's stretches of detections (decision 125): a label on the icon of each hydrophone
+   * that heard any, and the hydrophone's hearing-range ring. `today` makes each label say how
+   * long ago its hydrophone last heard anything.
+   */
+  public setStretches(day: StretchDay, names: Names, today: boolean) {
+    this.#stretchDay = day;
+    this.#names = names;
+    this.#stretchesAreToday = today;
+    this.#drawRings();
+    this.#drawMarks();
+  }
+
+  /** The newest stretch on the first line of the mark of the hydrophone at a point, if it has a mark. */
+  #markedAt([lon, lat]: [number, number]): Stretch | undefined {
+    const hydrophone = this.#stretchDay.hydrophones.find(h => atHydrophone({location: {lon, lat}}, h));
+    return hydrophone ? markLines(this.#stretchDay, hydrophone.id, this.#names)[0]?.stretch : undefined;
+  }
+
+  #openStretch(stretch: Stretch) {
+    this.dispatchEvent(new CustomEvent('focus-stretch', {bubbles: true, composed: true, detail: stretch}));
+  }
+
+  /** Full labels show from this zoom (MapLibre's): further out, two hydrophones' labels would lie over each other. */
+  static readonly MARK_MIN_ZOOM = 10;
+
+  #applyMarkZoom() {
+    const map = this.#map;
+    if (!map) return;
+    const hidden = map.getZoom() < ObsMap.MARK_MIN_ZOOM;
+    for (const marker of this.#marks.values())
+      marker.getElement().hidden = hidden;
+  }
+
+  #drawMarks() {
+    const map = this.#map;
+    if (!map || !this.#loaded) return;
+    const day = this.#stretchDay;
+    for (const [id, marker] of this.#marks)
+      if (!day.hydrophones.some(h => h.id === id)) {
+        marker.remove();
+        this.#marks.delete(id);
+      }
+    for (const hydrophone of day.hydrophones) {
+      const lines = markLines(day, hydrophone.id, this.#names);
+      if (!lines.length) continue;
+      let marker = this.#marks.get(hydrophone.id);
+      // On the side away from a neighbour that is to its east, so two that hear the same water
+      // (Andrews Bay and Orcasound Lab, 1.3 km apart) have their labels apart.
+      const eastNeighbour = day.hydrophones.some(o => o.id !== hydrophone.id && hydrophone.overlaps.includes(o.id) && o.location.lon > hydrophone.location.lon);
+      if (!marker) {
+        const element = document.createElement('div');
+        element.className = 'hmark';
+        // The map would take a press on a label as a press on the map.
+        for (const type of ['click', 'dblclick', 'mousedown', 'pointerdown', 'touchstart'])
+          element.addEventListener(type, event => event.stopPropagation());
+        marker = new Marker({element, anchor: eastNeighbour ? 'top-right' : 'top-left', offset: [eastNeighbour ? -12 : 12, -8]})
+          .setLngLat([hydrophone.location.lon, hydrophone.location.lat])
+          .addTo(map);
+        this.#marks.set(hydrophone.id, marker);
+      }
+      renderMark(marker.getElement(), {
+        name: hydrophone.name,
+        lines,
+        lastHeardMs: this.#stretchesAreToday ? lastHeardMs(hydrophone) : null,
+        nowMs: now(),
+        names: this.#names,
+        focused: this.focusedStretch,
+      }, stretch => this.#openStretch(stretch));
+    }
+    this.#applyMarkZoom();
   }
 
   #drawImputedPositions() {
@@ -568,6 +683,8 @@ user-location-control.inactive svg { color: var(--color-text); }
       if (this.visibleLayers.has('haulouts'))
         this.loadHaulouts();
     }
+    if (changedProperties.has('focusedStretch'))
+      this.#drawMarks();
     if (changedProperties.has('maskExtent'))
       this.#setData('mask', this.maskExtent ? maskCollection(this.maskExtent) : emptyCollection());
     if (changedProperties.has('focusedOccurrenceId') && this.focusedOccurrenceId) {
