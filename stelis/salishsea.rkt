@@ -60,6 +60,10 @@
 ;;                       └──▶ quiet-days ▶ quiet-days/ (with build.occurrences:
 ;;                                         [] for each recent day with none)
 ;;
+;;   derive-occurrences ──▶ build.detections ──▶ stretches ▶ stretches/ (a day's
+;;                                              Orcasound detections, with the bouts
+;;                                              among build.occurrences; decision 125)
+;;
 ;; salishsea.io itself reads these files (salish-xv35.16). Postgres stopped ingesting
 ;; all three sources (salish-xv35.9: iNaturalist and Orcasound on 2026-10-04, Maplify
 ;; the day after); its copies stay frozen, read only by the twin test.
@@ -433,6 +437,12 @@
    ;; salish-518u): the Fly app serves one when days/ has none, so a quiet morning is
    ;; not a 404. Beside days/ rather than in it, which holds exactly its keys.
    (make-artifact 'quiet-days 'dir)
+   ;; One file per Pacific day with Orcasound detections: the day's stretches, the
+   ;; hydrophones that heard them and each detection as a tuple (salishsea decision 125,
+   ;; salish-fizm.4). Beside days/ rather than in it: the day file is a list of occurrences
+   ;; and a detection is not one. Replaced whole each run: build.detections is replaced whole
+   ;; by derive-occurrences and not observed by day, so no run can be told which days moved.
+   (make-artifact 'stretches 'dir)
    ;; The calendar's day counts, one file per Pacific month, per region — what
    ;; the occurrence_days RPC returns (decision 056).
    (make-artifact 'calendar 'dir)
@@ -594,6 +604,17 @@
               #:inputs '(build.occurrences snapshot-meta)
               #:outputs '(quiet-days)
               #:invoke (snapshot-script "quiet-days.ts"))
+   ;; A hydrophone's day as stretches of detections (salishsea decision 125). Reads the
+   ;; detections the derivation writes beside the occurrences, the bouts among those
+   ;; occurrences, the hydrophones' ranges and the register's ancestry, which says what
+   ;; species a taxon is of. Not a manifest input, as the encounters aren't: a failure
+   ;; leaves the cards a build behind and must not hold the map's files back, and a day
+   ;; with no file reads as no stretches.
+   (make-task 'stretches 'transform
+              #:inputs '(build.detections build.occurrences public.hydrophones
+                         register.entities register.ancestor)
+              #:outputs '(stretches)
+              #:invoke (snapshot-script "stretches.ts"))
    ;; The region boxes are the map's own, so the files they come from are code.
    (make-task 'calendar 'transform
               #:inputs '(build.occurrences)
@@ -942,6 +963,7 @@
   (case artifact
     [(days) (build-path export-dir "days")]
     [(quiet-days) (build-path export-dir "quiet-days")]
+    [(stretches) (build-path export-dir "stretches")]
     [(manifest.json) (build-path export-dir "manifest.json")]
     [(calendar) (build-path export-dir "calendar")]
     [(ids) (build-path export-dir "ids")]

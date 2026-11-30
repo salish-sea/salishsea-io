@@ -53,10 +53,10 @@
                              "the water mask (the join's distance by sea, salish-20u7.3), the water regions "
                              "(each occurrence's place, salish-fwyt.2) and the derivation; "
                              "the mirrors and the register arrive from the ingest graph"))
-(check-equal? (set-count pruned) 18
+(check-equal? (set-count pruned) 19
               (string-append "the calendar, the id index, the candidates and links, the catalogue and its "
                              "register views, the pages, the whales page, the encounters, the profile index, "
-                             "the search index, the quiet days, the manifest and the Darwin Core archive are "
+                             "the search index, the quiet days, the stretches, the manifest and the Darwin Core archive are "
                              "off the path to days"))
 
 ;; The catalogue's views over the register are the build's (salishsea decision 064,
@@ -252,8 +252,9 @@
     (check-false (memq mirrored (task-inputs t)) (format "~a does not read ~a" name mirrored))))
 (check-not-false (memq 'build.detections (outputs-of 'derive-occurrences)))
 (for ([(name t) (in-hash (graph-tasks salishsea-graph))])
-  (check-false (memq 'build.detections (task-inputs t)) (format "~a does not read build.detections" name)))
-;; and the day files still wait on the derivation that writes it, no more
+  (unless (eq? name 'stretches)
+    (check-false (memq 'build.detections (task-inputs t)) (format "~a does not read build.detections" name))))
+;; (but the stretches, decision 125, salish-fizm.4) and the day files still wait on the derivation that writes it, no more
 (check-not-false (memq 'derive-occurrences ordered))
 (check-false (hash-ref (graph-tasks salishsea-graph) 'maplify-overlap #f)
              "the Maplify overlap report retired with Postgres's Maplify ingest (salish-xv35.9)")
@@ -345,6 +346,20 @@
               "the quiet days are the covered day's window less the days with occurrences")
 (check-false (memq 'quiet-days (inputs-of 'manifest))
              "a missing covered day already reads as empty, so the quiet days don't hold the manifest back")
+
+;; A hydrophone's day as stretches (salishsea decision 125): the detections the derivation
+;; writes, the bouts among the occurrences, the hydrophones' ranges and the register's
+;; ancestry. Beside days/, replaced whole, and off the manifest's inputs so a failure can't
+;; hold the map's files back (a day with no file reads as no stretches).
+(check-equal? (sort (inputs-of 'stretches) symbol<?)
+              '(build.detections build.occurrences public.hydrophones register.ancestor register.entities)
+              "the stretches' inputs are what stretches.ts reads")
+(check-eq? (producer-of salishsea-graph 'build.detections) 'derive-occurrences)
+(check-eq? (producer-of salishsea-graph 'stretches) 'stretches)
+(check-false (memq 'stretches manifest-plan) "the manifest doesn't wait on the stretches")
+(check-equal? ((project-path salishsea-project) 'stretches (string->path "/x"))
+              (string->path "/x/stretches")
+              "the stretches are a directory beside days/, in the export")
 
 ;; Provenance that reaches a page's rows (st-wn4): key-blame recurses into an input only
 ;; when it has a per-key timeline, so every relation a page reads is keyed, or the

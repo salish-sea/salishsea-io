@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchCalendarCounts, fetchDayOccurrences, findOccurrence, NotBuiltYet, watchManifest, type Manifest } from './read-path.ts';
+import { fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest, type Manifest } from './read-path.ts';
 import { idShard } from './read-path-shard.ts';
 import type { Extent } from './extents.ts';
 
@@ -76,6 +76,31 @@ describe('fetchDayOccurrences', () => {
   test('any other failure throws, so the caller reports it', async () => {
     serve(503);
     await expect(fetchDayOccurrences<Row>('2025-03-09', null)).rejects.toThrow(/HTTP 503/);
+  });
+});
+
+describe('fetchDayStretches', () => {
+  test('asks for the day\'s stretches file on this origin', async () => {
+    const fetch = serve(200, NO_STRETCHES);
+    await fetchDayStretches('2026-11-19');
+    expect(fetch).toHaveBeenCalledWith('/read-path/stretches/2026-11-19.json');
+  });
+
+  test('gives the file\'s stretches', async () => {
+    const file = {hydrophones: [], species: {}, stretches: [{hydrophone: 'feed_a', species: 'SSA:0000900'}]};
+    serve(200, file);
+    expect(await fetchDayStretches('2026-11-19')).toEqual(file);
+  });
+
+  test('a day with no file has no stretches, not an error, whether or not the build has reached it', async () => {
+    serve(404);
+    expect(await fetchDayStretches('2026-11-19')).toEqual(NO_STRETCHES);
+    expect(await fetchDayStretches('2999-01-01')).toEqual(NO_STRETCHES);
+  });
+
+  test('any other failure throws, so the caller reports it', async () => {
+    serve(503);
+    await expect(fetchDayStretches('2026-11-19')).rejects.toThrow(/HTTP 503/);
   });
 });
 

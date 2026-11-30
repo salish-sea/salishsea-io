@@ -199,7 +199,7 @@ export interface IdentifiedAs {
  * stretches (src/read-path.ts's fetchDayStretches).
  *
  * Conventions are the day file's, so the browser reads both alike:
- * - Times are ISO 8601 strings in UTC with an offset, as an occurrence's `observed_at` is,
+ * - Times are ISO 8601 strings in UTC with a +00:00 offset, as an occurrence's `observed_at` is,
  *   and a day is the Pacific calendar day, which a stretch never crosses (it is cut at
  *   midnight). The one departure is `DetectionTick`'s time, in epoch seconds, because
  *   that is the only list that can run to hundreds of entries a day (812 on 2026-11-19)
