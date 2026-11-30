@@ -7,8 +7,8 @@
  *
  * A report is in the set when it is filed under Orca Network by the build's rules (a leading
  * bracket tag, data/reference/maplify-collection-rules.tsv) and either:
- *  - the Facebook demo's place finder, unchanged, finds any place in its whole text, credits
- *    included, or a name it can't place: a rule looser than any reader to be tested, so the set
+ *  - the Facebook demo's place finder, unchanged, finds any place in its text, observers' names
+ *    in parentheses included, or a name it can't place: a rule looser than any reader to be tested, so the set
  *    also holds the reports a later reader gets right by finding less; or
  *  - it is in a seeded draw of 200 from all of Orca Network's reports with text, for a person to
  *    label which places the text names, so that misses can be counted.
