@@ -57,7 +57,7 @@
 		# Such a day is answered with an empty one, NO_STRETCHES in src/read-path.ts,
 		# so the browser's request for it is not a 404 in the console.
 		@noStretches {
-			path /stretches/*.json
+			path_regexp ^/stretches/[0-9]{4}-[0-9]{2}-[0-9]{2}\.json$
 			not file
 		}
 		header @noStretches Content-Type application/json
