@@ -56,6 +56,20 @@ With a phone's own fix (65 m or less), about half were taken at or near the shor
 
 **Our own sightings give a typical viewing distance.** Of 717 sightings saved on salishsea.io, 126 record the observer's position apart from the animals'. The distance between them: median 0.86 km, middle half 0.24 to 2.7 km, 90th percentile 6.3 km. Decision 077's suggested uncertainty, a quarter of that distance, covers the error in placing the animals; an iNaturalist point at the shore is the observer's, so a radius kept there must cover the whole distance (about 2.7 km for three in four).
 
+**A Maplify point's position tells whose point it is.** Measured on 2026-11-30 on the past 12 months of published day files (6,024 Maplify occurrences, all cetaceans), by the collection a report is filed under and by where its point is on the water mask:
+
+| Collection | On land | In water within 500 m of land | In water farther out |
+|---|---|---|---|
+| Orca Network | 3 | 652 | 2,709 |
+| Whale Alert | 610 (28%) | 763 | 769 |
+| Whale Alert (Alaska) | 2 | 6 | 227 |
+| No collection | 36 | 23 | 42 |
+| The other collections together | 5 | 68 | 73 |
+
+The columns add to 5,988; the other 36 occurrences are not in them. Orca Network's staff put almost none of their points on land, and four in five far from shore, which is where staff placing a point at the animals would put it. More than a quarter of Whale Alert's are on land, a median 105 m from water, on the shoreline, and the mask counts beaches as water, so many of its points close to shore are phones on a beach too. That is why decision 124 gives a point from the public's phones the shore value near land and a point staff placed the same value everywhere (salish-quqf.10).
+
+On six sampled days, a party's consecutive Orca Network reports that share a travel segment were a median 1.7 km apart (67 pairs).
+
 ## What it means for us
 
 - **A place's size sets most of a reading's uncertainty:** its extent, plus a margin of about 2 to 3 km (salish-i1a.3.18). A reader must keep people's names out of place matching (salish-i1a.3.6).

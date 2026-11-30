@@ -1,10 +1,17 @@
 /**
- * The least uncertainty, in metres, that SalishSea.io states for an iNaturalist
- * observation of a cetacean (decision 124, salish-quqf.2). iNaturalist's own accuracy says
+ * The uncertainty, in metres, that SalishSea.io states where the source states none or
+ * states the observer's own (decision 124, salish-quqf.2, salish-quqf.10). Two uses.
+ *
+ * For an iNaturalist observation of a cetacean, the least it is. iNaturalist's own accuracy says
  * how well the observer's phone knew where the observer was. Most of these points are
  * the observer's, with the animals some distance off, so the occurrence's `accuracy` is
  * the larger of this floor and what iNaturalist states. It is our estimate and is not
  * drawn as a ring (decision 077); the Darwin Core archive leaves iNaturalist out.
+ *
+ *
+ * For a Maplify occurrence, the value itself, by who placed the point (the collection's
+ * `maplify_placement` in data/reference/collections.tsv) and, for a point from the public's
+ * phones, where it is: maplifyUncertainty below.
  *
  * An observation is of a cetacean when its taxon is Cetacea or has Cetacea above it in
  * iNaturalist's own taxonomy (derive/inaturalist-scope.ts, writeCetaceanTaxa), so a taxon
@@ -25,8 +32,20 @@ export const NEAR_SHORE_FLOOR_M = 6000;
  * For a point in water farther than NEAR_LAND_M from land: a boat near the animals, or a
  * point placed on the map at them. About the distance a boat keeps from whales. A
  * judgement of Peter's and Claude's, not a measurement: our sample cannot separate it.
+ * Peter set it at 1,500 m on 2026-11-30, from 1,000 m, so that one number serves an
+ * iNaturalist cetacean and a Maplify point from the public's phone alike.
  */
-export const OPEN_WATER_FLOOR_M = 1000;
+export const OPEN_WATER_FLOOR_M = 1500;
+
+/**
+ * For a Maplify point that the reporting organization's staff placed at the animals
+ * (Orca Network's, Cascadia Research Collective's and the small groups'), wherever it is:
+ * 1,500 m. This is Peter's judgement (2026-11-30) that Orca Network's staff place points
+ * with good judgement and context. It is not a measurement. The 5,000 m it replaces came
+ * from how far their points sit from a place the report's text names, which is not
+ * their error, and in central Puget Sound a 5 km circle reached both shores.
+ */
+export const STAFF_PLACED_M = 1500;
 
 /**
  * How near land makes a point likely the observer's. The mask counts ground that dries at
@@ -36,9 +55,46 @@ export const OPEN_WATER_FLOOR_M = 1000;
  */
 export const NEAR_LAND_M = 500;
 
-/** The floor for a point, or null for one outside the mask's range, which has none. */
-export function inaturalistCetaceanFloorM(grid: WaterGrid, lon: number, lat: number): number | null {
+/**
+ * The rule by position, which an iNaturalist cetacean and a Maplify point from the public's
+ * phones share: 6,000 m on land or within NEAR_LAND_M of it, 1,500 m farther out, and null
+ * outside the mask's range, where we cannot tell.
+ */
+export function uncertaintyByPosition(grid: WaterGrid, lon: number, lat: number):
+    {metres: number, basis: 'near-shore' | 'open-water'} | null {
     const nearLand = onLandOrWithin(grid, lon, lat, NEAR_LAND_M);
     if (nearLand === null) return null;
-    return nearLand ? NEAR_SHORE_FLOOR_M : OPEN_WATER_FLOOR_M;
+    return nearLand ? {metres: NEAR_SHORE_FLOOR_M, basis: 'near-shore'} : {metres: OPEN_WATER_FLOOR_M, basis: 'open-water'};
+}
+
+/** The floor for an iNaturalist cetacean's point, or null for one outside the mask's range, which has none. */
+export function inaturalistCetaceanFloorM(grid: WaterGrid, lon: number, lat: number): number | null {
+    return uncertaintyByPosition(grid, lon, lat)?.metres ?? null;
+}
+
+/** Who placed a Maplify point, as `maplify_placement` in collections.tsv says. */
+export type Placement = 'staff' | 'public';
+
+/**
+ * Why a Maplify point has the uncertainty it has, one value for each case of the rule.
+ * Kept beside the value (build.occurrences.accuracy_basis) so the archive can say which
+ * case applied without applying the rule a second time.
+ *
+ * - `staff`: placed by the reporting organization's staff.
+ * - `near-shore`: from the public's phones, on land or in water within NEAR_LAND_M of land.
+ * - `open-water`: from the public's phones, in water farther out.
+ * - `position-unknown`: from the public's phones, where we cannot tell how far from land
+ *   the point is: outside the water mask's range, or the build has no water mask.
+ */
+export type AccuracyBasis = 'staff' | 'near-shore' | 'open-water' | 'position-unknown';
+
+/** The uncertainty of a Maplify point and why, or null for a report filed under no collection. */
+export function maplifyUncertainty(placement: Placement | null, grid: WaterGrid | null,
+    lon: number, lat: number): {metres: number, basis: AccuracyBasis} | null {
+    if (placement === null) return null;
+    if (placement === 'staff') return {metres: STAFF_PLACED_M, basis: 'staff'};
+    // The public's phones. Where we cannot tell the point's distance from land, the wide value:
+    // the point is most likely the observer's, and claiming less would be unearned.
+    const byPosition = grid === null ? null : uncertaintyByPosition(grid, lon, lat);
+    return byPosition ?? {metres: NEAR_SHORE_FLOOR_M, basis: 'position-unknown'};
 }

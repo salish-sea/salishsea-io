@@ -147,8 +147,10 @@
 ;; under none, so a new list re-derives every arm).
 (check-not-false (memq 'water-regions.json (inputs-of 'derive-occurrences)))
 (check-eq? (producer-of salishsea-graph 'water-regions.json) 'water-regions)
-;; The water mask sets the floor on an iNaturalist cetacean's accuracy (salish-quqf.2), so a
-;; new mask re-derives that arm; the mask is fetched before the derivation runs.
+;; The water mask sets the accuracy of a Maplify point (salish-quqf.10) and the floor on an
+;; iNaturalist cetacean's (salish-quqf.2), so both arms read it and a new mask re-derives every
+;; arm (derive-occurrences.ts's ARM_INPUTS lists it under neither); it is fetched before the
+;; derivation runs.
 (check-not-false (memq 'water-mask.png (inputs-of 'derive-occurrences)))
 (check-not-false (memq 'water-mask.json (inputs-of 'derive-occurrences)))
 (check-eq? (producer-of salishsea-graph 'water-mask.png) 'water-mask)

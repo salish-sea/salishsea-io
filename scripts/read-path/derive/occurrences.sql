@@ -48,9 +48,12 @@ CREATE OR REPLACE TEMP VIEW maplify_occurrences AS
          CASE WHEN s.number_sighted >= 1 AND s.number_sighted <= 1000 THEN s.number_sighted END AS count,
          reading_direction(r.direction) AS direction,
          {'lat': s.location_lat, 'lon': s.location_lon} AS location,
-         -- SalishSea.io's estimate for the collection, not a value Maplify or the reporter
-         -- stated; the map draws no ring for it (decision 077's rule is by provider)
-         col.maplify_uncertainty_m AS accuracy,
+         -- Maplify and the reporter state none. Ours comes in beside the row, from who placed
+         -- the point (`maplify_placement` below) and where it is (derive-occurrences.ts,
+         -- uncertainty-floor.ts, salish-quqf.10); it is occurrence_doc's last argument, and
+         -- the map draws no ring for it (decision 077's rule is by provider).
+         CAST(NULL AS INTEGER) AS accuracy,
+         col.maplify_placement AS maplify_placement,
          CASE WHEN s.photo_url IS NOT NULL
               THEN [{'src': s.photo_url, 'thumb': CAST(NULL AS VARCHAR), 'license': CAST(NULL AS VARCHAR),
                      'mimetype': CAST(NULL AS VARCHAR), 'attribution': CAST(NULL AS VARCHAR)}]

@@ -66,6 +66,9 @@ describe('armsFor', () => {
     test('an input every arm reads, or one unknown here, rebuilds everything, and is named', () => {
         expect(armsFor(['register.names'])).toEqual({all: 'register.names is read by every arm, or unknown here'});
         expect(armsFor(['public.observations', 'inaturalist_mirror.taxa'])).toEqual({all: 'inaturalist_mirror.taxa is read by every arm, or unknown here'});
+        // the water mask sets a Maplify point's accuracy and an iNaturalist cetacean's (salish-quqf.10)
+        expect(armsFor(['water-mask.png'])).toHaveProperty('all');
+        expect(armsFor(['water-mask.json'])).toHaveProperty('all');
         // a new basemap version's water regions move every arm's places (salish-fwyt.2)
         expect(armsFor(['water-regions.json'])).toEqual({all: 'water-regions.json is read by every arm, or unknown here'});
         // and so does a change to the landmarks, or to the list that places them (decision 100)
@@ -104,8 +107,6 @@ describe('armsFor', () => {
         'maplify_mirror.sightings': 'source_maplify_sightings',
         'maplify.collection_rule': 'maplify_collection',
         'maplify-names-hold': null,
-        // read in node, for the floor on a cetacean's accuracy, not by the arm's view
-        'water-mask.png': null, 'water-mask.json': null,
         'inaturalist_mirror.observations': 'source_inaturalist_observations',
         'inaturalist_mirror.observation_photos': 'source_inaturalist_observation_photos',
         'inaturalist_mirror.identifications': 'source_inaturalist_identifications',
@@ -478,7 +479,7 @@ describe('the derivations over the fixture', () => {
     }, 120_000);
 
     // The floor on an iNaturalist cetacean's accuracy (decision 124, salish-quqf.2): the larger of
-    // what iNaturalist states and 6000 m on land or within 500 m of it, 1000 m farther out, and
+    // what iNaturalist states and 6000 m on land or within 500 m of it, 1500 m farther out, and
     // nothing for a point outside the mask or a taxon that is not a cetacean. Points on the
     // fixture's mask (fixtures/water-mask/): on land at -122.914, 48.45; in water within 500 m of
     // it at -122.924; open water at -123.2. Each new observation copies 9000002's other columns.
@@ -494,14 +495,14 @@ describe('the derivations over the fixture', () => {
                 [9100001, -122.914, 48.45, humpback, null],  // on land, none stated: 6000
                 [9100002, -122.914, 48.45, humpback, 30],    // on land, phone-sized: 6000
                 [9100003, -122.924, 48.45, humpback, 30],    // in water within 500 m of land: 6000
-                [9100004, -123.2, 48.45, humpback, null],    // open water, none stated: 1000
-                [9100005, -123.2, 48.45, humpback, 30],      // open water, phone-sized: 1000
+                [9100004, -123.2, 48.45, humpback, null],    // open water, none stated: 1500
+                [9100005, -123.2, 48.45, humpback, 30],      // open water, phone-sized: 1500
                 [9100006, -123.2, 48.45, humpback, 8000],    // a stated value larger than the floor stays
                 [9100007, -122.924, 48.45, humpback, 20000], // so does one larger than the shore floor
                 [9100008, -124.5, 50.9, killerWhale, 30],    // north of the mask (killer whales are in scope there): unchanged
                 [9100009, -122.914, 48.45, harborSeal, 30],  // a seal on land: unchanged
                 [9100010, -122.914, 48.45, harborSeal, null],
-                [9100011, -123.2, 48.45, 41479, null],       // Delphinidae, a family the register has no entity for: 1000
+                [9100011, -123.2, 48.45, 41479, null],       // Delphinidae, a family the register has no entity for: 1500
             ];
             const inat = new DatabaseSync(mirrors.inaturalist);
             try {
@@ -516,15 +517,86 @@ describe('the derivations over the fixture', () => {
                     WHERE id LIKE 'inaturalist:91%' ORDER BY id`)).getRows().map(([id, a]) => [id, a === null ? null : Number(a)])));
             expect(await accuracies()).toEqual({
                 'inaturalist:9100001': 6000, 'inaturalist:9100002': 6000, 'inaturalist:9100003': 6000,
-                'inaturalist:9100004': 1000, 'inaturalist:9100005': 1000,
+                'inaturalist:9100004': 1500, 'inaturalist:9100005': 1500,
                 'inaturalist:9100006': 8000, 'inaturalist:9100007': 20000,
                 'inaturalist:9100008': 30,
                 'inaturalist:9100009': 30, 'inaturalist:9100010': null,
-                'inaturalist:9100011': 1000,
+                'inaturalist:9100011': 1500,
             });
             // Without the mask, the stated value alone, as before
             await deriveOccurrences(snapshot, mirrors, null);
             expect(Object.values(await accuracies())).toEqual([null, 30, 30, null, 30, 8000, 20000, 30, 30, null, null]);
+        } finally {
+            await rm(dir, {recursive: true, force: true});
+        }
+    }, 120_000);
+
+    // A Maplify occurrence's accuracy is ours, by who placed its point (its collection's
+    // `maplify_placement`) and, for a point from the public's phones, where it is (decision 124,
+    // salish-quqf.10). The archive carries the same value, with remarks that say which case
+    // applied. Points on the fixture's mask as for the iNaturalist floor above. Each new report
+    // copies the fixture's Maplify report 1 (a killer whale) and changes what is listed.
+    test('Maplify: the accuracy by who placed the point and where it is, in the occurrence and the archive', async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), 'derive-maplify-accuracy-'));
+        try {
+            const snapshot = path.join(dir, 'snapshot.duckdb');
+            await fixtureSnapshot(snapshot);
+            await promisify(execFile)('node', [path.join(import.meta.dirname, 'reference.ts'), snapshot]);
+            const mirrors = await mirrorsFromSnapshot(snapshot, dir);
+            const land: [number, number] = [-122.914, 48.45], near: [number, number] = [-122.924, 48.45],
+                  far: [number, number] = [-123.2, 48.45], outside: [number, number] = [-124.5, 50.9];
+            const orcaNetwork = '[Orca Network] orcas off the point', phone = 'Orcas off the point';
+            const cases: [id: number, source: string, at: [number, number], comments: string][] = [
+                [91001, 'whale_alert', land, orcaNetwork],    // staff placed: 1500 wherever it is
+                [91002, 'whale_alert', far, orcaNetwork],
+                [91003, 'whale_alert', outside, orcaNetwork],
+                [91004, 'whale_alert', land, phone],          // Whale Alert, the public's phones: by position
+                [91005, 'whale_alert', near, phone],
+                [91006, 'whale_alert', far, phone],
+                [91007, 'whale_alert', outside, phone],       // outside the mask: 6000, as we cannot tell
+                [91008, 'acartia', land, phone],              // filed under no collection: none
+                [91009, 'acartia', far, phone],
+            ];
+            const sightings = new DatabaseSync(mirrors.maplify);
+            try {
+                const insert = sightings.prepare(`INSERT INTO sightings
+                    SELECT ?, name, scientific_name, ?, ?, number_sighted, created_at, photo_url, ?, is_test, trusted, ?, usernm
+                    FROM sightings WHERE id = 1 AND source = 'whale_alert'`);
+                for (const [id, source, [lon, lat], comments] of cases) insert.run(id, lon, lat, comments, source);
+            } finally { sightings.close(); }
+            const accuracies = async () => withStore(snapshot, async conn => Object.fromEntries(
+                (await conn.runAndReadAll(`SELECT id, doc->>'accuracy', accuracy_basis FROM store.build.occurrences
+                    WHERE id LIKE 'maplify:%:910%' ORDER BY id`)).getRows()
+                    .map(([id, a, basis]) => [String(id).replace(/^maplify:\w+:/, ''), [a === null ? null : Number(a), basis]])));
+            await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK);
+            expect(await accuracies()).toEqual({
+                '91001': [1500, 'staff'], '91002': [1500, 'staff'], '91003': [1500, 'staff'],
+                '91004': [6000, 'near-shore'], '91005': [6000, 'near-shore'], '91006': [1500, 'open-water'],
+                '91007': [6000, 'position-unknown'],
+                '91008': [null, null], '91009': [null, null],
+            });
+            // A partial re-derivation of the Maplify arm reads the mask too
+            expect((await deriveOccurrences(snapshot, mirrors, ['maplify_mirror.sightings'], null, null, FIXTURE_MASK)).arms).toEqual(['maplify']);
+            expect(Object.values(await accuracies()).map(([a]) => a)).toEqual([1500, 1500, 1500, 6000, 6000, 1500, 6000, null, null]);
+            // The archive carries the occurrence's value, and says which case applied
+            const archive = await withDwc(snapshot, mirrors, async conn => Object.fromEntries(
+                (await conn.runAndReadAll(`SELECT "occurrenceID", "coordinateUncertaintyInMeters", "georeferenceProtocol", "georeferenceRemarks"
+                    FROM archive.dwc.occurrences WHERE "occurrenceID" LIKE 'maplify:%:910%' ORDER BY 1`)).getRows()
+                    .map(([id, metres, protocol, remarks]) => [String(id).replace(/^maplify:\w+:/, ''), [metres === null ? null : Number(metres), protocol, remarks]])));
+            const ours = "coordinateUncertaintyInMeters is SalishSea.io's estimate, not a value the reporter or Maplify stated: the radius we expect to hold the animals nine times in ten, ";
+            const protocol = "The position is as the reporter or the reporting organization's staff gave it, and was not measured to the animals.";
+            expect(archive['91001']).toEqual([1500, protocol, ours + "for a point Orca Network's staff placed."]);
+            expect(archive['91003']![0]).toBe(1500);
+            expect(archive['91004']).toEqual([6000, protocol, ours + "for a point from a reporter's phone on or near the shore, which is likely the observer's position."]);
+            expect(archive['91006']).toEqual([1500, protocol, ours + "for a point from a reporter's phone well out on the water."]);
+            expect(archive['91007']).toEqual([6000, protocol, ours + "for a point from a reporter's phone whose distance from the shore we could not tell."]);
+            expect(archive['91008']).toEqual([null, null, null]);
+            // Without the mask, a staff point is as before, and the public's phones have the wide value
+            await deriveOccurrences(snapshot, mirrors, null);
+            expect(Object.values(await accuracies())).toEqual([
+                [1500, 'staff'], [1500, 'staff'], [1500, 'staff'],
+                [6000, 'position-unknown'], [6000, 'position-unknown'], [6000, 'position-unknown'], [6000, 'position-unknown'],
+                [null, null], [null, null]]);
         } finally {
             await rm(dir, {recursive: true, force: true});
         }
