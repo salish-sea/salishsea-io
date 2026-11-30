@@ -229,7 +229,9 @@ export const BUILT_FILE = 'built.json';
  * copy) stays, a changed one is written beside itself and renamed into place, and one that is
  * no longer wanted is removed. Returns how many were written and removed.
  */
-export async function writeChanged(dir: string, files: ReadonlyMap<string, string>): Promise<{written: number, removed: number}> {
+export async function writeChanged(
+    dir: string, files: ReadonlyMap<string, string>, keep: ReadonlySet<string> = new Set(),
+): Promise<{written: number, removed: number}> {
     await recoverDir(dir);
     // what an earlier whole-directory swap or a killed run left beside it
     for (const beside of ['staging', 'previous']) await rm(`${dir}.${beside}`, {recursive: true, force: true});
@@ -246,7 +248,7 @@ export async function writeChanged(dir: string, files: ReadonlyMap<string, strin
         await rename(partial, final);
         written++;
     }
-    for (const name of had) if (!files.has(name)) { await rm(path.join(dir, name), {force: true}); removed++; }
+    for (const name of had) if (!files.has(name) && !keep.has(name)) { await rm(path.join(dir, name), {force: true}); removed++; }
     return {written, removed};
 }
 
@@ -309,9 +311,13 @@ export async function writeStretches(
             counts.detections += rows.length;
         }
     });
-    files.set(BUILT_FILE, JSON.stringify({built_at: now.toISOString()}));
-    const {written, removed} = await writeChanged(outDir, files);
-    return {...counts, written, removed};
+    const {written, removed} = await writeChanged(outDir, files, new Set([BUILT_FILE]));
+    // The marker last, once every day's file is written and every gone day removed, so a run
+    // that fails partway leaves it as old as the last run that finished: the heartbeat's signal.
+    const built = path.join(outDir, BUILT_FILE);
+    await writeFile(`${built}.partial`, JSON.stringify({built_at: now.toISOString()}));
+    await rename(`${built}.partial`, built);
+    return {...counts, written: written + 1, removed};
 }
 
 export async function main(): Promise<void> {

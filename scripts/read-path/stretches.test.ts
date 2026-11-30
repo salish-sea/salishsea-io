@@ -355,4 +355,15 @@ describe('writeChanged', () => {
         expect((await readdir(out)).sort()).toEqual(['a.json', 'b.json']);
         expect(await readdir(dir)).toEqual(['stretches']);
     });
+
+    test('keeps a file it is told to keep, though the map lacks it: the marker the caller writes last', async () => {
+        dir = await mkdtemp(path.join(tmpdir(), 'read-path-write-changed-'));
+        const out = path.join(dir, 'stretches');
+        await mkdir(out);
+        await writeFile(path.join(out, 'built.json'), '{}');
+        await writeFile(path.join(out, 'gone.json'), '1');
+        const result = await writeChanged(out, new Map([['a.json', '1']]), new Set(['built.json']));
+        expect(result).toEqual({written: 1, removed: 1});
+        expect((await readdir(out)).sort()).toEqual(['a.json', 'built.json']);
+    });
 });
