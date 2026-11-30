@@ -28,6 +28,24 @@ describe('occurrenceProperties', () => {
     expect(occurrenceProperties(humpback({isLast: true})).label).toBeDefined();
   });
 
+  describe('sort: which dot is drawn above (salish-mhyi)', () => {
+    const sort = (over: Partial<Occurrence>) => occurrenceProperties(humpback(over)).sort;
+
+    it('puts the first and last dots of a drawn travel line above other dots', () => {
+      expect(sort({isFirst: true})).toBe(1);
+      expect(sort({isLast: true, segmentLength: 3})).toBe(1);
+      expect(sort({})).toBe(0);
+    });
+
+    it('treats the dot of a segment of one report as neither, since no line is drawn', () => {
+      expect(sort({isFirst: true, isLast: true, segmentLength: 1})).toBe(0);
+    });
+
+    it('is 0 for a sighting that belongs to no segment', () => {
+      expect(sort({isLast: true})).toBe(0);
+    });
+  });
+
   it('puts the track summary on a second line', () => {
     const {label} = occurrenceProperties(humpback({isLast: true, segmentIdentity: 'Humpback', segmentLength: 3, segmentSpanHours: 2}));
     expect(label?.split('\n')).toHaveLength(2);

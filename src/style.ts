@@ -48,6 +48,12 @@ export type OccurrenceProperties = {
   unconfirmed: boolean;
   /** A dead animal (salish-1y8): a bone in place of the dot. */
   dead: boolean;
+  /**
+   * 1 for a dot that starts or ends a drawn travel line, 0 for any other. The dot layer
+   * draws a higher one above a lower one, so a line never seems to begin at the other
+   * dot it shares a point with (salish-mhyi); the label layer gives it priority.
+   */
+  sort: number;
   label?: string;
   /** Clockwise from east, in degrees, when the report gives a direction of travel. */
   directionDeg?: number;
@@ -85,6 +91,8 @@ export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperti
     head,
     unconfirmed,
     dead: occurrence.vitality === 'dead',
+    // A segment of one report draws no line, so its dot is neither a start nor an end.
+    sort: (isLast ? (segmentLength ?? 1) > 1 : occurrence.isFirst) ? 1 : 0,
   };
 
   if (head) {
@@ -151,6 +159,9 @@ function occurrenceLayers(source: string, prefix: string, filter?: ExpressionSpe
     {
       id: `${prefix}-dot`, type: 'circle', source,
       filter: and(['!', dead]),
+      // The ends of a travel line above dots that are not (salish-mhyi). Within the same
+      // key, the order the features come in decides, as before.
+      layout: {'circle-sort-key': ['get', 'sort']},
       paint: {
         // A dot never gives way to a label, since hiding a marker would hide a
         // sighting; circles take no part in MapLibre's collisions at all.
@@ -191,6 +202,9 @@ function occurrenceLayers(source: string, prefix: string, filter?: ExpressionSpe
         'text-size': 11,
         'text-anchor': 'left',
         'text-justify': 'left',
+        // When labels collide, the one at the end of a travel line is placed first (a lower
+        // key goes first), so it is the one that stays.
+        'symbol-sort-key': ['-', ['get', 'sort']],
         // 11.6px: where OpenLayers' `offsetX: 11` put the text, measured. MapLibre
         // starts a line slightly further left, and any less and the label's box
         // runs into the white ring of a segment head's dot.
