@@ -8,36 +8,16 @@
  * The finder is still the Facebook demo's (tools/facebook-demo/places.mjs), unchanged; it moves
  * into src/ as a later step of the issue, scored against these lists.
  *
- * The place lists come from the basemap, as the site's search reads them. Their URLs hold a hash
- * of their contents, so a URL's list never changes; the test fetches each once and keeps it in
- * node_modules/.cache, since OpenStreetMap's positions can't be checked in (ODbL, data/README.md).
+ * The place lists and water regions come from the basemap, fetched once and cached
+ * (scripts/gold/place-lists.ts).
  */
 
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { loadGold } from '../scripts/gold/gold.ts';
-// @ts-expect-error the demo is plain JavaScript, with no declarations
-import { loadPlaces } from '../tools/facebook-demo/places.mjs';
+import { loadFinder, loadRegions } from '../scripts/gold/place-lists.ts';
+import { loadStaffPoints, scoreRows, summarise } from '../scripts/gold/staff-points-score.ts';
 
 type Found = {name: string, kind?: string, unknown?: boolean};
-
-const CACHE = new URL('../node_modules/.cache/place-lists/', import.meta.url);
-
-/** fetch, answered from the cache when the list has been fetched before. */
-async function cachedFetch(url: string): Promise<{ok: boolean, status: number, json(): Promise<unknown>}> {
-    const file = new URL(new URL(url).pathname.split('/').at(-1)!, CACHE);
-    const answer = (list: unknown) => ({ok: true, status: 200, json: async () => list});
-    try {
-        return answer(JSON.parse(readFileSync(file, 'utf8')));
-    } catch { /* not cached yet, or a broken copy: fetch it again */ }
-    const res = await fetch(url);
-    if (!res.ok) return res;
-    const text = await res.text();
-    const list: unknown = JSON.parse(text); // a list that doesn't parse fails here and is never cached
-    mkdirSync(CACHE, {recursive: true});
-    writeFileSync(file, text);
-    return answer(list);
-}
 
 /**
  * Labels that say where on the water rather than name a place: a side of a channel, the shore, a
@@ -63,7 +43,7 @@ const outcome = () => ({listed: [] as string[], unknown: [] as string[], missed:
 
 /** Each label by what the finder did with it, and each place it found that no label names, as "row: name". */
 async function score() {
-    const find: (text: string) => Found[] = await loadPlaces(cachedFetch);
+    const find: (text: string) => Found[] = await loadFinder();
     const out = outcome();
     for (const row of loadGold()) {
         const found = find(row.text);
@@ -180,4 +160,38 @@ describe('finding places in sighting text', () => {
     test('which gold labels it finds, misses, or finds only as a name, and what else it finds', async () => {
         expect(await score()).toEqual(TODAY);
     }, 60_000);
+});
+
+/**
+ * The same finder against the points Orca Network's staff placed their reports at
+ * (scripts/read-path/fixtures/staff-points/README.md): by the kind of the first place it reads,
+ * how many reports, the median distance from the staff's point in km, and the share within 1 km
+ * and 5 km. A water is measured to its outline's edge, anything else to its listed point. Of the
+ * 1,152 reports more than 20 km off, 991 are an observer's name in the credits read as a place
+ * (Smith Island, John Passage); most of the rest are a namesake far away (Sandy Point) or an
+ * ordinary word read as a place ("Young humpback", "Current direction").
+ */
+const STAFF_TODAY = {
+    placed: 2822,
+    farOver20Km: 1152,
+    byKind: [
+        {kind: 'island', reports: 1025, medianKm: 62.9, within1: 0.01, within5: 0.11},
+        {kind: 'water', reports: 754, medianKm: 1.9, within1: 0.44, within5: 0.64},
+        {kind: 'point', reports: 353, medianKm: 2, within1: 0.23, within5: 0.81},
+        {kind: 'ferry_terminal', reports: 151, medianKm: 4.5, within1: 0.14, within5: 0.53},
+        {kind: 'town', reports: 140, medianKm: 7.4, within1: 0.06, within5: 0.35},
+        {kind: 'community', reports: 113, medianKm: 2.3, within1: 0.25, within5: 0.81},
+        {kind: 'park', reports: 102, medianKm: 2.8, within1: 0.24, within5: 0.75},
+        {kind: 'village', reports: 66, medianKm: 20.7, within1: 0.09, within5: 0.35},
+        {kind: 'city', reports: 46, medianKm: 11.1, within1: 0.02, within5: 0.2},
+        {kind: 'nature_reserve', reports: 37, medianKm: 2.4, within1: 0.03, within5: 0.86},
+        {kind: 'ferry route', reports: 35, medianKm: 3.4, within1: 0.17, within5: 0.71},
+    ],
+};
+
+describe('placing Orca Network reports', () => {
+    test('how far the places it reads are from the staff\'s points', async () => {
+        const scored = scoreRows(await loadFinder(), await loadRegions(), loadStaffPoints());
+        expect({placed: scored.length, farOver20Km: scored.filter(s => s.km > 20).length, byKind: summarise(scored)}).toEqual(STAFF_TODAY);
+    }, 120_000);
 });

@@ -71,6 +71,8 @@ export type WaterRegions = {
      * is no region's.
      */
     borders(name: string, lon: number, lat: number, km: number): boolean,
+    /** How far the point is from the named region, in km: 0 inside it, null for a name that is no region's. */
+    distanceKm(name: string, lon: number, lat: number): number | null,
     size: number,
 };
 
@@ -111,6 +113,11 @@ export function waterRegions(list: RegionList): WaterRegions {
             const dLat = km / KM_PER_DEGREE, dLon = dLat / Math.cos(lat * Math.PI / 180);
             if (lon < w - dLon || lon > e + dLon || lat < s - dLat || lat > n + dLat) return false;
             return inside(r.rings, lon, lat) || edgeKm(r.rings, lon, lat) <= km;
+        },
+        distanceKm(name, lon, lat) {
+            const r = byName.get(name);
+            if (!r) return null;
+            return inside(r.rings, lon, lat) ? 0 : edgeKm(r.rings, lon, lat);
         },
     };
 }
