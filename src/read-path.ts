@@ -113,9 +113,9 @@ export const NO_STRETCHES: StretchDay = {hydrophones: [], stretches: [], species
  * A day's stretches of Orcasound detections, from `stretches/<date>.json` (decision 125).
  * A day with no detections has no file, and neither has a day no build has reached, and
  * both read as no stretches rather than an error, unlike a day's occurrences: the file is
- * an addition to the day, so the map and its list are right without it, and a build that has
- * not reached the day reads as quiet here only until the next build, which the manifest
- * watch already refetches the day on. Any other failure throws, and the caller reports it.
+ * an addition to the day, so the map and its list are right without it, and the manifest
+ * cannot tell the two cases apart for a day whose detections have not arrived. Any other
+ * failure throws, and the caller reports it.
  */
 export async function fetchDayStretches(date: string): Promise<StretchDay> {
   return await readJson<StretchDay>(`${READ_PATH_BASE}stretches/${date}.json`) ?? NO_STRETCHES;
