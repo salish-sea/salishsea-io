@@ -1,6 +1,6 @@
 # Placing reports from their text
 
-*Read 2026-11-29, while designing how sightings from Orca Network's Facebook group are placed (bd `salish-i1a.3`), prompted by Peter's notes on the demo's sends. What was decided from it is [decision 124](../decisions/124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md). Several sources were read only in part, as noted; treat their numbers as leads.*
+*Read 2026-11-29, and our own data measured 2026-11-29 and 30, while designing how sightings from Orca Network's Facebook group are placed (bd `salish-i1a.3`), prompted by Peter's notes on the demo's sends. What was decided from it is [decision 124](../decisions/124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md). Several sources were read only in part, as noted; treat their numbers as leads.*
 
 ## What we found
 
@@ -22,8 +22,43 @@
 
 **Tracking animals from imprecise fixes is a solved problem in another field.** Satellite tags give positions with large error estimates, and state-space models fit a movement model through them; aniMotum and crawl are R packages for it, and pathroutr reroutes such tracks around land. These were named from memory and not read in this session.
 
+## What our own data shows
+
+*Measured on copies of the Fly machine's mirrors and store; the copies were deleted afterwards. The water mask treats as water the ground that dries at low tide, in cells of about 90 m, so "in water" includes beaches and piers.*
+
+**Where the place's extent is counted, a named place means within a couple of kilometres of its edge.** Orca Network's reports in Maplify (18,808, tagged `[Orca Network]`, about 3,000 to 5,000 a year since 2022) are placed by its staff by hand. 83% name no place in their text ("Northbound. Surfaced at least 10 times…"): the staff's point is the only position. For the rest, the distance from the staff's point to the first place the text names, measured to the place's edge (an island's outline from the water mask, a water's from the basemap's water regions) rather than its centre:
+
+| Report names first | Reports | Median distance from the place's edge | Within 5 km |
+|---|---|---|---|
+| A water | 538 | 0.26 km (44% inside it) | 89% |
+| An island | 293 | 1.3 km | 90% |
+| A headland | 360 | 2.0 km | 81% |
+| A small community | 114 | 2.4 km | 81% |
+| A park | 105 | 3.0 km | 74% |
+| A ferry landing | 132 | 3.8 km | 61% |
+| A town | 119 | 5.8 km | 43% |
+
+Measured to the centre instead, an island's median was 63 km and a water's 9.4 km: the distance measured the feature's size, not the animals' offset. Headlands, communities, parks, ferry landings and towns are measured to a point, for want of outlines; the edge is measured only for islands and waters, so the wider medians for ferry landings and towns may shrink once they have outlines. The staff's points are not independent of the reports: they may have read the Facebook thread and know where observers watch from.
+
+**People's names get read as places.** 94% of these reports end with the observers' names in parentheses. The place finder the demo uses ([`tools/facebook-demo/places.mjs`](../../tools/facebook-demo/places.mjs)) drops a generic word such as "Island" when matching, so a surname alone matched a place: 445 reports were read as Smith Island and 140 as John Passage. Removing the parentheses cut the share of islands more than 20 km off from 25% to 6%; the table above is after removing them.
+
+**iNaturalist's whale points with a phone's own fix are about half taken from shore.** Of 21,815 cetacean observations in the mirror, 10,387 are in California and 1,000 or so elsewhere outside the mask (42 to 51.5° N, 122 to 129° W). Of the 10,669 inside it, by distance from land:
+
+| Where the point is | All | Accuracy 65 m or less | No accuracy |
+|---|---|---|---|
+| On land | 11% | 22% | 5% |
+| Water, within 200 m of land | 12% | 25% | 4% |
+| Water, 200 to 500 m out | 13% | 13% | 8% |
+| Water, 0.5 to 2 km out | 25% | 19% | 26% |
+| Water, more than 2 km out | 40% | 22% | 56% |
+
+With a phone's own fix (65 m or less), about half were taken at or near the shore and about 40% more than 500 m out, almost certainly from boats. With no accuracy, most are well out, as points placed on the map at the animals would be.
+
+**Our own sightings give a typical viewing distance.** Of 717 sightings saved on salishsea.io, 126 record the observer's position apart from the animals'. The distance between them: median 0.86 km, middle half 0.24 to 2.7 km, 90th percentile 6.3 km. Decision 077's suggested uncertainty, a quarter of that distance, covers the error in placing the animals; an iNaturalist point at the shore is the observer's, so a radius kept there must cover the whole distance (about 2.7 km for three in four).
+
 ## What it means for us
 
+- **A place's size sets most of a reading's uncertainty:** its extent, plus a margin of about 2 to 3 km (salish-i1a.3.18). A reader must keep people's names out of place matching (salish-i1a.3.6).
 - **The positions we hold already understate their uncertainty.** Maplify occurrences, most of the map, carry none, and the archive publishes none for them. iNaturalist's values are mostly the phone's own GPS error: of 92,028 observations in the mirror, 23% state 10 m or less, and the commonest values (4, 15, 5, 8, 3, 31, 61 m) are those an iPhone writes into a photo, so they describe the camera, not the animal (salish-quqf.1, salish-quqf.2).
 - **Choosing among places of the same name by a coarse guess at where the report is helped in Edwards et al.'s test** (a median of 1.3 km against 1.9 km for the gazetteer's first answer, though with a mean of 39 km), and restricting the search to the region did better still. For us the coarse guess would be the post's region or the day's other reports, as with the two Salmon Beaches.
 - **The shape of a relation model exists, but its numbers don't transfer.** A field per relation, combined by adding, with competing landmarks counting against "near", would carry over; the fitted distances come from land around UK towns, so ours would have to be fitted from our own positions known some other way (salish-quqf.4), with water, shapes and the observer's position added.
