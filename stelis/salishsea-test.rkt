@@ -45,7 +45,7 @@
 
 ;; Since salishsea's step 3 (decision 061, salish-xv35.9) the published files read the
 ;; occurrences the build derives, from its own mirrors of Maplify, iNaturalist and
-;; Orcasound and the snapshot of what Postgres still holds. The ingests themselves are
+;; Orcasound and the snapshot of the write API's store. The ingests themselves are
 ;; the other graph's, so here the mirrors are leaves.
 (define-values (ordered pruned) (plan salishsea-graph 'days))
 (check-equal? ordered '(maplify-names reference snapshot water-mask water-regions derive-occurrences occurrence-days)
@@ -61,7 +61,7 @@
 
 ;; The catalogue's views over the register are the build's (salishsea decision 064,
 ;; salish-9uu.2.3): derive-catalogue produces them under the snapshot's names, from the
-;; register the build fetched and the catalogue's own rows; the snapshot copies the rest.
+;; register the build fetched and the catalogue's own rows; the catalogue task writes the rest.
 (for ([v (in-list '(group-parents-snapshot matriline-members-snapshot animal-names-snapshot))])
   (check-eq? (producer-of salishsea-graph v) 'derive-catalogue (format "~a is derived" v)))
 (for ([v (in-list '(individuals-snapshot designations-snapshot social-groups-snapshot
@@ -137,7 +137,7 @@
 (check-false (memq 'public.identifications (inputs-of 'derive-occurrences))
              "the occurrences don't read the identifications; only the links do")
 
-;; The name guard: a register that un-names a Maplify sighting Postgres named stops the
+;; The name guard: a register that un-names a Maplify sighting the last passing build named stops the
 ;; derivation, so the last good files stay published.
 (check-not-false (memq 'maplify-names-hold (inputs-of 'derive-occurrences))
                  "the derivation waits on the guard")
@@ -217,10 +217,9 @@
 (check-not-false (memq 'orcasound.bout_entities (inputs-of 'derive-profile-links))
                  "a bout's animals come from the Orcasound mirror")
 
-;; The three ingests: each a boundary of its own, reading its upstream — and, for
+;; The three sources' ingests: each a boundary of its own, reading its upstream — and, for
 ;; iNaturalist, the register's mappings, which name the taxa it must hold beyond those
-;; its observations reach (salish-xv35.9.3). Maplify's is compared with Postgres's copy
-;; by a report nothing published waits on, while Postgres ingests Maplify too.
+;; its observations reach (salish-xv35.9.3).
 (for ([ingest (in-list '(ingest-orcasound ingest-maplify))])
   (check-equal? (ingest-inputs-of ingest) '() (format "~a reads only its upstream" ingest))
   (check-equal? (task-kind (hash-ref (graph-tasks salishsea-ingest-graph) ingest)) 'boundary))
@@ -310,7 +309,7 @@
 (check-equal? ((project-path salishsea-project) 'dwca (string->path "/x")) (string->path "/x/dwca"))
 
 (check-equal? (task-kind (hash-ref (graph-tasks salishsea-graph) 'snapshot)) 'boundary
-              "the snapshot asks Postgres every build — it cannot know otherwise")
+              "the snapshot asks the store every build — it cannot know otherwise")
 
 (check-eq? (project-graph salishsea-project) salishsea-graph)
 (check-equal? (project-name salishsea-project) 'salishsea

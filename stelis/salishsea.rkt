@@ -23,19 +23,20 @@
 ;;   catalogue ─▶ the catalogue ───────────────┤   (generated from the register, and
 ;;                                             │    checked-in files under data/
 ;;                                             │    catalogue/, decisions 064, 123)
-;;   snapshot ──▶ what Postgres still holds ───┤   (what users write: native sightings,
-;;   (boundary)   (native sightings)           │    photos, contributors, identifications)
+;;   snapshot ──▶ the write API's store ───────┤   (what users write: native sightings,
+;;   (boundary)   (decision 065)               │    photos, contributors, identifications)
 ;;       │                                     │
 ;;       │              │                      │
 ;;       │              ▼                      ▼
 ;;       │        maplify-names ──▶ derive-occurrences ──▶ build.occurrences
 ;;       │        (gate: every Maplify      (DuckDB twins of            │
-;;       │         name Postgres named,      Postgres's five views)    │
-;;       │         the register still names)                           │
+;;       │         name the last passing     Postgres's five views)    │
+;;       │         build named, the register                           │
+;;       │         still names)                                        │
 ;;       │      ┌──────────────────┬──────────────────┬────────────────┤
 ;;       │      ▼                  ▼                  ▼                ▼
 ;;       │  occurrence-days    calendar     occurrence-ids   derive-identifier-candidates
-;;       │   ▶ days/          ▶ calendar/      ▶ ids/              ▼
+;;       │   ▶ days/          ▶ calendar/      ▶ ids/, aliases/    ▼
 ;;       │                                              derive-profile-links
 ;;       │                                              ▶ build.individual_occurrences
 ;;       │                                                and its three siblings
@@ -53,6 +54,9 @@
 ;;       │                                                  sitemap.xml,
 ;;       │                                                  catalog-codes.json,
 ;;       │                                                  animal-names.json
+;;       │                              search-index ────▶ search-index.json
+;;       ├──────▶ snapshot-day ───────▶ dwca ▶ dwca/ (the Darwin Core archive, with
+;;       │                                     the native sightings and Maplify's)
 ;;       ├──────▶ snapshot-year ──────▶ (the pages)
 ;;       └──────▶ snapshot-meta ──────▶ manifest ──▶ manifest.json
 ;;                (when it was taken)   (after every published file)
@@ -60,16 +64,16 @@
 ;;                       └──▶ quiet-days ▶ quiet-days/ (with build.occurrences:
 ;;                                         [] for each recent day with none)
 ;;
-;; salishsea.io itself reads these files (salish-xv35.16). Postgres stopped ingesting
-;; all three sources (salish-xv35.9: iNaturalist and Orcasound on 2026-10-04, Maplify
-;; the day after); its copies stay frozen, read only by the twin test.
-;; The boundary runs every build — it cannot know whether Postgres changed without
+;; salishsea.io itself reads these files (salish-xv35.16). Postgres is retired
+;; (salish-9uu): the build stopped reading it on 2026-10-09, and the test fixtures
+;; (scripts/read-path/fixtures/twins/) began as its answers.
+;; The snapshot runs every build — it cannot know whether the store changed without
 ;; asking. What it wrote is content-addressed like any other relation, so a
-;; database that did NOT change digests the same and early cutoff skips the rest.
+;; store that did NOT change digests the same and early cutoff skips the rest.
 ;; salishsea's decision 055 is the problem this answers: a five-minute refresh
 ;; recomputed all 76k occurrences when about one tick in five changed anything.
 ;;
-;; Transformations stay external (DESIGN): both steps are salishsea's own
+;; Transformations stay external (DESIGN): every step is salishsea's own
 ;; TypeScript under scripts/read-path/, run at its pinned node. This file only
 ;; says what reads what.
 
@@ -163,8 +167,8 @@
 ;; The scripts run under plain `node', which strips their TypeScript types
 ;; itself (salishsea's tsconfig holds them to erasableSyntaxOnly and
 ;; verbatimModuleSyntax, what that needs). Not tsx: its wrapper process and
-;; esbuild service cost ~30 MB beside every task on a 1 GB Fly machine, for a
-;; transform node already does. Nor `pnpm exec', which checks the install and
+;; esbuild service cost ~30 MB beside every task on a Fly machine whose memory is
+;; budgeted (decision 091), for a transform node already does. Nor `pnpm exec', which checks the install and
 ;; may try to fix it — a build must not install.
 (define salishsea-runtimes
   (hash 'node (runtime 'node
@@ -225,7 +229,8 @@
   '(orcasound_detections.detections orcasound_detections.feeds orcasound_detections.covered_days))
 (define orcahello-relations '(orcahello.detections))
 ;; Maplify's mirror is attached as maplify_mirror, not maplify: the snapshot named
-;; Postgres's copy maplify.sightings while both ingested, and the twin test still does.
+;; Postgres's copy maplify.sightings while both ingested, and the test fixtures keep
+;; Maplify's sightings under that name.
 (define maplify-relations '(maplify_mirror.sightings maplify_mirror.covered_days))
 ;; iNaturalist's, attached as inaturalist_mirror for the same reason.
 (define inaturalist-relations
@@ -255,19 +260,15 @@
 (define catalogue-files
   '(catalogue/designations.tsv catalogue/nicknames.tsv catalogue/parties.tsv catalogue/haulouts.tsv))
 
-;; What the occurrences were derived from in Postgres (salishsea decision 061,
-;; salish-xv35.1): every table the five views behind derived.occurrences read, the
-;; reference tables the functions they call read, the Maplify resolvers' inputs, and
-;; the enums' declared orders; and the identifications people assert, which the
-;; profile pages' link views start from (salish-xv35.13). Postgres stopped ingesting
-;; all three sources (salish-xv35.9), so none of their tables is read — the iNaturalist
-;; taxa were the last, until the mirror held every taxon the register names
-;; (salish-xv35.9.3), and Maplify's table the last of the sources, read by the overlap
-;; report and the name guard's bootstrap until Postgres's Maplify ingest stopped. The
-;; derivation reads the mirrors instead.
-;; snapshot.ts writes each under its Postgres name, typed rather than as documents,
-;; so each is named for its table here too: --why names the one that moved, and the
-;; per-column observation says which column.
+;; What users write, as the snapshot copies it from the write API's store (salishsea
+;; decision 065): the native sightings, their photos, the contributors, and the
+;; identifications people assert, which the profile pages' link views start from
+;; (salish-xv35.13). The sources come from the mirrors, and the rest from the reference
+;; files and the register.
+;; snapshot.ts writes each under its Postgres name and type, as the derivation was
+;; ported against (decision 061), typed rather than as documents, so each is named for
+;; its table here too: --why names the one that moved, and the per-column observation
+;; says which column.
 (define snapshot-input-tables
   '("public.observations" "public.observation_photos" "public.contributors"
     "public.identifications"))
@@ -309,7 +310,7 @@
 
 (define snapshot-input-relations (map string->symbol snapshot-input-tables))
 ;; Everything the derivations read besides the mirrors: what the snapshot copies from
-;; Postgres, what the reference task loads from the files, and the register.
+;; the store, what the reference task loads from the files, and the register.
 (define derivation-input-tables
   (append snapshot-input-tables reference-tables register-tables))
 (define derivation-input-relations (map string->symbol derivation-input-tables))
@@ -434,7 +435,7 @@
    ;; not a 404. Beside days/ rather than in it, which holds exactly its keys.
    (make-artifact 'quiet-days 'dir)
    ;; The calendar's day counts, one file per Pacific month, per region — what
-   ;; the occurrence_days RPC returns (decision 056).
+   ;; Supabase's occurrence_days RPC returned (decision 056).
    (make-artifact 'calendar 'dir)
    ;; Which day each occurrence is on, sharded by a hash of its id, so a ?o=
    ;; link opens without asking the database (decision 056).
@@ -466,7 +467,7 @@
    (make-artifact 'redirects.json 'file)
    (make-artifact 'sitemap.xml 'file)
    ;; The rows the map's sighting cards link designations from (T065A to her
-   ;; page), so those links survive the database being unreachable.
+   ;; page), so the map finds those links in a file rather than asking a database.
    (make-artifact 'catalog-codes.json 'file)
    ;; The register's names for every entity, which the report form's species menu reads
    ;; (salishsea decision 065: the map asks no database).
@@ -482,7 +483,8 @@
     (for/list ([name (in-list catalogue-relations)])
       (make-artifact name 'db-relation))
     ;; What the occurrences are derived from (decision 061). Derived, like the rest
-    ;; of the snapshot: the database or the checked-in files hold the originals.
+    ;; of the snapshot: the write API's store, the register's release or the checked-in
+    ;; files hold the originals.
     (for/list ([name (in-list derivation-input-relations)])
       (make-artifact name 'db-relation))
     ;; The catalogue's and the reference tables' files (decision 064, salish-9uu.2.3):
@@ -509,8 +511,8 @@
      ;; Derived by derive-occurrences beside the occurrences, and read by nothing yet: no file
      ;; the site serves depends on it.
      (make-artifact 'build.detections 'db-relation)
-     ;; That every Maplify name Postgres resolved still resolves in the register the
-     ;; build was given.
+     ;; That every Maplify name the last passing build resolved still resolves in the
+     ;; register the build was given.
      (make-artifact 'maplify-names-hold 'token)
      ;; The guard's baseline: every Maplify (name, scientific name) pair a passing build
      ;; has named, and to what (salish-xv35.9.2). Checked in (data/maplify-names.json,
@@ -691,8 +693,8 @@
    ;; This fails when the build's own rule can no longer name a pair the last passing
    ;; build named (its baseline, the checked-in data/maplify-names.json), before the derivation, so the last
    ;; good files stand. Only pairs the mirror still holds count: a sighting Maplify no
-   ;; longer returns isn't on the map to lose. The register-refresh workflow asks the
-   ;; same question of an edition before loading it, so this is the backstop.
+   ;; longer returns isn't on the map to lose. ingest-register asks the same question
+   ;; of an edition before adopting it (above), so this is the backstop.
    (make-task 'maplify-names 'gate
               #:inputs '(maplify_mirror.sightings register.entities register.names
                          register.ancestor register.deprecations maplify-names.json maplify-unnamed.tsv)
@@ -702,14 +704,6 @@
                                  (list SNAPSHOT-DB (path->string maplify-mirror)
                                        "--baseline" (path->string (build-path SALISHSEA "data" "maplify-names.json"))
                                        "--allow" (path->string (build-path SALISHSEA "data" "maplify-unnamed.tsv")))))
-   ;; The five per-source Postgres views behind derived.occurrences, as DuckDB SQL
-   ;; (salishsea decision 061), reading Maplify, iNaturalist and Orcasound from the
-   ;; build's mirrors (salish-xv35.9) through derive/sources.sql. What each sighting's
-   ;; text says is read in node first by src/sighting-text.ts, the module the browser
-   ;; runs (salishsea decision 105), and so is Maplify's entity resolution, which is the
-   ;; ingest's own resolveEntity over the register's name index (salish-xv35.11). The code list is
-   ;; the script's esbuild import closure; the SQL is read, not imported, so it is
-   ;; listed by hand.
    ;; Each occurrence's place is the basemap water region its point is in (salish-fwyt.2),
    ;; and its landmark the nearest name reporters use (decision 100), placed by the
    ;; basemap's OpenStreetMap list where the name is OpenStreetMap's: the lists the style
@@ -735,6 +729,14 @@
                                  (list (path->string (in-checkout "src" "basemap-style.json"))
                                        (path->string water-mask-png)
                                        (path->string water-mask-json))))
+   ;; The five per-source Postgres views behind derived.occurrences, as DuckDB SQL
+   ;; (salishsea decision 061), reading Maplify, iNaturalist and Orcasound from the
+   ;; build's mirrors (salish-xv35.9) through derive/sources.sql. What each sighting's
+   ;; text says is read in node first by src/sighting-text.ts, the module the browser
+   ;; runs (salishsea decision 105), and so is Maplify's entity resolution, which is the
+   ;; ingest's own resolveEntity over the register's name index (salish-xv35.11). The
+   ;; code list is the script's import closure, which holds the SQL files too: the script
+   ;; reads each by a literal path (ts-imports.rkt).
    (make-task 'derive-occurrences 'transform
               #:inputs (append occurrence-derivation-inputs
                                '(water-regions.json places-osm.json places-parks.json reference/landmarks.tsv))
@@ -786,7 +788,8 @@
    ;; occurrences and candidates the build derived, the identifications people assert,
    ;; Orcasound's bout entities (from its mirror) and the catalogue. A haul-out report's distance is
    ;; PostGIS's spheroidal one, measured in node with GeographicLib, which PostGIS
-   ;; calls, rather than with DuckDB's spatial extension on a 1 GB machine.
+   ;; calls, rather than with DuckDB's spatial extension on a machine whose memory is
+   ;; budgeted (decision 091).
    (make-task 'derive-profile-links 'transform
               #:inputs '(build.occurrences build.occurrence_identifier_candidates
                          public.identifications orcasound.bout_entities
@@ -838,14 +841,14 @@
               #:invoke (node-script/code "scripts/read-path/ingest-maplify.ts"
                                  '()
                                  (list (path->string maplify-mirror))))
-;; iNaturalist, fetched by the build (salishsea decision 061, salish-xv35.8): what changed
+   ;; iNaturalist, fetched by the build (salishsea decision 061, salish-xv35.8): what changed
    ;; since the last run (updated_since, which is how a late upload arrives), the last ten
    ;; days and one older month reconciled for deletions, every observation in the fetch box
    ;; kept with its photos and the taxa it reaches. A handful of requests a run, a second
    ;; apart, within iNaturalist's asked-for pace. A backfill is the same script with a start
    ;; and end, run by hand. It also keeps the mirror's taxa whole and current
    ;; (salish-xv35.9.3): every taxon the register's mappings name is fetched with its
-   ;; ancestors — so the register is an input, and this boundary runs after the snapshot —
+   ;; ancestors — so the register is an input, and this boundary runs after ingest-register —
    ;; and a handful of the longest-unchecked are re-asked of upstream each run.
    (make-task 'ingest-inaturalist 'boundary
               #:inputs '(register.mappings)
@@ -1070,7 +1073,7 @@
 ;; group, the member. Nicknames name an individual or a group, never both, so their
 ;; key says which.
 ;;
-;; Every one of these is a single `doc' column, the row as Postgres's to_jsonb wrote it,
+;; Every one of these is a single `doc' column, the row in the shape Postgres's to_jsonb wrote,
 ;; so a key is a field of it. Observed only when the
 ;; producer writes the relation, one DuckDB launch each: 30-100 ms on salishsea's
 ;; Fly machine, 2026-10-25.
@@ -1114,8 +1117,8 @@
 
 ;; --- Build clock (ADR 0004) -------------------------------------------------
 ;; The committer date of the checkout's HEAD, as for beeatlas; an already-set
-;; SOURCE_DATE_EPOCH wins. Nothing in slice 1 stamps a time, but every task gets
-;; the clock and the history records it.
+;; SOURCE_DATE_EPOCH wins. No script reads it yet, but every task gets the clock
+;; and the history records it.
 (define (salishsea-source-date-epoch)
   (define (epoch? s) (and s (regexp-match? #px"^[0-9]+$" s)))
   (define preset (getenv "SOURCE_DATE_EPOCH"))
