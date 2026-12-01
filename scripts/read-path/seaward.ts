@@ -28,8 +28,7 @@
  *   5. Cells in the same step go to the one nearer 900 m, then to the more northern one,
  *      then the more western, so the same point always gives the same place.
  *
- * A point on land is connected through the nearest water within SNAP_M of it (the same
- * reach as the join rule's, sea-distance.ts); one with no water that near, or outside the
+ * A point on land is connected through the nearest water within SNAP_M of it; one with no water that near, or outside the
  * mask, or whose water holds no cell to take, is not placed: null, and the caller keeps the
  * reported point. A cell beyond the mask's edge is neither water nor land here, as in
  * onLandOrWithin.
@@ -44,8 +43,13 @@ export const BAND_M: readonly [number, number] = [700, 1100];
 export const REACH_M = 1500;
 /** How near to 900 m the fallback's cells must be, beyond the nearest one's distance. */
 export const FALLBACK_SLACK_M = 150;
-/** How far from the point a point on land looks for the water it connects through. */
-export const SNAP_M = 2000;
+/**
+ * How far from the point a point on land looks for the water it connects through. A point with
+ * none that near is too far inland to be an observer on the shore (the band reaches 1,100 m), and
+ * is not placed; Peter's decision, 2026-11-30: twelve months held 20 such points, in Seattle,
+ * Tacoma and Everett, which the second rule had put at the nearest shore 1.2 to 2 km off.
+ */
+export const SNAP_M = 1100;
 /** Distance from land is measured to here; farther is "open", all alike. */
 const LAND_CAP_M = 1500;
 /**

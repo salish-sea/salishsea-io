@@ -26,8 +26,8 @@ import { seawardOf } from './seaward.ts';
  * animals from: the point is most likely the observer's, on shore. Nine in ten of our own
  * sightings that record both positions have the animals within 6.3 km of the observer
  * (measured on 2026-11-30: 126 of 717 saved sightings). Rounded to 6 km, at the point.
- * The point is outside the water mask, or on land with no water within 2 km, or there is
- * no mask.
+ * The point is outside the water mask, or on land with no water within 1,100 m, or there is
+ * no mask; or the animal is not a cetacean, or an iNaturalist point states over 3,000 m.
  */
 export const NEAR_SHORE_FLOOR_M = 6000;
 
@@ -40,6 +40,14 @@ export const NEAR_SHORE_FLOOR_M = 6000;
  * where people watch, so it is our estimate.
  */
 export const NEAR_SHORE_PLACED_M = 3000;
+
+/**
+ * An iNaturalist point whose stated accuracy is over this is not moved: iNaturalist gives a large
+ * accuracy for a position its observer obscured or only knew coarsely, which is not an observer's
+ * fix on a shore. Peter's decision, 2026-11-30 (`salish-quqf.12`). The same number as the radius
+ * round a placed position, so a stated value at or under it is one the placement would not exceed.
+ */
+export const PLACED_MAX_STATED_M = NEAR_SHORE_PLACED_M;
 
 /**
  * For a point in water farther than NEAR_LAND_M from land: a boat near the animals, or a
@@ -73,14 +81,16 @@ export const NEAR_LAND_M = 500;
  * phones share. On land or within NEAR_LAND_M of it the point is most likely the observer's:
  * the animals are placed about 900 m seaward of it (`placedAt`, seaward.ts) with
  * NEAR_SHORE_PLACED_M; where they cannot be, 6,000 m at the point. Farther out, 1,500 m at the
- * point. Null outside the mask's range, where we cannot tell.
+ * point. Null outside the mask's range, where we cannot tell. `canPlace` is false for an animal
+ * that is on shore legitimately (a seal, a sea lion): its point is where the report says it is, so
+ * it keeps the shore value at the point.
  */
-export function uncertaintyByPosition(grid: WaterGrid, lon: number, lat: number):
+export function uncertaintyByPosition(grid: WaterGrid, lon: number, lat: number, canPlace = true):
     {metres: number, basis: 'near-shore-seaward', placedAt: LonLat} | {metres: number, basis: 'near-shore' | 'open-water', placedAt?: undefined} | null {
     const nearLand = onLandOrWithin(grid, lon, lat, NEAR_LAND_M);
     if (nearLand === null) return null;
     if (!nearLand) return {metres: OPEN_WATER_FLOOR_M, basis: 'open-water'};
-    const seaward = seawardOf(grid, lon, lat);
+    const seaward = canPlace ? seawardOf(grid, lon, lat) : null;
     return seaward ? {metres: NEAR_SHORE_PLACED_M, basis: 'near-shore-seaward', placedAt: seaward.at}
                    : {metres: NEAR_SHORE_FLOOR_M, basis: 'near-shore'};
 }
@@ -89,8 +99,10 @@ export function uncertaintyByPosition(grid: WaterGrid, lon: number, lat: number)
  * The floor for an iNaturalist cetacean's point, and where the animals are placed when the
  * rule moves them; null for one outside the mask's range, which has none.
  */
-export function inaturalistCetaceanFloor(grid: WaterGrid, lon: number, lat: number): {metres: number, placedAt?: LonLat} | null {
-    const found = uncertaintyByPosition(grid, lon, lat);
+export function inaturalistCetaceanFloor(grid: WaterGrid, lon: number, lat: number, statedM: number | null = null): {metres: number, placedAt?: LonLat} | null {
+    // A stated accuracy over PLACED_MAX_STATED_M says the position is obscured or coarse, not an
+    // observer's fix: it stays where it is, and the floor is today's.
+    const found = uncertaintyByPosition(grid, lon, lat, statedM === null || statedM <= PLACED_MAX_STATED_M);
     return found && (found.placedAt ? {metres: found.metres, placedAt: found.placedAt} : {metres: found.metres});
 }
 
@@ -107,7 +119,7 @@ export type Placement = 'staff' | 'public';
  *   land, and the animals are placed about 900 m seaward of the point (seaward.ts), which
  *   becomes the observer's.
  * - `near-shore`: the same, where they cannot be placed: the point is outside the mask, or on
- *   land with no water within 2 km, or the build has no mask (that last is `position-unknown`).
+ *   land with no water within 1,100 m, or the animal is not a cetacean, or an iNaturalist point states over 3,000 m, or the build has no mask (that last is `position-unknown`).
  * - `open-water`: from the public's phones, in water farther out.
  * - `no-collection`: a report filed under no collection, whose point we read by position as for
  *   the public's phones, since we don't know who placed it. Recorded whatever the position.
@@ -121,14 +133,15 @@ export type AccuracyBasis = 'staff' | 'near-shore-seaward' | 'near-shore' | 'ope
 /**
  * The uncertainty of a Maplify point and why, for a report filed under no collection too: we
  * don't know who placed its point, so it is read as a public's phone's is. When the animals are
- * placed seaward of the point, where.
+ * placed seaward of the point, where. Only a cetacean is placed (`cetacean`, by the test the
+ * iNaturalist arm uses); another animal near shore keeps the shore value at its point.
  */
 export function maplifyUncertainty(placement: Placement | null, grid: WaterGrid | null,
-    lon: number, lat: number): {metres: number, basis: AccuracyBasis, placedAt?: LonLat} {
+    lon: number, lat: number, cetacean = true): {metres: number, basis: AccuracyBasis, placedAt?: LonLat} {
     if (placement === 'staff') return {metres: STAFF_PLACED_M, basis: 'staff'};
     // The public's phones. Where we cannot tell the point's distance from land, the wide value:
     // the point is most likely the observer's, and claiming less would be unearned.
-    const byPosition = grid === null ? null : uncertaintyByPosition(grid, lon, lat);
+    const byPosition = grid === null ? null : uncertaintyByPosition(grid, lon, lat, cetacean);
     const found: {metres: number, basis: AccuracyBasis, placedAt?: LonLat} = byPosition ?? {metres: NEAR_SHORE_FLOOR_M, basis: 'position-unknown'};
     // We don't know who placed a point filed under no collection (about a third are on land, and
     // the archive already labels them Whale Alert (Global)), so the cautious rule applies.

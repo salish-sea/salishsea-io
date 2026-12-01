@@ -104,6 +104,12 @@ describe('where the animals are put, seaward of a point on shore', () => {
         expect(seawardOf(inland, ...centre(inland, 100, 100))).toBeNull();
     });
 
+    test('a point on land with no water within 1,100 m is too far inland to be an observer on the shore: not placed', () => {
+        const grid = seaOf(300, 200, col => col >= 100);
+        expect(seawardOf(grid, ...centre(grid, 100 - 11, 100))).not.toBeNull(); // about 1,000 m from the water
+        expect(seawardOf(grid, ...centre(grid, 100 - 14, 100))).toBeNull();     // about 1,300 m
+    });
+
     test('a pond too small to reach the band and the reach is still answered, from what it has', () => {
         const grid = seaOf(200, 200, (col, row) => Math.hypot(col - 100, row - 100) <= 1.2);
         const found = seawardOf(grid, ...centre(grid, 99, 100))!;

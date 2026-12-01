@@ -73,6 +73,20 @@ describe('a Maplify point\'s uncertainty', () => {
         expect(inaturalistCetaceanFloor(grid, ...inland)).toEqual({metres: 6000});
     });
 
+    test('an animal that is not a cetacean is not placed: the shore value at its point', () => {
+        expect(maplifyUncertainty('public', grid, ...land, false)).toEqual({metres: 6000, basis: 'near-shore'});
+        expect(maplifyUncertainty(null, grid, ...nearShore, false)).toEqual({metres: 6000, basis: 'no-collection'});
+        expect(maplifyUncertainty('public', grid, ...far, false)).toEqual({metres: 1500, basis: 'open-water'});
+    });
+
+    test('an iNaturalist point whose stated accuracy is over 3,000 m is not moved; at 3,000 or less it is', () => {
+        expect(inaturalistCetaceanFloor(grid, ...land, 3001)).toEqual({metres: 6000});
+        expect(inaturalistCetaceanFloor(grid, ...land, 15051)).toEqual({metres: 6000});
+        expect(inaturalistCetaceanFloor(grid, ...land, 3000)).toMatchObject({metres: 3000});
+        expect(inaturalistCetaceanFloor(grid, ...land, 30)!.placedAt).toBeDefined();
+        expect(inaturalistCetaceanFloor(grid, ...far, 15051)).toEqual({metres: 1500});
+    });
+
     test('a point from the public\'s phones in water farther out has the open-water value, and stays', () => {
         expect(maplifyUncertainty('public', grid, ...far)).toEqual({metres: 1500, basis: 'open-water'});
     });

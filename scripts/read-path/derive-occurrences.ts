@@ -180,7 +180,7 @@ const insertArm = (source: Source) =>
  * connection's in-memory catalog: the water region of each of the arm's occurrences, by its
  * point (not where it was seen from), and the landmark near it in that region; for an
  * iNaturalist cetacean inside the water mask, the floor on its accuracy; and for a Maplify
- * occurrence filed under a collection, its accuracy and the case that gave it
+ * occurrence, its accuracy and the case that gave it
  * (uncertainty-floor.ts); and, where the rule places the animals seaward of a point on
  * shore, where (placed_*) and the reported point (from_*). The place and the landmark are
  * those of the animals' position. A row is written only where one of them exists.
@@ -191,17 +191,21 @@ async function writePlaces(conn: DuckDBConnection, source: Source, regions: Wate
     try {
         // what each arm's view says about the point besides where it is: whether an iNaturalist
         // observation is of a cetacean; who placed a Maplify point, or null if no collection (read as the public's)
+        // an iNaturalist observation's stated accuracy, which keeps a coarse position where it is
+        // Maplify: also whether it is of a cetacean, the only animals placed seaward
         const kind = source === 'inaturalist' ? 'cetacean' : source === 'maplify' ? 'maplify_placement' : null;
+        const extra = source === 'inaturalist' ? 'accuracy' : source === 'maplify' ? 'cetacean' : 'false';
         if (regions || kind !== null) {
             const rows = (await conn.runAndReadAll(
-                `SELECT id, location.lon, location.lat, ${kind ?? 'false'} FROM ${source}_occurrences`)).getRows() as [string, number, number, boolean | string | null][];
-            for (const [id, lon, lat, value] of rows) {
+                `SELECT id, location.lon, location.lat, ${kind ?? 'false'}, ${extra} FROM ${source}_occurrences`)).getRows() as [string, number, number, boolean | string | null, boolean | number | null][];
+            for (const [id, lon, lat, value, other] of rows) {
+                const stated = source === 'inaturalist' ? other : null, cetacean = source === 'maplify' ? other : null;
                 let accuracy: {metres: number, basis: AccuracyBasis | null, placedAt?: LonLat} | null = null;
                 if (source === 'inaturalist' && waterGrid !== null && value === true) {
-                    const floor = inaturalistCetaceanFloor(waterGrid, lon, lat);
+                    const floor = inaturalistCetaceanFloor(waterGrid, lon, lat, stated as number | null);
                     if (floor !== null) accuracy = {metres: floor.metres, basis: null, ...(floor.placedAt && {placedAt: floor.placedAt})};
                 } else if (source === 'maplify') {
-                    accuracy = maplifyUncertainty(value as Placement | null, waterGrid, lon, lat);
+                    accuracy = maplifyUncertainty(value as Placement | null, waterGrid, lon, lat, cetacean === true);
                 }
                 // the place is the animals': where the rule put them, else the reported point
                 const [animalsLon, animalsLat] = accuracy?.placedAt ?? [lon, lat];
@@ -301,11 +305,13 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
         await conn.run('CREATE OR REPLACE TABLE memory.main.occurrence_place (id VARCHAR, place VARCHAR, landmark VARCHAR, accuracy_floor INTEGER, accuracy_basis VARCHAR, placed_lon DOUBLE, placed_lat DOUBLE, from_lon DOUBLE, from_lat DOUBLE)');
         await conn.run(CREATE_READING);
         await conn.run(CREATE_REMARK_CLAIMS);
+        // the taxa that are cetaceans, which the Maplify and iNaturalist arms both read: written once,
+        // before either's view is created, since a view binds the table it names when it is created
+        if (arms.includes('maplify') || arms.includes('inaturalist')) await writeCetaceanTaxa(conn);
         for (const source of arms) {
             if (source === 'maplify') await writeMaplifyEntities(conn);
             if (source === 'inaturalist') {
                 await writeInaturalistOutOfScope(conn);
-                await writeCetaceanTaxa(conn);
                 await writeRemarkClaims(conn);
             }
             if (readsText(source)) await writeReadings(conn, source);

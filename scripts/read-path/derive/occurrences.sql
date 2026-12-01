@@ -54,6 +54,9 @@ CREATE OR REPLACE TEMP VIEW maplify_occurrences AS
          -- the map draws no ring for it (decision 077's rule is by provider).
          CAST(NULL AS INTEGER) AS accuracy,
          col.maplify_placement AS maplify_placement,
+         -- a cetacean by iNaturalist's taxonomy, as the iNaturalist arm decides it: only these are
+         -- placed seaward of a point on shore (derive-occurrences.ts, seaward.ts)
+         coalesce(t.id IN (SELECT id FROM memory.main.cetacean_taxon), false) AS cetacean,
          CASE WHEN s.photo_url IS NOT NULL
               THEN [{'src': s.photo_url, 'thumb': CAST(NULL AS VARCHAR), 'license': CAST(NULL AS VARCHAR),
                      'mimetype': CAST(NULL AS VARCHAR), 'attribution': CAST(NULL AS VARCHAR)}]
