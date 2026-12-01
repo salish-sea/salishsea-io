@@ -490,7 +490,7 @@ export function travelArrows(segment: Segment): Feature<Point, {rotation: number
  * speed times the time since the area ended, and since then plus half an hour. That holds with a
  * tie, without one, and for a track of fewer than two sightings (decision 126). Where the latest
  * report is a sighting, the rings are centred on the last sighting, as before, and a track needs
- * two sightings to have one.
+ * a second report to have one.
  */
 export function imputedPositions(segment: Segment, now: number): Feature<LineString | Point, {opacity: number} | {label: string}>[] {
   const speed = segment.expectedTravelSpeedKmph;
@@ -498,7 +498,9 @@ export function imputedPositions(segment: Segment, now: number): Feature<LineStr
     return [];
   const area = endAreaOf(segment.occurrences);
   const sightings = sightingsOf(segment.occurrences);
-  if (!area && sightings.length < 2)
+  // A track whose latest report is a sighting has the ring round it, as it always had, with or
+  // without a line: it needs a second report (a bout, or a second sighting), as a one-report track has none.
+  if (!area && (sightings.length === 0 || segment.occurrences.length < 2))
     return [];
   const centre = area ? coord(area) : coord(sightings[sightings.length - 1]!);
   const baseKm = area ? (area.area_m ?? 0) / 1000 : 0;
@@ -519,7 +521,7 @@ export function imputedPositions(segment: Segment, now: number): Feature<LineStr
         // The ring's northernmost point: turf starts its circle due north.
         geometry: {type: 'Point', coordinates: outline[0]!},
         // A hearing range grown by the swim since says what it is; a ring round a sighting says the speed it is drawn at.
-        properties: {label: delayHours !== ageHours ? `in 30min` : area ? `heard here, now within ${Math.round(radiusKm)} km` : `now at ${speed}km/h`},
+        properties: {label: delayHours !== ageHours ? `in 30min` : area ? `heard here, now within ${Math.ceil(radiusKm - 1e-9)} km` : `now at ${speed}km/h`},
       },
     ];
   });

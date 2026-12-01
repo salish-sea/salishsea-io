@@ -291,6 +291,24 @@ describe('the half-hour ring of a track whose latest report is an area (decision
     expect(before[2]!.properties['opacity' as never]).toBeGreaterThan(1);
   });
 
+  test('a bout that ended, then one sighting: the ring is round that sighting, as on main; one sighting alone has none', () => {
+    const early = bout('early', 0, -123.0, 48.5, {observed_until: minutes(20)});
+    const one = sighting('one', 60, -123.25);
+    const rings = imputedPositions(segmentOf(early, one), T0 + 90 * 60_000);
+    expect(rings).toHaveLength(4);
+    expect(north(rings[0]!)[0]).toBeCloseTo(-123.25, 4);
+    expect(radiusKm(rings[0]!)).toBeCloseTo(3, 1);     // 30 minutes at 6 km/h
+    expect(rings[1]!.properties).toEqual({label: 'now at 6km/h'});
+    expect(imputedPositions(segmentOf(one), T0 + 90 * 60_000)).toEqual([]);
+  });
+
+  test('the label rounds the radius up, so that "within" stays true', () => {
+    const label = (hours: number) => imputedPositions(segmentOf(s1, s2, bout('b', 60, -123.10, 48.5, {tie})), T0 + 60 * 60_000 + hours * 3_600_000)[1]!.properties;
+    expect(label(0.4 / 6)).toEqual({label: 'heard here, now within 7 km'});    // 6.4 km
+    expect(label(1.47 / 6)).toEqual({label: 'heard here, now within 8 km'});   // 7.47 km
+    expect(label(2 / 6)).toEqual({label: 'heard here, now within 8 km'});     // exactly 8 km
+  });
+
   test('the label of a ring that is a hearing range grown by the swim says so, in whole kilometres; a sighting\'s ring keeps its wording', () => {
     const rings = imputedPositions(segmentOf(s1, s2, bout('b', 60, -123.10, 48.5, {tie})), nowMs);
     expect(rings[1]!.properties).toEqual({label: 'heard here, now within 8 km'});

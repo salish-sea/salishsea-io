@@ -84,6 +84,8 @@ export class ObsMap extends LitElement {
   #travelLines: Feature<LineString | MultiLineString, TravelLineProperties>[] = [];
   /** The day's segments, whose rings are drawn again with the clock. */
   #segments: Segment[] = [];
+  /** The tracks reported as undrawable since the data last changed, so each is reported once. */
+  #reportedTracks = new Set<string>();
   #selectedId: string | null = null;
   /** The id of the feature drawn as selected: the occurrence's own, or its head's (`<id>~head`) where the head is drawn away from it (decision 126). */
   #selectedFeatureId: string | null = null;
@@ -548,23 +550,27 @@ user-location-control.inactive svg { color: var(--color-text); }
 
   /**
    * `draw` for each segment, the ones that work. One track that cannot be drawn (a day file holds
-   * what no rule foresaw) is reported and left out, and the rest of the day's map still updates;
-   * only the first failure of a draw is reported, so a day of them is one message, not one each.
+   * what no rule foresaw) is reported and left out, and the rest of the day's map still updates.
+   * A given track is reported once until new data arrives (`setOccurrences`), however many draws
+   * of it fail, the minute clock's included, so it is one message, not one a minute.
    */
   #eachSegment<T>(segments: readonly Segment[], what: string, draw: (segment: Segment) => T[]): T[] {
-    let reported = false;
     return segments.flatMap(segment => {
       try {
         return draw(segment);
       } catch (err) {
-        if (!reported) reportError(this, `Couldn't draw one track on the map (${what}). The rest is shown.`, {cause: err, fingerprint: ['track-draw-failed']});
-        reported = true;
+        const track = segment.occurrences[0]!.id;
+        if (!this.#reportedTracks.has(track)) {
+          this.#reportedTracks.add(track);
+          reportError(this, `Couldn't draw one track on the map (${what}). The rest is shown.`, {cause: err, fingerprint: ['track-draw-failed']});
+        }
         return [];
       }
     });
   }
 
   public setOccurrences(occurrences: Occurrence[]) {
+    this.#reportedTracks.clear();
     const segments = daySegments(occurrences);
     // A track whose placing fails is drawn as its plain reports: they are still on the map.
     const placed = this.#eachSegment(segments, 'its dots', placeInSegment);

@@ -318,6 +318,7 @@ describe('a track with a gap, and a track that cannot be drawn (decision 126)', 
   });
 
   it('reports one track that cannot be drawn and still draws the others, the rest of the day updating', async () => {
+    vi.useFakeTimers();
     const {el, data} = await open();
     const errors: {detail: {message: string}}[] = [];
     el.addEventListener('report-error', e => errors.push(e as never));
@@ -333,6 +334,13 @@ describe('a track with a gap, and a track that cannot be drawn (decision 126)', 
     expect(data('occurrences')).toHaveLength(5);
     expect(errors.length).toBeGreaterThan(0);
     expect(errors[0]!.detail.message).toMatch(/one track/);
+    // exactly one report for the track, though placing and its tie both fail, and across two redraws by the minute clock
+    vi.advanceTimersByTime(120_000);
+    expect(errors).toHaveLength(1);
+    // new data may report it again
+    el.setOccurrences([...bad, ...good]);
+    expect(errors).toHaveLength(2);
+    vi.useRealTimers();
     el.remove();
   });
 });
