@@ -422,17 +422,22 @@ user-location-control.inactive svg { color: var(--color-text); }
       }
       return;
     }
+    const kind = top?.properties['kind'];
+    // A hydrophone that heard something today is the mark of its day, and opens its newest
+    // stretch's card, which links to the hydrophone's page (decision 125). Handled before a
+    // selected sighting is deselected: opening the stretch takes the focus from the sighting
+    // itself, without a history entry of its own, where deselecting adds one.
+    const marked = kind === 'Hydrophone' && top!.geometry.type === 'Point' ? this.#markedAt(top!.geometry.coordinates as [number, number]) : undefined;
+    if (marked) {
+      this.#select(null);
+      this.#openStretch(marked);
+      return;
+    }
     if (this.#selectedId) {
       this.#select(null);
       this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: null}));
     }
-    const kind = top?.properties['kind'];
-    // A hydrophone that heard something today is the mark of its day, and opens its newest
-    // stretch's card, which links to the hydrophone's page (decision 125).
-    const marked = kind === 'Hydrophone' && top!.geometry.type === 'Point' ? this.#markedAt(top!.geometry.coordinates as [number, number]) : undefined;
-    if (marked)
-      this.#openStretch(marked);
-    else if (kind === 'Hydrophone' || kind === 'SalmonCountingSite')
+    if (kind === 'Hydrophone' || kind === 'SalmonCountingSite')
       window.open(top!.properties['url'], '_blank');
     // Our own page, so the same tab: the map's state, this layer included, is
     // in the URL, and Back returns to it.

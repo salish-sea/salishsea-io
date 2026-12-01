@@ -306,10 +306,6 @@ export default class SalishSea extends LitElement {
     return key ? this.stretchDay.stretches.find(s => s.hydrophone === key.hydrophone && s.species === key.species && s.started_at === key.started_at) ?? null : null;
   }
   #stretchRequest = 0;
-  /** The day's stretches being loaded; the manifest's poll waits for it, the map and the list don't. */
-  #stretchesLoad: Promise<void> = Promise.resolve();
-  /** The last load of the stretches failed, so the next poll tries again rather than counting the build as seen. */
-  #stretchesFailed = false;
 
   private mapRef = createRef<ObsMap>();
   private panelRef = createRef<ObsPanel>();
@@ -660,13 +656,10 @@ export default class SalishSea extends LitElement {
       this.panelRef.value?.revalidateCalendar();
       // A failed load is retried on the next poll rather than waiting for the
       // next build to come along.
-      const loaded = await this.fetchOccurrences(this.date).catch(err => {
+      return this.fetchOccurrences(this.date).catch(err => {
         reportError(this, "Couldn't refresh sightings. The list may be out of date.", {cause: err, persist: true});
         return false;
       });
-      // The stretches too, so a build whose stretches failed to load is tried again at the next poll.
-      await this.#stretchesLoad;
-      return loaded && !this.#stretchesFailed;
     });
     // Reflect the resolved date in the URL so a link shared while viewing the default
     // (today) is a permalink to that day, the way map coordinates already are. replaceState
@@ -912,7 +905,7 @@ export default class SalishSea extends LitElement {
     const revision = this.#listRevision;
     // Beside the day's occurrences, not before them: most days have no detections, and the
     // map and the list are right without them (decision 125).
-    this.#stretchesLoad = this.#loadStretches(date, region);
+    void this.#loadStretches(date, region);
     const startOfDay = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: '00:00:00'});
     const endOfDay = startOfDay.add({days: 1});
     type Row = Omit<Occurrence, 'observed_at_ms'>;
@@ -985,7 +978,6 @@ export default class SalishSea extends LitElement {
   /** The day's stretches, loaded without holding up the day's occurrences, and drawn on the map and in the list. */
   async #loadStretches(date: string, region: Region) {
     const request = ++this.#stretchRequest;
-    this.#stretchesFailed = false;
     try {
       const day = stretchesWithin(await fetchDayStretches(date), region.extent);
       const entities = new Set([...Object.keys(day.species), ...Object.values(day.species)]);
@@ -997,10 +989,8 @@ export default class SalishSea extends LitElement {
       if (names) this.stretchNames = new Map([...this.stretchNames, ...names]);
       this.#drawStretches();
     } catch (err) {
-      if (request === this.#stretchRequest) {
-        this.#stretchesFailed = true;
+      if (request === this.#stretchRequest)
         reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: err});
-      }
     }
   }
 
@@ -1012,6 +1002,8 @@ export default class SalishSea extends LitElement {
   #onFocusStretch = (evt: Event) => {
     const {hydrophone, species, started_at} = (evt as CustomEvent<Stretch>).detail;
     this.focusedOccurrenceId = null;
+    // The sighting's `o=` goes, but not as a step of history: the entry is replaced.
+    if (new URLSearchParams(window.location.search).has('o')) setQueryParams({}, {remove: ['o'], replace: true});
     this.focusedStretchKey = {hydrophone, species, started_at};
   };
 

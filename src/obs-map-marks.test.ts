@@ -13,7 +13,10 @@ const {FakeMap, FakeMarker, markers, maps, sources} = vi.hoisted(() => {
     constructor({container}: {container: HTMLElement}) { this.#container = container; maps.push(this); }
     on(type: string, listener: Listener) { this.#listeners.set(type, [...this.#listeners.get(type) ?? [], listener]); }
     once(type: string, listener: Listener) { this.on(type, listener); }
-    fire(type: string) { for (const listener of this.#listeners.get(type) ?? []) listener(); }
+    fire(type: string, ...args: unknown[]) { for (const listener of this.#listeners.get(type) ?? []) listener(...args); }
+    /** What a click at any point finds. */
+    features: unknown[] = [];
+    queryRenderedFeatures() { return this.features; }
     getSource(id: string) { return {setData: (data: unknown) => { sources.set(id, data); }}; }
     addControl() {}
     addImage() {}
@@ -121,4 +124,28 @@ test('a hydrophone\'s ring stands for the bouts there, but a sighting entered at
   const rings = (sources.get('uncertainty') as {features: unknown[]}).features;
   // The hydrophone's own ring (5 km) and the sighting's (700 m); the bout's is not drawn.
   expect(rings).toHaveLength(2);
+});
+
+test('pressing a marked hydrophone\'s icon while a sighting is selected opens the stretch and does not deselect the sighting first', async () => {
+  vi.setSystemTime(new Date('2026-11-19T22:00:00Z'));
+  const el = await mountMap();
+  el.setStretches(day, names, '2026-11-19');
+  const events: string[] = [];
+  for (const type of ['focus-stretch', 'focus-occurrence'])
+    el.addEventListener(type, () => events.push(type));
+  const occurrence = {
+    id: 'own', provider_slug: 'direct', accuracy: null, location: {lon: -123.0, lat: 48.5}, observed_at: '2026-11-19T21:00:00Z', observed_at_ms: Date.parse('2026-11-19T21:00:00Z'),
+    taxon: {scientific_name: 'Orcinus orca', entity_id: 'SSA:0000900'}, identifiers: [], photos: [], confirmation: 'confirmed',
+  };
+  el.setOccurrences([occurrence] as never);
+  const map = maps.at(-1)!;
+  // A click on the sighting selects it.
+  map.features = [{layer: {id: 'occurrence-dot'}, properties: {id: 'own'}}];
+  map.fire('click', {point: {x: 1, y: 1}});
+  expect(events).toEqual(['focus-occurrence']);
+  // A click on the hydrophone's icon opens the stretch: no focus-occurrence(null) before it.
+  events.length = 0;
+  map.features = [{layer: {id: 'hydrophone'}, properties: {kind: 'Hydrophone', url: 'https://live.orcasound.net/listen/andrews-bay'}, geometry: {type: 'Point', coordinates: [-123.17, 48.55]}}];
+  map.fire('click', {point: {x: 1, y: 1}});
+  expect(events).toEqual(['focus-stretch']);
 });

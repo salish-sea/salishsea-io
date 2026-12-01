@@ -802,6 +802,7 @@ test('pressing a mark focuses the stretch\'s card in the page only: no address, 
   stretchQuery.day = day;
   const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
   await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+  window.history.replaceState({}, '', '/?d=2024-07-15');
   const before = [window.location.href, window.history.length];
   pressMark(el, day.stretches[0]!);
   await el.updateComplete;
@@ -879,47 +880,16 @@ test('names loaded for one day are kept when another day\'s names fail to load',
   await vi.waitFor(() => expect(names().size).toBeGreaterThanOrEqual(2));
 });
 
-test('a build whose stretches failed to load is tried again at the next poll, not counted as seen', async () => {
-  occurrenceQuery.files = true;
-  vi.useFakeTimers({toFake: ['setInterval', 'clearInterval']});
-  let takenAt = '2025-03-09T20:00:00.000Z';
-  let stretchesFail = false;
-  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
-    const u = String(url);
-    if (u.endsWith('manifest.json')) return new Response(JSON.stringify({version: 1, snapshot_taken_at: takenAt, covered_through: '2099-01-01'}));
-    if (u.includes('/read-path/stretches/')) return stretchesFail ? new Response(null, {status: 503}) : new Response(JSON.stringify(stretchFixture()));
-    return new Response(JSON.stringify([occurrenceFixture('from-file', '2025-03-09T20:00:00Z')]));
-  });
-  const el = document.createElement('salish-sea') as SalishSea;
-  const stretchFetches = () => fetchSpy.mock.calls.filter(([url]) => String(url).includes('/read-path/stretches/')).length;
-  const poll = () => vi.advanceTimersByTimeAsync(60_000);
-  try {
-    document.body.appendChild(el);
-    await el.updateComplete;
-    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
-    await vi.waitFor(() => expect(stretchFetches()).toBeGreaterThan(0));
-
-    // A new build lands, and its stretches fail to load.
-    stretchesFail = true;
-    takenAt = '2025-03-09T21:00:00.000Z';
-    let n = stretchFetches();
-    await poll();
-    await vi.waitFor(() => expect(stretchFetches()).toBe(n + 1));
-    // The same build is still pending: the next poll loads the day again.
-    n = stretchFetches();
-    await poll();
-    await vi.waitFor(() => expect(stretchFetches()).toBe(n + 1));
-    // Once they load, the build counts as seen, and the poll after that has nothing to do.
-    stretchesFail = false;
-    n = stretchFetches();
-    await poll();
-    await vi.waitFor(() => expect(stretchFetches()).toBe(n + 1));
-    await poll();
-    await poll();
-    expect(stretchFetches()).toBe(n + 1);
-  } finally {
-    el.remove();
-    vi.useRealTimers();
-    fetchSpy.mockRestore();
-  }
+test('pressing a mark while a sighting is open takes the focus from it without adding a history entry', async () => {
+  const day = stretchFixture();
+  stretchQuery.day = day;
+  const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
+  await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+  window.history.replaceState({}, '', '/?o=aaa');
+  const entries = window.history.length;
+  pressMark(el, day.stretches[0]!);
+  await el.updateComplete;
+  expect(new URLSearchParams(window.location.search).has('o')).toBe(false);
+  expect(window.history.length).toBe(entries);
+  expect(focusedCard(el)).not.toBeNull();
 });
