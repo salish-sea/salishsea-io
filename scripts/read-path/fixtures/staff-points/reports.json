@@ -31,7 +31,7 @@
   "text": "Gray whales including including CRC53 northbound (Kevin Phillips)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -98,7 +98,7 @@
   "text": "T65As northbound",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -121,7 +121,7 @@
   "text": "Bigg’s group 2 northbound fast w ebb.",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -133,7 +133,7 @@
   "text": "breaching",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -200,7 +200,7 @@
   "text": "CRC22 Earhart & CRC 53 Little Patch feeding together.",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -223,7 +223,7 @@
   "text": "now northbound",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -246,7 +246,7 @@
   "text": "eastbound",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -258,7 +258,7 @@
   "text": "heading SW",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -325,7 +325,7 @@
   "text": "southbound. For the record, reported as sperm whales, RP familiar w/grays.",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -348,7 +348,7 @@
   "text": "southbound",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -360,7 +360,7 @@
   "text": "southbound",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -394,7 +394,7 @@
   "text": "Northbound. Pair included CRC723",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -450,7 +450,7 @@
   "text": "CRC44 Dubknuck milling around",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -550,7 +550,7 @@
   "text": "southbound",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -661,7 +661,7 @@
   "text": "CRC383 and 2362 traveling northwest",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -728,7 +728,7 @@
   "text": "milling",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -740,7 +740,7 @@
   "text": "westbound",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -763,7 +763,7 @@
   "text": "traveling NW (Danielle Pennington )",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -929,7 +929,7 @@
   "text": "T34s & T37s westbound (Bart Rulon)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -941,7 +941,7 @@
   "text": "northbound",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -1019,7 +1019,7 @@
   "text": "(Paul Dugger/Belen Schneider). Later IDd as T65As and members of T77s.",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -1042,7 +1042,7 @@
   "text": "northbound while making directional changes. (Katy Gesell)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -1285,7 +1285,7 @@
   "text": "Biggs T77C and T77D milling (Shannon Snyder)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -1506,7 +1506,7 @@
   "text": "Feeding back and forth (Bart Rulon)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -1551,7 +1551,7 @@
   "text": "Malachite southbound (Stephanie Raymond, ON)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -1629,7 +1629,9 @@
   "text": "Biggs T34s and T37s slow northwest travel along shoreline. (report Rhonda Jourdonnais) (ID later by ON)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "along shoreline"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -1663,7 +1665,9 @@
   "text": "Northbound inside buoys (relayed by John Storbeck)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "inside buoys"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -1697,7 +1701,7 @@
   "text": "Biggs T137A, T137B and T137 D only so far eating. (Bart Rulon)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -2006,7 +2010,7 @@
   "text": "Northbound (Candace Gavin)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -2018,7 +2022,9 @@
   "text": "Southbound 800 yds offshore at 12:40. Breach at 12:50. (Bill Setter)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "800 yds offshore"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -2129,7 +2135,9 @@
   "text": "southbound under Narrows bridge (Jack Sasser)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "Narrows bridge"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -2185,7 +2193,7 @@
   "text": "J pod foraging wide spread. One group here southbound (Jim Pasola)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -2230,7 +2238,7 @@
   "text": "J pod spread wide all directions foraging with slow trend northbound (Rachel Haight)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -2352,7 +2360,7 @@
   "text": "milling (Anthony Isaac)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -2375,7 +2383,7 @@
   "text": "Malachite milling (Jason Cook)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -2574,7 +2582,10 @@
   "text": "Northbound in groups. Large spread mid channel to east of. Trailers here and estimating others north of West Point. (Rachel Haight) (Members of all three pods present per NOAA)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "mid channel to east of",
+   "West Point"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -2993,7 +3004,7 @@
   "text": "Presumably Malachite. Milling. (David Bennett",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -3038,7 +3049,9 @@
   "text": "J pod trend north while foraging. Trailers are now, after substantial directional change, heading north. 12 orca northbound off of Camano state park (Alisa Lemire Brooks)(Natalie Herald)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Camano state park"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -3171,7 +3184,9 @@
   "text": "SRKWs steady southbound spread across and about mile North South. Most favoring mid channel to east. (Alisa Lemire Brooks",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "mid channel to east"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -3711,7 +3726,7 @@
   "text": "Presumed T137s on kill (Susan White)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -3954,7 +3969,7 @@
   "text": "Feeding behavior. (Alicia Higgs)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -4032,7 +4047,7 @@
   "text": "headed south (Melissa Simmons)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -4143,7 +4158,7 @@
   "text": "Js and Ks southbound spread across and back north approx 2 miles. (Cara Sorenson, Mary Hartman)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -4199,7 +4214,7 @@
   "text": "K pod northbound. (Shari Tarantino)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -4310,7 +4325,7 @@
   "text": "J pod very spread out southbound (Marla Smith)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -4322,7 +4337,7 @@
   "text": "Jpod southbound. (Tamara Kelley)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -4334,7 +4349,7 @@
   "text": "travel mode southbound (Aaron Gill)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -4346,7 +4361,9 @@
   "text": "At least 5 J pod members eastbound, N of Duwamish Head. (WSF, Josie Meier)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Duwamish Head"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -4677,7 +4694,7 @@
   "text": "Biggs T124A2s and T49A1 circling. T49A1 multiple forward belly flops. (Jason Cook, Jami Cantrell)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -4733,7 +4750,7 @@
   "text": "T49A1, T124A2s northbound [Marla Smith]",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -4767,7 +4784,7 @@
   "text": "southbound (Jason Cook)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -4867,7 +4884,7 @@
   "text": "CRC53 & CRC2440 southeast bound (Bart Rulon)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -5154,7 +5171,7 @@
   "text": "T46s and T124A2s with T87 northbound (Jim Pasola)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -5364,7 +5381,7 @@
   "text": "Biggs T46s and T87 Northbound (Sarah Richey Guenther)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -5585,7 +5602,7 @@
   "text": "southbound at least one, a male (Bill Setter)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -5839,7 +5856,7 @@
   "text": "presumably CRC21 and CRC22 appear to be feeding (Linda Aitkins) (ID based on earlier sightings - Alisa)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -5851,7 +5868,7 @@
   "text": "Biggs T99s finished their meal now trending NW (Rachel Haight)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -6545,7 +6562,7 @@
   "text": "feeding (Erin McClosky Flynn)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -6568,7 +6585,10 @@
   "text": "12:30-12:45: two grays northbound with some milling, close to shore on eastern side of Holmes Harbor (Alisa Lemire Brooks, Marilyn Armbruster)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "close to shore",
+   "eastern side of Holmes Harbor"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -6591,7 +6611,7 @@
   "text": "CRC 2440 westbound (Sara Montour Lewis)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -6658,7 +6678,9 @@
   "text": "single humpback northbound midchannel (WSF)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "midchannel"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -6703,7 +6725,7 @@
   "text": "Biggs presumably T71Bs and T124Ds. No males, hunting (Cammy LaRiviere)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -6902,7 +6924,9 @@
   "text": "Biggs T99s and T123s southbound east of midchannel (Mary Hartmann)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "east of midchannel"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -7255,7 +7279,7 @@
   "text": "two grays northbound (Lori Christopher)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -7993,7 +8017,9 @@
   "text": "Biggs T71Bs and T124Ds northbound close to shore (Candace Gavin)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "close to shore"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -8027,7 +8053,7 @@
   "text": "Biggs Northbound. Steady northbound. Presumably includes T101s. (Alisa Lemire Brooks, Jim Pasola)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -8413,7 +8439,7 @@
   "text": "Biggs T65As northbound (Candace Gavin, Dorothy Rosenbladt)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -8436,7 +8462,7 @@
   "text": "Biggs T65As heading west (Kevin Phillips, Kimberly Fritz, Bonnie Gretz)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -8503,7 +8529,7 @@
   "text": "Biggs T65As. After milling around for a while, they are on the move again, southbound. (Alisa Lemire Brooks)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -8570,7 +8596,7 @@
   "text": "Baleen whale northbound (Ellen Weir)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -8791,7 +8817,7 @@
   "text": "13:30-1343 Biggs. Surface active huge breaches, directional changes. (Casey Bues, Brooke Casanova, Jen Clark)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -8836,7 +8862,9 @@
   "text": "Biggs T65As and probable T75Bs. Spread in groups across inlet, all northbound (Randy Witter)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "across inlet"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -8991,7 +9019,9 @@
   "text": "Biggs 3-4 milling near channel buoy (Freedom Dawn)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "channel buoy"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -9311,7 +9341,7 @@
   "text": "Biggs T65As minus A5, T77, T77E northbound (Chris Beamer Otterson)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -9411,7 +9441,7 @@
   "text": "Biggs T65As, plus probably T77 & T77E southbound (Joan Ahre, T.j. Smith)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -9456,7 +9486,7 @@
   "text": "Biggs T65As (minus A5), T77 and T77E, spread in two loose groups, steady southbound (Marla Smith)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -9589,7 +9619,7 @@
   "text": "BCY0946 \"Slits\" milling past 35 minutes then northbound (Cora Dennis)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -9931,7 +9961,9 @@
   "text": "traveling north, northeast towards the gulf islands, one male present (Peter Ollodart)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "gulf islands"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -9943,7 +9975,7 @@
   "text": "Biggs T36s eastbound (Rose Caitlin)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -9999,7 +10031,7 @@
   "text": "Biggs 5-6 reported. T99s and T38C (if still with) traveling NNE (Alice Moyal)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -10121,7 +10153,7 @@
   "text": "Biggs T99s and T38C northbound (Brandy Jackson Ritchie)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -10958,7 +10990,7 @@
   "text": "J pod spread out northbound (Rachel Rodell)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -10981,7 +11013,7 @@
   "text": "Biggs T37A3, T37A4, T65As, T137A, & T137D stalled on hunt (Amy Smith Norris, Mike Meyer)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -11224,7 +11256,7 @@
   "text": "Possible minke heading south in a group of Harbor porpoise (June Mansfield)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -11588,7 +11620,10 @@
   "text": "Biggs. T137A Jack at least confirmed just after last entry. Lost in choppy seas, but they are well north of Tillicum Beach now, spread mid-channel traveling northbound quickly (Serena Tierra) (ID Serena Tierra)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Tillicum Beach",
+   "mid-channel"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -11644,7 +11679,11 @@
   "text": "Biggs T109A2s, T137s,T37As (three members so far) and T99s. Large spread, may be lead group. Exiting possession sound 2-3 muk-mid channel. 3-4 with the big boy whidbey-midchannel. Long down times. Heading south, At least 7 of them. (Alice Thuy Talbot)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "possession sound",
+   "muk-mid channel",
+   "whidbey-midchannel"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -11777,7 +11816,7 @@
   "text": "Js, Ks, and some of Lpod at least, surface active, spread in groups, northbound (Alisa Lemire Brooks) (ID Brad Hanson)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -12394,7 +12433,9 @@
   "text": "Biggs T109A2s slowly northbound close to shore (Rachel)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "close to shore"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -12461,7 +12502,7 @@
   "text": "Biggs T99s eastbound (Kirsten Vacura)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -12495,7 +12536,7 @@
   "text": "Biggs T37As southbound ( Marilyn Armbruster, Bart Rulon) (ID Bart Rulon)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -12804,7 +12845,7 @@
   "text": "J pod at least spread wide in all directions. Southbound with some milling and foraging (Susan Berta, Howard Garrett)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -13223,7 +13264,10 @@
   "text": "Possibly T35As and T38A group. Two orcas off Mukilteo Lighthouse, few others the north. Travel NE toward Everett. (Joe Dreimiller)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Mukilteo Lighthouse",
+   "Everett"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -13257,7 +13301,9 @@
   "text": "T34s and T37/37Bs hunting a sea lion close to shore (Melissa Bird)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "close to shore"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -14127,7 +14173,9 @@
   "text": "edit w/ID CRC20899. Westbound in front of Pt D terminal (Marilyn Armbruster, Da Is)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "Pt D terminal"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -14150,7 +14198,7 @@
   "text": "SRKWs southbound (Jami Cantrell)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -14712,7 +14760,7 @@
   "text": "Humpback CRC 20899 (Charlene Engelland)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -15043,7 +15091,7 @@
   "text": "Humpback, likely CRC20899, eastbound (Ariel Yseth)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -15055,7 +15103,7 @@
   "text": "Possible flip southbound (Jennifer Fulton Carpenter)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -15265,7 +15313,7 @@
   "text": "Biggs, T90s, heading northbound (Fuzako Nozaka)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -15728,7 +15776,7 @@
   "text": "trend southbound (Amber Noel Conley)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -15740,7 +15788,9 @@
   "text": "gray circled back inshore (Terra Parham)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "inshore"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -16027,7 +16077,7 @@
   "text": "via friend...2 grays traveling together slowly SE, or milling circling as they are now facing west (Rachel Haight)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -16105,7 +16155,7 @@
   "text": "At least 4 Biggs, T46E present, northbound and surface active, breaches, direction changes, syphons. (Christy Grant, Marilyn Armbruster) (ID Alisa Lemire Brooks)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -16315,7 +16365,7 @@
   "text": "Biggs, T36, T36Bs, T137s eastbound (Rachel Haight) (ID Rachel Haight)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -16360,7 +16410,9 @@
   "text": "Biggs T46s and presumed T124Ds heading southwest about 300 yards off Duwamish Head (Mary Hartmann)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Duwamish Head"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -16834,7 +16886,7 @@
   "text": "Biggs T46s and T124Ds eastbound (Ken Donald, Tim Harder)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -16978,7 +17030,7 @@
   "text": "Gray logging (Trevor Tillman)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -17518,7 +17570,9 @@
   "text": "Biggs, at least 4, heading westbound toward Upright Channel (WSF)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Upright Channel"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -17541,7 +17595,7 @@
   "text": "Biggs T65As at least, southbound (Candace Gavin)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -18455,7 +18509,7 @@
   "text": "Biggs T99s and T124Ds angling southbound. (Rachel Haight) (ID Rachel Haight)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -19160,7 +19214,7 @@
   "text": "northbound (Matt Henning)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -19183,7 +19237,7 @@
   "text": "Biggs T65A3, T65A5, T99s southbound (Bart Rulon) (ID Bart Rulon)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -19206,7 +19260,7 @@
   "text": "Biggs T99s westbound (Taylor White)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -19394,7 +19448,9 @@
   "text": "Biggs, T65A3/A5 southbound approaching Lions Park (Eric Russel)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Lions Park"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -19692,7 +19748,7 @@
   "text": "Biggs T65A3 and T65A5 southbound (Sara Frey)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -20441,7 +20497,7 @@
   "text": "Biggs T65As (minus A3 and A5) northbound (Brandy Jackson Ritchie)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -20585,7 +20641,9 @@
   "text": "Biggs, numbers approximate, T34s/T37 at least headed south towards Clinton (Joanna Bowers)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Clinton"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -20630,7 +20688,7 @@
   "text": "Likely humpback, no direction of travel given (Jennifer McKell)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -20862,7 +20920,9 @@
   "text": "Biggs T77 southbound west side of Case Inlet (April Janice Basham)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "west side of Case Inlet"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -21435,7 +21495,9 @@
   "text": "Orcas spotted off Doe Bay Resort (Angela Mitchell Pike)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Doe Bay Resort"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -21920,7 +21982,9 @@
   "text": "Biggs T36s, T49A1, T124A1, and T65A5 quickly southbound into Eld Inlet (Katie Brogan)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Eld Inlet"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -22328,7 +22392,7 @@
   "text": "Biggs T65Bs trending north with some zig zagging (Shannon Heuvel)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -22340,7 +22404,7 @@
   "text": "Biggs T137s and T65A5 northbound, long downtimes (Cindi Crowder Rausch)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -22473,7 +22537,7 @@
   "text": "J Pod surface active, no direction reported (Donna Green Van Renselaar)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -22859,7 +22923,7 @@
   "text": "Members of J Pod, including at least one male, foraging with directional changes (Alisa Lemire Brooks, Sara Montour Lewis)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -23069,7 +23133,7 @@
   "text": "SRKWs southbound. Includes members of J, K, and L pods (Ali Saccone, Chris Gan, Kirsten Vacura)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -23246,7 +23310,7 @@
   "text": "L pod southbound (Andrew Wright)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -23412,7 +23476,7 @@
   "text": "Probable J pod spread out, only have seen one (Marla Smith)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -23655,7 +23719,9 @@
   "text": "likely Jpod, spread out, some moving west towards the ferry lanes ( Marla Smith)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "ferry lanes"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -23821,7 +23887,9 @@
   "text": "numbers approximate, very spread out, one seen on Lime Kiln webcam (Heather Domenico)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "Lime Kiln webcam"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -23965,7 +24033,7 @@
   "text": "J pod southbound (April Basham)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -23999,7 +24067,7 @@
   "text": "J pod had been northbound but now milling, some fins facing south (Sara Montour Lewis)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -24143,7 +24211,7 @@
   "text": "Orcas slowly eastbound (Alisa Lemire Brooks, Rachel Haight)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -24188,7 +24256,7 @@
   "text": "Biggs T36s (and possibly T37A3) northbound (Andrea Schvaneveldt, Hunter Sasser Oetinger)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -24277,7 +24345,7 @@
   "text": "Numbers approximate, southbound quickly (Jodi Winterton)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -24421,7 +24489,7 @@
   "text": "moving northbound (Melissa Simmons)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -24752,7 +24820,7 @@
   "text": "J pod northbound (April Janice Basham)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25006,7 +25074,7 @@
   "text": "likely CRC53, feeding (Emily Wandres) (ID Rachel Haight)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25062,7 +25130,7 @@
   "text": "Secondhand report of gray whale feeding (Rachel Haight) EDIT: Confirmed CRC531 (ID Rachel Haight)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25272,7 +25340,7 @@
   "text": "Orcas northbound (Jenna Inglese)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25284,7 +25352,7 @@
   "text": "Orcas possibly northbound, surface active (Barbara Ostrander)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25395,7 +25463,7 @@
   "text": "Trailing group southbound (Lauren Taylor)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25484,7 +25552,9 @@
   "text": "At least 3 Biggs orcas northwest into Carr Inlet (Justin McDonald, Janelle McDonald)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Carr Inlet"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -25518,7 +25588,7 @@
   "text": "J pod southbound (Jami Cantrell)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25585,7 +25655,7 @@
   "text": "CRC531 northwest bound (Bart Rulon) (ID Bart Rulon)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25696,7 +25766,7 @@
   "text": "Gray whales southbound (Aaron Gill)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25708,7 +25778,7 @@
   "text": "Gray milling (Michelle Jaeger)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25753,7 +25823,7 @@
   "text": "Gray whale milling, trending south (Bethani White)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -25985,7 +26055,7 @@
   "text": "Biggs T99s and T123s northbound (Kerrin Scott)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -26019,7 +26089,7 @@
   "text": "J pod southbound (Alice Thuy Talbot)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -26097,7 +26167,7 @@
   "text": "CRC22 & CRC2362 feeding (Rachel Haight) (ID Rachel Haight)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -26219,7 +26289,7 @@
   "text": "T65As south, eastbound (Dawn DeLuna)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -26319,7 +26389,7 @@
   "text": "Biggs T46Bs southbound (Sarah Geist)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -26353,7 +26423,7 @@
   "text": "Biggs T100s southbound (Steve Rice)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -26431,7 +26501,7 @@
   "text": "Biggs T100Bs and T100E northbound (Rachel Haight)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -26443,7 +26513,7 @@
   "text": "CRC56, CRC356, CRC383, CRC543, CRC2249, CRC2362 were together, not spreading in different directions (Bart Rulon) (ID Bart Rulon)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -26466,7 +26536,7 @@
   "text": "Likely T65A5 southbound (Beriah SoOrio)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -26599,7 +26669,7 @@
   "text": "At least one baleen whale southbound, possibly two (Ed Kraynak)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -27007,7 +27077,9 @@
   "text": "Biggs T65A5 southbound back toward Agate Pass (Katie West)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Agate Pass"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -27041,7 +27113,7 @@
   "text": "Biggs T36/36Bs split, two are westbound (SS)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -27152,7 +27224,9 @@
   "text": "Humpbacks slowly southbound very close to shore (MC Spencer)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "very close to shore"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -27516,7 +27590,7 @@
   "text": "J pod southbound (Tiffany Johnson)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -27572,7 +27646,7 @@
   "text": "J pod milling, directional changes (Nikol Damato)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -27617,7 +27691,7 @@
   "text": "CRC19820 trending north (Cheri StOurs)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -27684,7 +27758,7 @@
   "text": "fluked (Sandy Karwhite)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -27696,7 +27770,7 @@
   "text": "Biggs T99s, T137s, and T38C southbound (Bart Rulon) EDIT: T38E and all T137s present (Bart Rulon)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -27752,7 +27826,7 @@
   "text": "J, K, and L pods spread out foraging (Melissa Bird)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -27819,7 +27893,7 @@
   "text": "numbers approximate, surface active, foraging with directional changes (Amy Smith Norris) (Joe Griffin-Harte)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -27930,7 +28004,9 @@
   "text": "Clear calls on Sunset Bay hydrophone, location approximate, likely K pod but IDs unconfirmed (Serena Tierra, Olivia Newton, Cindi Crowder Rausch)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Sunset Bay hydrophone"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -28041,7 +28117,7 @@
   "text": "CRC53 Little Patch southbound (Serena Tierra) (ID Serena Tierra)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -28075,7 +28151,7 @@
   "text": "Humpback trending north, foraging (Kathe Bradley)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -28153,7 +28229,9 @@
   "text": "numbers and location approximate, as viewed southbound on Skunk Bay cam (Jami Cantrell)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Skunk Bay cam"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -28594,7 +28672,7 @@
   "text": "Presumably SRKWs southbound (Burt Miller)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -28661,7 +28739,7 @@
   "text": "Biggs orcas northbound (Ellen Dieken)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -28695,7 +28773,7 @@
   "text": "Orcas northbound (Annika Hipple, Diana Gragg)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -28916,7 +28994,7 @@
   "text": "J pod and K pod spread out, possibly southbound (Serena Tierra)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -28983,7 +29061,7 @@
   "text": "Orcas southbound (Ron Cage Billiett)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -29061,7 +29139,7 @@
   "text": "K pod porpoising northbound (Kas Alexis)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -29073,7 +29151,7 @@
   "text": "Biggs T137s and T36A1s southbound (Jason Cook, Steve Gardner, Andrea Facer)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -29195,7 +29273,7 @@
   "text": "Biggs T46s northbound (Marie Heil)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -29207,7 +29285,7 @@
   "text": "Biggs T46s (-D), T100Bs, and T100E southbound (Ed Pearson)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -30044,7 +30122,7 @@
   "text": "Gray whale northwestbound (Cindy McDonald)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -30089,7 +30167,7 @@
   "text": "Baleen whale northbound (Kim Parry)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -30387,7 +30465,7 @@
   "text": "At least two orcas heading northwest (Molly McNeely)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -30641,7 +30719,7 @@
   "text": "Humpback mother and calf milling (WSF)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -31126,7 +31204,7 @@
   "text": "Humpback milling (Cindy Swenson)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -31303,7 +31381,7 @@
   "text": "Biggs T46s southbound (Duangjai Vasantana-Berntsen)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -31447,7 +31525,7 @@
   "text": "Biggs T34s and T37s northbound slowly (Sarah Geist)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -31712,7 +31790,9 @@
   "text": "2 orcas northbound past Moran Beach County Park (Kevin Phillips)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Moran Beach County Park"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -32373,7 +32453,7 @@
   "text": "Likely SRKWs northbound (Amy FowIer)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -32385,7 +32465,7 @@
   "text": "Likely SRKWs slowly northbound (Amy FowIer)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -32650,7 +32730,7 @@
   "text": "Biggs T36/36Bs & T49A1 NB (Laurie Cawich)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -32684,7 +32764,7 @@
   "text": "Orcas eastbound (Bill Clogston)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -33895,7 +33975,7 @@
   "text": "Humpback whale milling, fluked here (Emily Horton, Brad Shuber)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -34226,7 +34306,7 @@
   "text": "Biggs T137s westbound (Bart Rulon)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -34524,7 +34604,9 @@
   "text": "Biggs T137s SB past Point Evans (Jason Cook, Colleen Marlatt)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Point Evans"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -34789,7 +34871,9 @@
   "text": "Biggs T137s WB spread E tot W, mid channel (Melissa Bird)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": [
+   "mid channel"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -35087,7 +35171,7 @@
   "text": "Orcas reported southbound in two groups, numbers estimated (Jennifer Taykor)",
   "matched": false,
   "drawn": true,
-  "places": null
+  "places": []
  },
  {
   "maplify_source": "whale_alert",
@@ -35550,7 +35634,11 @@
   "text": "3 Orcas between Bainbridge and mid Shilshoe, northbound.. midchannel to east of channel.. (Sue Surowiec Larkin)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Bainbridge",
+   "mid Shilshoe",
+   "midchannel to east of channel"
+  ]
  },
  {
   "maplify_source": "whale_alert",
@@ -35705,7 +35793,9 @@
   "text": "K pod milling N of Golden Gardens (Stacy Luce)",
   "matched": true,
   "drawn": true,
-  "places": null
+  "places": [
+   "Golden Gardens"
+  ]
  },
  {
   "maplify_source": "whale_alert",

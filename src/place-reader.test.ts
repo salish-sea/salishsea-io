@@ -25,7 +25,10 @@ type Found = {name: string, kind?: string, unknown?: boolean};
  * apart so a miss of a named place stands out.
  */
 const PHRASES = new Set(['close to shore', 'ferry lanes', 'W of mid channel', 'west side of channel', 'mid channel', 'W of mid',
-    'ferry dock', 'green buoy', 'jetty', 'buoy line', 'WSF']);
+    'ferry dock', 'green buoy', 'jetty', 'buoy line', 'WSF',
+    // and in the 200 drawn Orca Network reports
+    'along shoreline', 'inside buoys', '800 yds offshore', 'mid channel to east of', 'mid channel to east', 'midchannel', 'east of midchannel',
+    'across inlet', 'channel buoy', 'mid-channel', 'inshore', 'very close to shore', 'midchannel to east of channel']);
 
 const words = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -42,19 +45,18 @@ function names(label: string, found: Found): boolean {
 const outcome = () => ({listed: [] as string[], unknown: [] as string[], missed: [] as string[], phrases: [] as string[], extra: [] as string[]});
 
 /** Each label by what the finder did with it, and each place it found that no label names, as "row: name". */
-async function score() {
-    const find: (text: string) => Found[] = await loadFinder();
+function scoreLabels(find: (text: string) => Found[], rows: readonly {id: number, text: string, places: readonly string[]}[]) {
     const out = outcome();
-    for (const row of loadGold()) {
+    for (const row of rows) {
         const found = find(row.text);
         for (const label of row.places) {
             const at = found.filter(f => names(label, f));
             const where = PHRASES.has(label) ? (at.length ? 'extra' : 'phrases')
                 : at.some(f => !f.unknown) ? 'listed' : at.length ? 'unknown' : 'missed';
-            if (where !== 'extra') out[where].push(`${row.row}: ${label}`);
+            if (where !== 'extra') out[where].push(`${row.id}: ${label}`);
         }
         for (const f of found)
-            if (!row.places.some(label => !PHRASES.has(label) && names(label, f))) out.extra.push(`${row.row}: ${f.unknown ? '?' : ''}${f.name}`);
+            if (!row.places.some(label => !PHRASES.has(label) && names(label, f))) out.extra.push(`${row.id}: ${f.unknown ? '?' : ''}${f.name}`);
     }
     return out;
 }
@@ -158,7 +160,7 @@ const TODAY = {
 
 describe('finding places in sighting text', () => {
     test('which gold labels it finds, misses, or finds only as a name, and what else it finds', async () => {
-        expect(await score()).toEqual(TODAY);
+        expect(scoreLabels(await loadFinder(), loadGold().map(r => ({id: r.row, text: r.text, places: r.places})))).toEqual(TODAY);
     }, 60_000);
 });
 
@@ -194,4 +196,94 @@ describe('placing Orca Network reports', () => {
         const scored = scoreRows(await loadFinder(), await loadRegions(), loadStaffPoints());
         expect({placed: scored.length, farOver20Km: scored.filter(s => s.km > 20).length, byKind: summarise(scored)}).toEqual(STAFF_TODAY);
     }, 120_000);
+});
+
+/**
+ * The finder against the places a person read in the 200 drawn Orca Network reports, by Maplify
+ * id, scored as the gold set's labels are above. 41 reports hold 49 labels: 19 position phrases
+ * and 30 named places, of which it finds 16 as a listed place, 6 only as a name it can't place
+ * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 8. Of its 13 finds that no
+ * label names, 12 are observers' names in the credits; Camano Island is its reading of "Camano
+ * state park", which it misses.
+ */
+const DRAWN_TODAY = {
+    listed: [
+        '152176: West Point',
+        '157534: eastern side of Holmes Harbor',
+        '179925: possession sound',
+        '181531: Mukilteo Lighthouse',
+        '181531: Everett',
+        '187894: Upright Channel',
+        '195184: Lions Park',
+        '204136: Clinton',
+        '206541: west side of Case Inlet',
+        '208827: Doe Bay Resort',
+        '209121: Eld Inlet',
+        '216681: Carr Inlet',
+        '239916: Skunk Bay cam',
+        '263386: Point Evans',
+        '263703: Bainbridge',
+        '263726: Golden Gardens',
+    ],
+    unknown: [
+        '153798: Duwamish Head',
+        '179903: Tillicum Beach',
+        '185533: Duwamish Head',
+        '224132: Agate Pass',
+        '239672: Sunset Bay hydrophone',
+        '254615: Moran Beach County Park',
+    ],
+    missed: [
+        '151034: Narrows bridge',
+        '152663: Camano state park',
+        '175482: gulf islands',
+        '179925: muk-mid channel',
+        '179925: whidbey-midchannel',
+        '182620: Pt D terminal',
+        '213459: Lime Kiln webcam',
+        '263703: mid Shilshoe',
+    ],
+    phrases: [
+        '149614: along shoreline',
+        '149652: inside buoys',
+        '150977: 800 yds offshore',
+        '152176: mid channel to east of',
+        '152740: mid channel to east',
+        '157534: close to shore',
+        '157621: midchannel',
+        '157870: east of midchannel',
+        '159415: close to shore',
+        '161548: across inlet',
+        '161795: channel buoy',
+        '179903: mid-channel',
+        '180620: close to shore',
+        '181548: close to shore',
+        '185167: inshore',
+        '213152: ferry lanes',
+        '228496: very close to shore',
+        '263445: mid channel',
+        '263703: midchannel to east of channel',
+    ],
+    extra: [
+        '149652: John Passage',
+        '152663: Camano Island',
+        '153729: Smith Island',
+        '154643: Smith Island',
+        '171806: Smith Island',
+        '172129: Smith Island',
+        '178578: Smith Island',
+        '208827: Mitchell Island',
+        '212948: Smith Island',
+        '213152: Smith Island',
+        '228496: Spencer Island',
+        '238679: Smith Island',
+        '240584: Diana Island',
+    ],
+};
+
+describe('finding places in the drawn Orca Network reports', () => {
+    test('which labels it finds, misses, or finds only as a name, and what else it finds', async () => {
+        const rows = loadStaffPoints().filter(r => r.drawn).map(r => ({id: r.maplify_id, text: r.text, places: r.places!}));
+        expect(scoreLabels(await loadFinder(), rows)).toEqual(DRAWN_TODAY);
+    }, 60_000);
 });

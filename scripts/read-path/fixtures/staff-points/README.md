@@ -9,7 +9,7 @@
 From a copy of the Maplify mirror taken on 2026-11-30, by [`scripts/gold/staff-points.ts`](../../../gold/staff-points.ts). Of the reports the build files under Orca Network by their leading bracket tag ([`maplify-collection-rules.tsv`](../../../../data/reference/maplify-collection-rules.tsv)), 18,349 have text. A report is in the set when either:
 
 - the Facebook demo's place finder ([`tools/facebook-demo/places.mjs`](../../../../tools/facebook-demo/places.mjs)), unchanged, finds anything in its `text`, observers' names in parentheses included, even a name it can't place: 3,098 reports. The *Submitted by* line Maplify adds is not part of `text`; no reader under test reads it. That rule is looser than any reader to be tested, so the set also holds the reports a later reader gets right by finding less, such as those where the finder read a surname as an island; or
-- it is in a seeded draw of 200 from all 18,349 (seed 20261130): 167 of them aren't in the first group. These carry a `places` field, null until a person labels which places the text names, so that the places a reader misses can be counted.
+- it is in a seeded draw of 200 from all 18,349 (seed 20261130): 167 of them aren't in the first group. These carry a `places` field: the places and position phrases the text names, as the gold set's `places` label has them, so that the places a reader misses can be counted. Claude read them first and Peter checked them in a Google Sheet on 2026-11-30, changing none; 41 of the 200 name something.
 
 The rows are never redrawn. Every comment is public Maplify data as the mirror holds it, reporters' names included, as in the [gold set](../gold/README.md).
 
