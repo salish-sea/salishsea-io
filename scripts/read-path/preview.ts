@@ -356,7 +356,12 @@ export function publishedOccurrence(exportDir: string, id: string): Promise<Occu
  */
 export function nativeOccurrence(apiPort: number, id: string, timeoutMs = LOOKUP_MS): Promise<Occurrence | null> {
     if (id.includes(':')) return Promise.resolve(null);
-    return new Promise(resolve => {
+    return new Promise(settle => {
+        // The request's own `timeout` option only watches for silence, so a response that
+        // drips a chunk now and then would hold the lookup, and one of the handler's few
+        // request slots, for as long as it liked. This timer is the limit on the whole.
+        const timer = setTimeout(() => { req.destroy(); settle(null); }, timeoutMs);
+        const resolve = (found: Occurrence | null) => { clearTimeout(timer); settle(found); };
         const req = httpRequest({
             host: '127.0.0.1', port: apiPort, method: 'GET', path: `/api/sightings/${encodeURIComponent(id)}`,
             timeout: timeoutMs, headers: {accept: 'application/json'},

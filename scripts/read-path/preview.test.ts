@@ -409,6 +409,44 @@ describe('a sighting saved since the last build', () => {
         expect(Date.now() - started).toBeLessThan(1000);
     });
 
+    it('is not found when the write API sends headers and then drips its body past the limit, and the slot is freed', async () => {
+        await new Promise<void>(resolve => api.close(() => resolve()));
+        api = createServer((_, res) => {
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.write('{"occurrence":');
+            const drip = setInterval(() => res.write(' '), 60);
+            res.on('close', () => clearInterval(drip));
+        });
+        await new Promise<void>(resolve => api.listen(0, '127.0.0.1', resolve));
+        const slowPort = (api.address() as AddressInfo).port;
+        // The socket is never silent for 150 ms, so only an absolute limit can end this.
+        const started = Date.now();
+        expect(await nativeOccurrence(slowPort, fresh.id, 150)).toBeNull();
+        expect(Date.now() - started).toBeLessThan(600);
+
+        // Through the handler, with one slot: the page is the generic one, and the next request is served.
+        publish([]);
+        const server = createServer(handler(async () => SHELL,
+            id => nativeOccurrence(slowPort, id, 150), 1));
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const port = (server.address() as AddressInfo).port;
+        const get = (path: string) => new Promise<{ status: number, body: string }>(resolve =>
+            request({ host: '127.0.0.1', port, path }, res => {
+                const chunks: Buffer[] = [];
+                res.on('data', (c: Buffer) => chunks.push(c));
+                res.on('end', () => resolve({ status: res.statusCode!, body: Buffer.concat(chunks).toString() }));
+            }).end());
+        try {
+            const first = await get(`/?o=${fresh.id}`);
+            expect(first.status).toBe(200);
+            expect(first.body).toContain('og:title" content="Salish Sea');
+            expect((await get('/?d=2026-07-27')).status).toBe(200); // not 503: the slot was released
+        } finally {
+            server.closeAllConnections();
+            server.close();
+        }
+    });
+
     it('is not found when the write API answers with something that is not a sighting', async () => {
         await new Promise<void>(resolve => api.close(() => resolve()));
         api = createServer((_, res) => { res.writeHead(200).end('<html>not json'); });
