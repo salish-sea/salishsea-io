@@ -15,7 +15,12 @@
 #   STELIS_IMAGE       the Stelis image built from that commit, by digest, from
 #       fly/stelis-digest (fly/pin-stelis.sh writes both files)
 
-ARG NODE_VERSION=24.13
+# The node image, pinned by digest the way the workflow actions are pinned by commit, so
+# a rebuild from the same source is the same toolchain: a tag can move under it, a digest
+# cannot. This is what node:26.14-bookworm-slim named on 2026-12-01 (Node 26.14.0). To move
+# it, run `docker buildx imagetools inspect <tag>` and replace the digest and the date.
+# The version is the one in .nvmrc.
+ARG NODE_IMAGE=node:26.14-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
 
 # --- Stelis, the image its own CI built from the pinned commit ----------------
 # Racket at /opt/racket and the engine compiled at /opt/stelis, with its test suite
@@ -28,7 +33,7 @@ ARG STELIS_IMAGE=ghcr.io/rainhead/stelis:set-STELIS_IMAGE-from-fly-stelis-digest
 FROM ${STELIS_IMAGE} AS stelis
 
 # --- the site, built to read the read-path files -----------------------------
-FROM node:${NODE_VERSION}-bookworm-slim AS site
+FROM ${NODE_IMAGE} AS site
 # The slim image has no CA store. Node carries its own, so installs work without one,
 # but sentry-cli, which uploads the source maps, is a native binary that reads the
 # system's, and without it every upload fails its TLS handshake.
