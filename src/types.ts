@@ -94,6 +94,32 @@ export type Occurrence = {
    */
   leg?: [number, number][];
   /**
+   * There is no line from the sighting before this one (decision 126): a bout between the two
+   * says the animals were in its range, and the route by sea, or the straight line, does not
+   * pass through that range, so the track's line is in two pieces here. An absent `leg` means a
+   * straight hop, so a gap needs its own mark. Written by the build; absent on a bout and on a
+   * sighting the build hasn't seen yet.
+   */
+  gap?: true;
+  /**
+   * How far the animals may have been from this report's point, in metres, when the report
+   * is an area and not a point (decision 126): an Orcasound bout is, by its hydrophone's
+   * hearing range. A track's line runs through its sightings, not through areas. Written
+   * by the build (src/segments.ts, `areaRadiusM`); absent for a sighting, and from a day
+   * file written before this, whose reports are all points.
+   */
+  area_m?: number;
+  /**
+   * A track's tie at its end, on the area report that ends it (decision 126, `tieAreas` in
+   * src/segments.ts says which): the route by sea, `[lon, lat]`, from the track's last
+   * sighting to the nearest point of the edge of this report's range. Both ends included; the
+   * end at the range's edge is in water. Written by the build only where the sighting is
+   * outside the range, and the track has two sightings.
+   */
+  tie?: [number, number][];
+  /** The same at a track's start, on the area report that begins it: from a point of the edge of its range to the track's first sighting. */
+  tie_start?: [number, number][];
+  /**
    * The water region its point is in, as a card says it ("Haro Strait", "off Vancouver
    * Island"), named by the read-path build from the basemap's regions (salish-fwyt.2).
    * Null where no region is; absent from a sighting the build hasn't seen yet.
@@ -138,6 +164,8 @@ export type Occurrence = {
 export type SegmentPlacement = {
   isFirst?: true;
   isLast?: true;
+  /** On a head whose track's tie ends elsewhere than at the report: where the head is drawn, the tie's end. */
+  headAt?: [number, number];
   /** Occurrences in the segment. 1 for a singleton, which is a segment of one. */
   segmentLength?: number;
   /** Identifiers pooled across the whole segment, deduplicated and sorted. */

@@ -81,6 +81,21 @@ export interface Frame {
 }
 
 /**
+ * The reports in the frame and the marks to draw for them. A head drawn at the end of a tie is a
+ * mark of its own there, kept or dropped by its own position and not its bout's; the report's own
+ * dot stays ordinary (decision 126). The caption counts `inFrame`, reports, not marks.
+ */
+export function dayMarkers(occurrences: readonly Occurrence[], v: Viewport): { inFrame: Occurrence[]; markers: Marker[] } {
+  const inFrame = occurrences.filter(o => o.location && isVisible(o.location, v));
+  const heads = segmentHeads(occurrences);
+  const markers: Marker[] = [
+    ...inFrame.map((o): Marker => ({ at: o.location!, primary: false, head: heads.has(o.id) && !heads.get(o.id) })),
+    ...[...heads.values()].flatMap((headAt): Marker[] => headAt && isVisible(headAt, v) ? [{ at: headAt, primary: false, head: true }] : []),
+  ];
+  return { inFrame, markers };
+}
+
+/**
  * A card for a day's sightings, framed on the Salish Sea, or on `frame` when the
  * link was shared from a particular view of the map.
  *
@@ -93,13 +108,13 @@ export async function renderDayCard(
   frame: Frame = { center: SALISH_SEA_CENTER, z: DAY_ZOOM },
 ): Promise<Card> {
   const v = viewport(frame.center, frame.z, CARD_WIDTH, CARD_HEIGHT);
-  const inFrame = occurrences.filter(o => o.location && isVisible(o.location, v));
-  const heads = segmentHeads(occurrences);
-  const markers: Marker[] = inFrame.map(o => ({ at: o.location!, primary: false, head: heads.has(o.id) }));
+  const { inFrame, markers } = dayMarkers(occurrences, v);
+  const lines = travelLines(occurrences);
 
   // The caption names where the sightings in frame were and which animals, when the build
   // says; the count moves down beside the date when a place takes the title.
-  const count = markers.length === 1 ? '1 sighting' : `${markers.length} sightings`;
+  // Reports, not marks: a head drawn at a tie's end is not another report.
+  const count = inFrame.length === 1 ? '1 sighting' : `${inFrame.length} sightings`;
   const place = placeInFocus(inFrame);
   const day = formatDate(`${date}T12:00:00Z`);
   return compose(v, {
@@ -109,6 +124,7 @@ export async function renderDayCard(
     attribution: BASEMAP_ATTRIBUTION,
     markers,
     // A track whose reports are all out of frame can still cross it, so every one is drawn; the card clips them.
-    tracks: travelLines(occurrences),
+    tracks: lines.lines,
+    ties: lines.ties,
   });
 }

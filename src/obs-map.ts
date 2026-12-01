@@ -6,7 +6,7 @@ import { Protocol } from 'pmtiles';
 import type { GeoJSONSource, LngLatBoundsLike, MapGeoJSONFeature, MapMouseEvent, PointLike } from 'maplibre-gl';
 import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
 import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import type { Feature, FeatureCollection, LineString } from 'geojson';
+import type { Feature, FeatureCollection, LineString, MultiLineString } from 'geojson';
 import { circle } from '@turf/circle';
 import { Temporal } from 'temporal-polyfill';
 import './obs-panel.ts';
@@ -16,7 +16,7 @@ import { addImages, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFER
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
 import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, type Names } from './stretches.ts';
-import { daySegments, imputedPositions, placeInSegment, segment2travelLine, travelArrows, type TravelLineProperties } from './segments.ts';
+import { daySegments, imputedPositions, placeInSegment, segment2ties, segment2travelLine, travelArrows, type Segment, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
 import type { Extent } from './constants.ts';
@@ -81,8 +81,14 @@ export class ObsMap extends LitElement {
   readonly #data = new Map<SourceId, FeatureCollection>();
   /** The day's occurrences by id, as placed in their segments: what a click on a dot hands on. */
   #occurrences = new Map<string, Occurrence>();
-  #travelLines: Feature<LineString, TravelLineProperties>[] = [];
+  #travelLines: Feature<LineString | MultiLineString, TravelLineProperties>[] = [];
+  /** The day's segments, whose rings are drawn again with the clock. */
+  #segments: Segment[] = [];
+  /** The tracks reported as undrawable since the data last changed, so each is reported once. */
+  #reportedTracks = new Set<string>();
   #selectedId: string | null = null;
+  /** The id of the feature drawn as selected: the occurrence's own, or its head's (`<id>~head`) where the head is drawn away from it (decision 126). */
+  #selectedFeatureId: string | null = null;
   #hauloutsLoaded: Promise<void> | null = null;
   /** A frame asked for before the map existed or had a size. */
   #pendingFrame: Extent | null = null;
@@ -113,6 +119,8 @@ export class ObsMap extends LitElement {
 
   @property({type: String, reflect: true})
   public focusedOccurrenceId: string | undefined
+  /** Which mark the focused report means, where it has two (see {@link selectsHead}); a deep link or a reload says none, so the head. */
+  @property({type: String}) focusedMark: SelectionMark = 'head';
 
   /** The stretch whose card the list shows as open, whose line in its hydrophone's mark shows as selected. */
   @property({attribute: false})
@@ -413,12 +421,14 @@ user-location-control.inactive svg { color: var(--color-text); }
       return;
     }
     const occurrence = top && OCCURRENCE_LAYERS.includes(top.layer.id)
-      ? this.#occurrences.get(top.properties['id'])
+      ? this.#occurrences.get(top.properties['of'] ?? top.properties['id'])
       : undefined;
     if (occurrence) {
-      if (occurrence.id !== this.#selectedId) {
-        this.#select(occurrence.id);
-        this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: occurrence}));
+      // A press on a track's head, drawn at the end of its tie, selects the head there; one on the report's own dot, that dot.
+      const head = top!.properties['of'] !== undefined;
+      if (occurrence.id !== this.#selectedId || head !== (this.#selectedFeatureId !== occurrence.id)) {
+        this.#select(occurrence.id, head);
+        this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: {...occurrence, mark: head ? 'head' : 'dot'} satisfies FocusDetail}));
       }
       return;
     }
@@ -538,30 +548,62 @@ user-location-control.inactive svg { color: var(--color-text); }
       });
   }
 
+  /**
+   * `draw` for each segment, the ones that work. One track that cannot be drawn (a day file holds
+   * what no rule foresaw) is reported and left out, and the rest of the day's map still updates.
+   * A given track is reported once until new data arrives (`setOccurrences`), however many draws
+   * of it fail, the minute clock's included, so it is one message, not one a minute.
+   */
+  #eachSegment<T>(segments: readonly Segment[], what: string, draw: (segment: Segment) => T[]): T[] {
+    return segments.flatMap(segment => {
+      try {
+        return draw(segment);
+      } catch (err) {
+        const track = segment.occurrences[0]!.id;
+        if (!this.#reportedTracks.has(track)) {
+          this.#reportedTracks.add(track);
+          reportError(this, `Couldn't draw one track on the map (${what}). The rest is shown.`, {cause: err, fingerprint: ['track-draw-failed']});
+        }
+        return [];
+      }
+    });
+  }
+
   public setOccurrences(occurrences: Occurrence[]) {
+    this.#reportedTracks.clear();
     const segments = daySegments(occurrences);
-    const placed = segments.flatMap(placeInSegment);
+    // A track whose placing fails is drawn as its plain reports: they are still on the map.
+    const placed = this.#eachSegment(segments, 'its dots', placeInSegment);
+    const placedIds = new Set(placed.map(o => o.id));
+    placed.push(...segments.flatMap(s => s.occurrences).filter(o => !placedIds.has(o.id)));
     this.#placed = placed;
     this.#occurrences = new Map(placed.map(occurrence => [occurrence.id, occurrence]));
-    this.#setData('occurrences', {type: 'FeatureCollection', features: compactMap(placed, occurrenceFeature)});
+    this.#setData('occurrences', {type: 'FeatureCollection', features: placed.flatMap(occurrenceFeatures)});
     // A label rolls its identifiers up to matrilines, which only the catalogue knows: drawn
     // again when it arrives, from whatever the map holds by then. Without it, labels stay as drawn.
     if (catalogCodes() === null)
       loadCatalogCodes().then(() => {
-        this.#setData('occurrences', {type: 'FeatureCollection', features: compactMap([...this.#occurrences.values()], occurrenceFeature)});
+        this.#setData('occurrences', {type: 'FeatureCollection', features: [...this.#occurrences.values()].flatMap(occurrenceFeatures)});
         this.#select(this.#selectedId);
       }, () => { /* labels keep every identifier, capped */ });
     this.#drawRings();
 
-    this.#travelLines = compactMap(segments, segment2travelLine);
+    this.#segments = segments;
+    this.#travelLines = this.#eachSegment(segments, 'its line', segment => compactMap([segment], segment2travelLine));
     this.#setData('travel', {type: 'FeatureCollection', features: this.#travelLines});
-    this.#setData('travel-arrows', {type: 'FeatureCollection', features: this.#travelLines.flatMap(travelArrows)});
+    this.#setData('travel-ties', {type: 'FeatureCollection', features: this.#eachSegment(segments, 'its tie', segment2ties)});
+    this.#setData('travel-arrows', {type: 'FeatureCollection', features: this.#eachSegment(segments, 'its arrows', travelArrows)});
     this.#drawImputedPositions();
 
     // Select the focused occurrence if one is set; otherwise drop a selection
     // whose occurrence is no longer on the map.
     const keep = this.focusedOccurrenceId ?? this.#selectedId;
-    this.#select(keep && this.#occurrences.has(keep) ? keep : null);
+    // What is already selected stays as it was selected; a focus set before the data came (a deep link, a
+    // reload) is selected by the rule for the mark it means.
+    const kept = keep ? this.#occurrences.get(keep) : undefined;
+    // A report focused by name is resolved again each time the data changes where its head is (a build
+    // may give it a tie after it was focused); one selected by a press stays as pressed.
+    this.#select(kept ? keep! : null, kept && keep === this.focusedOccurrenceId ? selectsHead(kept, this.focusedMark) : undefined);
   }
 
   /**
@@ -663,19 +705,27 @@ user-location-control.inactive svg { color: var(--color-text); }
 
   #drawImputedPositions() {
     const time = now();
-    this.#setData('travel-now', {type: 'FeatureCollection', features: this.#travelLines.flatMap(line => imputedPositions(line, time))});
+    this.#setData('travel-now', {type: 'FeatureCollection', features: this.#eachSegment(this.#segments, 'its rings', segment => imputedPositions(segment, time))});
   }
 
-  /** Mark an occurrence selected, drawing it again on top in the selection's style; `null` clears it. */
-  #select(id: string | null) {
-    if (this.#loaded && this.#selectedId && this.#selectedId !== id)
-      this.#map!.setFeatureState({source: 'occurrences', id: this.#selectedId}, {selected: false});
+  /**
+   * Mark an occurrence selected, drawing it again on top in the selection's style; `null`
+   * clears it. `head` selects the head of its track where that is drawn away from the
+   * report, at the end of the track's tie (decision 126), and not the report's own dot.
+   */
+  #select(id: string | null, head?: boolean) {
+    // Drawn again (the data changed) it stays as it was selected.
+    head ??= id !== null && id === this.#selectedId && !!this.#selectedFeatureId?.endsWith('~head');
+    if (this.#loaded && this.#selectedFeatureId)
+      this.#map!.setFeatureState({source: 'occurrences', id: this.#selectedFeatureId}, {selected: false});
     this.#selectedId = id;
     const occurrence = id ? this.#occurrences.get(id) : undefined;
-    const feature = occurrence && occurrenceFeature(occurrence);
+    const features = occurrence ? occurrenceFeatures(occurrence) : [];
+    const feature = (head ? features[1] : undefined) ?? features[0];
+    this.#selectedFeatureId = occurrence && feature ? String(feature.properties!['id']) : null;
     this.#setData('selected', {type: 'FeatureCollection', features: feature ? [feature] : []});
-    if (this.#loaded && id)
-      this.#map!.setFeatureState({source: 'occurrences', id}, {selected: true});
+    if (this.#loaded && this.#selectedFeatureId)
+      this.#map!.setFeatureState({source: 'occurrences', id: this.#selectedFeatureId}, {selected: true});
   }
 
   #applyVisibility() {
@@ -699,11 +749,12 @@ user-location-control.inactive svg { color: var(--color-text); }
       this.#drawMarks();
     if (changedProperties.has('maskExtent'))
       this.#setData('mask', this.maskExtent ? maskCollection(this.maskExtent) : emptyCollection());
-    if (changedProperties.has('focusedOccurrenceId') && this.focusedOccurrenceId) {
+    if ((changedProperties.has('focusedOccurrenceId') || changedProperties.has('focusedMark')) && this.focusedOccurrenceId) {
       const occurrence = this.#occurrences.get(this.focusedOccurrenceId);
       if (occurrence) {
-        this.#select(occurrence.id);
-        this.ensureInViewport([occurrence.location.lon, occurrence.location.lat]);
+        const head = selectsHead(occurrence, this.focusedMark);
+        if (occurrence.id !== this.#selectedId || head !== this.#selectedFeatureId?.endsWith('~head')) this.#select(occurrence.id, head);
+        this.ensureInViewport(head && occurrence.headAt ? occurrence.headAt : [occurrence.location.lon, occurrence.location.lat]);
       }
     }
     // Another kind of card opened (a stretch's): no dot is selected any more.
@@ -800,6 +851,52 @@ function occurrenceFeature(occurrence: Occurrence): Feature | undefined {
     return undefined;
   }
   return {type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]}, properties: occurrenceProperties(occurrence)};
+}
+
+/** What a focus of a report means where it has two marks (decision 126). */
+export type SelectionMark = 'head' | 'dot';
+
+/** What a `focus-occurrence` event carries: the report, and which mark was meant when it is known. */
+export type FocusDetail = Occurrence & {mark?: SelectionMark};
+
+/**
+ * THE RULE for which mark an action on a report means, where the report has two: its own dot at
+ * the hydrophone and, when its track is tied to its range, the track's head at the tie's end
+ * (decision 126). An action on the track or its label (a press on the head, the day list's track
+ * card, a link or a reload, which name the report and not a mark) means the head. An action on
+ * the report itself (a press on its dot, its own card in the list) means its dot. A report with
+ * one mark has the one. The mark is not in the address, so a reload after a press on the bout's
+ * own dot comes back on the head.
+ */
+export function selectsHead(occurrence: Pick<Occurrence, 'headAt'>, mark: SelectionMark): boolean {
+  return mark === 'head' && !!occurrence.headAt;
+}
+
+/**
+ * The mark that applies to the report now focused: the one an explicit press or card named for
+ * that very report, else the head. A link, Back and Forward, a reload and a change of day name a
+ * report and no mark, so after any of them the focus means the head; a press on a dot means the
+ * dot only until the focused report changes.
+ */
+export function markFor(focusedId: string | null | undefined, named: {id: string, mark: SelectionMark} | null): SelectionMark {
+  return named && named.id === focusedId ? named.mark : 'head';
+}
+
+/**
+ * An occurrence's dot, and when it is the head of a track whose tie ends away from it
+ * (decision 126), the head too, at the tie's end: larger, ringed in white and labelled,
+ * under an id of its own and naming the report it stands for, which a click opens.
+ */
+function occurrenceFeatures(occurrence: Occurrence): Feature[] {
+  const dot = occurrenceFeature(occurrence);
+  if (!dot) return [];
+  if (!occurrence.headAt) return [dot];
+  const head: Feature = {
+    type: 'Feature',
+    geometry: {type: 'Point', coordinates: occurrence.headAt},
+    properties: {...occurrenceProperties({...occurrence, headAt: undefined}), id: `${occurrence.id}~head`, of: occurrence.id},
+  };
+  return [dot, head];
 }
 
 /**

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
-import { erodedByOneCell, seaDistance, seaLegFor, smoothRoute, straightLineInWater, WaterGrid, type LonLat, type SeaDistance } from './sea-distance.ts';
+import { readFileSync } from 'node:fs';
+import { entersRange, erodedByOneCell, nearestEdgePoint, seaDistance, seaLegFor, seaTieFor, smoothRoute, straightLineInWater, WaterGrid, type LonLat, type SeaDistance } from './sea-distance.ts';
 import { distance } from '@turf/distance';
 
 const fixture = (name: string) => new URL(`../scripts/read-path/fixtures/water-mask/${name}`, import.meta.url).pathname;
@@ -298,5 +299,118 @@ describe('seaLegFor (salish-84y0)', () => {
         expect(there.at(-1)).toEqual(east);
         expect(legOf(east, west)).toEqual([...there].reverse());
         for (let i = 1; i < there.length; i++) expect(straightLineInWater(salishSea, there[i - 1]!, there[i]!)).toBe(true);
+    });
+});
+
+describe('seaTieFor (decision 126)', () => {
+    const base = new URL('../scripts/read-path/fixtures/water-mask/water-mask', import.meta.url).pathname;
+    const grid = loadWaterGrid(`${base}.png`, `${base}.json`);
+    const tieOf = seaTieFor(grid);
+    const metresFrom = (a: LonLat, b: LonLat) => distance(a, b) * 1000;
+    // Active Pass end to end: the straight line from the west point to the east one crosses Galiano or Mayne.
+    const west: LonLat = [-123.35, 48.85], east: LonLat = [-123.27, 48.88];
+
+    test('nearestEdgePoint is on the edge, toward the point; none from inside', () => {
+        const edge = nearestEdgePoint([-123.0, 48.5], [-123.1, 48.5], 3000)!;
+        expect(metresFrom(edge, [-123.1, 48.5])).toBeCloseTo(3000, -1);
+        expect(edge[1]).toBeCloseTo(48.5, 5);
+        expect(edge[0]).toBeGreaterThan(-123.1);
+        expect(nearestEdgePoint([-123.09, 48.5], [-123.1, 48.5], 3000)).toBeNull();
+    });
+
+    test('a sighting inside the range has no tie', () => {
+        expect(tieOf(east, east, 1500)).toBeNull();
+        expect(tieOf([-123.265, 48.88], east, 1500)).toBeNull();
+    });
+
+    test('in open water the tie is the straight line to the nearest point of the edge', () => {
+        const sighting: LonLat = [-123.45, 49.25], centre: LonLat = [-123.45, 49.20];
+        const tie = tieOf(sighting, centre, 2000)!;
+        expect(tie).toHaveLength(2);
+        expect(tie[0]).toEqual(sighting);
+        expect(metresFrom(tie[1]!, centre)).toBeCloseTo(2000, -1);
+        // straight toward the centre: the nearest point, not another
+        expect(metresFrom(sighting, tie[1]!)).toBeCloseTo(metresFrom(sighting, centre) - 2000, -1);
+    });
+
+    test('a tie that the straight line would take over land goes round by sea, and ends in water', () => {
+        expect(straightLineInWater(grid, west, east)).toBe(false);
+        const tie = tieOf(west, east, 1500)!;
+        expect(tie).not.toBeNull();
+        expect(tie.length).toBeGreaterThan(2);
+        expect(tie[0]).toEqual(west);
+        const end = tie.at(-1)!;
+        expect(grid.isWater(end[0], end[1])).toBe(true);
+        expect(metresFrom(end, east)).toBeCloseTo(1500, -1);
+        for (let i = 1; i < tie.length; i++) expect(straightLineInWater(grid, tie[i - 1]!, tie[i]!), `hop ${i}`).toBe(true);
+        for (const point of tie.flat()) expect(point).toBe(Math.round(point * 1e5) / 1e5);
+    });
+
+    test('no point of the edge is on water: no tie', () => {
+        // a range wholly in the Olympic Mountains, with no water near
+        expect(tieOf([-123.0, 48.5], [-123.55, 47.80], 500)).toBeNull();
+    });
+
+    test('a tie that would go through the range it ends at is not drawn (the Admiralty Inlet case)', () => {
+        const sighting: LonLat = [-122.71666, 48.00867], centre: LonLat = [-122.7604, 48.1358];
+        const tie = tieOf(sighting, centre, 6000);
+        // the route drawn is checked in the mask it was chosen in: it either does not enter the range or there is none
+        if (tie) {
+            expect(entersRange(tie, centre, 6000)).toBe(false);
+            expect(grid.isWater(tie.at(-1)![0], tie.at(-1)![1])).toBe(true);
+            expect(lengthOfPath(tie)).toBeLessThan(11_000);
+        }
+    });
+
+    test('the end is checked for water after rounding to the 5 decimals the day file holds', () => {
+        const centre: LonLat = [-122.7604, 48.1358];
+        for (const [lon, lat] of [[-122.71666, 48.00867], [-122.70, 48.00], [-122.80, 48.02]] as LonLat[]) {
+            const tie = tieOf([lon, lat], centre, 6000);
+            if (tie) for (const p of tie) expect(p).toEqual([Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5]);
+            if (tie) expect(grid.isWater(tie.at(-1)![0], tie.at(-1)![1])).toBe(true);
+        }
+    });
+
+    test('a seeded scan round each hydrophone: no tie enters its range, ends on land, or runs far past the plain route', () => {
+        const centres = JSON.parse(readFileSync(new URL('./assets/orcasound-hydrophones.geojson', import.meta.url), 'utf8'))
+            .features.map((f: {geometry: {coordinates: LonLat}}) => f.geometry.coordinates as LonLat);
+        let seed = 20261130;
+        const rand = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+        const result = {sightings: 0, ties: 0, noTie: 0, enters: 0, endOnLand: 0};
+        for (const centre of centres) {
+            for (let n = 0; n < 30; n++) {
+                // a water point 6.5 to 15 km from the hydrophone, any bearing
+                const r = 6500 + rand() * 8500, bearing = rand() * 2 * Math.PI;
+                const point: LonLat = [centre[0] + r * Math.sin(bearing) / (111_195 * Math.cos(centre[1] * Math.PI / 180)), centre[1] + r * Math.cos(bearing) / 111_195];
+                if (!grid.isWater(point[0], point[1])) continue;
+                result.sightings++;
+                const tie = tieOf(point, centre, 6000);
+                if (!tie) { result.noTie++; continue; }
+                result.ties++;
+                if (entersRange(tie, centre, 6000)) result.enters++;
+                if (!grid.isWater(tie.at(-1)![0], tie.at(-1)![1])) result.endOnLand++;
+            }
+        }
+        expect(result.sightings).toBeGreaterThan(100);
+        expect(result.enters).toBe(0);
+        expect(result.endOnLand).toBe(0);
+        expect(result.noTie).toBeLessThan(result.sightings / 2);
+    });
+});
+
+const lengthOfPath = (path: readonly LonLat[]) => path.slice(1).reduce((sum, p, i) => sum + distance(path[i]!, p) * 1000, 0);
+
+describe('seaLegFor over hops that skip an area (decision 126)', () => {
+    const base = new URL('../scripts/read-path/fixtures/water-mask/water-mask', import.meta.url).pathname;
+    const grid = loadWaterGrid(`${base}.png`, `${base}.json`);
+    const legOf = seaLegFor(grid);
+    // Either side of San Juan Island, 19.3 and 11.9 km by sea from Orcasound Lab, with no route between them within 20 km.
+    const a: LonLat = [-123.02, 48.43], b: LonLat = [-123.17, 48.66];
+    test('one hop has no route within 20 km; two hops, which replace two joins, do', () => {
+        expect(legOf(a, b)).toBeNull();
+        const leg = legOf(a, b, 2)!;
+        expect(leg[0]).toEqual(a);
+        expect(leg.at(-1)).toEqual(b);
+        for (let i = 1; i < leg.length; i++) expect(straightLineInWater(grid, leg[i - 1]!, leg[i]!)).toBe(true);
     });
 });
