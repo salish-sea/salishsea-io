@@ -39,11 +39,15 @@ export async function withDwc<T>(
     snapshot: string, mirrors: Mirrors, use: (conn: DuckDBConnection) => Promise<T>,
 ): Promise<T> {
     const sql = async (file: string) => readFile(new URL(`./derive/${file}`, import.meta.url), 'utf8');
-    // 192MB: on production's data of 2026-11-29, the step needed 80 to 96 MB under DuckDB
-    // 2.0.0 and 152 to 160 MB under 2.0.1, whose plan for dwc.export_coverage's nested
-    // correlated subqueries holds more at once (salish-nvhg). The process peaked at about
-    // 360 MB at this limit, below the build's largest task.
-    return withSnapshot(snapshot, {memory: '192MB'}, async conn => {
+    // 256MB: on production's data of 2026-12-01 the step needs between 192 and 196 MB under
+    // DuckDB 2.0.1, on Node 24 and Node 26 alike (it failed at 192MB in eight runs and
+    // passed at 196MB in one, on a copy of the snapshot of 22:46 UTC). On 2026-11-29 it needed
+    // 152 to 160 MB, and 80 to 96 MB under DuckDB 2.0.0, whose plan for dwc.export_coverage's
+    // nested correlated subqueries held less at once (salish-nvhg). So the need grows with the
+    // data, and a limit with little room above it fails in most builds one day, as 192MB did
+    // (salish-y59r). The process peaked at about 390 MB at this limit, below the build's
+    // largest task.
+    return withSnapshot(snapshot, {memory: '256MB'}, async conn => {
         await conn.run(`INSTALL icu; LOAD icu; SET TimeZone = 'UTC'`);
         await conn.run('USE store');
         await attachRegister(conn, registerFile(snapshot));
