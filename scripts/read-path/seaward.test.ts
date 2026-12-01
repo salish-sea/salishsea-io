@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { distance } from '@turf/distance';
 
 import { WaterGrid, straightLineInWater, type LonLat } from '../../src/sea-distance.ts';
-import { BAND_M, MIN_LAND_M, REACH_M, SEAWARD_M, seawardOf } from './seaward.ts';
+import { BAND_M, MAX_LAND_ON_LINE_M, MIN_LAND_M, REACH_M, SEAWARD_M, longestLandRunM, seawardOf } from './seaward.ts';
 import { loadWaterGrid } from './water-mask.ts';
 
 // Small made-up seas, so each shape the rule must behave in is exactly the shape: a cell is
@@ -161,6 +161,22 @@ describe('where the animals are put, seaward of a point on shore', () => {
 
     test('the constants are the rule: about 900 m, from 700 to 1,100 m, within 1,500 m, never nearer land than 200 m', () => {
         expect([SEAWARD_M, ...BAND_M, REACH_M, MIN_LAND_M]).toEqual([900, 700, 1100, 1500, 200]);
+    });
+});
+
+describe('the limit on land along the straight line', () => {
+    // water everywhere but the strips; cells are about 92 m square, so a strip of one cell is about 93 m (the sampling counts
+    // half a cell either side) and two cells about 190 m
+    const along = (land: (col: number) => boolean) => longestLandRunM((col, _row) => !land(col), 0.5, 5.5, 20.5, 5.5, 92, 92);
+
+    test('two separate strips of about 93 m each are allowed: runs of land are not added up', () => {
+        const run = along(col => col === 6 || col === 12);
+        expect(run).toBeLessThanOrEqual(MAX_LAND_ON_LINE_M);
+    });
+
+    test('a single strip of about 190 m is not', () => {
+        const run = along(col => col === 8 || col === 9);
+        expect(run).toBeGreaterThan(MAX_LAND_ON_LINE_M);
     });
 });
 

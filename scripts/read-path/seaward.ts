@@ -18,8 +18,8 @@
  *      water on its far side (Echo Bay on Sucia Island, a bay that opens east, was placed north
  *      of the island across 500 m of land). A diagonal step needs both cells beside it to be
  *      water, so the path never squeezes through a corner where two land cells touch.
- *   3. Keep only the cells with at most MAX_LAND_ON_LINE_M of land on the straight line from the
- *      water the swim started in: not behind an islet or a spit (and not Port Townsend's cell
+ *   3. Keep only the cells with no unbroken stretch of land longer than MAX_LAND_ON_LINE_M on the
+ *      straight line from the water the swim started in (and from the point itself): not behind an islet or a spit (and not Port Townsend's cell
  *      the sea joins only at a corner).
  *   4. Of those, take the cell farthest from land, comparing in steps of LAND_STEP_M, then the one
  *      nearer 900 m, then the more northern, then the more western, so the same point always gives
@@ -36,7 +36,7 @@ import { WaterGrid, type LonLat } from '../../src/sea-distance.ts';
 
 /** About how far from the observer the animals are placed: the median in our own sightings (decision 124). */
 export const SEAWARD_M = 900;
-/** The most land the straight line from the water the swim started in to a cell may cross: an islet or a spit between them. */
+/** The longest unbroken stretch of land the straight line from the water the swim started in to a cell may cross (two strips of 93 m are allowed, one of 190 m is not): an islet or a spit between them. */
 export const MAX_LAND_ON_LINE_M = 150;
 /** The swim starts from the nearest water and the water this many cells (about 90 m each) round it. */
 export const START_CELLS = 2;
@@ -107,6 +107,23 @@ function landDistancesSquared(w: number, h: number, mx: number, my: number, isLa
     for (let x = 0; x < w; x++) pass(h, my, i => i * w + x, (i, value) => { d[i * w + x] = value; });
     for (let y = 0; y < h; y++) pass(w, mx, i => y * w + i, (i, value) => { d[y * w + i] = value; });
     return d;
+}
+
+/**
+ * The longest unbroken run of land, in metres, on the straight line between two points given in fractional
+ * cells, sampled twice a cell. Separate strips of land are not added up: a line across two strips of 93 m
+ * each has a longest run of 93 m, and one across a single strip of 190 m has 190. With `fromPoint`, the walk
+ * across land from a point on land to the first water does not count.
+ */
+export function longestLandRunM(isWater: (col: number, row: number) => boolean, c1: number, r1: number, c2: number, r2: number,
+    mx: number, my: number, fromPoint = false): number {
+    const steps = Math.max(1, Math.ceil(Math.hypot(c2 - c1, r2 - r1) * 2)); let run = 0, best = 0, wet = !fromPoint;
+    const stepM = Math.hypot((c2 - c1) * mx, (r2 - r1) * my) / steps;
+    for (let i = 0; i <= steps; i++) {
+        const c = Math.floor(c1 + (c2 - c1) * i / steps), r = Math.floor(r1 + (r2 - r1) * i / steps);
+        if (isWater(c, r)) { run = 0; wet = true; } else if (wet) { run += stepM; best = Math.max(best, run); }
+    }
+    return best;
 }
 
 /** Where the animals are placed for a reported point, or null when they cannot be (see the file's comment). */
@@ -188,17 +205,8 @@ export function seawardOf(grid: WaterGrid, lon: number, lat: number): Seaward | 
         }
     }
 
-    // the longest unbroken run of land, in metres, on the straight line between two points in window cells; with
-    // `fromPoint`, the walk across land from a point on land to the first water does not count
-    const landOnLine = (c1: number, r1: number, c2: number, r2: number, fromPoint = false) => {
-        const steps = Math.max(1, Math.ceil(Math.hypot(c2 - c1, r2 - r1) * 2)); let run = 0, best = 0, wet = !fromPoint;
-        const stepM = Math.hypot((c2 - c1) * mx, (r2 - r1) * my) / steps;
-        for (let i = 0; i <= steps; i++) {
-            const c = Math.floor(c1 + (c2 - c1) * i / steps), r = Math.floor(r1 + (r2 - r1) * i / steps);
-            if (water[r * w + c]) { run = 0; wet = true; } else if (wet) { run += stepM; best = Math.max(best, run); }
-        }
-        return best;
-    };
+    const landOnLine = (c1: number, r1: number, c2: number, r2: number, fromPoint = false) =>
+        longestLandRunM((c, r) => water[r * w + c] === 1, c1, r1, c2, r2, mx, my, fromPoint);
     const toLand = landDistancesSquared(w, h, mx, my, land);
     type Cell = {id: number, metres: number, landM: number};
     const cells: Cell[] = [];

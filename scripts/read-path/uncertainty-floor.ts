@@ -27,7 +27,7 @@ import { seawardOf } from './seaward.ts';
  * sightings that record both positions have the animals within 6.3 km of the observer
  * (measured on 2026-11-30: 126 of 717 saved sightings). Rounded to 6 km, at the point.
  * The point is outside the water mask, or on land with no water within 1,100 m, or there is
- * no mask; or no cell 700 to 1,100 m out passes the limits on crossing land and is 200 m from land;
+ * no mask; or no cell 700 to 1,100 m out passes the limits on crossing land (a swim of at most 1,500 m, and no unbroken stretch of land longer than 150 m on the straight line) and is 200 m from land;
  * or the animal is not a cetacean, or an iNaturalist point states over 3,000 m.
  */
 export const NEAR_SHORE_FLOOR_M = 6000;
