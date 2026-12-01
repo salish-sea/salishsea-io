@@ -292,7 +292,7 @@ export function misplacedTags(html: string, limit = 4096): string | null {
 // ---- looking a sighting up -------------------------------------------------------
 
 /** How long a lookup may take in all before it is given up as "not found". */
-const LOOKUP_MS = 1500;
+const LOOKUP_MS = 1000;
 
 async function readJson(file: string): Promise<unknown | null> {
     try {

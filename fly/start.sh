@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# The machine's one process: Caddy, the five-minute schedule, the write API and the
-# redirect server side by side, plus a build at boot so a fresh volume has
-# files before the first scheduled run.
+# The machine's one process: Caddy, the five-minute schedule, the write API, the
+# redirect server and the preview handler side by side, plus a build at boot so a fresh
+# volume has files before the first scheduled run.
 #
 # Everything here, and every build step Stelis runs, is plain node: it strips
 # the scripts' TypeScript types itself (the tsconfig keeps them erasable), and
 # tsx would add a wrapper process and an esbuild service, ~30 MB, beside each
 # one, and the machine's memory is budgeted (decision 091).
 #
-# If any of the four exits, so does this, with a failure, and Fly restarts
-# the machine. The boot build is not watched: a failed build leaves the last good
+# If Caddy, the schedule or the redirect server exits, so does this, with a failure, and
+# Fly restarts the machine. The write API and the preview handler are restarted here
+# instead, each in a loop of its own, so a fault in either leaves the site up. The boot build is not watched: a failed build leaves the last good
 # files in place and the next hour tries again.
 set -euo pipefail
 
@@ -43,12 +44,12 @@ unset SESSION_SIGNING_KEY EDGE_SECRET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY FE
 # stopped routing to the machine by now, so waiting would be downtime. A deploy takes the
 # build lock before it stops the machine (fly/deploy.sh); any other stop kills a running
 # build, which the next one repairs.
-caddy_pid='' redirect_pid='' api_pid='' cron_pid=''
+caddy_pid='' redirect_pid='' api_pid='' cron_pid='' preview_pid=''
 # shellcheck disable=SC2329 # invoked by the trap below
 stop() {
     echo "stopping: the write API and Litestream's final sync, then Caddy" >&2
     # shellcheck disable=SC2086 # an empty pid is no argument
-    kill -TERM $cron_pid 2>/dev/null || true
+    kill -TERM $cron_pid $preview_pid 2>/dev/null || true
     if [ -n "$api_pid" ]; then
         kill -TERM "$api_pid" 2>/dev/null || true
         wait "$api_pid" || true
@@ -67,6 +68,37 @@ caddy_pid=$!
 # them here (decision 057, step 5).
 (cd /app && exec node scripts/read-path/redirect.ts "$READ_PATH_EXPORT_DIR/redirects.json" 8081) &
 redirect_pid=$!
+
+# The preview handler for links to the map (decision 129, scripts/read-path/preview.ts): the
+# map page with a sighting's or a day's link-preview tags, for Caddy's route on / and
+# /index.html when the address has o or d. A process of its own, restarted here after a
+# pause when it exits, and not in the `wait -n` below or the maintenance one: a fault in
+# preview code must cost a link its preview, never the site, and Caddy serves the static
+# page while it is down. Started before the maintenance branch so that it runs in that mode
+# too; there the write API is down, which it takes to mean "no such sighting".
+(
+    # this script runs with -e, which would end the loop at the handler's first exit
+    set +e
+    cd /app
+    stopping='' node_pid=''
+    trap 'stopping=1; [ -z "$node_pid" ] || kill -TERM "$node_pid"' TERM
+    while [ -z "$stopping" ]; do
+        node scripts/read-path/preview.ts /app/dist/index.html "$READ_PATH_EXPORT_DIR" 8083 8082 &
+        node_pid=$!
+        # A signal before there was a pid to pass it to ran the trap with nothing to kill.
+        [ -z "$stopping" ] || kill -TERM "$node_pid"
+        wait "$node_pid"
+        status=$?
+        # The trap interrupted the wait; this one lasts until the handler has stopped.
+        [ -z "$stopping" ] || { wait "$node_pid"; exit 0; }
+        echo "preview handler exited ($status); restarting in 5 s" >&2
+        sleep 5 &
+        node_pid=$!
+        wait "$node_pid"
+        node_pid=
+    done
+) &
+preview_pid=$!
 
 # Maintenance mode (salish-xv35.24, after beeline's #132): READ_PATH_MAINTENANCE set
 # and not 0 in the machine's environment (`fly machine update --env`) keeps the site
