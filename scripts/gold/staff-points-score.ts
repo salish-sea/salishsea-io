@@ -6,6 +6,7 @@
  * other place, since islands, headlands and towns have no outline yet (step 3 of the issue).
  *
  *   node scripts/gold/staff-points-score.ts     # the summary, then every report more than 20 km off
+ *   PLACE_OUTLINES=<places-outlines.json> node scripts/gold/staff-points-score.ts   # with an outlines file not yet published
  *
  * The staff's point is another reading of the same text, by people with context we don't hold,
  * so the scores show gross misreadings and which of several places the staff took; a median by
@@ -13,7 +14,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import type { WaterRegions } from '../read-path/water-regions.ts';
+import { waterRegions, type RegionList, type WaterRegions } from '../read-path/water-regions.ts';
 
 export type StaffRow = {
     maplify_source: string, maplify_id: number, created_at: string, lon: number, lat: number,
@@ -34,21 +35,67 @@ export function km(lon1: number, lat1: number, lon2: number, lat2: number): numb
     return 2 * 6371 * Math.asin(Math.sqrt(a));
 }
 
+/**
+ * Outlines of places other than waters, as the basemap publishes them (salish-sea/basemap#58): a
+ * GeoJSON FeatureCollection whose features carry a name, a kind and the government's point.
+ */
+export type OutlineList = {features: {properties: {name: string, kind: string, lon: number, lat: number}, geometry: RegionList['features'][number]['geometry']}[]};
+
+/** How far an outline's own point may be from the place the finder read for the two to be taken as one. */
+const SAME_PLACE_KM = 5;
+/** How far the place's point may lie off an outline of the same name. */
+const BESIDE_KM = 2;
+
+/**
+ * The outlines, found by a place the finder read: the outline of its kind that its own point lies
+ * in, whatever the outline's name (OpenStreetMap's Hat Island off Everett is GNIS's Gedney Island,
+ * and a large island's two points can be 17 km apart, as Whidbey's are); else one of the same kind
+ * and name (as words() reads it) that its point lies within 2 km of, or whose own point is within
+ * 5 km of it. Otherwise the place keeps its point.
+ */
+/** How far a point is from an outline's edge, in km; 0 inside it. */
+export type ToEdge = (lon: number, lat: number) => number;
+
+export function outlines(list: OutlineList): (place: Read) => ToEdge | null {
+    const norm = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    const byName = new Map<string, {lon: number, lat: number, shape: WaterRegions, name: string}[]>();
+    for (const f of list.features) {
+        const key = `${f.properties.kind}\t${norm(f.properties.name)}`;
+        (byName.get(key) ?? byName.set(key, []).get(key)!).push({lon: f.properties.lon, lat: f.properties.lat, name: f.properties.name, shape: waterRegions({features: [f]})});
+    }
+    const all = [...byName].flatMap(([key, os]) => os.map(o => ({kind: key.split('\t')[0]!, ...o})));
+    return place => {
+        if (place.lon === undefined || place.lat === undefined) return null;
+        const inside = all.find(o => o.kind === place.kind && o.shape.distanceKm(o.name, place.lon!, place.lat!) === 0);
+        const toEdge = (o: {name: string, shape: WaterRegions}): ToEdge => (lo, la) => o.shape.distanceKm(o.name, lo, la)!;
+        if (inside) return toEdge(inside);
+        // a large island's middle can fall in water: Whidbey's lies about 1 km off its land, in Holmes Harbor
+        const sameName = byName.get(`${place.kind}\t${norm(place.name)}`) ?? [];
+        const beside = sameName.map(o => ({o, d: toEdge(o)(place.lon!, place.lat!)})).filter(x => x.d <= BESIDE_KM).sort((a, b) => a.d - b.d)[0];
+        if (beside) return toEdge(beside.o);
+        const near = (byName.get(`${place.kind}\t${norm(place.name)}`) ?? [])
+            .map(o => ({o, d: km(place.lon!, place.lat!, o.lon, o.lat)})).filter(x => x.d <= SAME_PLACE_KM).sort((a, b) => a.d - b.d);
+        return near[0] ? toEdge(near[0].o) : null;
+    };
+}
+
 /** The distance from the staff's point to a place read, and whether it was to an outline's edge. */
-export function distance(regions: WaterRegions, place: Read, lon: number, lat: number): {km: number, edge: boolean} {
+export function distance(regions: WaterRegions, place: Read, lon: number, lat: number, outlineOf?: (place: Read) => ToEdge | null): {km: number, edge: boolean} {
     const toRegion = regions.distanceKm(place.name, lon, lat);
     if (toRegion !== null) return {km: toRegion, edge: true};
+    const toEdge = outlineOf?.(place);
+    if (toEdge) return {km: toEdge(lon, lat), edge: true};
     return {km: km(lon, lat, place.lon!, place.lat!), edge: false};
 }
 
 export type Scored = {row: StaffRow, place: Read, km: number, edge: boolean, nearestKm: number};
 
 /** Each report the finder places: the first place it read, and the nearest of all it read. */
-export function scoreRows(find: (text: string) => Read[], regions: WaterRegions, rows: readonly StaffRow[]): Scored[] {
+export function scoreRows(find: (text: string) => Read[], regions: WaterRegions, rows: readonly StaffRow[], outlineOf?: (place: Read) => ToEdge | null): Scored[] {
     return rows.flatMap(row => {
         const placed = find(row.text).filter(p => !p.unknown && p.lon !== undefined);
         if (!placed.length) return [];
-        const ds = placed.map(p => distance(regions, p, row.lon, row.lat));
+        const ds = placed.map(p => distance(regions, p, row.lon, row.lat, outlineOf));
         return [{row, place: placed[0]!, ...ds[0]!, nearestKm: Math.min(...ds.map(d => d.km))}];
     });
 }
@@ -73,16 +120,16 @@ export function summarise(scored: readonly Scored[]) {
  * The margin a reading of each kind of place claims around it (salish-quqf.8, step 4): the
  * distance from the place within which nine in ten of the staff's points of that kind fall,
  * chosen on the reports of even years and reported on those of odd years, so that the nine in
- * ten is not met by construction. Rounded up to the next half kilometre. Islands are left out:
- * an island is measured to its listed point until the basemap publishes its outline, and a
- * margin around that point would mostly measure the island's size.
+ * ten is not met by construction. Rounded up to the next half kilometre. An island measured to its
+ * listed point is left out, since a margin around that point would mostly measure the island's
+ * size; one measured to its outline counts.
  */
 export function margins(scored: readonly Scored[]) {
     const training = (s: Scored) => Number(s.row.created_at.slice(0, 4)) % 2 === 0;
     const byKind = new Map<string, Scored[]>();
     for (const s of scored) {
         const k = s.place.kind ?? 'none';
-        if (k !== 'island') (byKind.get(k) ?? byKind.set(k, []).get(k)!).push(s);
+        if (k !== 'island' || s.edge) (byKind.get(k) ?? byKind.set(k, []).get(k)!).push(s);
     }
     return [...byKind].map(([kind, ss]) => {
         const train = ss.filter(training).map(s => s.km).sort((a, b) => a - b);
@@ -95,8 +142,10 @@ export function margins(scored: readonly Scored[]) {
 }
 
 if (import.meta.main) {
-    const {loadFinder, loadRegions} = await import('./place-lists.ts');
-    const scored = scoreRows(await loadFinder(), await loadRegions(), loadStaffPoints());
+    const {loadFinder, loadOutlines, loadRegions} = await import('./place-lists.ts');
+    const list = await loadOutlines();
+    const scored = scoreRows(await loadFinder(), await loadRegions(), loadStaffPoints(), list ? outlines(list) : undefined);
+    if (list) console.log(`${list.features.length} outlines; ${scored.filter(s => s.place.kind === 'island' && s.edge).length} of ${scored.filter(s => s.place.kind === 'island').length} island readings measured to one`);
     console.table(summarise(scored));
     console.table(margins(scored));
     const far = scored.filter(s => s.km > 20).sort((a, b) => b.km - a.km);
