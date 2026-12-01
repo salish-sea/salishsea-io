@@ -9,7 +9,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "5-7 (includes little ones, but no bulls) southbound still 300 yards from shore at Bush Pt (Cindi Rausch)",
-  "role": "animals"
+  "set": "written from",
+  "role": "observer",
+  "note": "Peter: both (300 yards isn't far), but the statement reads, subtly, as giving the observer's location",
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -21,7 +24,10 @@
   "kind": "community",
   "stratum": "cued",
   "text": "Biggs T77s southwestbound toward Waterman Point (Melissa Bird)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -33,7 +39,10 @@
   "kind": "city",
   "stratum": "cued",
   "text": "Headed towards Everett - east (John Storbeck)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -45,7 +54,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "J and L pods fast northbound, some whales trending to Protection Island, pods may be splitting",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -57,7 +69,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "northbound toward Langley",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -69,7 +84,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Humpback in Case inlet. He’s slowly moving south close to the Harstine island shore south of Herron island. (Charlotte Smothers)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -81,7 +99,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Biggs T77s southbound out of Stretch Island (Mary Page Baker)",
-  "role": "origin"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -93,7 +114,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "spread out, Jpod heard on Bush Point hydrophone, northbound (Howard Garrett)",
-  "role": "observer"
+  "set": "written from",
+  "role": "observer",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -105,7 +129,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "J pod. At least one group including a male, have passed Lagoon Point and angled more toward Admiralty Bay. Long down time so unsure where they went from there. (Paula Ratcliff)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -117,7 +144,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "At least one seen traveling NW from south end Hat Isl (Lori Christopher)",
-  "role": "not_a_place"
+  "set": "written from",
+  "role": "origin",
+  "note": "Peter: the south end of Hat Island; the finder read it as a water named South End",
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -129,7 +159,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Biggs Transients. Spyhop and northbound, still to soon if Colvos or Dalco. (Ashley Whitman)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": "Peter: a destination, but which one is ambiguous",
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -141,7 +174,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Jpod Kpod spread out west bound going through ferry lanes in singles and small groups, mostly back to south end Vashon and to mid channel ( Marla Smith)(Alisa Lemire Brooks)",
-  "role": "extent"
+  "set": "written from",
+  "role": "extent",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -153,7 +189,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Biggs T99s heading towards Erlands Point (Linda Pruden)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -165,7 +204,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Biggs T46s northbound. T122, T46E, T46F spread out midchannel, T46D trailing closer to Whidbey (Grayden Kelbert)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -177,7 +219,10 @@
   "kind": "park",
   "stratum": "cued",
   "text": "NB passing the south end of Blake island as viewed from Emma Schmitz. Close to the east side of the island. (Steve Rice)",
-  "role": "observer"
+  "set": "written from",
+  "role": "observer",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -189,7 +234,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Another big group of 10ish+ are approaching Possession Point, heading north towards Possession Sound( Sarah Montour Lewis)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -201,7 +249,10 @@
   "kind": "village",
   "stratum": "cued",
   "text": "CRC2259 resting N of Clinton aiming toward Hat Island",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -213,7 +264,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Westbound toward Upright channel (WSF)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -225,7 +279,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Likely SRKWs, pod unknown, southbound and surface active, calls audible on Bush Point hydrophone (Rachel Haight, Serena Tierra) EDIT: Confirmed J and K pods (ID Alisa Lemire Brooks)",
-  "role": "observer"
+  "set": "written from",
+  "role": "observer",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -237,7 +294,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "17:43-18:07: Biggs T99s southbound close to shore at Kayak Point after finishing meal. Moved offshore and continued southbound travel (Alisa Lemire Brooks)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -249,7 +309,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "K and L pod leaders SSW and 2 Trailing groups Back to Mukilteo Clinton ferry traffic lanes southbound. (Michelle Goll, Ariel Yseth)",
-  "role": "extent"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -261,7 +324,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Humpback in the vicinity of the red PA buoy outside of Ediz Hook (Rachel Rodell)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -273,7 +339,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "At least 4, including one male close to Bainbridge. All southbound. (Izzy Edwards)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -285,7 +354,10 @@
   "kind": "community",
   "stratum": "cued",
   "text": "Biggs T37As heading southwest directionally toward Eglon (Emily Calkins)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -297,7 +369,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "T65As T77s. At least 5. They might have split with some closer to Ketron headed north. 11:20 - males are near Fox between Fox and McNeill. Second group is closer to Steilacoom north of the golf course headed north. (Belen Schneider)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -309,7 +384,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Captain, MUK/CLIN B watch, informs Ops the vessel made a slow approach at CLIN to avoid close interaction with two grey whales, currently heading North toward Gedney Island. (WSF)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -321,7 +399,10 @@
   "kind": "community",
   "stratum": "cued",
   "text": "J pod northbound, SW of Fort Casey, Further east than usually see. (Rachel Haight )",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -333,7 +414,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "4 orcas moving slowly south along the east side of Johnson Point out of Case Inlet (Courtney A Turk)",
-  "role": "origin"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -345,7 +429,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Biggs T77s headed south from Hunter Point into Eld Inlet, made it to the Flapjack Point area before turning around and heading north again, very surface active, rhythmic surfacing series, and some long dives (Kim Merriman)",
-  "role": "origin"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -357,7 +444,10 @@
   "kind": "nature_reserve",
   "stratum": "cued",
   "text": "Biggs, one large male, two others, slowly northbound towards Kopachuck (Jennifer Swenson)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -369,7 +459,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "Biggs possibly T109A2s, circling and hunting hugging Vashon shores, a couple others on Gig Harbor side (Anita Blake, Jasmine Meyers)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": "Peter: the Gig Harbor side of the channel, not necessarily at Gig Harbor",
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -381,7 +474,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Biggs Transients likely T123s and T99s southbound towards Bainbridge (Greg Snyder)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -393,7 +489,10 @@
   "kind": "park",
   "stratum": "cued",
   "text": "Orcas NE bound toward Bachmann Park",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -405,7 +504,10 @@
   "kind": "park",
   "stratum": "cued",
   "text": "Biggs T46s and presume T124Ds southbound passing green buoy 500 meter off Golden Gardens (Scott Veirs)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -417,7 +519,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Biggs T46s northbound T46D more Whidbey side of mid, the rest of the family in Elger Bay (Bart Rulon, Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -429,7 +534,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Biggs T137s some surface activity while passing Point Robinson (Leslie Edwards)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -441,7 +549,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Biggs T123s eastbound toward Commencement Bay",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -453,7 +564,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "Members of J, K, L, spread in area of Kingston/Edmonds (Orca Conservancy, Sara Frey)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -465,7 +579,10 @@
   "kind": "community",
   "stratum": "cued",
   "text": "At least 3 orcas southbound directly west of Richmond Beach on the Kitsap side (Lauren Weber)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -477,7 +594,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Biggs T137s. Now Westbound toward Penn Cove. (Any Sika)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -489,7 +609,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "We hugged the Kitsap Peninsula side to avoid the SRKWs. In the distance we could see J-pod foraging mostly northbound on the Whidbey Island side, off Useless Bay. I was able to identify J27 foraging near the yellow sierra echo buoy. (Bart Rulon)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": "Peter: a position within the channel",
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -501,7 +624,10 @@
   "kind": "nature_reserve",
   "stratum": "cued",
   "text": "Biggs T137s slowly southbound, audible blows from Cama Beach (Serena Tierra)",
-  "role": "observer"
+  "set": "written from",
+  "role": "observer",
+  "note": "Peter: audible blows means close",
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -513,7 +639,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "K pod southeast travels toward Commencement bay. (Reid Wilkes)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -525,7 +654,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "lots of directional changes, on a hunt possibly. The seem to have exited Colvos traveling north (Hunter Sasser Oetinger)",
-  "role": "origin"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -537,7 +669,10 @@
   "kind": "park",
   "stratum": "cued",
   "text": "Biggs T36s, T65A5, T124A1, and T49A1 southbound past Mukilteo lighthouse (Scott Murchy, Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": "Peter: origin?",
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -549,7 +684,10 @@
   "kind": "park",
   "stratum": "cued",
   "text": "unknown pod of at least 6, includes male, as viewed and filmed from Carkeek (Kathy Kaplan)",
-  "role": "observer"
+  "set": "written from",
+  "role": "observer",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -561,7 +699,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "southbound, spread latitudinally from Shilshole to south of Discovery.",
-  "role": "extent"
+  "set": "written from",
+  "role": "extent",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -573,7 +714,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Biggs southbound near south end of McNeil Island (April Basham, Laura Kozar Batanian)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -585,7 +729,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Gray whale heading towards midchannel from Port Orchard (Tiff Jones)",
-  "role": "origin"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -597,7 +744,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Orcas including T46s southbound toward Point No Point (Bart Rulon)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -609,7 +759,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "CRC2440 feeding close in trending NW toward Langley. (Donna George, ON)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -621,7 +774,10 @@
   "kind": "community",
   "stratum": "cued",
   "text": "Hearing Little Patch south of Mabana (Serena Tierra)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -633,7 +789,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Biggs T77 westbound at north tip of Harstine Island (Sue Schraeder)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -645,7 +804,10 @@
   "kind": "village",
   "stratum": "cued",
   "text": "bunch of whales approaching Possession boat ramp at speed. Mid channel, northbound towards Muk Clinton( Sandy Pollard)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": "Peter: the Mukilteo–Clinton ferry route",
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -657,7 +819,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "K Pod. Pin is estimation of leaders who continued NW. Entry is to include spread, trailers are spread back to Camano Head, heading northbound into on Camano side (Monika Wieland Shields)",
-  "role": "extent"
+  "set": "written from",
+  "role": "extent",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -669,7 +834,10 @@
   "kind": "community",
   "stratum": "cued",
   "text": "Biggs T65As headed towards Boston Harbor Marina (Katie Lassiter)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -681,7 +849,10 @@
   "kind": "community",
   "stratum": "cued",
   "text": "Biggs T37As minus A1 and A3, T99s minus 99B, slightly spread NB past Maxwelton (Jayn Goldsen)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -693,7 +864,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "Biggs, likely T109A2s, southbound 3-4 miles north of Langley (Luke Schwantes)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -705,7 +879,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "they were last seen angling NW towards eagle harbor but I lost them in the rain (Vanessa Franz)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -717,7 +894,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Biggs T109A2s, T137s,T37As (three members so far) and T99s. Seeing at least one adult male 200m off Mukilteo Lighthouse Park, steady southwest towards Possession Point (Scott Veirs)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -729,7 +909,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "milling at the intersection of Colvos and Dalco. (Jason Cook)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": "Peter: the intersection, between Point Defiance, Tahlequah and Sunrise Beach, is much more specific than either passage alone",
+  "checked": true
  },
  {
   "maplify_source": "whale_alert",
@@ -741,7 +924,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "Several of us watched Malachite 11am-2pm today. Most of the time he was feeding near Gig Harbor...finally headed north in Colvos just past Gig Harbor and breached 3 times. He then made his way over to the south side of Vashon... (Heather Roskelley)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -753,7 +939,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Jpod First two groups of 5-6 each group has rounded Sandy Point. Another 6 or so just arriving to Sandy Point- and looks like maybe Blackberry is the last one. Southbound ( Marilyn Armbruster)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -765,7 +954,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "moving towards the southern tip of Vashon (Stace Gordon)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -777,7 +969,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Biggs T99s northbound toward Hidden Beach, on Camano side (Janet Moody)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -789,7 +984,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "More of J pod, including J27, Northbound passing Bush Pt. (Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -801,7 +999,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Biggs, likely T65As headed northbound now back towards Harstine Island Bridge (Jami Cantrell)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -813,7 +1014,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Residents spread Southbound. At least 5-6 spread S Blake to N Blake , and Blake shoreline to mid-channel. (Russ Mann)",
-  "role": "extent"
+  "set": "written from",
+  "role": "extent",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -825,7 +1029,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Biggs T109As. Lost them south of Bush Point, still southbound, but occasionally milling in the current (Sara Montour Lewis)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -837,7 +1044,10 @@
   "kind": "community",
   "stratum": "cued",
   "text": "2 orcas heading southbound near Brinnon and 2 orcas heading northbound towards Bangor out from Hazel Point (Susan Copping Arthur)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -849,7 +1059,10 @@
   "kind": "city",
   "stratum": "cued",
   "text": "Two small orcas seen from Coho heading to Victoria, no direction of travel given (Therese Heublein)",
-  "role": "other"
+  "set": "written from",
+  "role": "other",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -861,7 +1074,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "three near tillicum beach, two coming up from camano head (John C Strombeck)",
-  "role": "origin"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -873,7 +1089,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Biggs T37As southbound passing President Point, mid channel (Ashley Alecci Goninan)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -885,7 +1104,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "one gray passing Camano Head, heading ESE into Possession Sound (Luanne Seymour)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -897,7 +1119,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "breaching, traveling south/southwest diagonal across the shipping lanes towards Vashon (Frolicking Farm)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -909,7 +1134,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "K pod northeastbound toward Possession Sound (Melissa Bird, OBI)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -921,7 +1149,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "(likely Gray whale CRC2356) headed headed towards the Narrows (Leah Falk)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -933,7 +1164,10 @@
   "kind": "park",
   "stratum": "cued",
   "text": "Biggs T77s southbound past Rockaway Beach (Sarah Perovich)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -945,7 +1179,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Some J Pod calls still audible on Bush Point hydrophone (Nikol Damato, Kevin Phillips)",
-  "role": "observer"
+  "set": "written from",
+  "role": "observer",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -957,7 +1194,10 @@
   "kind": "village",
   "stratum": "cued",
   "text": "Biggs, T65 and T63 heading towards Manchester fuel docks (Noelle Morris)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -969,7 +1209,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "residents, Js at least south of West Point some east side of channel, others east of mid channel foraging. Lots of males. J38 Cookie! Southbound. (Alisa Lemire Brooks) (ID Alisa Lemire Brooks)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -981,7 +1224,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "At least three orcas moving north towards Narrows Bridge between Fox Island and Titlow Beach (Jesse Wippert)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -993,7 +1239,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "follow up: It was on the Coho ferry heading south from Victoria to Port Angeles. There were two of them in the Strait of Juan de Fuca on the Canadian side but close to the border, seemed to be swimming west towards the pacific. They were separate, about 15 min apart. (Justin)",
-  "role": "other"
+  "set": "written from",
+  "role": "other",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1005,7 +1254,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Biggs T46s grouped up headed east towards the narrows (April Basham)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1017,7 +1269,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "K pod. spread Browns Point to S Maury Southbound and directional changes. (Jami Cantrell, Amy Carey, Melissa Bird)",
-  "role": "extent"
+  "set": "written from",
+  "role": "extent",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1029,7 +1284,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Leaders or most northerly orcas. Pod is spread due south of Possession Point. (Donna VanRenselaar)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1041,7 +1299,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "T65As T77s. They just passed near us on Salmon Beach heading north towards Point Defiance. Absolutely magical to hear their breathing carry across the still water in the darkness. (Corena Martinson)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1053,7 +1314,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Orcas spread from Clinton to Hat Island, northbound (Melissa Simmons, Cindi Crowder Rausch, Summer Mastey Baker)",
-  "role": "extent"
+  "set": "written from",
+  "role": "extent",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1065,7 +1329,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Biggs T34s T37s NW bound toward Carr Inlet",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1077,7 +1344,10 @@
   "kind": "nature_reserve",
   "stratum": "cued",
   "text": "J pod spread from south of Elger Bay north to Camano Island State Park spread in singles to 3s. A lot of foraging as they make their way slowly north. (Alisa Lemire Brooks)",
-  "role": "extent"
+  "set": "written from",
+  "role": "extent",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1089,7 +1359,10 @@
   "kind": "city",
   "stratum": "cued",
   "text": "breaching going towards Tacoma side of the narrows ( Stace Gordon)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1101,7 +1374,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Large group of Biggs northbound 3 miles south of Smith Island, possibly heading for Rosario Strait (Smith Siromaskul)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1113,7 +1389,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "reported as 3 grays feeding off Bells Beach trending SE toward Langley (Kristin Carlson)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1125,7 +1404,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "Biggs T37A, T37A2, T37A4 NB towards Lagoon Point (Janet Moody)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1137,7 +1419,10 @@
   "kind": "ferry_terminal",
   "stratum": "cued",
   "text": "presume Js, spread, seeing at least three blows with one big dorsal looks to be at or just past Fauntleroy/Vashon ferry lanes a bit east of mid channel, seems to be southbound (Marla Smith)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1149,7 +1434,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Jpod very close to Whidbey heading southbound towards Clinton (Sarah Sadid)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1161,7 +1449,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Biggs, presumably T65As. Traveling southeast with pod spread, several mid channel and two close to Anderson Island. (David Gordon)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1173,7 +1464,10 @@
   "kind": "city",
   "stratum": "cued",
   "text": "Orcas including 2 males now north/eastbound towards Bremerton (David Bennett)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1185,7 +1479,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "at least 6, includes 1 male, northbound towards Edmonds (Alice Shugart Wrolstad)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1197,7 +1494,10 @@
   "kind": "community",
   "stratum": "cued",
   "text": "Gray or Humpback whale multiple blows visible from Mabana, Whidbey side of mid (Marisa Wallace)",
-  "role": "observer"
+  "set": "written from",
+  "role": "observer",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1209,7 +1509,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "group including calf and male w/wavy dorsal came via Plumper Sound now southbound.",
-  "role": "origin"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1221,7 +1524,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "confirmed T137 in front of Langley whale bell (Tiffany Jo Cheyann Waldner)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1233,7 +1539,10 @@
   "kind": "point",
   "stratum": "cued",
   "text": "T34s & T37s made a kill or 2 at Smith Island and then headed southwest towards the Dungeness Spit (Bart Rulon)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1245,7 +1554,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Biggs T77 southbound west side of Case Inlet (April Janice Basham)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1257,7 +1569,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "J, K and L pods eastbound N of Edmonds/Kingston ferry lanes, mid channel (Hannah Marie Munro)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1269,7 +1584,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "Humpback NB east of mid approaching Mukilteo-Clinton ferry lane (Duangjai Vasantana-Berntsen)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1281,7 +1599,10 @@
   "kind": "village",
   "stratum": "cued",
   "text": "CRC21 Shackelton plus unidentified whale feeding then northbound toward Warm Beach",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1293,7 +1614,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "K Pod. Pin is estimation of leaders who continued NW. Entry is to include spread, trailers are spread back to Camano Head, heading northbound into on Camano side (Monika Wieland Shields)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1305,7 +1629,10 @@
   "kind": "ferry route",
   "stratum": "cued",
   "text": "viewing through the window of the pedestrian loading bridge of the kingston ferry, seeing blows other side of the channel that appear slowly nb. (Robyn Riley)",
-  "role": "observer"
+  "set": "written from",
+  "role": "observer",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1317,7 +1644,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Jack and family slowly NB N of E Oro bay (Jason Cook)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1329,7 +1659,10 @@
   "kind": "ferry_terminal",
   "stratum": "cued",
   "text": "the OBI/CWR team is just getting eyes on them just south of the Southworth ferry terminal, close to shore, northbound (OBI/CWR)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1341,7 +1674,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "Jpod and Kpod moving up Colvos mid channel to Vashon side (Amy Carey)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1353,7 +1689,10 @@
   "kind": "town",
   "stratum": "cued",
   "text": "Biggs T65As northbound quickly towards Silverdale (Heather Jamesson)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1365,7 +1704,10 @@
   "kind": "island",
   "stratum": "cued",
   "text": "At least one seen traveling NW from south end Hat Isl (Lori Christopher)",
-  "role": "origin"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1377,7 +1719,10 @@
   "kind": "village",
   "stratum": "cued",
   "text": "T65As T77s. They just passed near us on Salmon Beach heading north towards Point Defiance. Absolutely magical to hear their breathing carry across the still water in the darkness. (Corena Martinson)",
-  "role": "observer"
+  "set": "written from",
+  "role": "observer",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1389,7 +1734,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Biggs, T137s nearing north end of Port Susan (Serena Tierra)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1401,7 +1749,10 @@
   "kind": "park",
   "stratum": "cued",
   "text": "Humpback southbound toward Fox Island Fishing Pier (Karen Caldwell)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1413,7 +1764,10 @@
   "kind": "community",
   "stratum": "cued",
   "text": "feeding bit apart. One is CRC22 who moved down from Mabana. (Alisa Lemire Brooks, Marilyn Armbruster)",
-  "role": "origin"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1425,7 +1779,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Came across Yukon Harbor and appeared to be heading west into Rich Passage (Stacy Hammrich)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1437,7 +1794,10 @@
   "kind": "water",
   "stratum": "cued",
   "text": "Kpod, big spread, headed northbound, male seen at pin, with who look to be K37 and K12 near whidbey shores with others/trailers near East Point/Elger Bay (Marilyn Armbruster, Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1449,7 +1809,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "Biggs. They reappeared at Beckett Point around 4:15...Looked like they headed out of Disco Bay toward Miller Peninsula or Protection Island around 4:15. (Steve Grace)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1461,7 +1824,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Baleen whale northbound [Blake-Linda Worland Little]",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1473,7 +1839,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Biggs T101s northbound into Burrows Bay hugging shore (Smith Siromaskul)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1485,7 +1854,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "Biggs T34s, T37s, T65As northbound mid channel off Bush Point.",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1497,7 +1869,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Biggs The girls and young ones (T77s and T65A4) killed a seal Port Orchard side and ate it, then they headed north towards the shipyard. (Bart Rulon)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1509,7 +1884,10 @@
   "kind": "community",
   "stratum": "plain",
   "text": "Whale reported as humpback between Bremerton and Manette Bridge (Heidi Powers Armstrong)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1521,7 +1899,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Gray whale surface active NB between Hat and Whidbey Islands (Rachel L)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1533,7 +1914,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Orcas northbound by Elliot Bay, at least one male between Alki & Bainbridge (Melissa Kegler, Paul Steyn Benade)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1545,7 +1929,10 @@
   "kind": "city",
   "stratum": "plain",
   "text": "Orion CRC-15262 and Delta CRC-16840 westbound slowly (Kate Wilson) (ID IE5 naturalist)",
-  "role": "not_a_place"
+  "set": "written from",
+  "role": "not_a_place",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1557,7 +1944,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "At least one orca milling/foraging near Skiff Point, breached (Sue Surowiec Larkin)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1569,7 +1959,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "they have passed Long Point and appear to be following shoreline east/southeast (Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1581,7 +1974,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Biggs T125A and T128 northbound hugging Vashon shore (Marla Smith)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1593,7 +1989,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Js and Ks, many orcas heading south, some lower Bainbridge Island some in front of Manchester. Mid channel (Paul Steyn Benade)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1605,7 +2004,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "at least 3, includes 1 male, exiting Penn Cove (Fell Cheston)",
-  "role": "origin"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1617,7 +2019,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "A pod just passed President Point (south of Kingston) heading south with much tail slapping and breaching. Probably Jefferson Point now. (Joanne Graves)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1629,7 +2034,10 @@
   "kind": "community",
   "stratum": "plain",
   "text": "CRC531 feeding near Camp Diana, another gray whale SB between there and Mabana (Serena Tierra) (ID Serena Tierra)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1641,7 +2049,10 @@
   "kind": "town",
   "stratum": "plain",
   "text": "Biggs T46s spread across sound northbound. T46D Mukilteo side trailing, T46E Whidbey side( Alisa Lemire Brooks, Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1653,7 +2064,10 @@
   "kind": "nature_reserve",
   "stratum": "plain",
   "text": "probable T137s seen between Tolmie state Park and Johnsons point (Bonnie Gross)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1665,7 +2079,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Biggs T65As, looking like could head between Mcneil and Fox island (Belen Bilgic Shneider)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1677,7 +2094,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Only blows seen, heading west near Burrows Island (Kaiti Castillo)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1689,7 +2109,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Biggs at least 4, entering the narrows (Charlie Wright)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1701,7 +2124,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Biggs T137s. Ended up in West Sound. (Monika Wieland Shields)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1713,7 +2139,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "...last seen Camano head at 6PM. (J Storebeck, via CWW reports)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1725,7 +2154,10 @@
   "kind": "town",
   "stratum": "plain",
   "text": "Humpback resurfaced between Dune and Gig Harbor mid-channel heading to Owen (Da Is)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1737,7 +2169,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Five gray whales spread between southeast Hat Island and Camano Head, including CRC53 spyhopping (Alli Montgomery)",
-  "role": "extent"
+  "set": "written from",
+  "role": "extent",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1749,7 +2184,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Biggs T36, 36Bs and T137s southbound then westbound into Saratoga. Approx 1 mile separates them from other group. (Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1761,7 +2199,10 @@
   "kind": "nature_reserve",
   "stratum": "plain",
   "text": "Biggs T109As same spot milling off south end gun battery area Fort Ebey State Park. (Rachel Haight) Photo by Rachel of wildfire smoke conditions at time of encounter.",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1773,7 +2214,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "SRKWs southbound spread out. Leaders approaching Restoration Point, trailers near Tyee Shoal (Zachary Heistand)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1785,7 +2229,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Orcas between Arcadia and Squaxin Island, direction unknown (Zachary Cowan)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1797,7 +2244,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "T137s Southbound. Pushed offshore but still Whidbey side (Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1809,7 +2259,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Humpbacks westbound through Dana Passage (Spencer Olmsted)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1821,7 +2274,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Biggs T36Bs and T49Cs southbound. T49C leading midchannel, others following Whidbey shore (Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1833,7 +2289,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "Circling between Priest Point and Hat Island (Jaime Shields)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1845,7 +2304,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Baleen in Mutiny Bay (Em)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1857,7 +2319,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Biggs T46s, T87, T124A2s northbound Colvos (Marla Smith)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1869,7 +2334,10 @@
   "kind": "park",
   "stratum": "plain",
   "text": "Biggs T36, T36Bs Eastbound long dive bypassing Walker Park (Monika Wieland Shields)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1881,7 +2349,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Biggs T137s northbound in Case Inlet between Stretch Island and Vaughn (Leslie Hanks)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1893,7 +2364,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "Pacific white-sided dolphins photo confirmed. At least 6 last seen near Long Point (Sarah Schmidt)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1905,7 +2379,10 @@
   "kind": "ferry_terminal",
   "stratum": "plain",
   "text": "T37, T34s, T36s NB In Admiralty Bay nearing Keystone ferry dock.",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1917,7 +2394,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Jpod at least, heading into possession sound, surface active (Alice Thuy Talbot)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1929,7 +2409,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "Single orca seen Northwest of Point Wilson, Port Townsend heading south. Heading toward Whidbey island, Admiralty Head area. (Ryan Johnson)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1941,7 +2424,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "Feom Green Point, Washington Park, beyond midchannel trending northwest toward Bird Rocks, Counted 7 Biggs, one very small, no tall dorsals, Not traveling fast (Amanda Marie)",
-  "role": "observer"
+  "set": "written from",
+  "role": "observer",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1953,7 +2439,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Biggs T90s and T99s grouped, appear in resting mode, slowly southbound Vashon side mid. (Marla Smith)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1965,7 +2454,10 @@
   "kind": "ferry route",
   "stratum": "plain",
   "text": "CRC-20243, Bremerton Ferry just hit hard starboard to avoid (Calvin Schubert)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1977,7 +2469,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Jpod, slowly heading into Mutiny Bay (Alisa, Lemire Brooks, Brad Hanson)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -1989,7 +2484,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Humpbacks in Elliot Bay generally southbound (Michael Dougherty)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2001,7 +2499,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "19:59-20:02: CRC 21 westbound then southbound Camano side of midchannel in Saratoga Passage (Serena Tierra)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2013,7 +2514,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "K Pod northbound in East Passage (Melissa Bird)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2025,7 +2529,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Received a call about one male orca northbound in Saratoga Passage off Hidden Beach, midchannel, maybe closer to Whidbey side (Rachel Haight) EDIT: Confirmed Biggs T46s (ID Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2037,7 +2544,10 @@
   "kind": "community",
   "stratum": "plain",
   "text": "J pod breaches and blows maybe around Eglon northbound (Donna Green Van Renselaar)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2049,7 +2559,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "3 grays south end Hat Island (Lori Christopher)",
-  "role": "not_a_place"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2061,7 +2574,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Two male orcas reported approaching Friday Harbor (Jaime Shields)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2073,7 +2589,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "Humpback continuing S, approaching Dash Point (Stace Gordon)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2085,7 +2604,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Gray whale still out from Mabana, slow trend north, back and forth between mid channel and Whidbey side (Serena Tierra)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2097,7 +2619,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Orcas along outer Commencement Bay, between Dune, Maury, Dash Point (Charlie Wright)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2109,7 +2634,10 @@
   "kind": "community",
   "stratum": "plain",
   "text": "now westbound. Still seeing blows from the other one midchannel to Whidbey side, between Bells Beach and Langley (Serena Tierra)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2121,7 +2649,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "gray feeding south end of Burrows Bay (Smith Siromaskul)",
-  "role": "not_a_place"
+  "set": "written from",
+  "role": "animals",
+  "note": "the south end of Burrows Bay; the finder read it as a water named South End",
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2133,7 +2664,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "Biggs T137s SB between Salmon Beach and Point Evans, surface active, W of mid channel (Stace Gordon, Colleen Marlatt)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2145,7 +2679,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "5 orcas Whidbey side of mid channel northbound (Marilyn Armbruster)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2157,7 +2694,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Js, Ks, Ls, spread S Bainbridge to south of Blake foraging while Northbound (Melissa Bird)",
-  "role": "extent"
+  "set": "written from",
+  "role": "extent",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2169,7 +2709,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Biggs. Multiple reports the orca came east in Balch Passage, passed the ferry, wrapped the island and headed south between Anderson and Ketron. (Belen Bilgic Schneider)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2181,7 +2724,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Orcas across form Whitney Point in Dabob Bay (Yvonne Lorenzen)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2193,7 +2739,10 @@
   "kind": "ferry route",
   "stratum": "plain",
   "text": "SB Approaching bainbridge ferry lanes. Seeing some breaches. (Steve Rice)",
-  "role": "destination"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2205,7 +2754,10 @@
   "kind": "town",
   "stratum": "plain",
   "text": "pretty active between Point Defiance and Gig Harbor, more toward the gig side. Tail, slaps and fluking. (Ashley Whitman)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2217,7 +2769,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "Southbound. 1/2 mile SE Yeomalt Pt (WSF)",
-  "role": "offset"
+  "set": "written from",
+  "role": "offset",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2229,7 +2784,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "T46s and T124A2s mixed up and spread in two groups, group (includes T46E) hugging Whidbey, the other west of mid channel and lone male T46D trailing mid channel all southbound (Alisa Lermire Brooks, Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2241,7 +2799,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "reported as minke. Northbound Port Orchard Channel. Bainbridge side, across from Illahee Dock (Heidi Mueller)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2253,7 +2814,10 @@
   "kind": "point",
   "stratum": "plain",
   "text": "Biggs T65As. Goup is here northwest bound east side Johnson Point while one of the males is across just north of Taylor Bay. (T.J. Smith)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2265,7 +2829,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "T137s southbound, Whidbey side (Rachel Haight)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2277,7 +2844,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Biggs T100s in Commencement Bay (Bronwyn Schroeder, Molls Segall)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2289,7 +2859,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "T65As T77s. At least 5. They might have split with some closer to Ketron headed north. 11:20 - males are near Fox between Fox and McNeill. Second group is closer to Steilacoom north of the golf course headed north. (Belen Schneider)",
-  "role": "extent"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2301,7 +2874,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Leaders. Northbound spread N Vashon to Blake (Amy Macnab)",
-  "role": "origin"
+  "set": "written from",
+  "role": "extent",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2313,7 +2889,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Baleen whale reported earlier in Port Madison is now southbound (Sue Larkin)",
-  "role": "animals"
+  "set": "written from",
+  "role": "origin",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2325,7 +2904,10 @@
   "kind": "town",
   "stratum": "plain",
   "text": "Gray whale CRC53 Little Patch feeding off N Langley (Alli Montgomery)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2337,7 +2919,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "presumably CRC20899 southbound close in Vashon SW tip. (Jolena Tagg)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2349,7 +2934,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "Biggs T65As, T77, T77E northbound into Carr Inlet (Bart Rulon)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2361,7 +2949,10 @@
   "kind": "water",
   "stratum": "plain",
   "text": "headed into crescent bay (Sam Wallace)",
-  "role": "animals"
+  "set": "written from",
+  "role": "destination",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2373,7 +2964,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "Edit, reported as grays but these were the two humpbacks. Off Camano Hermitage (Alan Myette)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2385,7 +2979,10 @@
   "kind": "island",
   "stratum": "plain",
   "text": "3 Orcas between Bainbridge and mid Shilshoe, northbound.. midchannel to east of channel.. (Sue Surowiec Larkin)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
  },
  {
   "maplify_source": "whale_alert",
@@ -2397,6 +2994,1509 @@
   "kind": "water",
   "stratum": "plain",
   "text": "J and K pods traveling NW up Saratoga, spread. 3 trailers off Camano Head (Rachel Haight, Sandra Pollard)",
-  "role": "animals"
+  "set": "written from",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263536,
+  "start": 46,
+  "end": 57,
+  "mention": "Marine Park",
+  "name": "Marine Park",
+  "kind": "park",
+  "stratum": "cued",
+  "text": "Possible gray whale blows visible across from Marine Park (Silver Hubble)",
+  "set": "tested on",
+  "role": "observer",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 177555,
+  "start": 25,
+  "end": 35,
+  "mention": "Kala Point",
+  "name": "Kala Point",
+  "kind": "point",
+  "stratum": "cued",
+  "text": "Biggs southbound towards Kala Point (Austin Noble)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 211115,
+  "start": 61,
+  "end": 68,
+  "mention": "Narrows",
+  "name": "The Narrows",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "Biggs T65Bs westbound through Dalco Passage, possibly toward Narrows (Torry Chamberlayne, Andrea Schvaneveldt)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 180661,
+  "start": 115,
+  "end": 131,
+  "mention": "Possession Sound",
+  "name": "Possession Sound",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "Biggs T99s and likely T109A2s south of Possession - up to eight whales so far. They are pointed north east back to Possession Sound (Christopher Lewman)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 152190,
+  "start": 78,
+  "end": 89,
+  "mention": "puget sound",
+  "name": "Puget Sound",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "more crossing over, still a lot of trailers spread out around Eglon (Our wild puget sound)",
+  "set": "tested on",
+  "role": "not_a_place",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 182830,
+  "start": 18,
+  "end": 25,
+  "mention": "Edmonds",
+  "name": "Edmonds",
+  "kind": "town",
+  "stratum": "cued",
+  "text": "J pod hearings on Edmonds hydrophone. Location unknown at this time. (Rachel Haight, Serena Tierra)",
+  "set": "tested on",
+  "role": "observer",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 176072,
+  "start": 30,
+  "end": 36,
+  "mention": "Camano",
+  "name": "Camano Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Biggs rounding point south of Camano Yacht club, close to shore. (Serena Tierra)",
+  "set": "tested on",
+  "role": "offset",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 156185,
+  "start": 24,
+  "end": 30,
+  "mention": "Camano",
+  "name": "Camano Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Jpod northbound towards Camano (Bonnie Gretz)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 161407,
+  "start": 56,
+  "end": 63,
+  "mention": "Stretch",
+  "name": "Stretch Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Biggs pod split a bit, with one male at southern tip of Stretch, all southbound possibly headed to Pickering Passage (Candace Gavin)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 182948,
+  "start": 35,
+  "end": 41,
+  "mention": "Vashon",
+  "name": "Vashon Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "presumably CR20899 off SW shore of Vashon moving. Milling/ Eastbound. (David Michael)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 209425,
+  "start": 78,
+  "end": 88,
+  "mention": "Coupeville",
+  "name": "Coupeville",
+  "kind": "town",
+  "stratum": "cued",
+  "text": "At least two of the Biggs T46s and T65A5 flipped and are headed eastbound off Coupeville Wharf (Rachel Haight, Bonnie Gretz)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 156316,
+  "start": 26,
+  "end": 35,
+  "mention": "Duckabush",
+  "name": "Duckabush",
+  "kind": "community",
+  "stratum": "cued",
+  "text": "T65As likely, at mouth of Duckabush (Jeff Anderson)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 183158,
+  "start": 27,
+  "end": 33,
+  "mention": "Vashon",
+  "name": "Vashon Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "westbound off SW corner of Vashon (Candace Gavin)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263543,
+  "start": 14,
+  "end": 22,
+  "mention": "Kingston",
+  "name": "Kingston",
+  "kind": "town",
+  "stratum": "cued",
+  "text": "K pod NB past Kingston, W of mid channel (Alice Jones)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 185346,
+  "start": 78,
+  "end": 92,
+  "mention": "Point Richmond",
+  "name": "Point Richmond",
+  "kind": "point",
+  "stratum": "cued",
+  "text": "J pod, leaders at least, Vashon side of mid channel across from just south of Point Richmond, heading north. (Marla Smith)",
+  "set": "tested on",
+  "role": "offset",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 154237,
+  "start": 21,
+  "end": 32,
+  "mention": "Rocky Point",
+  "name": "Rocky Point",
+  "kind": "point",
+  "stratum": "cued",
+  "text": "traveling NE towards Rocky Point (Brad Koehler)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263168,
+  "start": 52,
+  "end": 66,
+  "mention": "Richmond Beach",
+  "name": "Richmond Beach",
+  "kind": "community",
+  "stratum": "cued",
+  "text": "Continuing to cruise south. Groups spread. South of Richmond Beach.",
+  "set": "tested on",
+  "role": "offset",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 248784,
+  "start": 21,
+  "end": 32,
+  "mention": "Liberty Bay",
+  "name": "Liberty Bay",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "Orcas heading out of Liberty Bay past Keyport (Cindy Harley)",
+  "set": "tested on",
+  "role": "origin",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 187750,
+  "start": 37,
+  "end": 47,
+  "mention": "Dash Point",
+  "name": "Dash Point",
+  "kind": "point",
+  "stratum": "cued",
+  "text": "Biggs orca milling about in front of Dash Point, mostly southwest travel, but some switching directions, few spy hops and tail splashes, no apparent males (Eric Elgar)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 220159,
+  "start": 88,
+  "end": 101,
+  "mention": "Balch Passage",
+  "name": "Balch Passage",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "T124A4s, T124A1, T100E, T100Bs, T124As, and T49A2 here, possibly continuing west toward Balch Passage (Brenden Schmitt)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 213416,
+  "start": 40,
+  "end": 49,
+  "mention": "Penn Cove",
+  "name": "Penn Cove",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "Biggs T137s northbound, possibly toward Penn Cove (Sarah Geist)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 161740,
+  "start": 41,
+  "end": 47,
+  "mention": "Marina",
+  "name": "Marina Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Biggs T65As headed towards Boston Harbor Marina (Katie Lassiter)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 156183,
+  "start": 47,
+  "end": 58,
+  "mention": "Sandy point",
+  "name": "Sandy Point",
+  "kind": "point",
+  "stratum": "cued",
+  "text": "Jpod northbound towards Langley, some south of Sandy point still (Rachel Haight)",
+  "set": "tested on",
+  "role": "offset",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 153579,
+  "start": 39,
+  "end": 49,
+  "mention": "Bainbridge",
+  "name": "Bainbridge Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Js and Ks spread mid Blake Island to S Bainbridge traveling southbound. (Mary Hartman & others)",
+  "set": "tested on",
+  "role": "extent",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 210866,
+  "start": 43,
+  "end": 55,
+  "mention": "Maury Island",
+  "name": "Maury Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Biggs T65Bs spread, mom and calf closer to Maury Island, southwestbound (Alli Montgomery, Burt Miller)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 180172,
+  "start": 56,
+  "end": 63,
+  "mention": "Whidbey",
+  "name": "Whidbey Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Js, Ks, and some Ls northbound spread out midchannel to Whidbey shore, lots of surface activity. Leaders passing Bush Point (Rachel Haight)",
+  "set": "tested on",
+  "role": "extent",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 70552,
+  "start": 181,
+  "end": 195,
+  "mention": "Point Robinson",
+  "name": "Point Robinson",
+  "kind": "point",
+  "stratum": "cued",
+  "text": ": multiple reports of the Southern Residents, members of all three pods present ( probably all of J & K pods and part of L pod) spread out in groups while passing close to shore at Point Robinson, Vashon heading southbound.",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 153921,
+  "start": 71,
+  "end": 80,
+  "mention": "Jeff Head",
+  "name": "Point Jefferson",
+  "kind": "point",
+  "stratum": "cued",
+  "text": "Presume SRKWs, leader with trailers spread across and back to North of Jeff Head. Northbound . (Michelle Goll, Corrie Beamer Urquhart)",
+  "set": "tested on",
+  "role": "extent",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 213001,
+  "start": 67,
+  "end": 80,
+  "mention": "Dalco Passage",
+  "name": "Dalco Passage",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "J pod spread out wide. Some northbound here, others at west end of Dalco Passage (Jacqueline Hrivnak)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 216691,
+  "start": 42,
+  "end": 53,
+  "mention": "Elliott Bay",
+  "name": "Elliott Bay",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "Biggs T124A2s and T124Ds westbound out of Elliott Bay (Meghan Houghland)",
+  "set": "tested on",
+  "role": "origin",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263857,
+  "start": 53,
+  "end": 63,
+  "mention": "Bainbridge",
+  "name": "Bainbridge Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "whales have been stalled out in front of creosote on Bainbridge hunting. Long down times now still milling possibly prey sharing (Vanessa Franz)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 185231,
+  "start": 83,
+  "end": 93,
+  "mention": "Manchester",
+  "name": "Manchester",
+  "kind": "village",
+  "stratum": "cued",
+  "text": "13:30-13:45: Possible whale northbound. Headed From Southworth/Pomeroy park toward Manchester port fuel station (Nadek K Hope)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 182598,
+  "start": 21,
+  "end": 35,
+  "mention": "Point Defiance",
+  "name": "Point Defiance",
+  "kind": "point",
+  "stratum": "cued",
+  "text": "sighting, off of the Point Defiance clay banks (David Michael)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 185020,
+  "start": 23,
+  "end": 35,
+  "mention": "Maury Island",
+  "name": "Maury Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Two groups of Orca off Maury Island...one closer to Gold Beach side to the west, the other east near Dumas Bay. About 4 or 5 in each group travelling south. They stayed under water for extended periods. (Burt Miller)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263849,
+  "start": 41,
+  "end": 52,
+  "mention": "Anderson Pt",
+  "name": "Anderson Point",
+  "kind": "point",
+  "stratum": "cued",
+  "text": "2-3 orcas nb 12:15p Vashon side, passing Anderson Pt. (Noelle Morris)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 204522,
+  "start": 47,
+  "end": 61,
+  "mention": "Jefferson Head",
+  "name": "Point Jefferson",
+  "kind": "point",
+  "stratum": "cued",
+  "text": "Possible humpback out in middle sound south of Jefferson Head and west of Point Monroe, heading north (Matt McCulloch)",
+  "set": "tested on",
+  "role": "offset",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 255364,
+  "start": 56,
+  "end": 63,
+  "mention": "Clinton",
+  "name": "Clinton",
+  "kind": "village",
+  "stratum": "cued",
+  "text": "2 Grays feeding off Sandy Point, then southbound toward Clinton (Sharon Boss)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 259175,
+  "start": 56,
+  "end": 68,
+  "mention": "Blake Island",
+  "name": "Blake Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Biggs T36, T36Bs, T137A northbound towards west side of Blake Island (Mollie Segall)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 216035,
+  "start": 15,
+  "end": 26,
+  "mention": "Sandy Point",
+  "name": "Sandy Point",
+  "kind": "point",
+  "stratum": "cued",
+  "text": "moving towards Sandy Point ( Luanne Seymour)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263436,
+  "start": 5,
+  "end": 13,
+  "mention": "Bachmann",
+  "name": "Bachmann Park",
+  "kind": "park",
+  "stratum": "cued",
+  "text": "from Bachmann .. see them off Point White currently heading our way [SW]. (Melissa Bird)",
+  "set": "tested on",
+  "role": "observer",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 152423,
+  "start": 49,
+  "end": 62,
+  "mention": "Henderson Bay",
+  "name": "Henderson Bay",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "presumably Malachite, heading northbound towards Henderson Bay ( Megan Pratt/PSWS)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 158242,
+  "start": 43,
+  "end": 50,
+  "mention": "Narrows",
+  "name": "The Narrows",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "humpback passed Fox Island heading towards Narrows, close to mainland (Sarah Scharmen Bratsch)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 157298,
+  "start": 70,
+  "end": 81,
+  "mention": "Bells Beach",
+  "name": "Bells Beach",
+  "kind": "community",
+  "stratum": "cued",
+  "text": "15:50-16:14: 3 grays feeding off fox spit, possibly eastbound towards Bells Beach (Erin McCloskey Flynn)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 188590,
+  "start": 21,
+  "end": 31,
+  "mention": "Port Susan",
+  "name": "Port Susan",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "moving north towards Port Susan (Jaime McBroom)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 138602,
+  "start": 37,
+  "end": 48,
+  "mention": "Rolling Bay",
+  "name": "Rolling Bay",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "photo of southbound orcas taken from Rolling Bay",
+  "set": "tested on",
+  "role": "observer",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 180403,
+  "start": 44,
+  "end": 50,
+  "mention": "Colvos",
+  "name": "Colvos Passage",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "Biggs T137s appear to be northbound towards Colvos (April Basham)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263291,
+  "start": 68,
+  "end": 81,
+  "mention": "Holmes Harbor",
+  "name": "Holmes Harbor",
+  "kind": "water",
+  "stratum": "cued",
+  "text": "in between Baby Island and Greenbank appearing to be headed towards Holmes Harbor sb (Marilyn Armbruster)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 261632,
+  "start": 35,
+  "end": 41,
+  "mention": "Vashon",
+  "name": "Vashon Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Biggs T36/36Bs & T137A NB close to Vashon shore (Shari Tarantino)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263233,
+  "start": 29,
+  "end": 37,
+  "mention": "Kingston",
+  "name": "Kingston",
+  "kind": "town",
+  "stratum": "cued",
+  "text": "SRKWs NB, widely spread from Kingston to Rose Point (Katharine Anne Morale)",
+  "set": "tested on",
+  "role": "extent",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 157136,
+  "start": 42,
+  "end": 48,
+  "mention": "Vashon",
+  "name": "Vashon Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "CRC19820 Malachite heading southwest from Vashon (Cherie StOurs)",
+  "set": "tested on",
+  "role": "origin",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 156000,
+  "start": 21,
+  "end": 26,
+  "mention": "Blake",
+  "name": "Blake Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "J pod. spread out to Blake, southbound (Sue Larkin, Mary Hartman) (ID Alisa Lemire Brooks per Larkin image)",
+  "set": "tested on",
+  "role": "extent",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 184191,
+  "start": 28,
+  "end": 34,
+  "mention": "Mabana",
+  "name": "Mabana",
+  "kind": "community",
+  "stratum": "cued",
+  "text": "Gray drifting west out from Mabana (Serena Tierra)",
+  "set": "tested on",
+  "role": "origin",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 262710,
+  "start": 36,
+  "end": 46,
+  "mention": "Fort Casey",
+  "name": "Fort Casey",
+  "kind": "community",
+  "stratum": "cued",
+  "text": "Biggs T37A, T37A2, T37A4 NB towards Fort Casey (Kim Parry)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 170789,
+  "start": 77,
+  "end": 85,
+  "mention": "Anderson",
+  "name": "Anderson Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Biggs (likely T65As at least, possibly with T77 and T77E) northbound towards Anderson ferry terminal(Molly E Miller)(ID Alisa Lemire Brooks)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 188608,
+  "start": 88,
+  "end": 102,
+  "mention": "Whidbey island",
+  "name": "Whidbey Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Single orca seen Northwest of Point Wilson, Port Townsend heading south. Heading toward Whidbey island, Admiralty Head area. (Ryan Johnson)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 239998,
+  "start": 24,
+  "end": 36,
+  "mention": "Lummi Island",
+  "name": "Lummi Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "Orcas southbound toward Lummi Island (Rachel Haight, Charles)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 153901,
+  "start": 101,
+  "end": 114,
+  "mention": "Clinton ferry",
+  "name": "Mukilteo–Clinton ferry",
+  "kind": "ferry route",
+  "stratum": "cued",
+  "text": "K and L pod leaders. Larger Trailing group Glendale and still small trailing group north of Mukilteo Clinton ferry traffic lanes. All southbound. (Sara Montour Lewis, Alice Thuy Talbot, Candace Gavin)",
+  "set": "tested on",
+  "role": "offset",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 161665,
+  "start": 117,
+  "end": 127,
+  "mention": "Silverdale",
+  "name": "Silverdale",
+  "kind": "town",
+  "stratum": "cued",
+  "text": "Biggs T99s made wide circle around north end Dyes past hour, two in the past 2 hours. Currently heading SE away from Silverdale dock (Eileen Tonge Kollars, Maxey Sligh, Brandi Miles)",
+  "set": "tested on",
+  "role": "origin",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 154925,
+  "start": 28,
+  "end": 40,
+  "mention": "Jetty Island",
+  "name": "Jetty Island Park",
+  "kind": "park",
+  "stratum": "cued",
+  "text": "...spotted on other side of Jetty Island, from Everett marina (Jaime Shields)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 156978,
+  "start": 42,
+  "end": 47,
+  "mention": "Blake",
+  "name": "Blake Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "J pod. Flipped now NORTHBOUND spread N of Blake to S of Eagle Harbor (Donna Sandstrom, Steve Rice)",
+  "set": "tested on",
+  "role": "extent",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263694,
+  "start": 21,
+  "end": 37,
+  "mention": "Three Tree Point",
+  "name": "Three Tree Point",
+  "kind": "point",
+  "stratum": "plain",
+  "text": "SB by yellow buoy at Three Tree Point (viewing from southside). Spotted one bull and one smaller female. Mid channel closer to Vashon. Headed towards KVI (Sandhya Ballal)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 181420,
+  "start": 37,
+  "end": 53,
+  "mention": "possession sound",
+  "name": "Possession Sound",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Biggs traveling fast northbound into possession sound (Alisa Lemire Brooks)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 147943,
+  "start": 57,
+  "end": 63,
+  "mention": "Tacoma",
+  "name": "Tacoma",
+  "kind": "city",
+  "stratum": "plain",
+  "text": "Southbound under Narrows bridge. Main group middle, some Tacoma side. (Heather Maher, Gail Garnas, Kelly Christel)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 183407,
+  "start": 57,
+  "end": 64,
+  "mention": "Edmonds",
+  "name": "Edmonds",
+  "kind": "town",
+  "stratum": "plain",
+  "text": "Biggs, T90s, location approximate moving northbound near Edmonds (Kristie Black)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 221464,
+  "start": 32,
+  "end": 43,
+  "mention": "Elliott Bay",
+  "name": "Elliott Bay",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Biggs T23Cs heading deeper into Elliott Bay (Kas Alexis)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 195850,
+  "start": 44,
+  "end": 58,
+  "mention": "Rosario Strait",
+  "name": "Rosario Strait",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "includes male and little one. Northbound up Rosario Strait (Terri Lomax)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 152962,
+  "start": 31,
+  "end": 47,
+  "mention": "Possession Sound",
+  "name": "Possession Sound",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Presumed J pod northbound into Possession Sound. (Alice Thuy Talbot)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 177564,
+  "start": 52,
+  "end": 70,
+  "mention": "Bellingham channel",
+  "name": "Bellingham Channel",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Biggs two males seen in group, traveling south into Bellingham channel (Margo H.)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 140786,
+  "start": 7,
+  "end": 16,
+  "mention": "Elger Bay",
+  "name": "Elger Bay",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "exited Elger Bay southbound quickly.",
+  "set": "tested on",
+  "role": "origin",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 211409,
+  "start": 51,
+  "end": 70,
+  "mention": "Potlatch State Park",
+  "name": "Potlatch State Park",
+  "kind": "nature_reserve",
+  "stratum": "plain",
+  "text": "Between 3 and 5 Biggs orcas southbound approaching Potlatch State Park (Catherine Alvarado Soto)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 151786,
+  "start": 11,
+  "end": 18,
+  "mention": "Narrows",
+  "name": "The Narrows",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Milling in Narrows (Jason Cook)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 208215,
+  "start": 51,
+  "end": 61,
+  "mention": "Long Point",
+  "name": "Long Point",
+  "kind": "point",
+  "stratum": "plain",
+  "text": "Biggs T99s westbound into Penn Cove, close pass at Long Point (Rachel Haight, Bonnie Gretz)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 82168,
+  "start": 112,
+  "end": 118,
+  "mention": "Vashon",
+  "name": "Vashon Island",
+  "kind": "island",
+  "stratum": "plain",
+  "text": "12-15 Biggs’s (members of T36, T46, T99 matrilines confirmed) traveling southbound grouped up between north end Vashon and Fauntleroy, West Seattle.",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 145259,
+  "start": 17,
+  "end": 30,
+  "mention": "Holmes Harbor",
+  "name": "Holmes Harbor",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "southbound. into Holmes Harbor (Judy Moore)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 157109,
+  "start": 29,
+  "end": 44,
+  "mention": "Washington Park",
+  "name": "Washington Park",
+  "kind": "park",
+  "stratum": "plain",
+  "text": "T71Bs and T124Ds approaching Washington Park (Rachel Haight)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 249343,
+  "start": 29,
+  "end": 39,
+  "mention": "Budd Inlet",
+  "name": "Budd Inlet",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Biggs T68s and T68Cs exiting Budd Inlet, aiming toward Squaxin Island (Kim Merriman)",
+  "set": "tested on",
+  "role": "origin",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 170850,
+  "start": 174,
+  "end": 177,
+  "mention": "Hat",
+  "name": "Hat Island",
+  "kind": "island",
+  "stratum": "plain",
+  "text": "Biggs T36, T36Bs had been moving south closer to mainland shore off Tulalip Shores then turned diverted off towards middle channel, surfaced a few times aiming southbound NW Hat side.",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 186046,
+  "start": 12,
+  "end": 24,
+  "mention": "Seawall park",
+  "name": "Seawall Park",
+  "kind": "park",
+  "stratum": "plain",
+  "text": "feeding off Seawall park. Circles out trend is ESE while feeding. (Joshua Taylor)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 154087,
+  "start": 90,
+  "end": 98,
+  "mention": "West Bay",
+  "name": "West Bay",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Reported as and described well as Minke. First traveling NE then south to Tugboat Annies, West Bay Marina. (Ron Klaassen)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 156929,
+  "start": 117,
+  "end": 129,
+  "mention": "Hale Passage",
+  "name": "Hale Passage",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Biggs. Only 3 seen here, reported as southbound, with possible turn into Carr. Still unconfirmed if earlier split at Hale Passage happened. (Danielle Vance, Ashley Cunningham)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 208245,
+  "start": 60,
+  "end": 71,
+  "mention": "Taylors Bay",
+  "name": "Taylor Bay",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Humpbacks continuing northbound along Key Peninsula, passed Taylors Bay (Joan Ahre)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 184322,
+  "start": 14,
+  "end": 29,
+  "mention": "Admiralty Inlet",
+  "name": "Admiralty Inlet",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "J pod exiting Admiralty Inlet traveling NW. Quite a few breaches. (Bethani White)",
+  "set": "tested on",
+  "role": "origin",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 209555,
+  "start": 50,
+  "end": 56,
+  "mention": "McNeil",
+  "name": "McNeil Island",
+  "kind": "island",
+  "stratum": "plain",
+  "text": "Biggs T46s and T65A5 flipped and are back between McNeil and Anderson, direction of travel unknown (Jen Bowen, Tiffany Olsen)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 181011,
+  "start": 27,
+  "end": 37,
+  "mention": "Port Susan",
+  "name": "Port Susan",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Biggs T109A2s heading into Port Susan (Hongming Zheng)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 242779,
+  "start": 44,
+  "end": 54,
+  "mention": "Des Moines",
+  "name": "Des Moines",
+  "kind": "town",
+  "stratum": "plain",
+  "text": "Biggs T419, T420, and T421 southbound under Des Moines pier (Hannah Marie Munro, Tyler Robinson, Candace Gavin)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 185343,
+  "start": 35,
+  "end": 41,
+  "mention": "Vashon",
+  "name": "Vashon Island",
+  "kind": "island",
+  "stratum": "plain",
+  "text": "J pod, spread in group, rounded SW Vashon now northbound in Dalco Passage. (Steve Fogard, Amy Carey)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 150880,
+  "start": 56,
+  "end": 68,
+  "mention": "Rich Passage",
+  "name": "Rich Passage",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Biggs T65As (minus A2 and A5) and T99s. SW bound aiming Rich Passage (David Scott)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 209084,
+  "start": 51,
+  "end": 66,
+  "mention": "Nisqually Reach",
+  "name": "Nisqually Reach",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Biggs T36s, T49A1, T124A1, and T65A5 northbound in Nisqually Reach past Zittels Marina (Kellie Smith)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 143493,
+  "start": 33,
+  "end": 42,
+  "mention": "Hankin Pt",
+  "name": "Hankin Point",
+  "kind": "point",
+  "stratum": "plain",
+  "text": "6-12 orcas WB Harney Channel off Hankin Pt. (WSF)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 218483,
+  "start": 31,
+  "end": 37,
+  "mention": "Herron",
+  "name": "Herron Island",
+  "kind": "island",
+  "stratum": "plain",
+  "text": "Biggs, at least 4, approaching Herron (Cara P. Martin)",
+  "set": "tested on",
+  "role": "destination",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 149979,
+  "start": 48,
+  "end": 55,
+  "mention": "Whidbey",
+  "name": "Whidbey Island",
+  "kind": "island",
+  "stratum": "plain",
+  "text": "Biggs T137s Southbound. Surfaced right off Capt Whidbey Inn dock (Alisa Lemire Brooks)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263826,
+  "start": 35,
+  "end": 50,
+  "mention": "Admiralty Inlet",
+  "name": "Admiralty Inlet",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Orcas spread out northwestbound in Admiralty Inlet (Amy FowIer, Michelle Goll)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 263661,
+  "start": 38,
+  "end": 45,
+  "mention": "Whidbey",
+  "name": "Whidbey Island",
+  "kind": "island",
+  "stratum": "plain",
+  "text": "Past Libby beach. Heading north along Whidbey but pushing away from shore. (Sarah Geist)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 157146,
+  "start": 56,
+  "end": 67,
+  "mention": "Point Dalco",
+  "name": "Point Dalco",
+  "kind": "point",
+  "stratum": "plain",
+  "text": "CRC19820 Malachite westbound between Point Defiance and Point Dalco (Michael Marthe)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 261172,
+  "start": 32,
+  "end": 43,
+  "mention": "Liberty Bay",
+  "name": "Liberty Bay",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Biggs T36 & T36Bs NW bound into Liberty Bay (Candace Gavin)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 157111,
+  "start": 24,
+  "end": 39,
+  "mention": "Washington Park",
+  "name": "Washington Park",
+  "kind": "park",
+  "stratum": "plain",
+  "text": "T71Bs and T124Ds passed Washington Park northbound in Rosario midchannel or further (Rachel Haight)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 182647,
+  "start": 14,
+  "end": 27,
+  "mention": "Port Townsend",
+  "name": "Port Townsend",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "Two orcas off Port Townsend (Nate)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 194603,
+  "start": 15,
+  "end": 29,
+  "mention": "guemes channel",
+  "name": "Guemes Channel",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "eastbound into guemes channel, traveling fast (Lorena Perezcarlos)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 247100,
+  "start": 34,
+  "end": 45,
+  "mention": "Olele Point",
+  "name": "Olele Point",
+  "kind": "point",
+  "stratum": "plain",
+  "text": "Biggs T65As and T64Bs hunting off Olele Point, trending south (Susan John)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 257882,
+  "start": 10,
+  "end": 15,
+  "mention": "Dalco",
+  "name": "Dalco Passage",
+  "kind": "water",
+  "stratum": "plain",
+  "text": "eastbound Dalco Vashon side of mid (Jason Cook)",
+  "set": "tested on",
+  "role": "animals",
+  "note": null,
+  "checked": false
  }
 ]

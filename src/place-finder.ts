@@ -372,3 +372,48 @@ const span = (m: RegExpMatchArray): [number, number] => [m.index!, m.index! + m[
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+
+/**
+ * The role a place plays where the text names it (salish-i1a.3.13): where the animals were, where
+ * they were heading, where they came from, where the observer, a webcam or a hydrophone was, a
+ * place a direction or distance is measured from ("N of Clinton"), or one end of a spread group.
+ * Scored against hand-labelled mentions in scripts/read-path/fixtures/place-roles/.
+ */
+export type Role = 'animals' | 'destination' | 'origin' | 'observer' | 'offset' | 'extent';
+
+const DIRECTION = String.raw`(?:north|south|east|west|northeast|northwest|southeast|southwest|n|s|e|w|ne|nw|se|sw|nne|nnw|sse|ssw|ene|ese|wnw|wsw)`;
+const DISTANCE = String.raw`(?:\d+(?:[.,/]\d+)?|a|one|two|three|half\s+a)\s*(?:-\s*\d+\s*)?(?:miles?|mi|nm|nautical\s+miles?|km|kilometers?|kilometres?|meters?|metres?|m|yards?|yds?)`;
+
+// Words before a mention that give it a role, in the order they are tried at each place in the
+// clause; the one that ends last before the mention wins, so "headed south from Hunter Point" is an origin
+// and "towards Bangor out from Hazel Point" leaves Hazel Point an origin too.
+const ROLE_CUES: [Role, RegExp][] = [
+  ['observer', new RegExp(String.raw`\b(?:view(?:ing|ed)?|seen|seeing|see|visible|visual|watch(?:ing|ed)?|look(?:ing|ed)?|film(?:ing|ed)|photograph(?:ing|ed)|audible|heard|hearing|listening|blows|calls)\b(?:\s+(?!travel|head|mov|swim|go|com)\w+){0,6}?\s+(?:from|on|at|via)\b|\bnear\s+(?:us|me)\s+(?:on|at|in)\b|\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:at|on|in)\b`, 'giu')],
+  ['offset', new RegExp(String.raw`(?:\b${DISTANCE}\s+)?\b${DIRECTION}\.?\s+of\b|\b${DISTANCE}\s+(?:${DIRECTION}\.?(?:\s+of)?|off)(?=\s)`, 'giu')],
+  ['destination', new RegExp(String.raw`\b(?:towards?|aim(?:ing|ed)\s+(?:for|at|towards?)|(?:heading|headed|going|bound|on\s+(?:their|its|the)\s+way)\s+(?:\w+\s+)?(?:to|for|into)|approach(?:ing|ed)?|nearing|trending\s+to|back\s+to(?:wards?)?|could\s+head\s+between|(?:moving|travell?ing|swimming)\s+(?:\w+\s+){0,4}?(?<!close\s|closer\s)to)\b`, 'giu')],
+  ['origin', new RegExp(String.raw`\b(?:from|out\s+of|exit(?:ing|ed)?|leaving|left|via|earlier\s+in)\b`, 'giu')],
+  // where the animals are, when it comes after any of those: "towards Y, now in X"
+  ['animals', new RegExp(String.raw`\b(?:at|in|into|near|off|past|passing|passed|between|by|along|on|hugging|around|entering|inside|outside|close\s+to|closer\s+to|in\s+front\s+of)\b`, 'giu')],
+];
+
+/** The role of the place named at `start` in `text`, from the words before it in its clause and the word after it. */
+export function roleAt(text: string, start: number, end: number): Role {
+  const after = text.slice(end, end + 20);
+  if (/^\s*(?:hydrophones?|webcams?|cams?|cameras?)\b/i.test(after)) return 'observer';
+  // the clause the mention is in: from the last sentence break, comma, bracket or dash
+  const before = text.slice(0, start);
+  const clauseStart = Math.max(...[...before.matchAll(/[.;!?\n,()[\]]|\s[-–—]\s/g)].map((m) => m.index! + m[0].length), 0);
+  const clause = before.slice(clauseStart);
+  // a spread names its ends: "spread from Clinton to Hat Island", "spread S Bainbridge to south of Blake"
+  const spread = /\bspread\b(?<rest>.*)$/i.exec(clause)?.groups!.rest;
+  if (spread !== undefined && !/\b(?:towards?|heading|headed)\b/i.test(spread)
+    && (/\b(?:from|to|between|back)\b/i.test(spread) || /^\s*(?:to|and)\b/i.test(after))) return 'extent';
+  // a clause that starts "From X" gives where the observer stood: "From Green Point, beyond midchannel"
+  if (/^\s*f[re]om\s+(?:the\s+)?(?:\S+\s+){0,3}$/i.test(clause)) return 'observer';
+  let last: {role: Role, at: number} = {role: 'animals', at: -1};
+  for (const [role, re] of ROLE_CUES) for (const m of clause.matchAll(re)) {
+    const at = m.index! + m[0].length;
+    if (at > last.at) last = {role, at}; // at a tie, the role tried first: "viewed from" is the observer's, not an origin
+  }
+  return last.role;
+}

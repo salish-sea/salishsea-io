@@ -11,7 +11,8 @@
  * (scripts/read-path/fixtures/staff-points/), at one span. Two seeded draws, without
  * replacement: 120 mentions with a word before them in their clause that often gives a place a
  * role other than where the animals were ("towards", "from", "of", "on", "for", "via", "past"),
- * and 80 from the rest. The first stratum is weighted so the rarer roles are labelled often
+ * and 80 from the rest; then 60 and 40 more, drawn after the rule was written from the first 200,
+ * to test it on. The first stratum is weighted so the rarer roles are labelled often
  * enough to count; the second says how often a mention with none of those words has another role.
  */
 
@@ -21,6 +22,8 @@ import { loadStaffPoints } from './staff-points-score.ts';
 
 const SEED = 20261201;
 const CUED = 120, PLAIN = 80;
+/** Drawn after the rule was first written from the others, to score it on mentions it wasn't written from. */
+const TEST_CUED = 60, TEST_PLAIN = 40;
 
 /** A word that often comes before a place with a role other than where the animals were. */
 const CUE = /\b(?:to|towards?|from|of|on|for|via|past|passing|cam|webcam|hydrophone)\b/i;
@@ -50,9 +53,14 @@ async function main(out: string) {
             stratum: CUE.test(clauseBefore(row.text, start)) ? 'cued' : 'plain',
             text: row.text,
         }))));
-    const cued = sample(mentions.filter(m => m.stratum === 'cued'), CUED, SEED);
-    const plain = sample(mentions.filter(m => m.stratum === 'plain'), PLAIN, SEED + 1);
-    const rows = [...cued, ...plain].map(m => ({...m, role: null}));
+    // One shuffle per stratum: the first mentions of each are the set the rule was written from,
+    // the next ones the set it is tested on.
+    const cued = sample(mentions.filter(m => m.stratum === 'cued'), CUED + TEST_CUED, SEED);
+    const plain = sample(mentions.filter(m => m.stratum === 'plain'), PLAIN + TEST_PLAIN, SEED + 1);
+    const rows = [
+        ...[...cued.slice(0, CUED), ...plain.slice(0, PLAIN)].map(m => ({...m, set: 'written from'})),
+        ...[...cued.slice(CUED), ...plain.slice(PLAIN)].map(m => ({...m, set: 'tested on'})),
+    ].map(m => ({...m, role: null}));
     writeFileSync(out, JSON.stringify(rows, null, 1) + '\n');
     console.log(`${mentions.length} mentions: ${mentions.filter(m => m.stratum === 'cued').length} cued, ${mentions.filter(m => m.stratum === 'plain').length} plain; drew ${rows.length}`);
 }
