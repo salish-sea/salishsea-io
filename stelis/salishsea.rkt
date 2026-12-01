@@ -626,8 +626,10 @@
                                        (path->string water-mask-png)
                                        (path->string water-mask-json))))
    ;; The region boxes are the map's own, so the files they come from are code.
+   ;; snapshot-day runs it at least daily, so a new month has its file, empty until
+   ;; the month's first sighting, from its first build.
    (make-task 'calendar 'transform
-              #:inputs '(build.occurrences)
+              #:inputs '(build.occurrences snapshot-day)
               #:outputs '(calendar)
               #:invoke (snapshot-script "calendar.ts"))
    ;; The shard hash is shared with the browser, so it is code: change it and
