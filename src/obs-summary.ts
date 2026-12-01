@@ -648,7 +648,7 @@ export class ObsSummary extends LitElement {
 
   private focusSighting(interaction: Event) {
     interaction.preventDefault();
-    const focusSighting = new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: this.sighting});
+    const focusSighting = new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: {...this.sighting, mark: 'dot'}});
     this.dispatchEvent(focusSighting)
   }
 

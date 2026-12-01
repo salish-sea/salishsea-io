@@ -44,6 +44,16 @@ describe('occurrenceProperties', () => {
     it('is 0 for a sighting that belongs to no segment', () => {
       expect(sort({isLast: true})).toBe(0);
     });
+
+    it('ranks the head of a track of several reports as an end even where no line is drawn, so the label\'s dot is not covered by another (decision 126)', () => {
+      expect(sort({isLast: true, segmentLength: 4})).toBe(2);
+    });
+  });
+
+  it('leaves a report whose head is drawn at its tie\'s end an ordinary dot with no label (decision 126)', () => {
+    const properties = occurrenceProperties(humpback({isLast: true, headAt: [-122.4, 47.9], segmentIdentity: 'Humpback', segmentLength: 3}));
+    expect(properties.head).toBe(false);
+    expect(properties.label).toBeUndefined();
   });
 
   it('puts the track summary on a second line', () => {

@@ -30,7 +30,10 @@ const {FakeMap, maps} = vi.hoisted(() => {
       for (const listener of this.#listeners.get(type) ?? []) listener(...args);
     }
     /** A water region under every point, in the basemap's layer; nothing in any other. */
+    /** What a press finds on top, when a test sets it. */
+    top: unknown = null;
     queryRenderedFeatures(_at: unknown, {layers}: {layers: string[]}) {
+      if (this.top) return [this.top];
       return layers.includes('water_regions_fill')
         ? [{layer: {id: 'water_regions_fill'}, properties: {name: 'Mud Bay (Sucia Island)'}}]
         : [];
@@ -44,6 +47,10 @@ const {FakeMap, maps} = vi.hoisted(() => {
     getLayer() { return {}; }
     setLayoutProperty() {}
     setFeatureState() {}
+    /** Where the map was asked to bring into view, if anywhere. */
+    viewed: [number, number][] = [];
+    getBounds() { return {contains: () => false}; }
+    easeTo({center}: {center: [number, number]}) { this.viewed.push(center); }
     getCenter() { return {lng: -123, lat: 48.5}; }
     getZoom() { return 8; }
     getCanvas() { return document.createElement('canvas'); }
@@ -58,11 +65,12 @@ vi.mock('maplibre-gl', async (importOriginal) => ({
   Map: FakeMap,
 }));
 
-import { ObsMap, subjectFeatures } from './obs-map.ts';
+import { markFor, ObsMap, subjectFeatures } from './obs-map.ts';
 import { KIND_COLOR } from './profile-map.ts';
 import type { ReferenceLayer } from './reference-layers.ts';
 import { MASK_MAX_ZOOM } from './style.ts';
 import { mapZoom } from './map-view.ts';
+import type { Occurrence } from './types.ts';
 
 describe('ObsMap', () => {
   it("names the water region under the pointer while the regions are shown, and not once they're hidden", async () => {
@@ -119,6 +127,231 @@ describe('ObsMap', () => {
     expect(map.style.get('occurrences')).toEqual({type: 'FeatureCollection', features: []});
     expect(map.style.get('travel-now')).toEqual({type: 'FeatureCollection', features: []});
     el.remove();
+  });
+});
+
+describe('a track that ends in a bout (decision 126)', () => {
+  const T0 = Date.parse('2026-11-08T20:00:00Z');
+  const report = (id: string, minutes: number, lon: number, extra: object = {}) => ({
+    id, location: {lon, lat: 47.9}, observed_at_ms: T0 + minutes * 60_000, observed_at: new Date(T0 + minutes * 60_000).toISOString(),
+    taxon: {scientific_name: 'Orcinus orca', vernacular_name: 'Killer whale', species_id: 1, entity_id: null},
+    identifiers: [], segment: 's1', vitality: null, confirmation: 'confirmed', photos: [], ...extra,
+  }) as unknown as Occurrence;
+  const tie: [number, number][] = [[-122.43, 47.9], [-122.41, 47.9]];
+  const occurrences = [
+    report('s1', 0, -122.5), report('s2', 30, -122.43),
+    report('b', 60, -122.33, {provider_slug: 'orcasound', accuracy: 6000, area_m: 6000, tie}),
+  ];
+
+  it('draws the tie, the line through the sightings only, and the head at the tie\'s end', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    const collection = (id: string) => map.style!.get(id) as {features: {geometry: {coordinates: unknown}, properties: Record<string, unknown>}[]};
+    expect(collection('travel-ties').features.map(f => f.geometry.coordinates)).toEqual([tie]);
+    expect(collection('travel').features.map(f => f.geometry.coordinates)).toEqual([[[-122.5, 47.9], [-122.43, 47.9]]]);
+    const dots = collection('occurrences').features;
+    // the bout's own dot stays an ordinary one; the head is a second feature, at the tie's end, standing for the bout
+    expect(dots.map(f => [f.properties['id'], f.properties['head'], f.properties['of']])).toEqual([
+      ['s1', false, undefined], ['s2', false, undefined], ['b', false, undefined], ['b~head', true, 'b'],
+    ]);
+    expect(dots.at(-1)!.geometry.coordinates).toEqual([-122.41, 47.9]);
+    expect(dots.at(-1)!.properties['label']).toContain('Seen 3×');
+    el.remove();
+  });
+
+  const selected = (map: {style: Map<string, unknown> | null}) =>
+    (map.style!.get('selected') as {features: {geometry: {coordinates: unknown}, properties: Record<string, unknown>}[]}).features;
+
+  it('selects the head where it is drawn, at the tie\'s end, when its report is focused', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    el.focusedOccurrenceId = 'b';
+    await el.updateComplete;
+    expect(selected(map).map(f => [f.properties['id'], f.geometry.coordinates])).toEqual([['b~head', [-122.41, 47.9]]]);
+    // and the map is brought to where the head is drawn, not to the hydrophone
+    expect(map.viewed.at(-1)).toEqual([-122.41, 47.9]);
+    el.remove();
+  });
+
+  // The rule (selectsHead in obs-map.ts): an action on the track or its label means the head mark; an action on
+  // the report itself, its own dot or its own card, means its dot.
+  it('a link or a reload that names the report, before the data arrives, selects the head mark', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    el.focusedOccurrenceId = 'b';
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    expect(selected(map).map(f => [f.properties['id'], f.geometry.coordinates])).toEqual([['b~head', [-122.41, 47.9]]]);
+    el.remove();
+  });
+
+  it('focusing a bout from its own card selects its own dot, and the map goes to the hydrophone', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    el.focusedMark = 'dot';
+    el.focusedOccurrenceId = 'b';
+    await el.updateComplete;
+    expect(selected(map).map(f => [f.properties['id'], f.geometry.coordinates])).toEqual([['b', [-122.33, 47.9]]]);
+    expect(map.viewed.at(-1)).toEqual([-122.33, 47.9]);
+    // and the track's own card (its head) then moves it to the head
+    el.focusedMark = 'head';
+    await el.updateComplete;
+    expect(selected(map).map(f => f.properties['id'])).toEqual(['b~head']);
+    el.remove();
+  });
+
+  it('resolves the mark again when a build gives the focused report a tie after it was focused', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    const noTie = occurrences.map(o => o.id === 'b' ? {...o, tie: undefined} : o);
+    el.focusedOccurrenceId = 'b';
+    el.setOccurrences(noTie);
+    await el.updateComplete;
+    expect(selected(map).map(f => f.properties['id'])).toEqual(['b']);
+    el.setOccurrences(occurrences);
+    expect(selected(map).map(f => f.properties['id'])).toEqual(['b~head']);
+    el.remove();
+  });
+
+  it('a press says which mark it meant in the event, so a reload of the page after a press on the head comes back to the head', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    const marks: unknown[] = [];
+    el.addEventListener('focus-occurrence', evt => marks.push((evt as CustomEvent).detail.mark));
+    const press = (properties: object) => {
+      map.top = {layer: {id: 'occurrence-dot'}, properties, geometry: {type: 'Point', coordinates: [0, 0]}};
+      map.fire('click', {point: {x: 5, y: 5}});
+    };
+    press({id: 'b~head', of: 'b'});
+    press({id: 'b'});
+    expect(marks).toEqual(['head', 'dot']);
+    el.remove();
+  });
+
+  it('a press on the head selects the head; a press on the bout\'s own dot, that dot', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    const press = (properties: object) => {
+      map.top = {layer: {id: 'occurrence-dot'}, properties, geometry: {type: 'Point', coordinates: [0, 0]}};
+      map.fire('click', {point: {x: 5, y: 5}});
+    };
+    press({id: 'b~head', of: 'b'});
+    expect(selected(map).map(f => f.properties['id'])).toEqual(['b~head']);
+    press({id: 'b'});
+    expect(selected(map).map(f => [f.properties['id'], f.geometry.coordinates])).toEqual([['b', [-122.33, 47.9]]]);
+    el.remove();
+  });
+
+  it('draws the head on the last sighting, and no tie, when the track has none', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences.map(o => o.id === 'b' ? {...o, tie: undefined} : o));
+    expect((map.style!.get('travel-ties') as {features: unknown[]}).features).toEqual([]);
+    const dots = (map.style!.get('occurrences') as {features: {properties: Record<string, unknown>}[]}).features;
+    expect(dots.map(f => [f.properties['id'], f.properties['head']])).toEqual([['s1', false], ['s2', true], ['b', false]]);
+    el.remove();
+  });
+});
+
+describe('a track with a gap, and a track that cannot be drawn (decision 126)', () => {
+  const T0 = Date.parse('2026-11-08T20:00:00Z');
+  const report = (id: string, minutes: number, lon: number, segment: string, extra: object = {}) => ({
+    id, location: {lon, lat: 47.9}, observed_at_ms: T0 + minutes * 60_000, observed_at: new Date(T0 + minutes * 60_000).toISOString(),
+    taxon: {scientific_name: 'Orcinus orca', vernacular_name: 'Killer whale', species_id: 1, entity_id: null},
+    identifiers: [], segment, vitality: null, confirmation: 'confirmed', photos: [], ...extra,
+  }) as unknown as Occurrence;
+  const open = async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    const data = (id: string) => (map.style!.get(id) as {features: {geometry: {type: string, coordinates: unknown}}[]}).features;
+    return {el, map, data};
+  };
+
+  it('draws the line in pieces and an arrow for each hop that has a line, where a gap leaves one sighting alone', async () => {
+    const {el, data} = await open();
+    el.setOccurrences([report('a', 0, -122.5, 't'), report('b', 30, -122.45, 't', {gap: true}), report('c', 60, -122.4, 't')]);
+    expect(data('travel').map(f => [f.geometry.type, f.geometry.coordinates])).toEqual([['LineString', [[-122.45, 47.9], [-122.4, 47.9]]]]);
+    expect(data('travel-arrows')).toHaveLength(1);
+    el.remove();
+  });
+
+  it('draws no line feature, no arrow and no error for a track of gaps only', async () => {
+    const {el, data} = await open();
+    const errors: unknown[] = [];
+    el.addEventListener('report-error', e => errors.push(e));
+    el.setOccurrences([report('a', 0, -122.5, 't'), report('b', 30, -122.45, 't', {gap: true}), report('c', 60, -122.4, 't', {gap: true})]);
+    expect(data('travel')).toEqual([]);
+    expect(data('travel-arrows')).toEqual([]);
+    expect(errors).toEqual([]);
+    el.remove();
+  });
+
+  it('reports one track that cannot be drawn and still draws the others, the rest of the day updating', async () => {
+    vi.useFakeTimers();
+    const {el, data} = await open();
+    const errors: {detail: {message: string}}[] = [];
+    el.addEventListener('report-error', e => errors.push(e as never));
+    // a tie with no coordinates in it is what no rule foresaw
+    const bad = [report('x1', 0, -122.5, 'bad'), report('x2', 30, -122.45, 'bad'),
+      report('xb', 60, -122.3, 'bad', {provider_slug: 'orcasound', accuracy: 6000, area_m: 6000, tie: [null, null]})];
+    const good = [report('g1', 0, -122.2, 'good'), report('g2', 30, -122.15, 'good')];
+    el.setOccurrences([...bad, ...good]);
+    // the bad track's tie fails; the good track's line and arrow, and the bad track's own line, are still drawn
+    expect(data('travel').map(f => f.geometry.coordinates)).toContainEqual([[-122.2, 47.9], [-122.15, 47.9]]);
+    expect(data('travel-arrows').length).toBeGreaterThanOrEqual(2);
+    // every report is still a dot
+    expect(data('occurrences')).toHaveLength(5);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]!.detail.message).toMatch(/one track/);
+    // exactly one report for the track, though placing and its tie both fail, and across two redraws by the minute clock
+    vi.advanceTimersByTime(120_000);
+    expect(errors).toHaveLength(1);
+    // new data may report it again
+    el.setOccurrences([...bad, ...good]);
+    expect(errors).toHaveLength(2);
+    vi.useRealTimers();
+    el.remove();
+  });
+});
+
+describe('which mark a focus means after a press, Back or a link (decision 126)', () => {
+  it('a press on a dot means the dot only for that report', () => {
+    expect(markFor('b', {id: 'b', mark: 'dot'})).toBe('dot');
+    // an in-app link, or Back, to another report: a report, not a mark
+    expect(markFor('c', {id: 'b', mark: 'dot'})).toBe('head');
+    expect(markFor('b', null)).toBe('head');
+    expect(markFor(null, {id: 'b', mark: 'dot'})).toBe('head');
   });
 });
 

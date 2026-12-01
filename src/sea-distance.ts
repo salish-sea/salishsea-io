@@ -428,22 +428,139 @@ function hopsClear(grid: WaterGrid, path: readonly LonLat[], from: LonLat, to: L
  * `smoothRoute`. The pair is routed from its smaller end, so a track going out and back
  * along one route draws the one line twice. The join's own distance is unchanged.
  */
-export type LegOf = (a: LonLat, b: LonLat) => LonLat[] | null;
+export type LegOf = (a: LonLat, b: LonLat, hops?: number) => LonLat[] | null;
 
 export function seaLegFor(grid: WaterGrid): LegOf {
-    return (a, b) => {
+    // `hops` is how many of the join's hops the leg stands for: a line that skips a bout joins two
+    // sightings that were each within 20 km by sea of the bout, so it is searched out to the sum of
+    // the limits it replaces, and a leg exists whenever the join did. (Routing it through the
+    // bout's water instead would draw a line the animals are not claimed to have followed.)
+    return (a, b, hops = 1) => {
         const forward = comesFirst(a, b);
         const [from, to] = forward ? [a, b] : [b, a];
-        const found = seaDistance(grid, from, to, {limitM: JOIN_SEARCH_M});
-        if (found.kind !== 'routed' || found.distanceM > JOIN_LIMIT_M) return null;
-        let route = found.path;
-        const margin = seaDistance(erodedByOneCell(grid), from, to, {limitM: JOIN_SEARCH_M});
-        if (margin.kind === 'routed' && margin.distanceM <= JOIN_LIMIT_M && hopsClear(grid, margin.path, from, to)) route = margin.path;
-        const smooth = smoothRoute(grid, route).map(([lon, lat]): LonLat => [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5]);
-        const leg = smooth.filter((p, i) => i === 0 || p[0] !== smooth[i - 1]![0] || p[1] !== smooth[i - 1]![1]);
+        const limit = hops * JOIN_LIMIT_M, search = hops * JOIN_SEARCH_M;
+        const found = seaDistance(grid, from, to, {limitM: search});
+        if (found.kind !== 'routed' || found.distanceM > limit) return null;
+        const leg = drawnRoute(grid, found.path, from, to, limit, search);
         return forward ? leg : leg.reverse();
     };
 }
+
+/** A found route, off the shore where there is room, smoothed, rounded to 5 decimals, with repeated points dropped. */
+function drawnRoute(grid: WaterGrid, found: readonly LonLat[], from: LonLat, to: LonLat, limit = JOIN_LIMIT_M, search = JOIN_SEARCH_M): LonLat[] {
+    let route = found;
+    const margin = seaDistance(erodedByOneCell(grid), from, to, {limitM: search});
+    if (margin.kind === 'routed' && margin.distanceM <= limit && hopsClear(grid, margin.path, from, to)) route = margin.path;
+    const smooth = smoothRoute(grid, route).map(([lon, lat]): LonLat => [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5]);
+    return smooth.filter((p, i) => i === 0 || p[0] !== smooth[i - 1]![0] || p[1] !== smooth[i - 1]![1]);
+}
+
+/**
+ * The point of a circle's edge nearest a point outside it, in a straight line: the
+ * point where the line from the circle's centre to the point crosses the edge. Null when
+ * the point is on or inside the circle.
+ */
+export function nearestEdgePoint(from: LonLat, centre: LonLat, radiusM: number): LonLat | null {
+    const east = (from[0] - centre[0]) * Math.cos(rad(centre[1])) * METRES_PER_DEGREE_OF_ARC;
+    const north = (from[1] - centre[1]) * METRES_PER_DEGREE_OF_ARC;
+    const away = Math.hypot(east, north);
+    if (away <= radiusM) return null;
+    return pointAtEdge(centre, radiusM, east / away, north / away);
+}
+
+/**
+ * The metres in a degree of a great circle on the sphere the map's rings are drawn on
+ * (turf's circle and distance), which the range's edge is, as against the grid's own
+ * constants above, which are the ground's at the equator.
+ */
+const METRES_PER_DEGREE_OF_ARC = 6371008.8 * Math.PI / 180;
+
+/** The point `radiusM` from the centre, in the direction (east, north) given as a unit vector on the local plane. */
+function pointAtEdge(centre: LonLat, radiusM: number, east: number, north: number): LonLat {
+    return [centre[0] + east * radiusM / METRES_PER_DEGREE_OF_ARC / Math.cos(rad(centre[1])), centre[1] + north * radiusM / METRES_PER_DEGREE_OF_ARC];
+}
+
+/**
+ * Where a report that is an area ties to a sighting outside it, and the way there by sea
+ * (decision 126): the path from the sighting to a point of the area's edge, `radiusM` from
+ * `centre`, as the day file holds it (5 decimals), whose last point is in water. The points
+ * tried are the edge's nearest and 72 more at every 5 degrees, rounded first and then checked
+ * for water, nearest first. For each, the route is drawn as a leg is (smooth, off the shore),
+ * and kept only if it does not go inside the range before its end and is no more than a
+ * quarter (and 200 m) longer than the plain route by sea to that point; otherwise the plain
+ * route is tried, if it stays outside the range. The shortest of those wins, and the search stops when the next point is no nearer in a straight
+ * line than the best. Null when the sighting is inside the range, or no point qualifies, or
+ * the sighting is outside the mask.
+ */
+export type TieOf = (sighting: LonLat, centre: LonLat, radiusM: number) => LonLat[] | null;
+
+const round5 = (p: LonLat): LonLat => [Math.round(p[0] * 1e5) / 1e5, Math.round(p[1] * 1e5) / 1e5];
+
+/** Whether any point of a path, sampled about every 50 m, but the last, is inside the circle (by more than a metre). */
+export function entersRange(path: readonly LonLat[], centre: LonLat, radiusM: number): boolean {
+    const inside = (p: LonLat) => distance(centre, p) * 1000 < radiusM - 1;
+    for (let i = 0; i < path.length - 1; i++) {
+        const a = path[i]!, b = path[i + 1]!;
+        const pieces = Math.max(1, Math.ceil(distance(a, b) * 1000 / 50));
+        for (let k = 0; k < pieces; k++) {
+            if (inside([a[0] + (b[0] - a[0]) * k / pieces, a[1] + (b[1] - a[1]) * k / pieces])) return true;
+        }
+    }
+    return false;
+}
+
+/** Whether a path, sampled about every 50 m, comes within `radiusM` of the centre at any point, its ends included. */
+export function reachesRange(path: readonly LonLat[], centre: LonLat, radiusM: number): boolean {
+    for (let i = 0; i < path.length; i++) {
+        const a = path[i]!, b = path[Math.min(i + 1, path.length - 1)]!;
+        const pieces = Math.max(1, Math.ceil(distance(a, b) * 1000 / 50));
+        for (let k = 0; k <= pieces; k++) {
+            if (distance(centre, [a[0] + (b[0] - a[0]) * k / pieces, a[1] + (b[1] - a[1]) * k / pieces]) * 1000 <= radiusM) return true;
+        }
+    }
+    return false;
+}
+
+export function seaTieFor(grid: WaterGrid): TieOf {
+    return (sighting, centre, radiusM) => {
+        const nearest = nearestEdgePoint(sighting, centre, radiusM);
+        if (!nearest) return null;
+        const candidates: LonLat[] = [nearest];
+        for (let bearing = 0; bearing < 360; bearing += 5)
+            candidates.push(pointAtEdge(centre, radiusM, Math.sin(rad(bearing)), Math.cos(rad(bearing))));
+        const ranked = candidates
+            .map(round5)
+            .filter(([lon, lat]) => grid.isWater(lon, lat))
+            .map(point => ({point, straightM: distance(sighting, point) * 1000}))
+            .sort((a, b) => a.straightM - b.straightM);
+        let best: {route: LonLat[], lengthM: number} | null = null;
+        for (const {point, straightM} of ranked) {
+            if (best && straightM >= best.lengthM) break;
+            const found = seaDistance(grid, sighting, point, {limitM: JOIN_SEARCH_M});
+            if ((found.kind !== 'straight' && found.kind !== 'routed') || found.distanceM > JOIN_LIMIT_M) continue;
+            // The route as a leg is drawn (smooth, off the shore); where that is refused (it goes inside the
+            // range, or is much longer than the plain route, as it is where the margin off the shore closes
+            // a narrow way), the plain route by sea, which is in water by construction.
+            const drawn = found.kind === 'straight' ? [round5(sighting), point] : drawnRoute(grid, found.path, sighting, point);
+            drawn[0] = round5(sighting);
+            drawn[drawn.length - 1] = point;
+            let route = drawn, lengthM = lengthOf(drawn);
+            if (lengthM > found.distanceM * 1.25 + 200 || entersRange(drawn, centre, radiusM)) {
+                route = found.path.map(round5);
+                route[0] = round5(sighting);
+                route[route.length - 1] = point;
+                lengthM = lengthOf(route);
+                if (entersRange(route, centre, radiusM)) continue;
+                // rounded to the day file's 5 decimals, a hop that grazed a corner must still be clear
+                if (route.some((p, i) => i > 0 && !straightLineInWater(grid, route[i - 1]!, p))) continue;
+            }
+            if (!best || lengthM < best.lengthM) best = {route, lengthM};
+        }
+        return best?.route ?? null;
+    };
+}
+
+const lengthOf = (path: readonly LonLat[]) => lengthM(path);
 
 /**
  * The join rule's distance (decision 063, amended): metres by sea, or null when no route is

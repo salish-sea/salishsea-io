@@ -1,6 +1,6 @@
 import { distance } from '@turf/distance';
 import { circle } from '@turf/circle';
-import type { Feature, LineString, Point, Polygon } from 'geojson';
+import type { Feature, LineString, MultiLineString, Point, Polygon } from 'geojson';
 import type { Occurrence } from './types.ts';
 import { travelSpeedFor } from './constants.ts';
 import { labelForSegment } from './symbology.ts';
@@ -26,6 +26,31 @@ export type Segment = {
 export type DistanceM = (a: LonLat, b: LonLat) => number | null;
 
 const straightLine: DistanceM = (a, b) => distance(a, b, {units: 'meters'});
+
+/**
+ * How far from its point the animals may have been, in metres, for a report that is an
+ * area rather than a point (decision 126), or null for a report that is a point. The one
+ * place that says which reports are areas: the build asks it of each report and writes
+ * the answer on it as `area_m`, which the browser reads (decision 111).
+ *
+ * An Orcasound bout is one, its `accuracy` being its hydrophone's hearing range (077).
+ * A later kind joins here: a report whose text says the animals were heard on a
+ * hydrophone (salish-2rki.7) is an area of that hydrophone's hearing range.
+ *
+ * Read this before adding one (bd `salish-2rki.7`): a tie ends at the edge of the circle of
+ * this radius, but the ring the map draws comes from elsewhere, `uncertaintyRadius` in
+ * src/style.ts (which draws an Orcasound bout's `accuracy`) and the stretch file's
+ * `hearing_range_m`, and a new kind of area would get a tie ending at a ring nobody draws
+ * unless those draw it too.
+ */
+export function areaRadiusM(report: {provider_slug?: unknown, accuracy?: unknown}): number | null {
+  if (report.provider_slug === 'orcasound' && typeof report.accuracy === 'number' && report.accuracy > 0)
+    return report.accuracy;
+  return null;
+}
+
+/** Whether the build marked a report as an area (`area_m`); a sighting, or any report in a file from before, is a point. */
+export const isArea = (report: Pick<Occurrence, 'area_m'>): boolean => (report.area_m ?? 0) > 0;
 
 /**
  * A day's occurrences joined into travel segments (decision 063).
@@ -245,74 +270,188 @@ function ecotypesConflict(candidate: Occurrence, occurrences: Occurrence[]): boo
  *
  * The head is the LAST occurrence. That is the most recent position, which is
  * both what a reader wants and the point the old red `isLast` ring already
- * emphasised.
+ * emphasised. Where the last is an area (a bout, decision 126), the label sits at
+ * the end of what is drawn: at the end of the track's tie if it has one, otherwise
+ * at the last sighting. The label still speaks for every report, areas included.
  */
 export function placeInSegment(segment: Segment): Occurrence[] {
   const {occurrences} = segment;
   if (occurrences.length === 0)
     throw new Error("Segment had no occurrences");
   const placed: Occurrence[] = occurrences.map(occurrence => ({...occurrence}));
-  placed[0]!.isFirst = true;
+  const sightingAt = occurrences.flatMap((o, i) => isArea(o) ? [] : [i]);
+  const last = occurrences.length - 1;
+  const {end: endArea} = tieAreas(occurrences);
+  const end = ties(segment).end;
+  // The line starts at the first sighting, not at a bout before it (decision 126).
+  placed[sightingAt.length >= 2 ? sightingAt[0]! : 0]!.isFirst = true;
+  // The label sits at the end of what is drawn. With a tie, the head is the end area's report,
+  // drawn at the tie's end (`headAt`); its own point stays an ordinary dot. Without one it is the
+  // last sighting, whatever bout follows it, or the latest report where there is no sighting.
+  const headIndex = end ? occurrences.indexOf(endArea!) : sightingAt.length > 0 ? sightingAt[sightingAt.length - 1]! : last;
+  const head = placed[headIndex]!;
   // A code one report names plainly and another only possibly ('T65A?') is named (decision 054).
   const named = new Set(occurrences.flatMap(occurrence => occurrence.identifiers ?? []));
   const identifiers = [...named].filter(id => !(id.endsWith('?') && named.has(id.slice(0, -1))));
-  Object.assign(placed[placed.length - 1]!, {
+  Object.assign(head, {
     isLast: true,
+    ...(end && {headAt: end[end.length - 1]!}),
     // Pooled, not read off the head: the pod is usually named in one sighting's
     // prose, and it is rarely the last one.
     segmentIdentity: labelForSegment(occurrences),
     segmentLength: occurrences.length,
     segmentIdentifiers: identifiers.sort(),
+    // From the first report to the latest, bouts included: the track's label counts them.
     segmentSpanHours:
-      (occurrences[occurrences.length - 1]!.observed_at_ms - occurrences[0]!.observed_at_ms) / hour_in_ms,
+      (occurrences[last]!.observed_at_ms - occurrences[0]!.observed_at_ms) / hour_in_ms,
   });
   return placed;
 }
 
+/** The report that is the head of a track, as the map labels it (`placeInSegment`), for a card that focuses the head. */
+export function headOf(reports: readonly Occurrence[]): Occurrence | undefined {
+  if (reports.length === 0) return undefined;
+  const last = reports[reports.length - 1]!;
+  const placed = placeInSegment({expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(last.observed_at_ms), occurrences: [...reports], taxon: last.taxon});
+  const id = placed.find(o => o.isLast)?.id;
+  return reports.find(o => o.id === id);
+}
+
 export type TravelLineProperties = {
   expectedTravelSpeedKmph: number | null;
+  /** When the segment's latest report was, a bout or a sighting alike: what the imputed position's age is measured from. */
   lastOccurrenceAt: number;
-  /**
-   * Which of the line's coordinates are the reports, when some are points of a drawn
-   * route between them (decision 113); absent when every coordinate is a report.
-   */
-  reportAt?: number[];
 };
 
-/**
- * A segment's reports as the line the map draws through them. Where a report carries a
- * `leg`, the route by sea from the previous report (decision 113), its interior points
- * are put between the two, so the line bends at headlands instead of crossing land. The
- * reports themselves stay at their own locations. A report without a `leg`, such as a
- * tab's own unpublished sighting, is joined to the previous one by a straight line.
- */
+/** Which end of a track a tie is at. */
+export type TieProperties = {end: 'start' | 'end'};
+
 /** Whether the route's first coordinate is the point, within the 5 decimals a leg is written to. */
 function startsAt(leg: readonly [number, number][], point: [number, number]): boolean {
   const first = leg[0];
-  return first !== undefined && Math.abs(first[0] - point[0]) < 1e-5 && Math.abs(first[1] - point[1]) < 1e-5;
+  return first !== undefined && near(first, point);
 }
 
-export function segment2travelLine({occurrences, expectedTravelSpeedKmph, lastOccurrenceAt}: Segment): Feature<LineString, TravelLineProperties> | null {
-  if (occurrences.length < 2)
+function near(a: readonly [number, number], b: readonly [number, number]): boolean {
+  return Math.abs(a[0] - b[0]) < 1e-5 && Math.abs(a[1] - b[1]) < 1e-5;
+}
+
+/** The reports that are not areas, oldest first: the ones a track's line runs through. */
+const sightingsOf = (occurrences: readonly Occurrence[]) => occurrences.filter(o => !isArea(o));
+
+/**
+ * A segment's sightings as the line the map draws through them (decision 126), the areas
+ * among its reports left out: a bout is where the animals were somewhere in a range, not
+ * a point the track runs to. Where a sighting carries a `leg`, the route by sea from the
+ * sighting before it (decision 113), its interior points are put between the two, so the
+ * line bends at headlands instead of crossing land. The sightings themselves stay at
+ * their own locations. A sighting without a `leg`, such as a tab's own unpublished
+ * sighting, is joined to the one before by a straight line. A track with fewer than two
+ * sightings has no line.
+ */
+export function segment2travelLine(segment: Segment): Feature<LineString | MultiLineString, TravelLineProperties> | null {
+  const parts = travelParts(segment);
+  // Fewer than two sightings, or a track of gaps only (a gap after every sighting): no line to draw.
+  if (!parts || parts.hops.length === 0)
     return null;
-  const coordinates: [number, number][] = [];
-  const reportAt: number[] = [];
-  occurrences.forEach((occurrence, i) => {
-    // A leg is the route from the report the build drew before this one. If the one
-    // drawn before it here is another (a region filter dropped the build's, or a tab's
-    // own sighting came between), the leg would start somewhere else: draw the hop straight.
-    if (i > 0 && occurrence.leg && startsAt(occurrence.leg, coord(occurrences[i - 1]!)))
-      coordinates.push(...occurrence.leg.slice(1, -1));
-    reportAt.push(coordinates.length);
-    coordinates.push(coord(occurrence));
-  });
-  const bent = coordinates.length > occurrences.length;
+  const {pieces} = parts;
   return {
     type: 'Feature',
-    id: `line-from-${occurrences[0]!.id}`,
-    geometry: {type: 'LineString', coordinates},
-    properties: {expectedTravelSpeedKmph, lastOccurrenceAt: lastOccurrenceAt.valueOf(), ...(bent && {reportAt})},
+    id: `line-from-${sightingsOf(segment.occurrences)[0]!.id}`,
+    geometry: pieces.length === 1 ? {type: 'LineString', coordinates: pieces[0]!} : {type: 'MultiLineString', coordinates: pieces},
+    properties: {expectedTravelSpeedKmph: segment.expectedTravelSpeedKmph, lastOccurrenceAt: segment.lastOccurrenceAt.valueOf()},
   };
+}
+
+/**
+ * What a track draws, worked out once from its sightings, so that the line and the arrows cannot
+ * disagree (they once did, by each indexing the same list differently): `hops`, the drawn
+ * polyline of each hop from one sighting to the next that has a line, and `pieces`, those hops
+ * joined end to end, a new piece starting after each gap (decision 126). A sighting alone between
+ * two gaps is in neither. Null with fewer than two sightings.
+ *
+ * A hop follows the build's `leg` where it starts at the sighting before (decision 113); if it
+ * starts elsewhere (a region filter dropped the build's, or a tab's own sighting came between) the
+ * hop is straight. A sighting with `gap` has no hop from the one before: the build says a bout
+ * between the two contradicts the route.
+ */
+function travelParts(segment: Segment): {hops: [number, number][][], pieces: [number, number][][]} | null {
+  const sightings = sightingsOf(segment.occurrences);
+  if (sightings.length < 2)
+    return null;
+  const hops: [number, number][][] = [];
+  const pieces: [number, number][][] = [];
+  let piece: [number, number][] | null = null;
+  for (let i = 1; i < sightings.length; i++) {
+    const from = sightings[i - 1]!, to = sightings[i]!;
+    if (to.gap) { piece = null; continue; }
+    const leg = to.leg && startsAt(to.leg, coord(from)) ? to.leg.slice(1, -1) : [];
+    const hop: [number, number][] = [coord(from), ...leg, coord(to)];
+    hops.push(hop);
+    if (piece) piece.push(...hop.slice(1));
+    else { piece = [...hop]; pieces.push(piece); }
+  }
+  return {hops, pieces};
+}
+
+/** When a report ends: a bout's `observed_until`, else the instant it was made. */
+const endsAt = (o: Pick<Occurrence, 'observed_at_ms' | 'observed_until'>): number =>
+  o.observed_until ? Date.parse(o.observed_until) : o.observed_at_ms;
+
+/**
+ * The areas a track's ties are at, and the sightings they are tied to (decision 126). A bout
+ * is at the track's end if it ends after the last sighting starts, and at its start if it
+ * starts before the first sighting does; one long bout can be both. Of several at an end, the
+ * one that ends latest (at the start, the one that starts earliest). The build writes the ties
+ * on these reports and the browser reads them from these, so both ask this function. None for
+ * a track with fewer than two sightings.
+ */
+export function tieAreas(occurrences: readonly Occurrence[]): {first?: Occurrence, last?: Occurrence, end?: Occurrence, start?: Occurrence} {
+  const sightings = sightingsOf(occurrences);
+  if (sightings.length === 0) return {};
+  const first = sightings[0]!, last = sightings[sightings.length - 1]!;
+  if (sightings.length < 2) return {first, last};
+  const end = endAreaOf(occurrences);
+  const start = occurrences.filter(isArea).filter(o => o.observed_at_ms < first.observed_at_ms)
+    .reduce<Occurrence | undefined>((best, o) => !best || o.observed_at_ms < best.observed_at_ms || (o.observed_at_ms === best.observed_at_ms && o.id < best.id) ? o : best, undefined);
+  return {first, last, ...(end && {end}), ...(start && {start})};
+}
+
+/**
+ * The area at a track's end: of those that end after the last sighting starts (all of them,
+ * where the track has no sighting), the one that ends latest, the later id deciding a tie. A
+ * track needs no second sighting for this, so the half-hour ring can use it too (decision 126).
+ */
+export function endAreaOf(occurrences: readonly Occurrence[]): Occurrence | undefined {
+  const sightings = sightingsOf(occurrences);
+  const lastStart = sightings.length ? sightings[sightings.length - 1]!.observed_at_ms : -Infinity;
+  return occurrences.filter(isArea).filter(o => endsAt(o) > lastStart)
+    .reduce<Occurrence | undefined>((best, o) => !best || endsAt(o) > endsAt(best) || (endsAt(o) === endsAt(best) && o.id > best.id) ? o : best, undefined);
+}
+
+/**
+ * The ties of a segment, as the build published them on its areas (decision 126): the route
+ * from its last sighting to the edge of the end area's range (`tie`), and from the edge of the
+ * start area's range to its first sighting (`tie_start`). Each is kept only if it still joins
+ * what is drawn: it starts (or ends) at the sighting that is now the track's last (or first),
+ * which a tab's own sighting may have changed; otherwise it is dropped, since a route drawn
+ * from elsewhere would not be one by sea.
+ */
+function ties(segment: Segment): {start?: [number, number][], end?: [number, number][]} {
+  const {first, last, end, start} = tieAreas(segment.occurrences);
+  const endTie = end?.tie && end.tie.length >= 2 && near(end.tie[0]!, coord(last!)) ? end.tie : undefined;
+  const startTie = start?.tie_start && start.tie_start.length >= 2 && near(start.tie_start[start.tie_start.length - 1]!, coord(first!)) ? start.tie_start : undefined;
+  return {...(startTie && {start: startTie}), ...(endTie && {end: endTie})};
+}
+
+/** A segment's ties as lines for the map: dotted, quieter than the track (decision 126). */
+export function segment2ties(segment: Segment): Feature<LineString, TieProperties>[] {
+  const {start, end} = ties(segment);
+  const {start: startArea, end: endArea} = tieAreas(segment.occurrences);
+  return [
+    ...(start ? [{type: 'Feature' as const, id: `tie-to-${startArea!.id}`, geometry: {type: 'LineString' as const, coordinates: start}, properties: {end: 'start' as const}}] : []),
+    ...(end ? [{type: 'Feature' as const, id: `tie-from-${endArea!.id}`, geometry: {type: 'LineString' as const, coordinates: end}, properties: {end: 'end' as const}}] : []),
+  ];
 }
 
 /**
@@ -322,11 +461,8 @@ export function segment2travelLine({occurrences, expectedTravelSpeedKmph, lastOc
  * the two reports. The angle is that of the piece of the line the arrow sits on,
  * measured on the Mercator map, clockwise from east, since that is the way it is drawn.
  */
-export function travelArrows(line: Feature<LineString, Partial<TravelLineProperties>>): Feature<Point, {rotation: number}>[] {
-  const points = line.geometry.coordinates as [number, number][];
-  const reportAt = line.properties?.reportAt ?? points.map((_, i) => i);
-  return reportAt.slice(1).map((end, h) => {
-    const hop = points.slice(reportAt[h]!, end + 1);
+export function travelArrows(segment: Segment): Feature<Point, {rotation: number}>[] {
+  return (travelParts(segment)?.hops ?? []).map(hop => {
     const xy = hop.map(p => fromLonLat(p));
     const lengths = xy.slice(1).map(([x, y], i) => Math.hypot(x - xy[i]![0], y - xy[i]![1]));
     let remaining = lengths.reduce((sum, l) => sum + l, 0) / 2;
@@ -344,23 +480,39 @@ export function travelArrows(line: Feature<LineString, Partial<TravelLinePropert
 }
 
 /**
- * Where a track's animals might be now, and in half an hour, if they kept to
- * their species' usual speed: two rings around the last sighting, fainter the
- * older the guess, each labelled at its top. Nothing for a track whose last
- * sighting is six hours old or more.
+ * Where a track's animals might be now, and in half an hour, if they kept to their species'
+ * usual speed: two rings, fainter the older the guess, each labelled at its top. Nothing for a
+ * track whose latest report ended six hours ago or more.
+ *
+ * Where the track's latest report is an area (the area at its end, `endAreaOf`), the animals
+ * were somewhere in its range when it ended, so each ring is the range grown by how far they
+ * could have swum since: centred on the area's centre, its radius the area's radius plus the
+ * speed times the time since the area ended, and since then plus half an hour. That holds with a
+ * tie, without one, and for a track of fewer than two sightings (decision 126). Where the latest
+ * report is a sighting, the rings are centred on the last sighting, as before, and a track needs
+ * a second report to have one.
  */
-export function imputedPositions(line: Feature<LineString, TravelLineProperties>, now: number): Feature<LineString | Point, {opacity: number} | {label: string}>[] {
-  const speed = line.properties.expectedTravelSpeedKmph;
+export function imputedPositions(segment: Segment, now: number): Feature<LineString | Point, {opacity: number} | {label: string}>[] {
+  const speed = segment.expectedTravelSpeedKmph;
   if (!speed)
     return [];
-  const ageHours = (now - line.properties.lastOccurrenceAt) / hour_in_ms;
+  const area = endAreaOf(segment.occurrences);
+  const sightings = sightingsOf(segment.occurrences);
+  // A track whose latest report is a sighting has the ring round it, as it always had, with or
+  // without a line: it needs a second report (a bout, or a second sighting), as a one-report track has none.
+  if (!area && (sightings.length === 0 || segment.occurrences.length < 2))
+    return [];
+  const centre = area ? coord(area) : coord(sightings[sightings.length - 1]!);
+  const baseKm = area ? (area.area_m ?? 0) / 1000 : 0;
+  // A bout still being heard has no age yet, so it has the range as it is; for a sighting the age is as it always was.
+  const sinceMs = now - (area ? endsAt(area) : segment.lastOccurrenceAt.valueOf());
+  const ageHours = (area ? Math.max(0, sinceMs) : sinceMs) / hour_in_ms;
   if (ageHours >= 6)
     return [];
-  const last = line.geometry.coordinates[line.geometry.coordinates.length - 1] as [number, number];
   return [ageHours, ageHours + 0.5].flatMap(delayHours => {
-    const radiusKm = delayHours * speed;
+    const radiusKm = baseKm + (area ? Math.max(delayHours, 0) : delayHours) * speed;
     const opacity = 3 / (3 + 4 * delayHours * ageHours);
-    const ring = circle(last, Math.max(radiusKm, 0.001), {steps: 64, units: 'kilometers'}) as Feature<Polygon>;
+    const ring = circle(centre, Math.max(radiusKm, 0.001), {steps: 64, units: 'kilometers'}) as Feature<Polygon>;
     const outline = ring.geometry.coordinates[0]!;
     return [
       {type: 'Feature', geometry: {type: 'LineString', coordinates: outline}, properties: {opacity}},
@@ -368,7 +520,8 @@ export function imputedPositions(line: Feature<LineString, TravelLineProperties>
         type: 'Feature',
         // The ring's northernmost point: turf starts its circle due north.
         geometry: {type: 'Point', coordinates: outline[0]!},
-        properties: {label: delayHours === ageHours ? `now at ${speed}km/h` : `in 30min`},
+        // A hearing range grown by the swim since says what it is; a ring round a sighting says the speed it is drawn at.
+        properties: {label: delayHours !== ageHours ? `in 30min` : area ? `heard here, now within ${Math.ceil(radiusKm - 1e-9)} km` : `now at ${speed}km/h`},
       },
     ];
   });
