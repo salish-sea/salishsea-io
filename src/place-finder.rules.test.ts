@@ -225,6 +225,20 @@ describe('placeFinder', () => {
         expect(got).toHaveLength(1);
         expect(got[0]!.places).toEqual([north, south]);
         expect(got[0]!.alike).toBe(2);
+        // and whichever of the two the lists give first
+        expect(placeFinder([south, north])('Stuart Island, then Boundary Stuart')).toHaveLength(1);
+    });
+
+    test('a misspelled name reads as the first of its places, as the name itself does', () => {
+        const terminal = at(-122.68, 48.57, 13)('Lopez Island', 'ferry_terminal'), island = at(-122.88, 48.5, 12)('Lopez Island', 'island');
+        const find = placeFinder([terminal, island]);
+        expect(find('off Lopez Island')[0]!.kind).toBe('island');
+        expect(find('off Lopezz Island')[0]!.kind).toBe('island');
+    });
+
+    test('a ferry route needs two terminals it can find', () => {
+        const find = placeFinder([at(-122.5, 47.8)('Kingston', 'ferry_terminal')], [], [{name: 'Kingston', route: 'Nowhere', terminals: []}]);
+        expect(find('the Kingston ferry').map(p => p.name)).toEqual(['Kingston']);
     });
 
     test('a listed name is not read across the end of a sentence or a line', () => {

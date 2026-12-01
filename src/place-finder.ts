@@ -112,7 +112,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
   // A ferry route as a line between its terminals, found among the places listed as ferry terminals.
   const terminal = (name: string) => places.find((p) => p.kind === 'ferry_terminal' && p.name === name);
   const routes = ferryRoutes.map((f) => ({ ...f, ends: f.terminals.map(terminal) }))
-    .filter((f): f is FerryRoute & {ends: FinderPlace[]} => f.ends.every(Boolean));
+    .filter((f): f is FerryRoute & {ends: FinderPlace[]} => f.ends.length >= 2 && f.ends.every(Boolean));
 
   // A listed name that an unknown one is a spelling of: the same word for a kind of place
   // ("Pt" is "Point"), and the words before it the same but for one letter added, dropped,
@@ -134,7 +134,8 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       return rest === r || (r.length >= 5 && withinOneEdit(rest, r));
     });
     const names = new Set(near.map((p) => p.name));
-    return names.size === 1 ? near[0]! : null;
+    // the first of that name's places, in the order every name's places are ranked above
+    return names.size === 1 ? byName.get(words(near[0]!.name))?.[0] ?? near[0]! : null;
   };
 
   return (text: string): Found[] => {
@@ -191,7 +192,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       if (!spans.length) continue;
       taken.push(...spans);
       const key = words(t.name);
-      const had = found.find((x) => x.key === key);
+      const had = found.find((x) => x.key === key || x.places?.[0] === t);
       if (had) mention(had, spans);
       else found.push({ key, ...known(t, byName.get(key) ?? [t], spans) });
     }
@@ -209,7 +210,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
         .map(span).filter(([a, b]) => !overlaps(a, b));
       if (!spans.length) continue;
       taken.push(...spans);
-      const had = found.find((x) => x.key === words(place) && x.kind === p.kind);
+      const had = found.find((x) => (x.key === words(place) && x.kind === p.kind) || x.places?.[0] === p);
       if (had) mention(had, spans);
       else found.push({ key: words(place), ...known(p, where!, spans, { abbreviation }) });
     }
@@ -282,7 +283,8 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       // A name shown as unknown where it wasn't placed is known once a later mention places it.
       const had = found.findIndex((f) => f.key === key);
       // The same place under another of its names ("Maury" in "Maury side" after "Maury Island").
-      const same = found.find((f) => !f.unknown && f.places?.includes(where[0]!));
+      // Either way round: an alias read first gives one Stuart Island, the full name read after it both.
+      const same = found.find((f) => !f.unknown && (f.places?.includes(where[0]!) || where.includes(f.places?.[0]!)));
       if (had >= 0 && found[had]!.unknown && same) { mention(same, [...found[had]!.spans, ...spans]); found.splice(had, 1); }
       else if (had >= 0 && found[had]!.unknown) found[had] = { key, ...known(where[0]!, where, [...found[had]!.spans, ...spans]) };
       else if (had >= 0) mention(found[had]!, spans);
