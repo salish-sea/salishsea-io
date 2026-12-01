@@ -76,7 +76,7 @@ describe('placeFinder', () => {
     });
 
     test('a shore park is found by its name, what reporters call it, or a short form after a placing word', () => {
-        // As the demo's loader (readParks) gives these four parks.
+        // As the loader (finderParks in scripts/read-path/finder-lists.ts) gives these four parks.
         const park = (name: string, lon: number, lat: number, zoom: number, shortNames: string[], otherNames: string[] = []): FinderPlace =>
             ({name, kind: 'park', lon, lat, zoom, otherNames, park: true, shortNames});
         const parks = [
