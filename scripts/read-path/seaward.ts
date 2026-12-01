@@ -4,53 +4,42 @@
  *
  * "Seaward" is not a direction. Taking the direction away from the nearest land, as the
  * research note's measurements did, points the wrong way in a narrow channel, a cove and at
- * the tip of a peninsula, where the nearest land is on both sides or all round. Instead of a
- * direction, the rule picks a place from the water itself:
+ * the tip of a peninsula, where the nearest land is on both sides or all round. Instead the
+ * rule picks a place from the water itself:
  *
  *   1. Take the water cells whose centres are 700 to 1,100 m from the reported point (900 m
- *      is the median distance in our own sightings between an observer and the animals;
- *      the band is a cell or two on each side of it, so the choice is not made by which
- *      single ring of cells happens to hold water).
- *   2. Keep only the cells reached by swimming: a path through water from the point's own
- *      water no longer than REACH_M. A straight-line limit is not enough: it lets the search
- *      go round a headland and put the animals in the water on its far side (Echo Bay on
- *      Sucia Island, a bay that opens east, was placed north of the island across 500 m of
- *      land), and a point on one side of a peninsula must not be placed on the other. A
- *      diagonal step needs both cells beside it to be water, so the path never squeezes
- *      through a corner where two land cells touch (nor, therefore, through Dodd Narrows,
- *      which the join rule crosses corner to corner: a point beside it is placed on its own side).
- *   3. Of those, take the cell farthest from land, comparing in steps of LAND_STEP_M. Open water is "seaward"; the inside of a
- *      bay mouth or a channel's middle is the best a narrow place offers.
- *   4. If the band holds no such cell (a small cove, a point at the head of an inlet), take
- *      instead, of the cells reached by swimming that are at least MIN_PLACED_M from the point
- *      and MIN_LAND_M from land, the one nearest 900 m. It is as far out as the cove allows.
- *   5. Cells in the same step go to the one nearer 900 m, then to the more northern one,
- *      then the more western, so the same point always gives the same place.
+ *      is the median distance in our own sightings between an observer and the animals; the
+ *      band is a cell or two each side of it, so the choice does not hang on which single
+ *      ring of cells happens to hold water).
+ *   2. Keep only the cells the point's own water reaches by swimming: a path through water of at
+ *      most REACH_M. The swim starts from the water nearest the point and the water cells within
+ *      two cells of it (a point on land beside a small pocket of sea is next to open water too).
+ *      A straight-line limit is not enough: it goes round a headland and puts the animals in the
+ *      water on its far side (Echo Bay on Sucia Island, a bay that opens east, was placed north
+ *      of the island across 500 m of land). A diagonal step needs both cells beside it to be
+ *      water, so the path never squeezes through a corner where two land cells touch.
+ *   3. Keep only the cells with at most MAX_LAND_ON_LINE_M of land on the straight line from the
+ *      water the swim started in: not behind an islet or a spit (and not Port Townsend's cell
+ *      the sea joins only at a corner).
+ *   4. Of those, take the cell farthest from land, comparing in steps of LAND_STEP_M, then the one
+ *      nearer 900 m, then the more northern, then the more western, so the same point always gives
+ *      the same place. Open water is "seaward"; the middle of a channel is the best a narrow place offers.
  *
- * A point on land swims from the nearest water within SNAP_M of it. A point is not placed, and the
- * caller keeps it where it is with 6,000 m, when: it is outside the mask; it is on land with no
- * water within SNAP_M; the water holds no cell to take; the best cell is less than MIN_PLACED_M
- * from the point (a cell the sea joins only by a corner, a waterfront or marina); or the best cell
- * is less than MIN_LAND_M from land (a creek or a narrow channel has no open water, only its inland
- * end). Whether the place is salt water (the mask counts some rivers as sea) is not decided here but
- * by the caller, against the basemap's named water regions. A cell beyond the mask's edge is neither
- * water nor land here, as in onLandOrWithin.
+ * There is no second rule for a place with nothing in the band: a point is not placed, and the
+ * caller keeps it where it is with 6,000 m, when it is outside the mask; it is on land with no
+ * water within SNAP_M; no cell is in the band; or the best cell is less than MIN_LAND_M from land
+ * (a creek has no open water, only its inland end: False Creek). The mask counts some rivers as
+ * sea (the Columbia up to its east edge), and nothing here tells a river from the sea. A cell
+ * beyond the mask's edge is neither water nor land here, as in onLandOrWithin.
  */
 import { WaterGrid, type LonLat } from '../../src/sea-distance.ts';
 
 /** About how far from the observer the animals are placed: the median in our own sightings (decision 124). */
 export const SEAWARD_M = 900;
-/**
- * A cell counts only if the path to it through water is no longer than DETOUR times the straight line
- * to it, plus DETOUR_SLACK_M (the point's snap to its water, and a cell of rounding). A 1,500 m limit
- * alone still reaches the far side of a 600 m wide headland whose tip is 700 m away.
- */
-export const DETOUR = 1.3;
-export const DETOUR_SLACK_M = 100;
-/** The most land the straight line from the point's water to a cell may cross: an islet or a spit between them. */
+/** The most land the straight line from the water the swim started in to a cell may cross: an islet or a spit between them. */
 export const MAX_LAND_ON_LINE_M = 150;
-/** Closer than this to the reported point is not "seaward of" it: the point is not placed. */
-export const MIN_PLACED_M = 400;
+/** The swim starts from the nearest water and the water this many cells (about 90 m each) round it. */
+export const START_CELLS = 2;
 /** A place whose best cell is nearer land than this has no open water: the point is not placed. */
 export const MIN_LAND_M = 200;
 /** The band the first choice is made in: 200 m either side of SEAWARD_M, a couple of 90 m cells. */
@@ -61,7 +50,7 @@ export const REACH_M = 1500;
  * How far from the point a point on land looks for the water it connects through. A point with
  * none that near is too far inland to be an observer on the shore (the band reaches 1,100 m), and
  * is not placed; Peter's decision, 2026-11-30: twelve months held 20 such points, in Seattle,
- * Tacoma and Everett, which the second rule had put at the nearest shore 1.2 to 2 km off.
+ * Tacoma and Everett.
  */
 export const SNAP_M = 1100;
 /** Distance from land is measured to here; farther is "open", all alike. */
@@ -77,8 +66,6 @@ export const LAND_STEP_M = 200;
 export type Seaward = {
     /** The animals' position: the centre of a water cell. */
     at: LonLat,
-    /** 'band': chosen among the cells 700 to 1,100 m out. 'fallback': none was there. */
-    how: 'band' | 'fallback',
     /** Metres from the reported point to `at`. */
     distanceM: number,
     /** Metres from `at` to the nearest land cell, up to LAND_CAP_M. */
@@ -144,7 +131,8 @@ export function seawardOf(grid: WaterGrid, lon: number, lat: number): Seaward | 
         return Math.hypot((c0 + c + 0.5 - col0) * mx, (r0 + r + 0.5 - row0) * my);
     };
 
-    // The water the point stands in, or the nearest within SNAP_M when it is on land.
+    // The water the point stands in, or the nearest within SNAP_M when it is on land, and the water within
+    // two cells of it: the swim starts from all of them.
     const pc = colP - c0, pr = rowP - r0;
     let anchor = -1;
     if (water[pr * w + pc]) anchor = pr * w + pc;
@@ -156,20 +144,16 @@ export function seawardOf(grid: WaterGrid, lon: number, lat: number): Seaward | 
             // the cell's nearest point to the position, as sea-distance.ts measures a snap
             const nearC = Math.min(Math.max(col0, c0 + c), c0 + c + 1), nearR = Math.min(Math.max(row0, r0 + r), r0 + r + 1);
             const metres = Math.hypot((nearC - col0) * mx, (nearR - row0) * my);
-            // ties go to the more northern, then the more western cell, by scan order
             if (metres < best) { best = metres; anchor = r * w + c; }
         }
         if (anchor < 0) return null;
     }
-
-    // Swim from the anchor: the cells reached by a path through water no longer than REACH_M. A distance in a
-    // straight line would let the search go round a headland and reach water on its far side (Echo Bay on
-    // Sucia Island), which is not water an observer standing on this shore looks at. Moves are to the eight
-    // neighbours, a diagonal one only where both cells beside it are water too, so the path never squeezes
-    // through a corner where two land cells touch.
     const swum = new Float64Array(w * h).fill(Infinity);
-    const heap: [number, number][] = [[0, anchor]];
-    swum[anchor] = 0;
+    const origin = new Int32Array(w * h).fill(-1); // the starting cell each cell was reached from
+    const heap: [number, number][] = [];
+    const ac = anchor % w, ar = (anchor - ac) / w;
+    for (let r = Math.max(0, ar - START_CELLS); r <= Math.min(h - 1, ar + START_CELLS); r++) for (let c = Math.max(0, ac - START_CELLS); c <= Math.min(w - 1, ac + START_CELLS); c++)
+        if (water[r * w + c]) { swum[r * w + c] = 0; origin[r * w + c] = r * w + c; heap.push([0, r * w + c]); }
     const settle = () => { // pop the smallest, by a binary heap
         const top = heap[0]!, last = heap.pop()!;
         if (heap.length > 0) {
@@ -184,6 +168,7 @@ export function seawardOf(grid: WaterGrid, lon: number, lat: number): Seaward | 
         }
         return top;
     };
+    // Swim: moves to the eight neighbours, a diagonal one only where both cells beside it are water too.
     while (heap.length > 0) {
         const [dist, id] = settle();
         if (dist > swum[id]!) continue;
@@ -197,19 +182,20 @@ export function seawardOf(grid: WaterGrid, lon: number, lat: number): Seaward | 
             const nid = nr * w + nc;
             if (through > REACH_M || through >= swum[nid]!) continue;
             swum[nid] = through;
+            origin[nid] = origin[id]!;
             heap.push([through, nid]);
             for (let i = heap.length - 1; i > 0;) { const p = (i - 1) >> 1; if (heap[p]![0] <= heap[i]![0]) break; [heap[p], heap[i]] = [heap[i]!, heap[p]!]; i = p; }
         }
     }
-    const reached = swum.map(d => d < Infinity ? 1 : 0);
 
-    // the longest unbroken run of land, in metres, on the straight line between two points in window cells
-    const landOnLine = (c1: number, r1: number, c2: number, r2: number) => {
-        const steps = Math.max(1, Math.ceil(Math.hypot(c2 - c1, r2 - r1) * 2)); let run = 0, best = 0;
+    // the longest unbroken run of land, in metres, on the straight line between two points in window cells; with
+    // `fromPoint`, the walk across land from a point on land to the first water does not count
+    const landOnLine = (c1: number, r1: number, c2: number, r2: number, fromPoint = false) => {
+        const steps = Math.max(1, Math.ceil(Math.hypot(c2 - c1, r2 - r1) * 2)); let run = 0, best = 0, wet = !fromPoint;
         const stepM = Math.hypot((c2 - c1) * mx, (r2 - r1) * my) / steps;
         for (let i = 0; i <= steps; i++) {
             const c = Math.floor(c1 + (c2 - c1) * i / steps), r = Math.floor(r1 + (r2 - r1) * i / steps);
-            if (water[r * w + c]) run = 0; else { run += stepM; best = Math.max(best, run); }
+            if (water[r * w + c]) { run = 0; wet = true; } else if (wet) { run += stepM; best = Math.max(best, run); }
         }
         return best;
     };
@@ -217,39 +203,26 @@ export function seawardOf(grid: WaterGrid, lon: number, lat: number): Seaward | 
     type Cell = {id: number, metres: number, landM: number};
     const cells: Cell[] = [];
     for (let id = 0; id < w * h; id++) {
-        if (!reached[id]) continue;
+        if (swum[id] === Infinity) continue;
         const c = id % w, r = (id - c) / w;
         const metres = metresFrom(c, r);
-        // a cell the swim reaches only by a long way round (a path much longer than the line to it) is on the other side of a headland
-        if (swum[id]! > DETOUR * metres + DETOUR_SLACK_M) continue;
-        // nor one with a stretch of land on the line from the point's water to it: the animals would be behind an islet or a spit
-        if (landOnLine(anchor % w + 0.5, (anchor - anchor % w) / w + 0.5, c + 0.5, r + 0.5) > MAX_LAND_ON_LINE_M) continue;
+        if (metres < BAND_M[0] || metres > BAND_M[1]) continue;
+        const o = origin[id]!;
+        if (landOnLine(o % w + 0.5, (o - o % w) / w + 0.5, c + 0.5, r + 0.5) > MAX_LAND_ON_LINE_M) continue;
+        // nor land between the point itself and the cell, whichever start the swim came from
+        if (landOnLine(col0 - c0, row0 - r0, c + 0.5, r + 0.5, true) > MAX_LAND_ON_LINE_M) continue;
         cells.push({id, metres, landM: Math.min(Math.sqrt(toLand[id]!), LAND_CAP_M)});
     }
+    if (cells.length === 0) return null;
     // Farthest from land; then nearer 900 m; then the northern (smaller id, since rows run north to south), then the western.
     const farness = (cell: Cell) => Math.floor(cell.landM / LAND_STEP_M);
     const better = (a: Cell, b: Cell) =>
         farness(a) !== farness(b) ? farness(a) > farness(b)
         : Math.abs(a.metres - SEAWARD_M) !== Math.abs(b.metres - SEAWARD_M) ? Math.abs(a.metres - SEAWARD_M) < Math.abs(b.metres - SEAWARD_M)
         : a.id < b.id;
-    const pick = (pool: Cell[]) => pool.reduce((best, cell) => better(cell, best) ? cell : best);
-
-    let how: 'band' | 'fallback' = 'band';
-    let pool = cells.filter(cell => cell.metres >= BAND_M[0] && cell.metres <= BAND_M[1]);
-    if (pool.length === 0) {
-        // No cell in the band: of the cells fit to hold the animals at all (MIN_PLACED_M from the point, MIN_LAND_M from land),
-        // the one nearest 900 m, which is the farthest from the point there is.
-        how = 'fallback';
-        const fit = cells.filter(cell => cell.metres >= MIN_PLACED_M && cell.landM >= MIN_LAND_M);
-        if (fit.length === 0) return null;
-        const nearest = Math.min(...fit.map(cell => Math.abs(cell.metres - SEAWARD_M)));
-        pool = fit.filter(cell => Math.abs(cell.metres - SEAWARD_M) === nearest);
-    }
-    const chosen = pick(pool);
-    // Not placed where the best there is is no better than the point: a cell the sea reaches only by a corner
-    // (a marina, a waterfront: Port Townsend) is a metre away, and a channel or creek whose every cell is
-    // within MIN_LAND_M of a bank has no open water to put the animals in, only its inland end (False Creek).
-    if (chosen.metres < MIN_PLACED_M || chosen.landM < MIN_LAND_M) return null;
+    const chosen = cells.reduce((best, cell) => better(cell, best) ? cell : best);
+    // A channel or creek whose every cell is within MIN_LAND_M of a bank has no open water to put the animals in, only its inland end.
+    if (chosen.landM < MIN_LAND_M) return null;
     const c = chosen.id % w, r = (chosen.id - c) / w;
-    return {at: [grid.lonOf(c0 + c), grid.latOf(r0 + r)], how, distanceM: chosen.metres, landM: chosen.landM};
+    return {at: [grid.lonOf(c0 + c), grid.latOf(r0 + r)], distanceM: chosen.metres, landM: chosen.landM};
 }

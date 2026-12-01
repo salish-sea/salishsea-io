@@ -155,7 +155,8 @@ const COLUMNS: readonly {name: string, type: string, from: (source: Source) => s
     {name: 'doc', type: 'VARCHAR', from: () => 'occurrence_doc(o, p.place, p.landmark, p.accuracy_floor, ' + PLACED + ', ' + OBSERVED_FROM + ')'},
     {name: 'source', type: 'VARCHAR', from: source => `'${source}'`},
     // Which case of the rule gave a Maplify occurrence its accuracy (uncertainty-floor.ts's
-    // AccuracyBasis); null for every other source. The archive reads it to explain the value.
+    // AccuracyBasis) or, for an iNaturalist cetacean the rule placed seaward, `near-shore-seaward`; null
+    // for every other occurrence. The archive reads it to explain the value.
     {name: 'accuracy_basis', type: 'VARCHAR', from: () => 'p.accuracy_basis'},
     {name: 'identifiers', type: 'VARCHAR[]', from: () => 'o.identifiers'},
     {name: 'location', type: 'STRUCT(lat DOUBLE, lon DOUBLE)', from: () => `coalesce(${PLACED}, o.location)`},
@@ -188,8 +189,6 @@ const insertArm = (source: Source) =>
 async function writePlaces(conn: DuckDBConnection, source: Source, regions: WaterRegions | null,
     landmarks: Landmarks | null, waterGrid: WaterGrid | null): Promise<void> {
     const appender = await conn.createAppender('occurrence_place', 'main', 'memory');
-    // where the animals may be placed: in a named water region; with no regions loaded, nowhere (uncertainty-floor.ts)
-    const placeableAt = regions ? ([lon, lat]: LonLat) => regions.regionAt(lon, lat) !== null : null;
     try {
         // what each arm's view says about the point besides where it is: whether an iNaturalist
         // observation is of a cetacean; who placed a Maplify point, or null if no collection (read as the public's)
@@ -204,11 +203,11 @@ async function writePlaces(conn: DuckDBConnection, source: Source, regions: Wate
                 const stated = source === 'inaturalist' ? other : null, cetacean = source === 'maplify' ? other : null;
                 let accuracy: {metres: number, basis: AccuracyBasis | null, placedAt?: LonLat} | null = null;
                 if (source === 'inaturalist' && waterGrid !== null && value === true) {
-                    const floor = inaturalistCetaceanFloor(waterGrid, lon, lat, stated as number | null, placeableAt);
+                    const floor = inaturalistCetaceanFloor(waterGrid, lon, lat, stated as number | null);
                     // a moved occurrence says so, as a Maplify one does (accuracy_basis)
                     if (floor !== null) accuracy = {metres: floor.metres, basis: floor.placedAt ? 'near-shore-seaward' : null, ...(floor.placedAt && {placedAt: floor.placedAt})};
                 } else if (source === 'maplify') {
-                    accuracy = maplifyUncertainty(value as Placement | null, waterGrid, lon, lat, cetacean === true ? placeableAt : null);
+                    accuracy = maplifyUncertainty(value as Placement | null, waterGrid, lon, lat, cetacean === true);
                 }
                 // the place is the animals': where the rule put them, else the reported point
                 const [animalsLon, animalsLat] = accuracy?.placedAt ?? [lon, lat];
