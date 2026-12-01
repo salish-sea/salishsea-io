@@ -31,4 +31,11 @@ describe('the gold files', () => {
             if (h.startsWith('other:')) expect(slugs.has(h.slice(6).toLowerCase().replace(/ /g, '-')), `row ${r.row}: ${h}`).toBe(false);
         }
     });
+
+    test('an unclear row names no hydrophone and says why', () => {
+        for (const r of loadHeard()) if (r.known_by === 'unclear') {
+            expect(r.hydrophones, `row ${r.row}`).toEqual([]);
+            expect(r.notes, `row ${r.row}`).toBeTruthy();
+        }
+    });
 });

@@ -33,7 +33,7 @@ export type GoldRow = {
     places: string[];
     identifier_named: boolean;
     later_edit: boolean;
-    known_by: 'heard' | 'seen-and-heard' | 'not-heard';
+    known_by: 'heard' | 'seen-and-heard' | 'not-heard' | 'unclear';
     hydrophones: string[];
     own_position: boolean;
     notes: string | null;
@@ -47,9 +47,9 @@ export function loadGold(): GoldRow[] {
     return JSON.parse(readFileSync(GOLD_PATH, 'utf8'));
 }
 
-export const KNOWN_BY = ['heard', 'seen-and-heard', 'not-heard'] as const;
+export const KNOWN_BY = ['heard', 'seen-and-heard', 'not-heard', 'unclear'] as const;
 
-/** How a report says the animals were known: the three labels, with the row they belong to. */
+/** How a report says the animals were known: the three labels, with the row they belong to. A row whose `known_by` is `unclear` is not scored. */
 export type KnownByLabels = {
     row: number;
     known_by: (typeof KNOWN_BY)[number];
