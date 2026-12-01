@@ -8,8 +8,8 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { waterRegions, type RegionList, type WaterRegions } from '../read-path/water-regions.ts';
 // @ts-expect-error the demo is plain JavaScript, with no declarations
-import { loadPlaces } from '../../tools/facebook-demo/places.mjs';
-import type { Read } from './staff-points-score.ts';
+import { loadLists } from '../../tools/facebook-demo/places.mjs';
+import { placeFinder, type Found } from '../../src/place-reader.ts';
 
 const CACHE = new URL('../../node_modules/.cache/place-lists/', import.meta.url);
 
@@ -30,8 +30,9 @@ export async function cachedFetch(url: string): Promise<{ok: boolean, status: nu
 }
 
 /** The place finder (src/place-reader.ts), with the lists the Facebook demo's loader reads. */
-export async function loadFinder(): Promise<(text: string) => Read[]> {
-    return loadPlaces(cachedFetch);
+export async function loadFinder(): Promise<(text: string) => Found[]> {
+    const [places, abbreviations, routes] = await loadLists(cachedFetch);
+    return placeFinder(places, abbreviations, routes);
 }
 
 /** The basemap's water regions. */

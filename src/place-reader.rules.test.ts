@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { isCredit, placeFinder, withinOneEdit, type FinderPlace } from './place-reader.ts';
+import { creditSpans, placeFinder, withinOneEdit, type FinderPlace } from './place-reader.ts';
 
 const at = (lon: number, lat: number, zoom = 11) => (name: string, kind: string): FinderPlace => ({name, kind, lon, lat, zoom, otherNames: []});
 
@@ -123,11 +123,24 @@ describe('placeFinder', () => {
         expect(names('T65As northbound (ID Marla Smith, Susan John)')).toEqual([]);
         expect(names('Southbound off Smith Island (Marla Smith)')).toEqual(['Smith Island']);
         expect(names('Biggs milling (Detwiller Point)')).toEqual(['Detwiller Point']);
+        // With the real lists this reads as Boston Harbor and Marina Island, a misreading older than the credit rule.
         expect(names('Orcas (north of Boston Harbor Marina but on that shore)')).toEqual(['Boston Harbor Marina?']);
+        // an organisation's or a kind word in one credit doesn't make the others places
+        expect(names('NB (Marla Smith, Sound Action)')).toEqual([]);
+        expect(names('NB (Jan-John West)')).toEqual([]);
+        // a place in parentheses, as a commenter writes it, is still found
+        expect(names('Orcas heading south (Smith Island)')).toEqual(['Smith Island']);
+        expect(names('Orcas (off Camano) southbound')).toEqual(['Camano Island']);
+        const withAbbreviation = placeFinder([place('Edmonds', 'city'), place('Hood Canal', 'water'), place('Point No Point', 'point')],
+            [{abbreviation: 'PNP', place: 'Point No Point', terminal: false}]);
+        expect(withAbbreviation('Orcas heading south (Edmonds) and (Hood Canal) and (PNP)').map(p => p.name)).toEqual(['Edmonds', 'Hood Canal', 'Point No Point']);
         // square brackets are a place staff gloss, not a credit
         expect(names('Tillicum Beach [Camano] heading south')).toEqual(['Tillicum Beach?', 'Camano Island']);
-        expect(isCredit('Marla Smith, Yvonne Welty')).toBe(true);
-        expect(isCredit('viewing from southside')).toBe(false);
+        const credits = (t: string) => creditSpans(t).map(([a, b]) => t.slice(a, b));
+        expect(credits('SB (Marla Smith, Yvonne Welty) (ID later by ON) (relayed from Victoria Clipper V)'))
+            .toEqual(['Marla Smith', 'Yvonne Welty', 'ID later by ON', 'relayed from Victoria Clipper V']);
+        expect(credits('cut off (ID Marla Smith')).toEqual(['ID Marla Smith']);
+        expect(credits('T46s (-D) (viewing from southside) (Whidbey side) (in Edmonds)')).toEqual([]);
     });
 
     test('a mention elsewhere in the text, and names across a full stop, are each their own', () => {

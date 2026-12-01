@@ -68,8 +68,14 @@ export function readAbbreviations(path = new URL('../../data/abbreviations.tsv',
     .map((r) => ({ abbreviation: r[at('abbreviation')], place: r[at('place')], terminal: r[at('kind')] === 'ferry terminal' }));
 }
 
-/** Loads the lists and returns a function from a text to the places it names. */
+/** Loads the demo's place finder: a function from a text to the places it names, as the demo stores them. */
 export async function loadPlaces(fetchImpl = fetch) {
+  const find = placeFinder(...await loadLists(fetchImpl));
+  return (text) => asBefore(find(text));
+}
+
+/** Loads the lists the finder reads: the places, the confirmed abbreviations and the ferry routes. */
+export async function loadLists(fetchImpl = fetch) {
   const get = async (url) => {
     const res = await fetchImpl(url);
     if (!res.ok) throw new Error(`${url}: ${res.status}`);
@@ -80,8 +86,7 @@ export async function loadPlaces(fetchImpl = fetch) {
   const style = JSON.parse(readFileSync(new URL('../../src/basemap-style.json', import.meta.url), 'utf8'));
   const parksUrl = style.metadata?.['salishsea:places']?.parks;
   const parks = parksUrl ? readParks(await get(parksUrl)) : [];
-  const find = placeFinder([...lists.flatMap(readPlaces), ...readCommunities(), ...parks], readAbbreviations(), readFerryRoutes());
-  return (text) => asBefore(find(text));
+  return [[...lists.flatMap(readPlaces), ...readCommunities(), ...parks], readAbbreviations(), readFerryRoutes()];
 }
 
 /**
@@ -89,7 +94,8 @@ export async function loadPlaces(fetchImpl = fetch) {
  * unknown ones, without where they are in the text or the other places of their name. Known names
  * used to come in the order the finder happened to find them and now come in text order, so where
  * a row names two known places, a server started with this code reads that row as changed and
- * clears the marks on it (rereadAll in store.mjs).
+ * clears the marks on it (rereadAll in store.mjs). So does every row whose credits were read as
+ * places and no longer are.
  */
 export function asBefore(found) {
   return found.sort((a, b) => !!a.unknown - !!b.unknown).map(({ spans, places, ...rest }) => rest);

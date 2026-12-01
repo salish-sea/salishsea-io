@@ -168,21 +168,21 @@ describe('finding places in sighting text', () => {
  * and 5 km, the first place being the first the text mentions. A water is measured to its
  * outline's edge, anything else to its listed point. Observers' names in parentheses are not
  * read as places; before they were, 1,159 reports were more than 20 km off, 991 of them for that.
- * Most of the 145 left are a namesake far away (Sandy Point) or an ordinary word read as a place
+ * Most of the 142 left are a namesake far away (Sandy Point) or an ordinary word read as a place
  * ("Young humpback", "Current direction").
  */
 const STAFF_TODAY = {
-    placed: 1778,
-    farOver20Km: 145,
+    placed: 1774,
+    farOver20Km: 142,
     byKind: [
-        {kind: 'water', reports: 542, medianKm: 0.3, within1: 0.61, within5: 0.88},
+        {kind: 'water', reports: 543, medianKm: 0.3, within1: 0.6, within5: 0.88},
         {kind: 'point', reports: 342, medianKm: 1.9, within1: 0.24, within5: 0.81},
-        {kind: 'island', reports: 292, medianKm: 6.4, within1: 0.02, within5: 0.42},
+        {kind: 'island', reports: 285, medianKm: 6.2, within1: 0.02, within5: 0.43},
         {kind: 'ferry_terminal', reports: 139, medianKm: 4.2, within1: 0.15, within5: 0.6},
         {kind: 'town', reports: 128, medianKm: 6.7, within1: 0.06, within5: 0.38},
         {kind: 'community', reports: 120, medianKm: 2.1, within1: 0.23, within5: 0.82},
         {kind: 'park', reports: 93, medianKm: 2.5, within1: 0.25, within5: 0.74},
-        {kind: 'village', reports: 39, medianKm: 3.2, within1: 0.15, within5: 0.59},
+        {kind: 'village', reports: 41, medianKm: 3.5, within1: 0.15, within5: 0.56},
         {kind: 'city', reports: 38, medianKm: 7.3, within1: 0.03, within5: 0.29},
         {kind: 'nature_reserve', reports: 28, medianKm: 2.6, within1: 0.04, within5: 0.82},
         {kind: 'ferry route', reports: 17, medianKm: 3.8, within1: 0.06, within5: 0.65},
@@ -274,4 +274,23 @@ describe('finding places in the drawn Orca Network reports', () => {
         const rows = loadStaffPoints().filter(r => r.drawn).map(r => ({id: r.maplify_id, text: r.text, places: r.places!}));
         expect(scoreLabels(await loadFinder(), rows)).toEqual(DRAWN_TODAY);
     }, 60_000);
+});
+
+describe('where the finder says each place is mentioned', () => {
+    test('on every fixture text, each mention is in the text, in order, and no two places share text', async () => {
+        const find = await loadFinder();
+        const texts = [...loadGold().map(r => r.text), ...loadStaffPoints().map(r => r.text)];
+        const bad: string[] = [];
+        for (const text of texts) {
+            const all = find(text).flatMap(p => p.spans.map(s => ({p: p.name, s})));
+            for (const {p, s: [a, b]} of all)
+                if (!(0 <= a && a < b && b <= text.length)) bad.push(`${p} [${a}, ${b}) outside: ${text}`);
+            all.sort((x, y) => x.s[0] - y.s[0]);
+            for (let i = 1; i < all.length; i++)
+                if (all[i]!.s[0] < all[i - 1]!.s[1]) bad.push(`${all[i - 1]!.p} and ${all[i]!.p} overlap: ${text}`);
+            const names = find(text).filter(p => !p.unknown).map(p => p.places?.[0]);
+            if (new Set(names).size !== names.length) bad.push(`a place twice: ${text}`);
+        }
+        expect(bad).toEqual([]);
+    }, 120_000);
 });

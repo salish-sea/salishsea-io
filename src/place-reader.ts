@@ -128,6 +128,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     return names.size === 1 ? near[0]! : null;
   };
 
+  // A whole listed name, as a credit is not: "(Edmonds)", "(Hood Canal)" are places.
+  const fullNames = new Set(places.flatMap((p) => [p.name, ...p.otherNames].map(words)));
+  const isListedName = (s: string) => fullNames.has(words(s));
+  const isAbbreviation = (s: string) => abbreviations.some((a) => /\p{Ll}/u.test(a.abbreviation) ? words(a.abbreviation) === words(s) : a.abbreviation === s.trim());
+
   return (text: string): Found[] => {
     const placed = (i: number) => /\p{Lu}/u.test(text[i] ?? '') && PLACING.test(text.slice(Math.max(0, i - 40), i));
     // Whether a listed name at this point of the text counts: a community's only where placed,
@@ -143,7 +148,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     for (const o of ORGANISATIONS)
       for (const m of text.matchAll(new RegExp(`(?<![\\p{L}])${escape(o)}(?![\\p{L}])`, 'giu'))) taken.push(span(m));
     // Nor is an observer's name in the credits: "(Marla Smith)" is not Smith Island.
-    for (const m of text.matchAll(/\(([^()]*)\)/g)) if (isCredit(m[1]!)) taken.push(span(m));
+    taken.push(...creditSpans(text, isListedName, isAbbreviation).filter(([a, b]) => !overlaps(a, b)));
     const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Found =>
       ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra, spans: [...spans], places: where });
     // "Kingston ferry" is the boat on the Edmonds–Kingston route, so somewhere along that
@@ -175,6 +180,8 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     for (const { abbreviation, place, terminal } of abbreviations) {
       const where = byName.get(words(place));
       // A terminal's code means the terminal, not the town or island of its name.
+      // An entry is one name, so a later plain "Orcas Island" adds its span to the terminal's entry
+      // found here; `places` holds both, and which the text means is salish-i1a.3.6's to choose.
       const p = terminal ? where?.find((x) => x.kind === 'ferry_terminal') : where?.[0];
       if (!p) continue;
       const flags = /\p{Ll}/u.test(abbreviation) ? 'giu' : 'gu';
@@ -253,8 +260,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       const where = byName.get(key)!;
       // A name shown as unknown where it wasn't placed is known once a later mention places it.
       const had = found.findIndex((f) => f.key === key);
+      // The same place under another of its names ("Maury" in "Maury side" after "Maury Island").
+      const same = found.find((f) => f.places?.[0] === where[0]);
       if (had >= 0 && found[had]!.unknown) found[had] = { key, ...known(where[0]!, where, [...found[had]!.spans, ...spans]) };
       else if (had >= 0) mention(found[had]!, spans);
+      else if (same) mention(same, spans);
       else found.push({ key, ...known(where[0]!, where, spans) });
     }
     // In the order the text first mentions them, each with its mentions in text order.
@@ -303,15 +313,38 @@ export function withinOneEdit(a: string, b: string): boolean {
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }
 
-// Whether what a report has in parentheses is its credits: who saw, relayed or identified the
-// animals ("Marla Smith, Yvonne Welty", "ID Bart Rulon", "relayed by John Storbeck"). Nearly all
-// of Orca Network's reports end so. A place is sometimes in parentheses too, but then with a word
-// that places it or a word for a kind of place: "(Detwiller Point)", "(north of Boston Harbor
-// Marina but on that shore)". Square brackets are not credits: staff gloss a place in them,
-// "Tillicum Beach [Camano]".
-const PLACING_INSIDE = /(?:^|[^\p{L}])(?:off|near|at|from|past|toward|towards|between|across|around|north|south|east|west|inside|outside)(?![\p{L}])/iu;
-const KIND_INSIDE = new RegExp(`(?<![\\p{L}])(?:${KINDS})(?![\\p{L}])`, 'iu');
-export const isCredit = (inner: string) => /\p{L}/u.test(inner) && !PLACING_INSIDE.test(inner) && !KIND_INSIDE.test(inner);
+// The credits in a report's parentheses: who saw, relayed or identified the animals ("Marla Smith,
+// Yvonne Welty", "ID Bart Rulon", "relayed by John Storbeck"). Nearly all of Orca Network's reports
+// end so, but a commenter on Facebook puts places in parentheses too: "(Edmonds)", "(in Edmonds)",
+// "(Whidbey side)". So each item between commas is judged on its own, and taken only when, after
+// the words that say what the person did, it is shaped like a name: capitalised words, as a person
+// or a boat is written. A whole listed name ("Hood Canal", "Detwiller Point") or a confirmed
+// abbreviation ("PNP") is a place, not a credit. Square brackets are left alone: staff gloss a
+// place in them, "Tillicum Beach [Camano]". A parenthesis a cut-off text leaves open counts.
+const CREDIT_WORDS = new Set(['id', 'ids', 'idd', 'ided', 'identified', 'identification', 'relayed', 'reported', 'report', 'reports',
+  'photo', 'photos', 'video', 'videos', 'pic', 'pics', 'via', 'per', 'by', 'from', 'courtesy', 'thanks', 'thank', 'you', 'edit',
+  'edited', 'later', 'with', 'w', 'and']);
+const NAME = /^(?:\p{Lu}[\p{L}\p{M}'’.-]*|(?:van|von|de|del|der|da|la|le|st)\.?)(?:[ \t]+(?:\p{Lu}[\p{L}\p{M}'’.-]*|(?:van|von|de|del|der|da|la|le)))*$/u;
+
+const LEAD = /^([\p{L}']+)[:.]?(?:[ \t]+|$)/u;
+
+export function creditSpans(text: string, isListedName: (s: string) => boolean = () => false,
+  isAbbreviation: (s: string) => boolean = () => false): [number, number][] {
+  const out: [number, number][] = [];
+  for (const m of text.matchAll(/\(([^()]*)(?:\)|$)/g)) {
+    const inner = m[1]!, base = m.index! + 1;
+    for (const item of inner.matchAll(/[^,;&/]+/g)) {
+      const raw = item[0];
+      const lead = raw.length - raw.trimStart().length;
+      let rest = raw.trim();
+      // the words that say what the person did, before their name: "ID later by", "relayed from"
+      for (let w = LEAD.exec(rest); w && CREDIT_WORDS.has(w[1]!.toLowerCase()); w = LEAD.exec(rest)) rest = rest.slice(w[0].length);
+      if (!rest || rest.split(/[ \t]+/).length > 5 || !NAME.test(rest) || isListedName(rest) || isAbbreviation(rest)) continue;
+      out.push([base + item.index! + lead, base + item.index! + raw.trimEnd().length]);
+    }
+  }
+  return out;
+}
 
 // Where a match starts and ends in the text it was found in.
 const span = (m: RegExpMatchArray): [number, number] => [m.index!, m.index! + m[0].length];
