@@ -1,0 +1,354 @@
+/**
+ * Finds the places a sighting's text names, from the lists of places it is given: the basemap's
+ * place lists (src/places.ts), small communities and shore parks, confirmed abbreviations and
+ * ferry routes (salish-quqf.8). It reads no files, so the build, the browser and the Facebook demo
+ * can share it; their loaders read the lists and pass them in.
+ *
+ * Moved here from the Facebook demo (tools/facebook-demo/places.mjs), and changed since one scored
+ * step at a time; src/place-finder.test.ts records how it scores, and src/place-finder.rules.test.ts
+ * tests its rules.
+ */
+
+import { placeHref, type Place } from './places.ts';
+
+/** A place the finder can find: a listed place, or a small community or a shore park. */
+export type FinderPlace = Place & {
+    /** A small community from GNIS (decision 119): found only after a word that places something. */
+    community?: boolean,
+    /** A shore park (decision 119), with the short forms of its name reporters use. */
+    park?: boolean,
+    shortNames?: string[],
+};
+
+/** A place abbreviation a person has confirmed (data/abbreviations.tsv). */
+export type Abbreviation = {abbreviation: string, place: string, terminal: boolean};
+
+/** A ferry route reporters name by one of its terminals (data/ferry-routes.tsv). */
+export type FerryRoute = {name: string, route: string, terminals: string[]};
+
+/** A place the text names: a listed one with its position, a ferry route, or a name no list holds. */
+export type Found = {
+    name: string,
+    kind?: string,
+    lon?: number,
+    lat?: number,
+    href?: string,
+    /** How many listed places have this name. */
+    alike?: number,
+    route?: string,
+    line?: [number, number][],
+    abbreviation?: string,
+    /** How the text spelled a name it read as a listed one ("Elliot Bay"). */
+    written?: string,
+    unknown?: true,
+    /** Where the text mentions it, as [start, end) offsets, in text order. */
+    spans: [number, number][],
+    /**
+     * Every listed place of the name, the first of which gives `kind`, `lon` and `lat`: two Stuart
+     * Islands, or Orcas Island the island and the ferry terminal. Which the text means is not chosen
+     * here (salish-i1a.3.6).
+     */
+    places?: readonly FinderPlace[],
+};
+
+// Words a sighting uses for something else: "Orcas" is the whales far more often than Orcas Island.
+// Words that are left when "Island" or "Passage" is dropped but that a report uses as words:
+// "from Boston Harbor" is not Harbor Island, "East of mid" is not East Passage.
+const COMMON_WORDS = new Set(['harbor', 'harbour', 'sea', 'east', 'west', 'north', 'south', 'mid', 'middle', 'main', 'long', 'big', 'little',
+  'sand', 'rock', 'center', 'centre', 'port', 'bay', 'point', 'head', 'river', 'lake', 'deer', 'bird', 'seal', 'orca', 'whale', 'sunset', 'twin', 'false']);
+
+// Organisations whose names hold place-like words: "Puget Sound Express" is a whale-watching
+// company (and a ferry terminal in OpenStreetMap), "Pacific Whale Watch Association" is not Pacific.
+const ORGANISATIONS = ['Puget Sound Express', 'Pacific Whale Watch Association', 'Orca Network', 'Orca Behavior Institute', 'Center for Whale Research', 'Sound Action', 'Puget Sound Whale Watchers', 'Island Adventures', 'San Juan Safaris'];
+
+const NOT_PLACES = new Set(['orca', 'orcas', 'whale', 'whales', 'humpback', 'humpbacks', 'gray', 'grey', 'minke', 'transient', 'transients', 'resident', 'residents']);
+
+const words = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+// The generic words a park's name leaves when shortened, which are no park's short name: "Marine"
+// for Marine Park would be "of Marine Mammals".
+const PARK_WORDS = new Set(['state', 'county', 'beach', 'waterfront', 'marine', 'overlook', 'memorial', 'regional', 'city', 'park']);
+
+/** A function from a text to the places it names, from the places, abbreviations and ferry routes given. */
+export function placeFinder(places: readonly FinderPlace[], abbreviations: readonly Abbreviation[] = [], ferryRoutes: readonly FerryRoute[] = []): (text: string) => Found[] {
+  const byName = new Map<string, FinderPlace[]>();
+  for (const p of places) {
+    for (const name of [p.name, ...p.otherNames]) {
+      // Reporters drop the generic word: "Camano" for Camano Island, "Saratoga" for Saratoga Passage.
+      // Only from a place's own name, never a ferry terminal's (its other names include whole
+      // island names: "San Juan Island"), and never when what is left is an ordinary word.
+      const short = name === p.name && p.kind !== 'ferry_terminal' ? /^(.+) (island|passage)$/i.exec(name)?.[1] : null;
+      for (const key of [words(name), short && !COMMON_WORDS.has(words(short)) && words(short)]) {
+        if (!key || NOT_PLACES.has(key)) continue;
+        const list = byName.get(key) ?? [];
+        if (!list.includes(p)) list.push(p);
+        byName.set(key, list);
+      }
+    }
+  }
+  // A park's short forms ("stamm", "constellation"), where no listed place already has the name.
+  const shortKeys = new Set<string>();
+  // "Alki" is Alki Point's, though only islands' and passages' short names are found: a park may not take it.
+  const stems = new Set(places.filter((p) => !p.park).map((p) => words(p.name).split(' ').slice(0, -1).join(' ')).filter(Boolean));
+  for (const p of places.filter((p) => p.park))
+    for (const n of p.shortNames ?? []) {
+      const key = words(n);
+      if (NOT_PLACES.has(key) || COMMON_WORDS.has(key) || PARK_WORDS.has(key) || DIRECTION_WORDS.has(key) || stems.has(key) || (byName.has(key) && !shortKeys.has(key))) continue;
+      const list = byName.get(key) ?? [];
+      if (!list.includes(p)) list.push(p);
+      byName.set(key, list);
+      shortKeys.add(key);
+    }
+  // Each name's places, those it is the name of before those that only list it, and a terminal
+  // last: "San Juan Island" is the island before Friday Harbor's terminal, which lists the island
+  // among its other names, and "Orcas Island" the island before its terminal.
+  for (const [key, list] of byName) {
+    const rank = (p: FinderPlace) => (key === words(p.name) || key === words(p.name).replace(/ (?:island|passage)$/, '') || shortKeys.has(key) ? 0 : 2)
+      + (p.kind === 'ferry_terminal' ? 1 : 0);
+    list.sort((a, b) => rank(a) - rank(b));
+  }
+  const keys = [...byName.keys()].sort((a, b) => b.length - a.length);
+  const parkName = (key: string) => !shortKeys.has(key) && !!byName.get(key)?.every((p) => p.park);
+  // A ferry route as a line between its terminals, found among the places listed as ferry terminals.
+  const terminal = (name: string) => places.find((p) => p.kind === 'ferry_terminal' && p.name === name);
+  const routes = ferryRoutes.map((f) => ({ ...f, ends: f.terminals.map(terminal) }))
+    .filter((f): f is FerryRoute & {ends: FinderPlace[]} => f.ends.length >= 2 && f.ends.every(Boolean));
+
+  // A listed name that an unknown one is a spelling of: the same word for a kind of place
+  // ("Pt" is "Point"), and the words before it the same but for one letter added, dropped,
+  // changed or swapped, in a name of five letters or more ("Harsteine Island", "Elliot Bay").
+  // Only when exactly one listed name is that close.
+  const byKind = new Map<string, FinderPlace[]>();
+  for (const p of places.filter((p) => / /.test(p.name) && !p.community && !p.park)) {
+    const k = kindWord(p.name);
+    (byKind.get(k) ?? byKind.set(k, []).get(k)!).push(p);
+  }
+  // A small community's name is often a person's ("Thanks Eldon!", "Victor saw them"), so it
+  // counts only when capitalised and after a word that places something: "toward Eglon", "at Richmond beach".
+  const community = (key: string) => !!byName.get(key)?.every((p) => p.community);
+  const spelledAlike = (written: string): FinderPlace | null => {
+    const kind = kindWord(written);
+    const rest = words(written).split(' ').slice(0, -1).join(' ');
+    const near = (byKind.get(kind) ?? []).filter((p) => {
+      const r = words(p.name).split(' ').slice(0, -1).join(' ');
+      return rest === r || (r.length >= 5 && withinOneEdit(rest, r));
+    });
+    const names = new Set(near.map((p) => p.name));
+    // the first of that name's places, in the order every name's places are ranked above
+    return names.size === 1 ? byName.get(words(near[0]!.name))?.[0] ?? near[0]! : null;
+  };
+
+  return (text: string): Found[] => {
+    const placed = (i: number) => /\p{Lu}/u.test(text[i] ?? '') && PLACING.test(text.slice(Math.max(0, i - 40), i));
+    // Whether a listed name at this point of the text counts: a community's only where placed,
+    // and so is a park's short form ("from Stamm").
+    const counts = (key: string, i: number) => !(community(key) || shortKeys.has(key)) || placed(i);
+    const hay = ` ${words(text)} `;
+    const found: (Found & {key: string})[] = [];
+    // A mention of a place already found adds to its spans.
+    const mention = (f: Found, spans: [number, number][]) => { f.spans.push(...spans); };
+    const taken: [number, number][] = []; // [start, end) of each mention already accounted for
+    const overlaps = (a: number, b: number) => taken.some(([s, e]) => a < e && s < b);
+    // An organisation's name is not a place; hide it first.
+    for (const o of ORGANISATIONS)
+      for (const m of text.matchAll(new RegExp(`(?<![\\p{L}])${escape(o)}(?![\\p{L}])`, 'giu'))) taken.push(span(m));
+    // An observer's name in the credits is not a place: "(Marla Smith)" is not Smith Island, nor
+    // "(Clinton Duckworth)" Clinton. Nearly all of Orca Network's reports end with their credits in
+    // parentheses, and a commenter on Facebook puts places there too: "(Whidbey)", "(off Camano)",
+    // "(Point No Point Lighthouse)". So nothing in parentheses is hidden as a whole. A one-word name
+    // found there is a person's when a capitalised word that is no place's name stands next to it,
+    // as a first name or a surname does. A group a cut-off text leaves open ends at the line.
+    const groups = [...text.matchAll(/\([^()\n]*(?:\)|(?=\n)|$)/g)].map(span);
+    const personWord = (w: string | undefined) => !!w && (/\p{Ll}/u.test(w) || /^\p{Lu}\.?$/u.test(w)) && !byName.has(words(w))
+      && !KIND_WORD.test(w) && !LEADING.has(w.toLowerCase());
+    const inCredits = (a: number, b: number) => {
+      const g = groups.find(([s, e]) => s < a && b <= e);
+      if (!g) return false;
+      const before = /(\p{Lu}[\p{L}\p{M}'’.]*)[ \t-]+$/u.exec(text.slice(g[0] + 1, a))?.[1];
+      const after = /^[ \t-]+(\p{Lu}[\p{L}\p{M}'’.]*)/u.exec(text.slice(b, g[1]))?.[1];
+      // initials before a surname, "(MC Spencer)", but not a direction after a place, "(Camano NB)"
+      const initials = !!before && /^\p{Lu}{2,3}$/u.test(before) && !COMPASS.test(before);
+      return personWord(before) || initials || personWord(after);
+    };
+    const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Found =>
+      ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra, spans: [...spans], places: [p, ...where.filter((x) => x !== p)] });
+    // "Kingston ferry" is the boat on the Edmonds–Kingston route, so somewhere along that
+    // crossing, not the town; "Kingston ferry terminal" or "dock" is the terminal itself.
+    for (const f of routes) {
+      const re = new RegExp(`(?<![\\p{L}])${escape(f.name)}[ \\t]+ferr(?:y|ies)(?![ \\t]+(?:terminal|dock)(?![\\p{L}]))(?![\\p{L}])`, 'giu');
+      const spans = [...text.matchAll(re)].map(span).filter(([a, b]) => !overlaps(a, b));
+      if (!spans.length) continue;
+      taken.push(...spans); // every mention, even of a route already found by its other terminal
+      const had = found.find((x) => x.route === f.route);
+      if (had) { mention(had, spans); continue; }
+      const lon = f.ends.reduce((a, e) => a + e.lon, 0) / f.ends.length, lat = f.ends.reduce((a, e) => a + e.lat, 0) / f.ends.length;
+      found.push({ key: `route:${f.route}`, name: `${f.route} ferry`, kind: 'ferry route', route: f.route, line: f.ends.map((e): [number, number] => [e.lon, e.lat]),
+        lon, lat, href: placeHref({ lon, lat, zoom: 11 }), alike: 1, spans: [...spans] });
+    }
+    // "Kingston Ferry Terminal" or "dock": the terminal, before it can look like an unknown name.
+    for (const t of places.filter((p) => p.kind === 'ferry_terminal')) {
+      const re = new RegExp(`(?<![\\p{L}])${escape(t.name)}[ \\t]+ferr(?:y|ies)[ \\t]+(?:terminal|dock)(?![\\p{L}])`, 'giu');
+      const spans = [...text.matchAll(re)].map(span).filter(([a, b]) => !overlaps(a, b));
+      if (!spans.length) continue;
+      taken.push(...spans);
+      const key = words(t.name);
+      const had = found.find((x) => x.key === key || x.places?.[0] === t);
+      if (had) mention(had, spans);
+      else found.push({ key, ...known(t, byName.get(key) ?? [t], spans) });
+    }
+    // A confirmed abbreviation, in capitals as written: "PNP" for Point No Point.
+    // A code in capitals must be written so ("LPZ"); one with lower case is a phrase, in any case ("the hook").
+    for (const { abbreviation, place, terminal } of abbreviations) {
+      const where = byName.get(words(place));
+      // A terminal's code means the terminal, not the town or island of its name.
+      // An entry is one name, so a later plain "Orcas Island" adds its span to the terminal's entry
+      // found here; `places` holds both, and which the text means is salish-i1a.3.6's to choose.
+      const p = terminal ? where?.find((x) => x.kind === 'ferry_terminal') : where?.[0];
+      if (!p) continue;
+      const flags = /\p{Ll}/u.test(abbreviation) ? 'giu' : 'gu';
+      const spans = [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escape(abbreviation)}(?![\\p{L}\\p{N}])`, flags))]
+        .map(span).filter(([a, b]) => !overlaps(a, b));
+      if (!spans.length) continue;
+      taken.push(...spans);
+      const had = found.find((x) => (x.key === words(place) && x.kind === p.kind) || x.places?.[0] === p);
+      if (had) mention(had, spans);
+      else found.push({ key: words(place), ...known(p, where!, spans, { abbreviation }) });
+    }
+    // A name the text gives that ends in a word for a kind of place ("Richmond Beach") but
+    // that the gazetteers lack is shown as unknown, not as a shorter name inside it ("Richmond").
+    for (const m of text.matchAll(NAMED_PLACE)) {
+      const name: string[] = m[0].replace(/\s+/g, ' ').split(' ');
+      // A known name at its end is the place, and the words before it are the sentence's:
+      // "Hugging Camano Island", "North Pender Island". The known names are found below.
+      const runAt = starts(m[0], name).map((o) => m.index + o);
+      if (name.some((_, i) => byName.has(words(name.slice(i).join(' '))) && counts(words(name.slice(i).join(' ')), runAt[i]!))) continue;
+      // Nor is it unknown when it begins with a whole known name of a kind of place and the
+      // rest only says where on it ("Dana Passage Mid Channel"); "Elliott Bay Marina" is another place.
+      if (name.some((_, i) => i >= 1 && i < name.length - 1 && KIND_WORD.test(name[i]!) && byName.has(words(name.slice(0, i + 1).join(' ')))
+        && name.slice(i + 1).every((w) => WHERE_ON.has(w.toLowerCase())))) continue;
+      if (overlaps(m.index, m.index + m[0].length)) continue; // a route or an abbreviation already found there
+      // The listed name it may be: with its first words in lower case before the run ("port
+      // Angeles harbor"), or a tail of the run after the sentence's words ("Hugging Camamo
+      // Island"), and written a little differently ("Alki Pt", "Elliot Bay"). The longest wins.
+      const before = text.slice(0, m.index).match(/(?:\p{L}+[ \t]+){1,2}$/u)?.[0] ?? '';
+      const lower = before.trim().split(/\s+/).filter(Boolean);
+      const lowerAt = starts(before, lower).map((o) => m.index - before.length + o);
+      const tails = [...lower.map((_, i) => ({ said: [...lower.slice(i), ...name], at: lowerAt[i] })),
+        ...name.slice(0, -1).map((_, j) => ({ said: name.slice(j), at: runAt[j] }))];
+      let reading: 'listed' | {alike: FinderPlace, written: string, at: number} | null = null;
+      for (const { said, at } of tails) {
+        const w = said.join(' ');
+        if (byName.has(words(w)) && counts(words(w), at!)) { reading = 'listed'; break; } // found as a listed name below
+        if (byName.has(words(w))) continue; // a community not placed: an unknown name, as before it was listed
+        const alike = spelledAlike(w);
+        // not where an abbreviation or a route already took part of it
+        if (alike && !overlaps(at!, m.index + m[0].length)) { reading = { alike, written: w, at: at! }; break; }
+      }
+      if (reading === 'listed') continue;
+      if (reading) {
+        const at: [number, number] = [reading.at, m.index + m[0].length];
+        taken.push(at);
+        const k = words(reading.alike.name);
+        const had = found.find((f) => f.key === k);
+        if (had) mention(had, [at]);
+        else found.push({ key: k, ...known(reading.alike, byName.get(k) ?? [reading.alike], [at], { written: reading.written }) });
+        continue;
+      }
+      // A capitalised word before an unknown name is often the start of a sentence: "Off Richmond Beach".
+      let dropped = 0;
+      while (name.length > 2 && LEADING.has(name[0]!.toLowerCase())) { name.shift(); dropped++; }
+      const written = name.join(' ');
+      const key = words(written);
+      const at: [number, number] = [runAt[dropped]!, m.index + m[0].length];
+      taken.push(at);
+      const had = found.find((f) => f.key === key);
+      if (had) mention(had, [at]);
+      else found.push({ key, name: written, unknown: true, spans: [at] });
+    }
+    for (const key of keys) {
+      if (!hay.includes(` ${key} `)) continue;
+      // A mention counts unless a longer name already covers it ("Camano" in "Camano Head",
+      // "Richmond" in "Richmond Beach"); another mention of it elsewhere in the text still counts.
+      // One word must be capitalised in the text, as a name is: "Camano", not "point".
+      const spans = [...text.matchAll(mentionOf(key))]
+        // A park's full name is capitalised as written ("Marine Park", not "a marine park"); a short form after a placing word needn't be.
+        .filter((m) => ((key.includes(' ') && !parkName(key)) || /\p{Lu}/u.test(m[0][0]!)) && counts(key, m.index)
+          // and a short form followed by a capitalised word is part of a longer name: "Lions Gate".
+          && !(shortKeys.has(key) && /^[ \t]+(?!(?:[NSEW]|NE|NW|SE|SW|NB|SB|EB|WB|NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW)\b)\p{Lu}/u.test(text.slice(m.index + m[0].length))))
+        .map(span)
+        .filter(([a, b]) => !overlaps(a, b) && (key.includes(' ') || !inCredits(a, b)));
+      if (!spans.length) continue;
+      taken.push(...spans); // a mention of a name already found still covers its shorter names ("Lopez" in "Lopez Island")
+      const where = byName.get(key)!;
+      // A name shown as unknown where it wasn't placed is known once a later mention places it.
+      const had = found.findIndex((f) => f.key === key);
+      // The same place under another of its names ("Maury" in "Maury side" after "Maury Island").
+      // Either way round: an alias read first gives one Stuart Island, the full name read after it both.
+      const same = found.find((f) => !f.unknown && (f.places?.includes(where[0]!) || where.includes(f.places?.[0]!)));
+      if (had >= 0 && found[had]!.unknown && same) { mention(same, [...found[had]!.spans, ...spans]); found.splice(had, 1); }
+      else if (had >= 0 && found[had]!.unknown) found[had] = { key, ...known(where[0]!, where, [...found[had]!.spans, ...spans]) };
+      else if (had >= 0) mention(found[had]!, spans);
+      else if (same) {
+        // its places are those of both names: one Stuart Island under an alias, both under the name
+        mention(same, spans);
+        same.places = [...same.places!, ...where.filter((p) => !same.places!.includes(p))];
+        same.alike = same.places.length;
+      }
+      else found.push({ key, ...known(where[0]!, where, spans) });
+    }
+    // In the order the text first mentions them, each with its mentions in text order.
+    for (const f of found) f.spans.sort((a, b) => a[0] - b[0]);
+    return found.sort((a, b) => a.spans[0]![0] - b.spans[0]![0]).map(({ key: _, ...rest }) => rest);
+  };
+}
+
+// The text's mentions of a name, as words() reads it: any punctuation between its words,
+// and an apostrophe allowed inside one ("Smiths" is "Smith's").
+function mentionOf(key: string): RegExp {
+  const word = (w: string) => [...w].map(escape).join("['’]?");
+  // Between its words, anything but a line break or the end of a sentence; a full stop only after
+  // the short words of names, as in "St. Helens" or "Pt. Defiance", so "Back in Port. Angeles was next" is not Port Angeles.
+  const between = (w: string) => /^(?:st|pt|mt|ft)$/.test(w) ? '\\.?[^\\p{L}\\p{N}\\n\\r.!?]+' : '[^\\p{L}\\p{N}\\n\\r.!?]+';
+  const ws = key.split(' ');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${ws.map((w, i) => word(w) + (i < ws.length - 1 ? between(w) : '')).join('')}(?![\\p{L}\\p{N}])`, 'giu');
+}
+
+// One to three capitalised words, then a word for a kind of place: capitalised, or in lower
+// case if it nearly always ends a name ("Boston harbor"), but not "ferry" or "dock", which
+// often follow a town's name ("Clinton ferry").
+const KINDS = 'Beach|Point|Pt|Bay|Park|Head|Harbor|Harbour|Island|Spit|Reef|Rocks?|Light|Lighthouse|Pass|Passage|Narrows|Cove|Inlet|Landing|Marina|Pier|Dock|Creek|River|Lagoon|Ferry|Terminal|Sound|Channel|Strait|Lake';
+const LOWER_KINDS = 'beach|point|bay|head|harbor|harbour|island|spit|reef|passage|narrows|cove|inlet|lagoon|sound|channel|strait';
+// A full stop ends a sentence, so it can't join two names ("Richmond Beach. Alki Point."),
+// except in "St.".
+// Nor can a line break: each line of a post is its own report.
+const NAMED_PLACE = new RegExp(`(?<![\\p{L}])(?:(?:St\\.|\\p{Lu}[\\p{L}'’]*)[ \\t]+){1,3}(?:${KINDS}|${LOWER_KINDS})(?![\\p{L}])`, 'gu');
+
+const LEADING = new Set(['off', 'at', 'near', 'in', 'on', 'from', 'by', 'of', 'the', 'to', 'past', 'around', 'toward', 'towards', 'between', 'just', 'north', 'south', 'east', 'west', 'heading', 'headed', 'passing', 'leaving', 'entering', 'inside', 'outside', 'and', 'still', 'now']);
+
+// Words after a whole name that say where on it, not another place: "Dana Passage Mid Channel".
+const WHERE_ON = new Set(['mid', 'middle', 'center', 'centre', 'channel', 'side', 'shore', 'end', 'north', 'south', 'east', 'west']);
+// Where each of a string's words starts in it, taking them in order.
+const starts = (str: string, ws: string[]) => { let o = 0; return ws.map((w) => (o = str.indexOf(w, o), o += w.length, o - w.length)); };
+// A word that places what follows it, then perhaps "the", at the end of the text before a name.
+// "And" places only in "between X and": "Thanks Pat and Eldon" names people.
+const PLACING = /(?:^|[^\p{L}])(?:off|near|at|from|past|by|of|around|rounding|between|to|toward|towards|outside|passing|passed|abeam|in|into|across|between[ \t]+\S+(?:[ \t]+\S+){0,2}[ \t]+and)[ \t]+(?:the[ \t]+)?$/iu;
+const DIRECTION_WORDS = new Set(['north', 'south', 'east', 'west', 'upper', 'lower', 'old', 'new']);
+const COMPASS = /^(?:[NSEW]|NE|NW|SE|SW|NB|SB|EB|WB|NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW)$/;
+const KIND_WORD = new RegExp(`^(?:${KINDS})$`, 'i');
+// The word for a kind of place that ends a name, as one spelling: "Pt" and "Pt." are "point".
+const kindWord = (name: string) => { const w = words(name).split(' ').at(-1)!; return w === 'pt' ? 'point' : w === 'harbour' ? 'harbor' : w; };
+
+/** Whether two words differ by one letter added, dropped, changed, or two neighbours swapped. */
+export function withinOneEdit(a: string, b: string): boolean {
+  if (a === b || Math.abs(a.length - b.length) > 1) return a === b;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+}
+
+// Where a match starts and ends in the text it was found in.
+const span = (m: RegExpMatchArray): [number, number] => [m.index!, m.index! + m[0].length];
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+

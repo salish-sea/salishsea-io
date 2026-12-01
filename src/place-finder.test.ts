@@ -5,8 +5,9 @@
  * are what it does today, so a change to the finder shows here as a change to them, reviewed in
  * its pull request. The labels are the truth; the lists are not targets.
  *
- * The finder is still the Facebook demo's (tools/facebook-demo/places.mjs), unchanged; it moves
- * into src/ as a later step of the issue, scored against these lists.
+ * The finder is src/place-finder.ts, with the lists the Facebook demo's loader reads
+ * (tools/facebook-demo/places.mjs); its rules are tested on made-up places in
+ * src/place-finder.rules.test.ts.
  *
  * The place lists and water regions come from the basemap, fetched once and cached
  * (scripts/gold/place-lists.ts).
@@ -62,13 +63,13 @@ function scoreLabels(find: (text: string) => Found[], rows: readonly {id: number
 }
 
 /**
- * What the demo's finder does today. The 45 labelled rows hold 60 labels: 15 position phrases
+ * What the finder does today. The 45 labelled rows hold 60 labels: 15 position phrases
  * and 45 named places, of which it finds 29 as a listed place, 8 only as a name it can't place,
  * and misses 8 (Lime Kiln twice; Sitka and Humboldt are outside the lists' area). The match is
  * loose: Hood Canal Bridge counts as found because the finder found Hood Canal, the water.
- * Its finds that no label names are mostly observers' names in the credits (Smith Island for
- * "Joe Smith", Blake Island for "Blake-Linda"), and "Point Blue Lighthouse" in "From Point Blue
- * Lighthouse Observer", which the labels don't count as a place.
+ * Its only finds that no label names are "Point Blue Lighthouse" in "From Point Blue Lighthouse
+ * Observer", which the labels don't count as a place; observers' names in the credits, which it
+ * once read as places (Smith Island for "(Joe Smith)"), are no longer read.
  */
 const TODAY = {
     listed: [
@@ -140,8 +141,6 @@ const TODAY = {
         '200: W of mid',
     ],
     extra: [
-        '3: Smith Island',
-        '59: Smith Island',
         '102: ?Point Blue Lighthouse',
         '103: ?Point Blue Lighthouse',
         '107: ?Point Blue Lighthouse',
@@ -153,8 +152,6 @@ const TODAY = {
         '133: ?Point Blue Lighthouse',
         '134: ?Point Blue Lighthouse',
         '135: ?Point Blue Lighthouse',
-        '144: Blake Island',
-        '162: Smith Island',
     ],
 };
 
@@ -168,26 +165,27 @@ describe('finding places in sighting text', () => {
  * The same finder against the points Orca Network's staff placed their reports at
  * (scripts/read-path/fixtures/staff-points/README.md): by the kind of the first place it reads,
  * how many reports, the median distance from the staff's point in km, and the share within 1 km
- * and 5 km. A water is measured to its outline's edge, anything else to its listed point. Of the
- * 1,152 reports more than 20 km off, 991 are an observer's name in the credits read as a place
- * (Smith Island, John Passage); most of the rest are a namesake far away (Sandy Point) or an
- * ordinary word read as a place ("Young humpback", "Current direction").
+ * and 5 km, the first place being the first the text mentions. A water is measured to its
+ * outline's edge, anything else to its listed point. Observers' names in parentheses are not
+ * read as places; when the set was drawn, 1,152 reports were more than 20 km off, 991 of them for that.
+ * Most of the 136 left are a namesake far away (Sandy Point) or an ordinary word read as a place
+ * ("Young humpback", "Current direction").
  */
 const STAFF_TODAY = {
-    placed: 2822,
-    farOver20Km: 1152,
+    placed: 1775,
+    farOver20Km: 136,
     byKind: [
-        {kind: 'island', reports: 1025, medianKm: 62.9, within1: 0.01, within5: 0.11},
-        {kind: 'water', reports: 754, medianKm: 1.9, within1: 0.44, within5: 0.64},
-        {kind: 'point', reports: 353, medianKm: 2, within1: 0.23, within5: 0.81},
-        {kind: 'ferry_terminal', reports: 151, medianKm: 4.5, within1: 0.14, within5: 0.53},
-        {kind: 'town', reports: 140, medianKm: 7.4, within1: 0.06, within5: 0.35},
-        {kind: 'community', reports: 113, medianKm: 2.3, within1: 0.25, within5: 0.81},
-        {kind: 'park', reports: 102, medianKm: 2.8, within1: 0.24, within5: 0.75},
-        {kind: 'village', reports: 66, medianKm: 20.7, within1: 0.09, within5: 0.35},
-        {kind: 'city', reports: 46, medianKm: 11.1, within1: 0.02, within5: 0.2},
-        {kind: 'nature_reserve', reports: 37, medianKm: 2.4, within1: 0.03, within5: 0.86},
-        {kind: 'ferry route', reports: 35, medianKm: 3.4, within1: 0.17, within5: 0.71},
+        {kind: 'water', reports: 544, medianKm: 0.3, within1: 0.6, within5: 0.88},
+        {kind: 'point', reports: 342, medianKm: 1.9, within1: 0.24, within5: 0.81},
+        {kind: 'island', reports: 329, medianKm: 6.4, within1: 0.02, within5: 0.42},
+        {kind: 'town', reports: 178, medianKm: 5.4, within1: 0.06, within5: 0.45},
+        {kind: 'community', reports: 120, medianKm: 2.1, within1: 0.23, within5: 0.82},
+        {kind: 'park', reports: 93, medianKm: 2.5, within1: 0.25, within5: 0.74},
+        {kind: 'village', reports: 55, medianKm: 2.8, within1: 0.13, within5: 0.67},
+        {kind: 'city', reports: 37, medianKm: 7.3, within1: 0.03, within5: 0.3},
+        {kind: 'ferry_terminal', reports: 32, medianKm: 1.3, within1: 0.44, within5: 0.91},
+        {kind: 'nature_reserve', reports: 28, medianKm: 2.6, within1: 0.04, within5: 0.82},
+        {kind: 'ferry route', reports: 17, medianKm: 3.8, within1: 0.06, within5: 0.65},
     ],
 };
 
@@ -202,8 +200,9 @@ describe('placing Orca Network reports', () => {
  * The finder against the places a person read in the 200 drawn Orca Network reports, by Maplify
  * id, scored as the gold set's labels are above. 41 reports hold 49 labels: 19 position phrases
  * and 30 named places, of which it finds 16 as a listed place, 6 only as a name it can't place
- * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 8. Of its 13 finds that no
- * label names, 12 are observers' names in the credits; Camano Island is its reading of "Camano
+ * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 8. Its two finds that no
+ * label names are Smith Island for "[Marla Smith]", a credit in square brackets, which are not
+ * taken as credits because staff put places in them, and Camano Island, its reading of "Camano
  * state park", which it misses.
  */
 const DRAWN_TODAY = {
@@ -265,19 +264,8 @@ const DRAWN_TODAY = {
         '263703: midchannel to east of channel',
     ],
     extra: [
-        '149652: John Passage',
         '152663: Camano Island',
-        '153729: Smith Island',
         '154643: Smith Island',
-        '171806: Smith Island',
-        '172129: Smith Island',
-        '178578: Smith Island',
-        '208827: Mitchell Island',
-        '212948: Smith Island',
-        '213152: Smith Island',
-        '228496: Spencer Island',
-        '238679: Smith Island',
-        '240584: Diana Island',
     ],
 };
 
@@ -286,4 +274,27 @@ describe('finding places in the drawn Orca Network reports', () => {
         const rows = loadStaffPoints().filter(r => r.drawn).map(r => ({id: r.maplify_id, text: r.text, places: r.places!}));
         expect(scoreLabels(await loadFinder(), rows)).toEqual(DRAWN_TODAY);
     }, 60_000);
+});
+
+describe('where the finder says each place is mentioned', () => {
+    test('on every fixture text, each mention is in the text, in order, and no two places share text', async () => {
+        const find = await loadFinder();
+        const texts = [...loadGold().map(r => r.text), ...loadStaffPoints().map(r => r.text)];
+        const bad: string[] = [];
+        for (const text of texts) {
+            const got = find(text);
+            for (const p of got) {
+                for (const [a, b] of p.spans) if (!(0 <= a && a < b && b <= text.length)) bad.push(`${p.name} [${a}, ${b}) outside: ${text}`);
+                if (p.spans.some((s, i) => i > 0 && s[0] < p.spans[i - 1]![0])) bad.push(`${p.name}'s mentions out of order: ${text}`);
+            }
+            if (got.some((p, i) => i > 0 && p.spans[0]![0] < got[i - 1]!.spans[0]![0])) bad.push(`places out of text order: ${text}`);
+            const all = got.flatMap(p => p.spans.map(s => ({p: p.name, s}))).sort((x, y) => x.s[0] - y.s[0]);
+            for (let i = 1; i < all.length; i++)
+                if (all[i]!.s[0] < all[i - 1]!.s[1]) bad.push(`${all[i - 1]!.p} and ${all[i]!.p} overlap: ${text}`);
+            // one entry per place: a route by its route, a listed place by the place it gives
+            const ids = got.filter(p => !p.unknown).map(p => p.route ?? p.places?.[0]);
+            if (new Set(ids).size !== ids.length) bad.push(`a place twice: ${text}`);
+        }
+        expect(bad).toEqual([]);
+    }, 120_000);
 });
