@@ -83,6 +83,9 @@ export const OCCURRENCE_FIELDS = [
     // the point a reporter gave, where the position above is placed seaward of it (decision 124, salish-quqf.12)
     { name: 'verbatimLatitude',      termUri: 'http://rs.tdwg.org/dwc/terms/verbatimLatitude' },      // 30 APPENDED
     { name: 'verbatimLongitude',     termUri: 'http://rs.tdwg.org/dwc/terms/verbatimLongitude' },     // 31 APPENDED
+    { name: 'verbatimCoordinateSystem', termUri: 'http://rs.tdwg.org/dwc/terms/verbatimCoordinateSystem' }, // 32 APPENDED
+    { name: 'verbatimSRS',           termUri: 'http://rs.tdwg.org/dwc/terms/verbatimSRS' },           // 33 APPENDED
+    { name: 'georeferencedBy',       termUri: 'http://rs.tdwg.org/dwc/terms/georeferencedBy' },       // 34 APPENDED
 ] as const satisfies readonly OccurrenceField[];
 
 /**

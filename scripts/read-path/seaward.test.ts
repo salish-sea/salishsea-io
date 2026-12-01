@@ -2,8 +2,8 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { distance } from '@turf/distance';
 
-import { WaterGrid, type LonLat } from '../../src/sea-distance.ts';
-import { BAND_M, FALLBACK_SLACK_M, REACH_M, SEAWARD_M, seawardOf } from './seaward.ts';
+import { WaterGrid, straightLineInWater, type LonLat } from '../../src/sea-distance.ts';
+import { BAND_M, MIN_LAND_M, MIN_PLACED_M, REACH_M, SEAWARD_M, seawardOf } from './seaward.ts';
 import { loadWaterGrid } from './water-mask.ts';
 
 // Small made-up seas, so each shape the rule must behave in is exactly the shape: a cell is
@@ -59,16 +59,21 @@ describe('where the animals are put, seaward of a point on shore', () => {
         expect(found.landM).toBeGreaterThan(150);
     });
 
-    test('a cove with no water in the band: the cell of the cove nearest 900 m, farthest from land, never nothing', () => {
-        // a round cove about 280 m in radius, closed: its far side is 550 m from its near shore
-        const grid = seaOf(200, 200, (col, row) => Math.hypot(col - 100, row - 100) <= 3);
-        const point = centre(grid, 97, 100); // its west shore
-        const found = seawardOf(grid, ...point)!;
+    test('a dead-end bay with no water in the band: the cells nearest 900 m that are in open water, never nothing (the second rule)', () => {
+        // a bay five cells (460 m) wide and eight (740 m) long, closed at its head, the point at its head: no cell
+        // is 700 m away, the middle of the bay is 230 m from either bank, and its far end is rim
+        const grid = seaOf(200, 200, (col, row) => col >= 100 && col <= 107 && row >= 98 && row <= 102);
+        const found = seawardOf(grid, ...centre(grid, 100, 100))!;
         expect(found.how).toBe('fallback');
-        expect(grid.isWater(...found.at)).toBe(true);
-        expect(cellOf(grid, found.at)[0]).toBeGreaterThanOrEqual(100); // across the cove, the farthest it offers
+        expect(cellOf(grid, found.at)[1]).toBe(100);   // down the middle, 460 m out, the farthest a cell 200 m from the end can be
+        expect(found.distanceM).toBeGreaterThanOrEqual(MIN_PLACED_M);
         expect(found.distanceM).toBeLessThan(BAND_M[0]);
-        expect(found.distanceM).toBeGreaterThan(500);
+        expect(found.landM).toBeGreaterThanOrEqual(MIN_LAND_M);
+    });
+
+    test('a round cove too small for open water in it: not placed, where the animals would be at its rim', () => {
+        const grid = seaOf(200, 200, (col, row) => Math.hypot(col - 100, row - 100) <= 3);
+        expect(seawardOf(grid, ...centre(grid, 97, 100))).toBeNull();
     });
 
     test('a peninsula: a point on one side is not placed in the water on the other side', () => {
@@ -97,7 +102,7 @@ describe('where the animals are put, seaward of a point on shore', () => {
         expect(found.distanceM).toBeLessThan(SEAWARD_M + 50);
     });
 
-    test('a point outside the mask, or on land with no water within 2 km, is not placed', () => {
+    test('a point outside the mask, or on land with no water within 1,100 m, is not placed', () => {
         const grid = seaOf(300, 200, col => col >= 100);
         expect(seawardOf(grid, -124, 48.4)).toBeNull();
         const inland = seaOf(300, 200, col => col >= 250); // water only 150 columns, 14 km, from column 100
@@ -106,15 +111,36 @@ describe('where the animals are put, seaward of a point on shore', () => {
 
     test('a point on land with no water within 1,100 m is too far inland to be an observer on the shore: not placed', () => {
         const grid = seaOf(300, 200, col => col >= 100);
-        expect(seawardOf(grid, ...centre(grid, 100 - 11, 100))).not.toBeNull(); // about 1,000 m from the water
+        expect(seawardOf(grid, ...centre(grid, 100 - 8, 100))).not.toBeNull();  // about 740 m from the water
         expect(seawardOf(grid, ...centre(grid, 100 - 14, 100))).toBeNull();     // about 1,300 m
     });
 
-    test('a pond too small to reach the band and the reach is still answered, from what it has', () => {
-        const grid = seaOf(200, 200, (col, row) => Math.hypot(col - 100, row - 100) <= 1.2);
-        const found = seawardOf(grid, ...centre(grid, 99, 100))!;
-        expect(found.how).toBe('fallback');
-        expect(found.distanceM).toBeLessThan(250);
+    test('a pond or a corner-joined cell too small to put the animals 400 m from the point: not placed, where the old rule put them at the point (Port Townsend)', () => {
+        const pond = seaOf(200, 200, (col, row) => Math.hypot(col - 100, row - 100) <= 1.2);
+        expect(seawardOf(pond, ...centre(pond, 99, 100))).toBeNull();
+        // a cell the sea joins only at a corner is alone under edge connectivity
+        const corner = seaOf(200, 200, (col, row) => (col === 100 && row === 100) || (col >= 101 && row >= 101));
+        expect(seawardOf(corner, ...centre(corner, 100, 100))).toBeNull();
+    });
+
+    test('a creek or channel with no open water, every cell within 200 m of a bank: not placed, not put at its inland end (False Creek)', () => {
+        // a channel three cells (275 m) wide and 3 km long: the middle is 140 m from either bank
+        const grid = seaOf(200, 400, col => col >= 98 && col < 101);
+        expect(seawardOf(grid, ...centre(grid, 98, 200))).toBeNull();
+        // the same channel six cells wide has a middle 270 m from the banks, and is placed
+        const wide = seaOf(200, 400, col => col >= 97 && col < 103);
+        expect(seawardOf(wide, ...centre(wide, 97, 200))).not.toBeNull();
+    });
+
+    test('a headland whose tip is inside the circle: the animals are not put in the open water on its far side (Echo Bay)', () => {
+        // Land everywhere but two pockets of sea, a channel five cells wide on the west of a headland (columns 147 to 152,
+        // 550 m wide, rows up to 101) and a big open pocket on its east, joined by a strip of water below the headland's tip
+        // (rows 102 to 104). From a point in the channel the open pocket is 0.9 km across the headland and 1.5 km round its
+        // tip: a search limited by the straight line reaches it, and it is farther from land than anything in the channel.
+        const grid = seaOf(300, 200, (col, row) =>
+            row <= 104 && ((col >= 142 && col <= 146) || (col >= 153 && col <= 175) || (row >= 102 && col >= 142 && col <= 175)));
+        const found = seawardOf(grid, ...centre(grid, 146, 99));
+        expect(found === null || cellOf(grid, found.at)[0] <= 152).toBe(true);
     });
 
     test('the same point gives the same place, and a mirror image gives the mirror image', () => {
@@ -127,8 +153,8 @@ describe('where the animals are put, seaward of a point on shore', () => {
         expect(mirrored.distanceM).toBeCloseTo(a!.distanceM, -2);
     });
 
-    test('the constants are the rule: about 900 m, from 700 to 1,100 m, within 1,500 m', () => {
-        expect([SEAWARD_M, ...BAND_M, REACH_M, FALLBACK_SLACK_M]).toEqual([900, 700, 1100, 1500, 150]);
+    test('the constants are the rule: about 900 m, from 700 to 1,100 m, within 1,500 m, never nearer than 400 m or to land than 200 m', () => {
+        expect([SEAWARD_M, ...BAND_M, REACH_M, MIN_PLACED_M, MIN_LAND_M]).toEqual([900, 700, 1100, 1500, 400, 200]);
     });
 });
 
@@ -151,5 +177,18 @@ describe('on the fixture\'s mask (the real coast)', () => {
         const point: LonLat = [-123.4, 48.1385];
         const found = seawardOf(grid, ...point)!;
         expect(found.at[1]).toBeLessThan(point[1]); // south, in the harbour with the point, not north across the spit
+    });
+
+    test('Echo Bay on Sucia Island, a bay that opens east, is placed in the bay\'s own water, not north of the island across the land', () => {
+        const point: LonLat = [-122.90188, 48.76484];
+        const found = seawardOf(grid, ...point)!;
+        expect(found).not.toBeNull();
+        expect(straightLineInWater(grid, point, found.at)).toBe(true);
+        expect(found.at[1]).toBeLessThan(48.7700); // the placement the scan found was at 48.77317, across the island
+    });
+
+    test('Port Townsend\'s waterfront and False Creek\'s south shore are not placed', () => {
+        expect(seawardOf(grid, -122.75187, 48.1176)).toBeNull();
+        expect(seawardOf(grid, -123.13062, 49.27214)).toBeNull();
     });
 });

@@ -77,21 +77,32 @@ export const STAFF_PLACED_M = 1500;
 export const NEAR_LAND_M = 500;
 
 /**
+ * Whether the animals may be placed at a position: it lies in one of the basemap's named water
+ * regions (water-regions.ts), which the build loads to name each occurrence's place. The mask
+ * counts some rivers as sea (the Columbia; the lower Snohomish and Stillaguamish, which an
+ * observer's point may stand beside), and a region test leaves out the water that has no name on
+ * the map. A caller passes null for an animal that is not placed (not a cetacean, or an iNaturalist
+ * point stating over PLACED_MAX_STATED_M) and for a build with no region list: it cannot tell
+ * salt water from fresh, so it does not place, as a build with no mask does not.
+ */
+export type Placeable = (at: LonLat) => boolean;
+
+/**
  * The rule by position, which an iNaturalist cetacean and a Maplify point from the public's
  * phones share. On land or within NEAR_LAND_M of it the point is most likely the observer's:
  * the animals are placed about 900 m seaward of it (`placedAt`, seaward.ts) with
  * NEAR_SHORE_PLACED_M; where they cannot be, 6,000 m at the point. Farther out, 1,500 m at the
- * point. Null outside the mask's range, where we cannot tell. `canPlace` is false for an animal
- * that is on shore legitimately (a seal, a sea lion): its point is where the report says it is, so
- * it keeps the shore value at the point.
+ * point. Null outside the mask's range, where we cannot tell. `placeableAt` is null where the
+ * animals are not placed: for an animal on shore legitimately (a seal, a sea lion), whose point is
+ * where the report says, and in a build with no water regions.
  */
-export function uncertaintyByPosition(grid: WaterGrid, lon: number, lat: number, canPlace = true):
+export function uncertaintyByPosition(grid: WaterGrid, lon: number, lat: number, placeableAt: Placeable | null):
     {metres: number, basis: 'near-shore-seaward', placedAt: LonLat} | {metres: number, basis: 'near-shore' | 'open-water', placedAt?: undefined} | null {
     const nearLand = onLandOrWithin(grid, lon, lat, NEAR_LAND_M);
     if (nearLand === null) return null;
     if (!nearLand) return {metres: OPEN_WATER_FLOOR_M, basis: 'open-water'};
-    const seaward = canPlace ? seawardOf(grid, lon, lat) : null;
-    return seaward ? {metres: NEAR_SHORE_PLACED_M, basis: 'near-shore-seaward', placedAt: seaward.at}
+    const seaward = placeableAt ? seawardOf(grid, lon, lat) : null;
+    return seaward && placeableAt!(seaward.at) ? {metres: NEAR_SHORE_PLACED_M, basis: 'near-shore-seaward', placedAt: seaward.at}
                    : {metres: NEAR_SHORE_FLOOR_M, basis: 'near-shore'};
 }
 
@@ -99,10 +110,10 @@ export function uncertaintyByPosition(grid: WaterGrid, lon: number, lat: number,
  * The floor for an iNaturalist cetacean's point, and where the animals are placed when the
  * rule moves them; null for one outside the mask's range, which has none.
  */
-export function inaturalistCetaceanFloor(grid: WaterGrid, lon: number, lat: number, statedM: number | null = null): {metres: number, placedAt?: LonLat} | null {
+export function inaturalistCetaceanFloor(grid: WaterGrid, lon: number, lat: number, statedM: number | null, placeableAt: Placeable | null): {metres: number, placedAt?: LonLat} | null {
     // A stated accuracy over PLACED_MAX_STATED_M says the position is obscured or coarse, not an
     // observer's fix: it stays where it is, and the floor is today's.
-    const found = uncertaintyByPosition(grid, lon, lat, statedM === null || statedM <= PLACED_MAX_STATED_M);
+    const found = uncertaintyByPosition(grid, lon, lat, statedM === null || statedM <= PLACED_MAX_STATED_M ? placeableAt : null);
     return found && (found.placedAt ? {metres: found.metres, placedAt: found.placedAt} : {metres: found.metres});
 }
 
@@ -119,7 +130,10 @@ export type Placement = 'staff' | 'public';
  *   land, and the animals are placed about 900 m seaward of the point (seaward.ts), which
  *   becomes the observer's.
  * - `near-shore`: the same, where they cannot be placed: the point is outside the mask, or on
- *   land with no water within 1,100 m, or the animal is not a cetacean, or an iNaturalist point states over 3,000 m, or the build has no mask (that last is `position-unknown`).
+ *   land with no water within 1,100 m, or the animal is not a cetacean, or an iNaturalist point states
+ *   over 3,000 m, or the build has no water regions, or the seaward position is not in a named water
+ *   region, or is too near the point or too near land (seaward.ts). The build without a mask is
+ *   `position-unknown`, below.
  * - `open-water`: from the public's phones, in water farther out.
  * - `no-collection`: a report filed under no collection, whose point we read by position as for
  *   the public's phones, since we don't know who placed it. Recorded whatever the position.
@@ -133,15 +147,15 @@ export type AccuracyBasis = 'staff' | 'near-shore-seaward' | 'near-shore' | 'ope
 /**
  * The uncertainty of a Maplify point and why, for a report filed under no collection too: we
  * don't know who placed its point, so it is read as a public's phone's is. When the animals are
- * placed seaward of the point, where. Only a cetacean is placed (`cetacean`, by the test the
- * iNaturalist arm uses); another animal near shore keeps the shore value at its point.
+ * placed seaward of the point, where. Only a cetacean is placed (the caller passes `placeableAt` as null
+ * for another animal, by the test the iNaturalist arm uses): it keeps the shore value at its point.
  */
 export function maplifyUncertainty(placement: Placement | null, grid: WaterGrid | null,
-    lon: number, lat: number, cetacean = true): {metres: number, basis: AccuracyBasis, placedAt?: LonLat} {
+    lon: number, lat: number, placeableAt: Placeable | null): {metres: number, basis: AccuracyBasis, placedAt?: LonLat} {
     if (placement === 'staff') return {metres: STAFF_PLACED_M, basis: 'staff'};
     // The public's phones. Where we cannot tell the point's distance from land, the wide value:
     // the point is most likely the observer's, and claiming less would be unearned.
-    const byPosition = grid === null ? null : uncertaintyByPosition(grid, lon, lat, cetacean);
+    const byPosition = grid === null ? null : uncertaintyByPosition(grid, lon, lat, placeableAt);
     const found: {metres: number, basis: AccuracyBasis, placedAt?: LonLat} = byPosition ?? {metres: NEAR_SHORE_FLOOR_M, basis: 'position-unknown'};
     // We don't know who placed a point filed under no collection (about a third are on land, and
     // the archive already labels them Whale Alert (Global)), so the cautious rule applies.

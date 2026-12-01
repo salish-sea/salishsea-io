@@ -267,6 +267,9 @@ describe('armsFor', () => {
 
 // The water mask the build passes (--water-mask): the part of the basemap's that covers the
 // fixture's points, which sets the floor on an iNaturalist cetacean's accuracy.
+// One region over the whole cut of the sea, standing for the basemap's list: a build with no regions does not place the
+// animals seaward of a point on shore (uncertainty-floor.ts, Placeable), so every test of the placement passes it.
+const FIXTURE_REGIONS = path.join(import.meta.dirname, 'fixtures/water-mask/water-regions.json');
 const FIXTURE_MASK = {png: path.join(import.meta.dirname, 'fixtures/water-mask/water-mask.png'),
                       json: path.join(import.meta.dirname, 'fixtures/water-mask/water-mask.json')};
 
@@ -292,7 +295,7 @@ describe('the derivations over the fixture', () => {
                 await documents(conn, 'SELECT doc FROM store.build.occurrences',
                     ['place', 'landmark', 'activity', 'identified_as', 'absent', 'behaviour', 'group_part']))
                 .toEqual(await documents(conn, 'SELECT doc FROM store.snapshot.occurrences')));
-            expect((await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK)).arms).toBe('all');
+            expect((await deriveOccurrences(snapshot, mirrors, null, FIXTURE_REGIONS, null, FIXTURE_MASK)).arms).toBe('all');
             await expectOccurrences();
             // A pod or a population a text names is among its identifiers (decision 121): one text
             // here names a pod ("J35 and J47 with Ls"), and a comment on 9000001 names J pod,
@@ -338,10 +341,10 @@ describe('the derivations over the fixture', () => {
             }
             // told the store's tables changed: the native arm re-derived over the same
             // rows, the others untouched, and the whole still as expected
-            expect((await deriveOccurrences(snapshot, mirrors, ['public.observations'], null, null, FIXTURE_MASK)).arms).toEqual(['native']);
+            expect((await deriveOccurrences(snapshot, mirrors, ['public.observations'], FIXTURE_REGIONS, null, FIXTURE_MASK)).arms).toEqual(['native']);
             await expectOccurrences();
             // the two arms that resolve into memory tables first, re-derived together
-            expect((await deriveOccurrences(snapshot, mirrors, ['inaturalist_mirror.observations', 'maplify_mirror.sightings'], null, null, FIXTURE_MASK)).arms)
+            expect((await deriveOccurrences(snapshot, mirrors, ['inaturalist_mirror.observations', 'maplify_mirror.sightings'], FIXTURE_REGIONS, null, FIXTURE_MASK)).arms)
                 .toEqual(['maplify', 'inaturalist']);
             await expectOccurrences();
             // Given the water regions (salish-fwyt.2), each document names the one its point
@@ -513,7 +516,7 @@ describe('the derivations over the fixture', () => {
                     FROM observations WHERE id = 9000002`);
                 for (const [id, lon, lat, taxon, stated] of cases) insert.run(id, lon, lat, taxon, stated);
             } finally { inat.close(); }
-            await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK);
+            await deriveOccurrences(snapshot, mirrors, null, FIXTURE_REGIONS, null, FIXTURE_MASK);
             const accuracies = async () => withStore(snapshot, async conn => Object.fromEntries(
                 (await conn.runAndReadAll(`SELECT id, doc->>'accuracy' FROM store.build.occurrences
                     WHERE id LIKE 'inaturalist:91%' ORDER BY id`)).getRows().map(([id, a]) => [id, a === null ? null : Number(a)])));
@@ -531,6 +534,11 @@ describe('the derivations over the fixture', () => {
                 (await conn.runAndReadAll(`SELECT id, doc->'location', doc->'observed_from', location.lon, location.lat FROM store.build.occurrences
                     WHERE id LIKE 'inaturalist:91%' ORDER BY id`)).getRows()
                     .map(([id, location, from, lon, lat]) => [id, {location: JSON.parse(String(location)), from: from === null ? null : JSON.parse(String(from)), lon: Number(lon), lat: Number(lat)}])));
+            // a moved occurrence says so in accuracy_basis, as a Maplify one does; one left where it is has none
+            expect(await withStore(snapshot, async conn => Object.fromEntries(
+                (await conn.runAndReadAll(`SELECT id, accuracy_basis FROM store.build.occurrences WHERE id LIKE 'inaturalist:91%' ORDER BY id`)).getRows())))
+                .toMatchObject({'inaturalist:9100001': 'near-shore-seaward', 'inaturalist:9100003': 'near-shore-seaward', 'inaturalist:9100013': 'near-shore-seaward',
+                                'inaturalist:9100002': 'near-shore-seaward', 'inaturalist:9100012': null, 'inaturalist:9100007': null, 'inaturalist:9100004': null});
             const placed = await positions();
             for (const id of ['inaturalist:9100001', 'inaturalist:9100003', 'inaturalist:9100013']) {
                 const {location, from, lon, lat} = placed[id]!;
@@ -600,7 +608,7 @@ describe('the derivations over the fixture', () => {
                 (await conn.runAndReadAll(`SELECT id, doc->>'accuracy', accuracy_basis FROM store.build.occurrences
                     WHERE id LIKE 'maplify:%:910%' ORDER BY id`)).getRows()
                     .map(([id, a, basis]) => [String(id).replace(/^maplify:\w+:/, ''), [a === null ? null : Number(a), basis]])));
-            await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK);
+            await deriveOccurrences(snapshot, mirrors, null, FIXTURE_REGIONS, null, FIXTURE_MASK);
             expect(await accuracies()).toEqual({
                 '91001': [1500, 'staff'], '91002': [1500, 'staff'], '91003': [1500, 'staff'],
                 '91004': [3000, 'near-shore-seaward'], '91005': [3000, 'near-shore-seaward'], '91006': [1500, 'open-water'],
@@ -610,7 +618,7 @@ describe('the derivations over the fixture', () => {
                 '91010': [6000, 'near-shore'], '91011': [6000, 'no-collection'], '91012': [1500, 'open-water'],
             });
             // A partial re-derivation of the Maplify arm reads the mask too
-            expect((await deriveOccurrences(snapshot, mirrors, ['maplify_mirror.sightings'], null, null, FIXTURE_MASK)).arms).toEqual(['maplify']);
+            expect((await deriveOccurrences(snapshot, mirrors, ['maplify_mirror.sightings'], FIXTURE_REGIONS, null, FIXTURE_MASK)).arms).toEqual(['maplify']);
             expect(Object.values(await accuracies()).map(([a]) => a)).toEqual([1500, 1500, 1500, 3000, 3000, 1500, 6000, 3000, 1500, 6000, 6000, 1500]);
             // A point on shore is the observer's: the occurrence's location is the animals', placed seaward, and
             // `observed_from` is the point as reported (salish-quqf.12). Its place is the place of the animals'.
@@ -634,7 +642,7 @@ describe('the derivations over the fixture', () => {
             for (const id of ['91001', '91002', '91003', '91006', '91007', '91009', '91010', '91011', '91012']) expect(where[id]!.from, id).toBeNull(); // staff, open water, outside, a seal: stay
             expect(where['91010']!.location).toEqual({lon: -122.914, lat: 48.45});
             expect(where['91006']!.location).toEqual({lon: -123.2, lat: 48.45});
-            await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK);
+            await deriveOccurrences(snapshot, mirrors, null, FIXTURE_REGIONS, null, FIXTURE_MASK);
             // The archive carries the occurrence's value, and says which case applied
             const archive = await withDwc(snapshot, mirrors, async conn => Object.fromEntries(
                 (await conn.runAndReadAll(`SELECT "occurrenceID", "coordinateUncertaintyInMeters", "georeferenceProtocol", "georeferenceRemarks"
@@ -653,16 +661,18 @@ describe('the derivations over the fixture', () => {
             // The archive's position is the placed one where the occurrences step placed the animals, with the reported
             // point kept as text in the verbatim columns; every other record has the reported point and no verbatim
             const positions2 = await withDwc(snapshot, mirrors, async conn => Object.fromEntries(
-                (await conn.runAndReadAll(`SELECT "occurrenceID", "decimalLatitude", "decimalLongitude", "verbatimLatitude", "verbatimLongitude"
+                (await conn.runAndReadAll(`SELECT "occurrenceID", "decimalLatitude", "decimalLongitude", "verbatimLatitude", "verbatimLongitude",
+                           "verbatimCoordinateSystem", "verbatimSRS", "georeferencedBy"
                     FROM archive.dwc.occurrences WHERE "occurrenceID" LIKE 'maplify:%:910%' ORDER BY 1`)).getRows()
-                    .map(([id, lat, lon, vlat, vlon]) => [String(id).replace(/^maplify:\w+:/, ''), [Number(lat), Number(lon), vlat, vlon]])));
+                    .map(([id, lat, lon, vlat, vlon, system, srs, by]) => [String(id).replace(/^maplify:\w+:/, ''), [Number(lat), Number(lon), vlat, vlon, system, srs, by]])));
             for (const id of ['91004', '91005', '91008']) {
                 expect(positions2[id]![2]).toBe('48.45');
                 expect(positions2[id]![3]).toBe(id === '91005' ? '-122.924' : '-122.914');
+                expect(positions2[id]!.slice(4)).toEqual(['decimal degrees', 'WGS84', 'SalishSea.io']); // only a placed record says how it was written, and who placed it
                 expect(positions2[id]![1] as number).toBeLessThan(-122.916); // west, out to sea: the land is to the east here
                 expect(Math.abs((positions2[id]![0] as number) - 48.45)).toBeLessThan(0.01);
             }
-            for (const id of ['91001', '91006', '91007', '91009', '91010']) expect(positions2[id]!.slice(2), id).toEqual([null, null]);
+            for (const id of ['91001', '91006', '91007', '91009', '91010']) expect(positions2[id]!.slice(2), id).toEqual([null, null, null, null, null]);
             expect(positions2['91006']!.slice(0, 2)).toEqual([48.45, -123.2]);
             // every Maplify record states a value and says which case applied, or neither
             const mismatched = await withDwc(snapshot, mirrors, async conn => (await conn.runAndReadAll(`
@@ -672,6 +682,13 @@ describe('the derivations over the fixture', () => {
             const stated = await withDwc(snapshot, mirrors, async conn => (await conn.runAndReadAll(`
                 SELECT count(*) FROM archive.dwc.occurrences WHERE "occurrenceID" LIKE 'maplify:%' AND "coordinateUncertaintyInMeters" IS NULL`)).getRows()[0]![0]);
             expect(Number(stated)).toBe(0);
+            // With the mask but no water regions, which tell fresh water from sea, nothing is placed
+            await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK);
+            expect(Object.values(await accuracies())).toEqual([
+                [1500, 'staff'], [1500, 'staff'], [1500, 'staff'],
+                [6000, 'near-shore'], [6000, 'near-shore'], [1500, 'open-water'], [6000, 'position-unknown'],
+                [6000, 'no-collection'], [1500, 'no-collection'],
+                [6000, 'near-shore'], [6000, 'no-collection'], [1500, 'open-water']]);
             // Without the mask, a staff point is as before, and the public's phones have the wide value
             await deriveOccurrences(snapshot, mirrors, null);
             expect(Object.values(await accuracies())).toEqual([
