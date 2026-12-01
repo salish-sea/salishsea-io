@@ -43,43 +43,55 @@ export type OutlineList = {features: {properties: {name: string, kind: string, l
 
 /** How far an outline's own point may be from the place the finder read for the two to be taken as one. */
 const SAME_PLACE_KM = 5;
+/** How far the place's point may lie off an outline of the same name. */
+const BESIDE_KM = 2;
 
 /**
- * The outlines, found by a place the finder read: one of the same kind and name (as words() reads
- * it) whose point is within 5 km of the place's. The governments' names miss some names reports
- * use (GNIS's Hat Island is not Gedney Island); such a place keeps its point.
+ * The outlines, found by a place the finder read: the outline of its kind that its own point lies
+ * in, whatever the outline's name (OpenStreetMap's Hat Island off Everett is GNIS's Gedney Island,
+ * and a large island's two points can be 17 km apart, as Whidbey's are); else one of the same kind
+ * and name (as words() reads it) that its point lies within 2 km of, or whose own point is within
+ * 5 km of it. Otherwise the place keeps its point.
  */
-export function outlines(list: OutlineList): (place: Read) => WaterRegions | null {
+/** How far a point is from an outline's edge, in km; 0 inside it. */
+export type ToEdge = (lon: number, lat: number) => number;
+
+export function outlines(list: OutlineList): (place: Read) => ToEdge | null {
     const norm = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     const byName = new Map<string, {lon: number, lat: number, shape: WaterRegions, name: string}[]>();
     for (const f of list.features) {
         const key = `${f.properties.kind}\t${norm(f.properties.name)}`;
         (byName.get(key) ?? byName.set(key, []).get(key)!).push({lon: f.properties.lon, lat: f.properties.lat, name: f.properties.name, shape: waterRegions({features: [f]})});
     }
+    const all = [...byName].flatMap(([key, os]) => os.map(o => ({kind: key.split('\t')[0]!, ...o})));
     return place => {
         if (place.lon === undefined || place.lat === undefined) return null;
+        const inside = all.find(o => o.kind === place.kind && o.shape.distanceKm(o.name, place.lon!, place.lat!) === 0);
+        const toEdge = (o: {name: string, shape: WaterRegions}): ToEdge => (lo, la) => o.shape.distanceKm(o.name, lo, la)!;
+        if (inside) return toEdge(inside);
+        // a large island's middle can fall in water: Whidbey's lies about 1 km off its land, in Holmes Harbor
+        const sameName = byName.get(`${place.kind}\t${norm(place.name)}`) ?? [];
+        const beside = sameName.map(o => ({o, d: toEdge(o)(place.lon!, place.lat!)})).filter(x => x.d <= BESIDE_KM).sort((a, b) => a.d - b.d)[0];
+        if (beside) return toEdge(beside.o);
         const near = (byName.get(`${place.kind}\t${norm(place.name)}`) ?? [])
             .map(o => ({o, d: km(place.lon!, place.lat!, o.lon, o.lat)})).filter(x => x.d <= SAME_PLACE_KM).sort((a, b) => a.d - b.d);
-        return near[0]?.o.shape ?? null;
+        return near[0] ? toEdge(near[0].o) : null;
     };
 }
 
 /** The distance from the staff's point to a place read, and whether it was to an outline's edge. */
-export function distance(regions: WaterRegions, place: Read, lon: number, lat: number, outlineOf?: (place: Read) => WaterRegions | null): {km: number, edge: boolean} {
+export function distance(regions: WaterRegions, place: Read, lon: number, lat: number, outlineOf?: (place: Read) => ToEdge | null): {km: number, edge: boolean} {
     const toRegion = regions.distanceKm(place.name, lon, lat);
     if (toRegion !== null) return {km: toRegion, edge: true};
-    const shape = outlineOf?.(place);
-    if (shape) {
-        const d = shape.distanceKm(place.name, lon, lat);
-        if (d !== null) return {km: d, edge: true};
-    }
+    const toEdge = outlineOf?.(place);
+    if (toEdge) return {km: toEdge(lon, lat), edge: true};
     return {km: km(lon, lat, place.lon!, place.lat!), edge: false};
 }
 
 export type Scored = {row: StaffRow, place: Read, km: number, edge: boolean, nearestKm: number};
 
 /** Each report the finder places: the first place it read, and the nearest of all it read. */
-export function scoreRows(find: (text: string) => Read[], regions: WaterRegions, rows: readonly StaffRow[], outlineOf?: (place: Read) => WaterRegions | null): Scored[] {
+export function scoreRows(find: (text: string) => Read[], regions: WaterRegions, rows: readonly StaffRow[], outlineOf?: (place: Read) => ToEdge | null): Scored[] {
     return rows.flatMap(row => {
         const placed = find(row.text).filter(p => !p.unknown && p.lon !== undefined);
         if (!placed.length) return [];
