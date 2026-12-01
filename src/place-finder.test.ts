@@ -15,8 +15,8 @@
 
 import { describe, expect, test } from 'vitest';
 import { loadGold } from '../scripts/gold/gold.ts';
-import { loadFinder, loadRegions } from '../scripts/gold/place-lists.ts';
-import { loadStaffPoints, margins, scoreRows, summarise } from '../scripts/gold/staff-points-score.ts';
+import { loadFinder, loadOutlines, loadRegions } from '../scripts/gold/place-lists.ts';
+import { loadStaffPoints, margins, outlines, scoreRows, summarise } from '../scripts/gold/staff-points-score.ts';
 
 type Found = {name: string, kind?: string, unknown?: boolean};
 
@@ -169,19 +169,20 @@ describe('finding places in sighting text', () => {
  * The same finder against the points Orca Network's staff placed their reports at
  * (scripts/read-path/fixtures/staff-points/README.md): by the kind of the first place it reads,
  * how many reports, the median distance from the staff's point in km, and the share within 1 km
- * and 5 km, the first place being the first the text mentions. A water is measured to its
- * outline's edge, anything else to its listed point. Observers' names in parentheses are not
+ * and 5 km, the first place being the first the text mentions. A water is measured to the edge of
+ * its region and an island to its outline (basemap 2026.11.5, salish-sea/basemap#58), anything else
+ * to its listed point; an island's median was 6.3 km to its point. Observers' names in parentheses are not
  * read as places; when the set was drawn, 1,152 reports were more than 20 km off, 991 of them for that.
- * Most of the 136 left are a namesake far away (Sandy Point) or an ordinary word read as a place
+ * Most of the 106 left are a namesake far away (Sandy Point) or an ordinary word read as a place
  * ("Young humpback", "Current direction").
  */
 const STAFF_TODAY = {
     placed: 1782,
-    farOver20Km: 136,
+    farOver20Km: 106,
     byKind: [
         {kind: 'water', reports: 543, medianKm: 0.3, within1: 0.6, within5: 0.88},
         {kind: 'point', reports: 351, medianKm: 2, within1: 0.24, within5: 0.81},
-        {kind: 'island', reports: 328, medianKm: 6.3, within1: 0.02, within5: 0.42},
+        {kind: 'island', reports: 328, medianKm: 1.4, within1: 0.38, within5: 0.89},
         {kind: 'town', reports: 178, medianKm: 5.4, within1: 0.06, within5: 0.45},
         {kind: 'community', reports: 120, medianKm: 2.1, within1: 0.23, within5: 0.82},
         {kind: 'park', reports: 93, medianKm: 2.5, within1: 0.25, within5: 0.74},
@@ -198,12 +199,14 @@ const STAFF_TODAY = {
  * scripts/gold/staff-points-score.ts): chosen so nine in ten of the even years' staff points fall
  * within it, then the share of the odd years' that do (`within`), the share within 2.5 km, the
  * margin salish-i1a.3.18 assumed (`within2_5`), and how many of the odd years' are more than 20 km
- * off, mostly misreadings. Islands wait for their outlines. Nine in ten needs 6 km for a water and
- * 12 to 14 km for a headland or a town; 2.5 km holds 73% of waters, 62% of headlands, 22% of towns.
+ * off, mostly misreadings. An island counts when it is measured to its outline. Nine in ten needs
+ * 4.5 km for an island, 6 km for a water and 12 to 14 km for a headland or a town; 2.5 km holds 80%
+ * of islands, 73% of waters, 62% of headlands and 22% of towns.
  */
 const MARGINS_TODAY = [
     {kind: 'water', chosenOn: 341, marginKm: 6, testedOn: 202, within: 0.88, within2_5: 0.73, over20: 15},
     {kind: 'point', chosenOn: 226, marginKm: 12, testedOn: 125, within: 0.92, within2_5: 0.62, over20: 9},
+    {kind: 'island', chosenOn: 211, marginKm: 4.5, testedOn: 106, within: 0.92, within2_5: 0.8, over20: 1},
     {kind: 'town', chosenOn: 104, marginKm: 14, testedOn: 74, within: 0.89, within2_5: 0.22, over20: 0},
     {kind: 'community', chosenOn: 79, marginKm: 6.5, testedOn: 41, within: 0.83, within2_5: 0.56, over20: 1},
     {kind: 'park', chosenOn: 61, marginKm: 7, testedOn: 32, within: 0.88, within2_5: 0.56, over20: 1},
@@ -216,7 +219,8 @@ const MARGINS_TODAY = [
 
 describe('placing Orca Network reports', () => {
     test('how far the places it reads are from the staff\'s points', async () => {
-        const scored = scoreRows(await loadFinder(), await loadRegions(), loadStaffPoints());
+        const list = await loadOutlines(null);
+        const scored = scoreRows(await loadFinder(), await loadRegions(), loadStaffPoints(), list ? outlines(list) : undefined);
         expect({placed: scored.length, farOver20Km: scored.filter(s => s.km > 20).length, byKind: summarise(scored)}).toEqual(STAFF_TODAY);
         expect(margins(scored)).toEqual(MARGINS_TODAY);
     }, 120_000);
