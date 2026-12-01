@@ -89,7 +89,7 @@ export function margins(scored: readonly Scored[]) {
         const test = ss.filter(s => !training(s)).map(s => s.km);
         const ninth = train[Math.ceil(train.length * 0.9) - 1] ?? NaN;
         const marginKm = Math.ceil(ninth * 2) / 2;
-        return {kind, chosenOn: train.length, marginKm, testedOn: test.length, within: test.length ? +share(test, marginKm).toFixed(2) : NaN,
+        return {kind, chosenOn: train.length, marginKm, testedOn: test.length, within: test.length && train.length ? +share(test, marginKm).toFixed(2) : NaN,
             within2_5: test.length ? +share(test, 2.5).toFixed(2) : NaN, over20: test.filter(d => d > 20).length};
     }).sort((a, b) => b.chosenOn + b.testedOn - a.chosenOn - a.testedOn);
 }
