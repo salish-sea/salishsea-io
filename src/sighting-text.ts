@@ -37,7 +37,10 @@
  * "1/2 mile southeast of"), a place name ("West Point"), a spread ("north to south", "N to
  * S") and "facing"; after "now", "then" or "turned", the direction after the cue wins,
  * and "stalled" or "milling" there means milling. Its behaviour tags and the part of a
- * spread group its position is come from src/behaviour.ts (decision 116).
+ * spread group its position is come from src/behaviour.ts (decision 116). How the animals
+ * were known (heard on a hydrophone, seen, or both), the hydrophones the text names and whether
+ * it gives a position of its own are read by src/heard.ts (decision 128), which is also given
+ * the collection tag that `reportText` cuts.
  *
  * Measured against the hand-read gold set (scripts/read-path/fixtures/gold/, decision
  * 102), whose hard strata and the first half of its random strata it was developed
