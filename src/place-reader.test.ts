@@ -168,22 +168,22 @@ describe('finding places in sighting text', () => {
  * and 5 km, the first place being the first the text mentions. A water is measured to its
  * outline's edge, anything else to its listed point. Observers' names in parentheses are not
  * read as places; before they were, 1,159 reports were more than 20 km off, 991 of them for that.
- * Most of the 142 left are a namesake far away (Sandy Point) or an ordinary word read as a place
+ * Most of the 136 left are a namesake far away (Sandy Point) or an ordinary word read as a place
  * ("Young humpback", "Current direction").
  */
 const STAFF_TODAY = {
-    placed: 1774,
-    farOver20Km: 142,
+    placed: 1775,
+    farOver20Km: 136,
     byKind: [
-        {kind: 'water', reports: 543, medianKm: 0.3, within1: 0.6, within5: 0.88},
+        {kind: 'water', reports: 544, medianKm: 0.3, within1: 0.6, within5: 0.88},
         {kind: 'point', reports: 342, medianKm: 1.9, within1: 0.24, within5: 0.81},
-        {kind: 'island', reports: 285, medianKm: 6.2, within1: 0.02, within5: 0.43},
-        {kind: 'ferry_terminal', reports: 139, medianKm: 4.2, within1: 0.15, within5: 0.6},
-        {kind: 'town', reports: 128, medianKm: 6.7, within1: 0.06, within5: 0.38},
+        {kind: 'island', reports: 328, medianKm: 6.3, within1: 0.02, within5: 0.42},
+        {kind: 'town', reports: 178, medianKm: 5.4, within1: 0.06, within5: 0.45},
         {kind: 'community', reports: 120, medianKm: 2.1, within1: 0.23, within5: 0.82},
         {kind: 'park', reports: 93, medianKm: 2.5, within1: 0.25, within5: 0.74},
-        {kind: 'village', reports: 41, medianKm: 3.5, within1: 0.15, within5: 0.56},
-        {kind: 'city', reports: 38, medianKm: 7.3, within1: 0.03, within5: 0.29},
+        {kind: 'village', reports: 55, medianKm: 2.8, within1: 0.13, within5: 0.67},
+        {kind: 'city', reports: 37, medianKm: 7.3, within1: 0.03, within5: 0.3},
+        {kind: 'ferry_terminal', reports: 33, medianKm: 1.4, within1: 0.42, within5: 0.88},
         {kind: 'nature_reserve', reports: 28, medianKm: 2.6, within1: 0.04, within5: 0.82},
         {kind: 'ferry route', reports: 17, medianKm: 3.8, within1: 0.06, within5: 0.65},
     ],

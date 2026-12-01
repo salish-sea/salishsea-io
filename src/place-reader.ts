@@ -98,6 +98,14 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       byName.set(key, list);
       shortKeys.add(key);
     }
+  // Each name's places, those it is the name of before those that only list it, and a terminal
+  // last: "San Juan Island" is the island before Friday Harbor's terminal, which lists the island
+  // among its other names, and "Orcas Island" the island before its terminal.
+  for (const [key, list] of byName) {
+    const rank = (p: FinderPlace) => (key === words(p.name) || key === words(p.name).replace(/ (?:island|passage)$/, '') || shortKeys.has(key) ? 0 : 2)
+      + (p.kind === 'ferry_terminal' ? 1 : 0);
+    list.sort((a, b) => rank(a) - rank(b));
+  }
   const keys = [...byName.keys()].sort((a, b) => b.length - a.length);
   const parkName = (key: string) => !shortKeys.has(key) && !!byName.get(key)?.every((p) => p.park);
   // A ferry route as a line between its terminals, found among the places listed as ferry terminals.
@@ -128,11 +136,6 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     return names.size === 1 ? near[0]! : null;
   };
 
-  // A whole listed name, as a credit is not: "(Edmonds)", "(Hood Canal)" are places.
-  const fullNames = new Set(places.flatMap((p) => [p.name, ...p.otherNames].map(words)));
-  const isListedName = (s: string) => fullNames.has(words(s));
-  const isAbbreviation = (s: string) => abbreviations.some((a) => /\p{Ll}/u.test(a.abbreviation) ? words(a.abbreviation) === words(s) : a.abbreviation === s.trim());
-
   return (text: string): Found[] => {
     const placed = (i: number) => /\p{Lu}/u.test(text[i] ?? '') && PLACING.test(text.slice(Math.max(0, i - 40), i));
     // Whether a listed name at this point of the text counts: a community's only where placed,
@@ -147,9 +150,24 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     // An organisation's name is not a place; hide it first.
     for (const o of ORGANISATIONS)
       for (const m of text.matchAll(new RegExp(`(?<![\\p{L}])${escape(o)}(?![\\p{L}])`, 'giu'))) taken.push(span(m));
-    // Nor is an observer's name in the credits: "(Marla Smith)" is not Smith Island.
-    // A credit may hold an organisation's name, already taken: "(Marla Smith Puget Sound Express)".
-    taken.push(...creditSpans(text, isListedName, isAbbreviation));
+    // An observer's name in the credits is not a place: "(Marla Smith)" is not Smith Island, nor
+    // "(Clinton Duckworth)" Clinton. Nearly all of Orca Network's reports end with their credits in
+    // parentheses, and a commenter on Facebook puts places there too: "(Whidbey)", "(off Camano)",
+    // "(Point No Point Lighthouse)". So nothing in parentheses is hidden as a whole. A one-word name
+    // found there is a person's when a capitalised word that is no place's name stands next to it,
+    // as a first name or a surname does. A group a cut-off text leaves open ends at the line.
+    const groups = [...text.matchAll(/\([^()\n]*(?:\)|(?=\n)|$)/g)].map(span);
+    const personWord = (w: string | undefined) => !!w && (/\p{Ll}/u.test(w) || /^\p{Lu}\.?$/u.test(w)) && !byName.has(words(w))
+      && !KIND_WORD.test(w) && !LEADING.has(w.toLowerCase());
+    const inCredits = (a: number, b: number) => {
+      const g = groups.find(([s, e]) => s < a && b <= e);
+      if (!g) return false;
+      const before = /(\p{Lu}[\p{L}\p{M}'’.]*)[ \t-]+$/u.exec(text.slice(g[0] + 1, a))?.[1];
+      const after = /^[ \t-]+(\p{Lu}[\p{L}\p{M}'’.]*)/u.exec(text.slice(b, g[1]))?.[1];
+      // initials before a surname, "(MC Spencer)", but not a direction after a place, "(Camano NB)"
+      const initials = !!before && /^\p{Lu}{2,3}$/u.test(before) && !COMPASS.test(before);
+      return personWord(before) || initials || personWord(after);
+    };
     const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Found =>
       ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra, spans: [...spans], places: [p, ...where.filter((x) => x !== p)] });
     // "Kingston ferry" is the boat on the Edmonds–Kingston route, so somewhere along that
@@ -236,10 +254,10 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       }
       // A capitalised word before an unknown name is often the start of a sentence: "Off Richmond Beach".
       let dropped = 0;
-      while (name.length > 2 && LEADING.has(name[0]!.toLowerCase())) dropped += name.shift()!.length + 1;
+      while (name.length > 2 && LEADING.has(name[0]!.toLowerCase())) { name.shift(); dropped++; }
       const written = name.join(' ');
       const key = words(written);
-      const at: [number, number] = [m.index + dropped, m.index + m[0].length];
+      const at: [number, number] = [runAt[dropped]!, m.index + m[0].length];
       taken.push(at);
       const had = found.find((f) => f.key === key);
       if (had) mention(had, [at]);
@@ -256,15 +274,16 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
           // and a short form followed by a capitalised word is part of a longer name: "Lions Gate".
           && !(shortKeys.has(key) && /^[ \t]+(?!(?:[NSEW]|NE|NW|SE|SW|NB|SB|EB|WB|NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW)\b)\p{Lu}/u.test(text.slice(m.index + m[0].length))))
         .map(span)
-        .filter(([a, b]) => !overlaps(a, b));
+        .filter(([a, b]) => !overlaps(a, b) && (key.includes(' ') || !inCredits(a, b)));
       if (!spans.length) continue;
       taken.push(...spans); // a mention of a name already found still covers its shorter names ("Lopez" in "Lopez Island")
       const where = byName.get(key)!;
       // A name shown as unknown where it wasn't placed is known once a later mention places it.
       const had = found.findIndex((f) => f.key === key);
       // The same place under another of its names ("Maury" in "Maury side" after "Maury Island").
-      const same = found.find((f) => where.some((p) => f.places?.includes(p)));
-      if (had >= 0 && found[had]!.unknown) found[had] = { key, ...known(where[0]!, where, [...found[had]!.spans, ...spans]) };
+      const same = found.find((f) => !f.unknown && f.places?.includes(where[0]!));
+      if (had >= 0 && found[had]!.unknown && same) { mention(same, [...found[had]!.spans, ...spans]); found.splice(had, 1); }
+      else if (had >= 0 && found[had]!.unknown) found[had] = { key, ...known(where[0]!, where, [...found[had]!.spans, ...spans]) };
       else if (had >= 0) mention(found[had]!, spans);
       else if (same) {
         // its places are those of both names: one Stuart Island under an alias, both under the name
@@ -285,8 +304,8 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
 function mentionOf(key: string): RegExp {
   const word = (w: string) => [...w].map(escape).join("['’]?");
   // Between its words, anything but a line break or the end of a sentence; a full stop only after
-  // a short word, as in "St. Helens" or "Pt. Defiance", so "Back in Port. Angeles was next" is not Port Angeles.
-  const between = (w: string) => w.length <= 3 ? '\\.?[^\\p{L}\\p{N}\\n\\r.!?]+' : '[^\\p{L}\\p{N}\\n\\r.!?]+';
+  // the short words of names, as in "St. Helens" or "Pt. Defiance", so "Back in Port. Angeles was next" is not Port Angeles.
+  const between = (w: string) => /^(?:st|pt|mt|ft)$/.test(w) ? '\\.?[^\\p{L}\\p{N}\\n\\r.!?]+' : '[^\\p{L}\\p{N}\\n\\r.!?]+';
   const ws = key.split(' ');
   return new RegExp(`(?<![\\p{L}\\p{N}])${ws.map((w, i) => word(w) + (i < ws.length - 1 ? between(w) : '')).join('')}(?![\\p{L}\\p{N}])`, 'giu');
 }
@@ -311,6 +330,7 @@ const starts = (str: string, ws: string[]) => { let o = 0; return ws.map((w) => 
 // "And" places only in "between X and": "Thanks Pat and Eldon" names people.
 const PLACING = /(?:^|[^\p{L}])(?:off|near|at|from|past|by|of|around|rounding|between|to|toward|towards|outside|passing|passed|abeam|in|into|across|between[ \t]+\S+(?:[ \t]+\S+){0,2}[ \t]+and)[ \t]+(?:the[ \t]+)?$/iu;
 const DIRECTION_WORDS = new Set(['north', 'south', 'east', 'west', 'upper', 'lower', 'old', 'new']);
+const COMPASS = /^(?:[NSEW]|NE|NW|SE|SW|NB|SB|EB|WB|NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW)$/;
 const KIND_WORD = new RegExp(`^(?:${KINDS})$`, 'i');
 // The word for a kind of place that ends a name, as one spelling: "Pt" and "Pt." are "point".
 const kindWord = (name: string) => { const w = words(name).split(' ').at(-1)!; return w === 'pt' ? 'point' : w === 'harbour' ? 'harbor' : w; };
@@ -322,48 +342,6 @@ export function withinOneEdit(a: string, b: string): boolean {
   while (i < a.length && a[i] === b[i]) i++;
   if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
-}
-
-// The credits in a report's parentheses: who saw, relayed or identified the animals ("Marla Smith,
-// Yvonne Welty", "ID Bart Rulon", "relayed by John Storbeck"). Nearly all of Orca Network's reports
-// end so, but a commenter on Facebook puts places in parentheses too: "(Edmonds)", "(in Edmonds)",
-// "(Whidbey side)". So each item between commas is judged on its own, and taken only when, after
-// the words that say what the person did, it is shaped like a name: capitalised words, as a person
-// or a boat is written. A whole listed name ("Hood Canal", "Detwiller Point") or a confirmed
-// abbreviation ("PNP") is a place, not a credit. Square brackets are left alone: staff gloss a
-// place in them, "Tillicum Beach [Camano]". A parenthesis a cut-off text leaves open counts.
-const CREDIT_WORDS = new Set(['id', 'ids', 'idd', 'ided', 'identified', 'identification', 'relayed', 'reported', 'report', 'reports',
-  'photo', 'photos', 'video', 'videos', 'pic', 'pics', 'via', 'per', 'by', 'courtesy', 'thanks', 'thank', 'you', 'edit',
-  'edited', 'later', 'with', 'w', 'and']);
-const NAME = /^(?:\p{Lu}[\p{L}\p{M}'’.-]*|(?:van|von|de|del|der|da|la|le|st)\.?)(?:[ \t]+(?:\p{Lu}[\p{L}\p{M}'’.-]*|(?:van|von|de|del|der|da|la|le)))*$/u;
-
-const LEAD = /^([\p{L}']+)[:.]?(?:[ \t]+|$)/u;
-
-export function creditSpans(text: string, isListedName: (s: string) => boolean = () => false,
-  isAbbreviation: (s: string) => boolean = () => false): [number, number][] {
-  const out: [number, number][] = [];
-  for (const m of text.matchAll(/\(([^()]*)(?:\)|$)/g)) {
-    const inner = m[1]!, base = m.index! + 1;
-    for (const item of inner.matchAll(/[^,;&/]+/g)) {
-      const raw = item[0];
-      const lead = raw.length - raw.trimStart().length;
-      let rest = raw.trim();
-      // the words that say what the person did, before their name: "ID later by", "relayed from"
-      // "from" only after one of them: "relayed from Victoria Clipper V", but "(from Stamm)" places.
-      let after = '';
-      for (let w = LEAD.exec(rest); w; w = LEAD.exec(rest)) {
-        const word = w[1]!.toLowerCase();
-        if (!CREDIT_WORDS.has(word) && !(word === 'from' && after)) break;
-        after = word;
-        rest = rest.slice(w[0].length);
-      }
-      // a ferry is a place, even when written as a name: "(Kingston Ferry)"
-      if (/(?<!\p{L})ferr(?:y|ies)(?!\p{L})/iu.test(rest)) continue;
-      if (!rest || rest.split(/[ \t]+/).length > 5 || !NAME.test(rest) || isListedName(rest) || isAbbreviation(rest)) continue;
-      out.push([base + item.index! + lead, base + item.index! + raw.trimEnd().length]);
-    }
-  }
-  return out;
 }
 
 // Where a match starts and ends in the text it was found in.

@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { creditSpans, placeFinder, withinOneEdit, type FinderPlace } from './place-reader.ts';
+import { placeFinder, withinOneEdit, type FinderPlace } from './place-reader.ts';
 
 const at = (lon: number, lat: number, zoom = 11) => (name: string, kind: string): FinderPlace => ({name, kind, lon, lat, zoom, otherNames: []});
 
@@ -116,40 +116,65 @@ describe('placeFinder', () => {
 
     test('an observer\'s name in the credits is not a place, but a place in parentheses is', () => {
         const place = at(-122.6, 47.9);
-        const find = placeFinder([place('Smith Island', 'island'), place('John Passage', 'water'), place('Detwiller Point', 'point'), place('Boston Harbor', 'water'), place('Camano Island', 'island')]);
+        const find = placeFinder([place('Smith Island', 'island'), place('John Passage', 'water'), place('Detwiller Point', 'point'), place('Boston Harbor', 'water'),
+            place('Camano Island', 'island'), place('Whidbey Island', 'island'), place('Clinton', 'town'), place('Point No Point', 'point'), place('Elliott Bay', 'water'),
+            place('Hood Canal', 'water'), place('Edmonds', 'city')],
+            [{abbreviation: 'PNP', place: 'Point No Point', terminal: false}]);
         const names = (t: string) => find(t).map(p => p.name + (p.unknown ? '?' : ''));
+        // a name next to a first name or a surname
         expect(names('J pod very spread out southbound (Marla Smith)')).toEqual([]);
         expect(names('Northbound inside buoys (relayed by John Storbeck)')).toEqual([]);
         expect(names('T65As northbound (ID Marla Smith, Susan John)')).toEqual([]);
+        expect(names('J pod (Marla Smith and Susan John)')).toEqual([]);
+        expect(names('SB (ID\'d by Marla Smith)')).toEqual([]);
+        expect(names('Gray feeding (Clinton Duckworth)')).toEqual([]);
+        expect(names('close to shore (MC Smith)')).toEqual([]);
+        expect(names('NB (Jan-John West)')).toEqual([]);
+        expect(names('NB (Marla Smith, Sound Action)')).toEqual([]);
+        expect(names('cut off (ID Marla Smith')).toEqual([]);
+        // places in parentheses, as a commenter writes them
         expect(names('Southbound off Smith Island (Marla Smith)')).toEqual(['Smith Island']);
+        expect(names('Orcas heading south (Whidbey)')).toEqual(['Whidbey Island']);
+        expect(names('Orcas (off Camano) southbound')).toEqual(['Camano Island']);
+        expect(names('Orcas heading south (Elliot Bay)')).toEqual(['Elliott Bay']);
+        // not hidden: this list lacks the lighthouse, so it is a name the finder can't place
+        expect(names('Orcas (Point No Point Lighthouse)')).toEqual(['Point No Point Lighthouse?']);
+        expect(names('Orcas heading south (Edmonds) and (Hood Canal) and (PNP)')).toEqual(['Edmonds', 'Hood Canal', 'Point No Point']);
         expect(names('Biggs milling (Detwiller Point)')).toEqual(['Detwiller Point']);
+        expect(names('Orcas (Camano NB)')).toEqual(['Camano Island']);
+        // an unclosed parenthesis ends at the line
+        expect(names('southbound (ID Marla Smith\nLater off Camano, Whidbey')).toEqual(['Camano Island', 'Whidbey Island']);
         // With the real lists this reads as Boston Harbor and Marina Island, a misreading older than the credit rule.
         expect(names('Orcas (north of Boston Harbor Marina but on that shore)')).toEqual(['Boston Harbor Marina?']);
-        // an organisation's or a kind word in one credit doesn't make the others places
-        expect(names('NB (Marla Smith, Sound Action)')).toEqual([]);
-        expect(names('NB (Jan-John West)')).toEqual([]);
-        // a place in parentheses, as a commenter writes it, is still found
-        expect(names('Orcas heading south (Smith Island)')).toEqual(['Smith Island']);
-        expect(names('Orcas (off Camano) southbound')).toEqual(['Camano Island']);
-        const withAbbreviation = placeFinder([place('Edmonds', 'city'), place('Hood Canal', 'water'), place('Point No Point', 'point')],
-            [{abbreviation: 'PNP', place: 'Point No Point', terminal: false}]);
-        expect(withAbbreviation('Orcas heading south (Edmonds) and (Hood Canal) and (PNP)').map(p => p.name)).toEqual(['Edmonds', 'Hood Canal', 'Point No Point']);
-        // in parentheses, a ferry, a park after "from", and an organisation inside a credit
-        const more = placeFinder([place('Smith Island', 'island'), at(-122.36, 47.83, 16)('Stamm Overlook Park', 'park'),
+        // in parentheses, a ferry and a park after "from"
+        const more = placeFinder([at(-122.36, 47.83, 16)('Stamm Overlook Park', 'park'),
             at(-122.495, 47.795, 13)('Kingston', 'ferry_terminal'), at(-122.385, 47.813, 13)('Edmonds', 'ferry_terminal')].map((p) =>
             p.kind === 'park' ? {...p, park: true, shortNames: ['Stamm']} : p), [],
             [{name: 'Kingston', route: 'Edmonds–Kingston', terminals: ['Edmonds', 'Kingston']}]);
-        const moreNames = (t: string) => more(t).map(p => p.name);
-        expect(moreNames('seen from (Kingston Ferry)')).toEqual(['Edmonds–Kingston ferry']);
-        expect(moreNames('Orcas (from Stamm)')).toEqual(['Stamm Overlook Park']);
-        expect(moreNames('NB (Marla Smith Puget Sound Express)')).toEqual([]);
-        // square brackets are a place staff gloss, not a credit
+        expect(more('seen from (Kingston Ferry)').map(p => p.name)).toEqual(['Edmonds–Kingston ferry']);
+        expect(more('Orcas (from Stamm)').map(p => p.name)).toEqual(['Stamm Overlook Park']);
+        // square brackets are a place staff gloss
         expect(names('Tillicum Beach [Camano] heading south')).toEqual(['Tillicum Beach?', 'Camano Island']);
-        const credits = (t: string) => creditSpans(t).map(([a, b]) => t.slice(a, b));
-        expect(credits('SB (Marla Smith, Yvonne Welty) (ID later by ON) (relayed from Victoria Clipper V)'))
-            .toEqual(['Marla Smith', 'Yvonne Welty', 'ID later by ON', 'relayed from Victoria Clipper V']);
-        expect(credits('cut off (ID Marla Smith')).toEqual(['ID Marla Smith']);
-        expect(credits('T46s (-D) (viewing from southside) (Whidbey side) (in Edmonds)')).toEqual([]);
+    });
+
+    test('an island\'s name is the island, not the ferry terminal that lists it, and two places stay two', () => {
+        const island = at(-123.08, 48.53, 11)('San Juan Island', 'island');
+        const terminal = {...at(-123.01, 48.535, 13)('Friday Harbor', 'ferry_terminal'), otherNames: ['San Juan Island']};
+        const harbor = at(-123.01, 48.54, 13)('Friday Harbor', 'water');
+        const find = placeFinder([terminal, island, harbor]);
+        expect(find('off San Juan Island, later in Friday Harbor').map(p => [p.name, p.kind])).toEqual([['San Juan Island', 'island'], ['Friday Harbor', 'water']]);
+    });
+
+    test('an unknown name later placed joins the entry its place already has', () => {
+        const foo = {...at(-122.5, 47.8, 14)('Foo Beach', 'community'), otherNames: ['Foo Beach Community'], community: true};
+        const got = placeFinder([foo])('Foo Beach, 12:20. Later off Foo Beach Community, then at Foo Beach.');
+        expect(got.map(p => [p.name, p.spans.length])).toEqual([['Foo Beach', 3]]);
+    });
+
+    test('an unknown name\'s span starts at its first word', () => {
+        const t = 'Off  Foobar Beach heading north';
+        const [got] = placeFinder([])(t);
+        expect(t.slice(...got!.spans[0]!)).toBe('Foobar Beach');
     });
 
     test('a mention elsewhere in the text, and names across a full stop, are each their own', () => {
