@@ -88,6 +88,21 @@ To put a restored store into service, first stop the API (maintenance mode), mov
 
 Rehearsed on 2026-10-05 against the bucket, with a copy of production's rows under a scratch prefix (since deleted): a one-off replication, then a restore, gave a byte-identical SQL dump, and a write made while replication ran was in the next restore. The drill above, against the live store, runs once the cutover has made one.
 
+## The preview handler for map links
+
+[Decision 129](../decisions/129-a-map-links-preview-is-in-the-page-itself-and-the-edge-function-goes.md)'s service, `scripts/read-path/preview.ts`, answers a link to the map that names a sighting (`?o=`) or a day (`?d=`). It returns the built `/app/dist/index.html` with its generic title, description and link-preview tags replaced by that sighting's or day's, plus `fb:app_id`, and `<meta name="robots" content="noindex">` for a sighting link. It reads the id index, the aliases and the day files from `/data/export` on local disk, and asks the write API (`127.0.0.1:8082`) for a native sighting no file holds yet; a write API that is down or slow, as in maintenance mode, means "no such sighting". The wording of a title and description is in that file, built on `src/place.ts` and `src/constants.ts`, so a preview and a card on the site say the same thing. An unknown or malformed address gets the generic tags with status 200.
+
+It listens on `127.0.0.1:8083`. `fly/start.sh` runs it as a process of its own with its own restart loop (a five-second pause), started before the maintenance branch, so it also runs in maintenance mode, and its exit never stops the machine. Caddy sends it `/` and `/index.html` only when the address has an `o` or a `d`, with a two-second limit; a plain `/` is the precompressed static file, as before. When the handler is not running, is too slow, or answers an error, Caddy serves the static `index.html` with status 200 (`fly/Caddyfile`: `handle_response` for an error the handler answers, `handle_errors` for the 502 or 504 that Caddy raises itself). The handler compresses its own answer (Brotli, else gzip) and sends a weak `ETag`, so a revalidation costs a `304`.
+
+Until the later steps of decision 129, CloudFront drops the query string before the Fly app and the edge function still answers the listed crawlers, so nothing reaches the handler through salishsea.io. Check it on the app's own address:
+
+```sh
+curl -s 'https://salishsea-io.fly.dev/?o=<an id from a day file>' | grep -E '<title>|og:|robots'
+curl -sI 'https://salishsea-io.fly.dev/?d=2026-11-29'
+```
+
+When a preview is wrong, find which side it is. A link that shows the generic tags either names a sighting the files do not hold (look it up: its shard is `ids/<idShard(id)>.json`, `src/read-path-shard.ts`), or the handler is down or failing and Caddy is serving the static page; the machine's logs say `preview:` with the address and the error. A page whose tags are right but whose picture is wrong is the card renderer (`/cards/*`, a Lambda) or the photo's licence, not this handler. The handler rewrites the image's `index.html`. `pnpm build` fails (`scripts/check-preview-tags.ts`) if that page's tags move below the stylesheet or past the first 4 KB, and the handler answers `500`, so that Caddy serves the static page, if a tag it replaces has gone from the page, which `scripts/read-path/preview.test.ts` catches first.
+
 ## Where state lives
 
 | Path | What | Provenance |
@@ -110,7 +125,7 @@ Rehearsed on 2026-10-05 against the bucket, with a copy of production's rows und
 
 ## Stopping and restarting
 
-On `SIGTERM` (`fly.toml`'s `kill_signal`; a deploy, `fly machine restart`, `fly machine stop`), `fly/start.sh` stops the schedule, then the write API, waiting while Litestream makes its final sync, then Caddy. All of that fits in a few seconds of `kill_timeout`'s sixty. A running build is not waited for: Fly has stopped routing to the machine by then, so waiting would be downtime. `fly/deploy.sh` takes `/data/ingest.lock` and then `/data/build.lock` before it switches, so no ingest or build is running when a deploy stops the machine. Any other stop may kill one, and the next build repairs it ([decision 066](../decisions/066-a-deploy-takes-the-build-lock-and-the-machine-stops-its-writers.md)). While a deploy holds the locks, an operator command run under either waits for it, as it would for a build.
+On `SIGTERM` (`fly.toml`'s `kill_signal`; a deploy, `fly machine restart`, `fly machine stop`), `fly/start.sh` stops the schedule, then the preview handler and the write API, waiting while Litestream makes its final sync, then Caddy. All of that fits in a few seconds of `kill_timeout`'s sixty. A running build is not waited for: Fly has stopped routing to the machine by then, so waiting would be downtime. `fly/deploy.sh` takes `/data/ingest.lock` and then `/data/build.lock` before it switches, so no ingest or build is running when a deploy stops the machine. Any other stop may kill one, and the next build repairs it ([decision 066](../decisions/066-a-deploy-takes-the-build-lock-and-the-machine-stops-its-writers.md)). While a deploy holds the locks, an operator command run under either waits for it, as it would for a build.
 
 ## Maintenance mode: for anything longer than a query
 
@@ -121,7 +136,7 @@ fly machine update 82973dc7675348 -a salishsea-io --env READ_PATH_MAINTENANCE=1 
 fly machine update 82973dc7675348 -a salishsea-io --env READ_PATH_MAINTENANCE=0 -y   # out
 ```
 
-Each is one reboot of the machine (about ten seconds). In maintenance, Caddy and the redirect server run and nothing else: every published file keeps serving, Fly's health check keeps passing, and the schedule and the boot build stay off, so `/data` is yours. `/status/maintenance.json` says since when; the heartbeat reads it and reports a planned window instead of filing a stale-build issue (it still files one if a window runs past a day). The Sentry cron monitor can't read it: **mute `read-path-build` in Sentry before entering maintenance, and unmute it after**, or it opens an issue half an hour in ([below](#is-the-build-publishing-the-sentry-cron-monitor)). Visitors notice nothing except that the files stop advancing; a signed-in contributor sees their own sightings live as always. Leaving the mode boots normally, build included. (Beeline's PR #132 is the same idea for an app with a store to keep closed; here the site is static, so it can simply keep serving.)
+Each is one reboot of the machine (about ten seconds). In maintenance, Caddy, the redirect server and the preview handler run and nothing else: every published file keeps serving, Fly's health check keeps passing, and the schedule and the boot build stay off, so `/data` is yours. `/status/maintenance.json` says since when; the heartbeat reads it and reports a planned window instead of filing a stale-build issue (it still files one if a window runs past a day). The Sentry cron monitor can't read it: **mute `read-path-build` in Sentry before entering maintenance, and unmute it after**, or it opens an issue half an hour in ([below](#is-the-build-publishing-the-sentry-cron-monitor)). Visitors notice nothing except that the files stop advancing; a signed-in contributor sees their own sightings live as always. Leaving the mode boots normally, build included. (Beeline's PR #132 is the same idea for an app with a store to keep closed; here the site is static, so it can simply keep serving.)
 
 ## Is the build publishing? The Sentry cron monitor
 
