@@ -393,8 +393,8 @@ const DISTANCE = String.raw`(?:\d+(?:[.,/]\d+)?|a|one|two|three|half\s+a)\s*(?:-
 // clause; the one that ends last before the mention wins, so "headed south from Hunter Point" is an origin
 // and "towards Bangor out from Hazel Point" leaves Hazel Point an origin too.
 const ROLE_CUES: [Role, RegExp][] = [
-  ['observer', new RegExp(String.raw`\b(?:view(?:ing|ed)?|seen|seeing|see|visible|visual|watch(?:ing|ed)?|look(?:ing|ed)?|film(?:ing|ed)|photograph(?:ing|ed)|audible|heard|hearing|listening|blows|calls)\b(?:\s+(?!travel|head|mov|swim|go|com)\w+){0,6}?\s+(?:from|on|at|via)\b|\bnear\s+(?:us|me)\s+(?:on|at|in)\b|\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:at|on|in)\b`, 'giu')],
-  ['offset', new RegExp(String.raw`(?:\b${DISTANCE}\s+)?\b${DIRECTION}\.?\s+of\b|\b${DISTANCE}\s+(?:${DIRECTION}\.?(?:\s+of)?|off)(?=\s)`, 'giu')],
+  ['observer', new RegExp(String.raw`\b(?:view(?:ing|ed)?|seen|seeing|see|visible|visual|watch(?:ing|ed)?|look(?:ing|ed)?|film(?:ing|ed)|photograph(?:ing|ed)|audible|heard|hearing|listening|blows|calls)\b(?:\s+(?!travel|head|mov|swim|go|com)\w+){0,6}?\s+(?:from|on|at|via)\b|\bnear\s+(?:us|me)\s+(?:on|at|in)\b|\b(?:hydrophones?|webcams?|cams?|cameras?)\s+(?:at|on|in|off)\b|\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:at|on|in)\b`, 'giu')],
+  ['offset', new RegExp(String.raw`(?:\b${DISTANCE}\s+)?\b${DIRECTION}\.?\s+of\b|\b${DISTANCE}\s+(?:${DIRECTION}\.?(?:\s+of)?|off|from)(?=\s)`, 'giu')],
   ['destination', new RegExp(String.raw`\b(?:towards?|aim(?:ing|ed)\s+(?:for|at|towards?)|(?:heading|headed|going|bound|on\s+(?:their|its|the)\s+way)\s+(?:\w+\s+)?(?:to|for|into)|approach(?:ing|ed)?|nearing|trending\s+to|back\s+to(?:wards?)?|could\s+head\s+between|(?:moving|travell?ing|swimming)\s+(?:\w+\s+){0,4}?(?<!close\s|closer\s)to)\b`, 'giu')],
   ['origin', new RegExp(String.raw`\b(?:from|out\s+of|exit(?:ing|ed)?|leaving|left|via|earlier\s+in)\b`, 'giu')],
   // where the animals are, when it comes after any of those: "towards Y, now in X"

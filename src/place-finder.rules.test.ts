@@ -321,8 +321,10 @@ describe('roleAt', () => {
             .toEqual(['observer', 'observer', 'observer', 'observer']);
     });
     test('a place measured from, and the ends of a spread', () => {
+        expect(role('Orcas 1 km from [Kingston]')).toBe('offset');
         expect(['N of [Clinton]', 'N. of [Clinton]', '3-4 miles north of [Langley]', '1/2 mile SE [Yeomalt Pt]'].map(role)).toEqual(['offset', 'offset', 'offset', 'offset']);
         expect(role('seen from ([Carkeek])')).toBe('observer');
+        expect(role('calls heard on the hydrophone at [Bush Point]')).toBe('observer');
         expect(role('From [Kingston] heading south, mid channel')).toBe('origin');
         expect(role('off [Bush Point]\nhydrophones are quiet')).toBe('animals');
         expect(['spread from Clinton to [Hat Island]', 'spread S [Bainbridge] to south of Blake'].map(role)).toEqual(['extent', 'extent']);

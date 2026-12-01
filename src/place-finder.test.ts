@@ -208,8 +208,8 @@ const STAFF_TODAY = {
     byRole: [
         {role: 'animals', reports: 976, medianKm: 1.1, within2_5: 0.74, within5: 0.86},
         {role: 'destination', reports: 461, medianKm: 2.3, within2_5: 0.54, within5: 0.79},
-        {role: 'offset', reports: 129, medianKm: 2, within2_5: 0.62, within5: 0.84},
-        {role: 'origin', reports: 89, medianKm: 0.7, within2_5: 0.73, within5: 0.82},
+        {role: 'offset', reports: 131, medianKm: 1.9, within2_5: 0.63, within5: 0.84},
+        {role: 'origin', reports: 87, medianKm: 0.8, within2_5: 0.72, within5: 0.82},
         {role: 'observer', reports: 68, medianKm: 3.7, within2_5: 0.35, within5: 0.71},
         {role: 'extent', reports: 61, medianKm: 2.8, within2_5: 0.44, within5: 0.72},
     ],
