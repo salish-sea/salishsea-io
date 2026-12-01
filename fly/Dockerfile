@@ -60,8 +60,10 @@ FROM debian:bookworm-slim
 # libcrypto through Racket's FFI (Stelis ADR 0017). The CA store pulls it in anyway;
 # naming it keeps that from being an accident. procps gives an operator ps and pgrep on
 # the machine, which a slim base lacks (salish-6x65); fly/deploy.sh doesn't rely on it.
+# libatomic1: the node binary copied in below links against it from Node 26 on, and the
+# node image has it where this base does not.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl libssl3 procps util-linux \
+ && apt-get install -y --no-install-recommends ca-certificates curl libatomic1 libssl3 procps util-linux \
  && rm -rf /var/lib/apt/lists/*
 
 # node, the same version the site was built with; the read-path scripts run on it.
