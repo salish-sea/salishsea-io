@@ -231,7 +231,8 @@ describe('a tab\'s own sighting joining a track (decision 111)', () => {
 describe('the half-hour ring of a track that ends in a bout (decision 126)', () => {
   const s1 = sighting('s1', 0, -123.30), s2 = sighting('s2', 30, -123.25);
   const tie: [number, number][] = [[-123.25, 48.5], [-123.19, 48.5]];
-  const nowMs = T0 + 60 * 60_000 + 20 * 60_000;     // 80 minutes after the bout at +60: no, 20 minutes
+  // 20 minutes after the bout, which is at +60 minutes
+  const nowMs = T0 + 80 * 60_000;
 
   test('centred on the end of the tie, aged from the latest report', () => {
     const segment = segmentOf(s1, s2, bout('b', 60, -123.10, 48.5, {tie}));

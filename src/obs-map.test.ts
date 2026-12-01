@@ -63,6 +63,7 @@ import { KIND_COLOR } from './profile-map.ts';
 import type { ReferenceLayer } from './reference-layers.ts';
 import { MASK_MAX_ZOOM } from './style.ts';
 import { mapZoom } from './map-view.ts';
+import type { Occurrence } from './types.ts';
 
 describe('ObsMap', () => {
   it("names the water region under the pointer while the regions are shown, and not once they're hidden", async () => {
@@ -118,6 +119,53 @@ describe('ObsMap', () => {
     map.fire('style.load');
     expect(map.style.get('occurrences')).toEqual({type: 'FeatureCollection', features: []});
     expect(map.style.get('travel-now')).toEqual({type: 'FeatureCollection', features: []});
+    el.remove();
+  });
+});
+
+describe('a track that ends in a bout (decision 126)', () => {
+  const T0 = Date.parse('2026-11-08T20:00:00Z');
+  const report = (id: string, minutes: number, lon: number, extra: object = {}) => ({
+    id, location: {lon, lat: 47.9}, observed_at_ms: T0 + minutes * 60_000, observed_at: new Date(T0 + minutes * 60_000).toISOString(),
+    taxon: {scientific_name: 'Orcinus orca', vernacular_name: 'Killer whale', species_id: 1, entity_id: null},
+    identifiers: [], segment: 's1', vitality: null, confirmation: 'confirmed', photos: [], ...extra,
+  }) as unknown as Occurrence;
+  const tie: [number, number][] = [[-122.43, 47.9], [-122.41, 47.9]];
+  const occurrences = [
+    report('s1', 0, -122.5), report('s2', 30, -122.43),
+    report('b', 60, -122.33, {provider_slug: 'orcasound', accuracy: 6000, area_m: 6000, tie}),
+  ];
+
+  it('draws the tie, the line through the sightings only, and the head at the tie\'s end', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    const collection = (id: string) => map.style!.get(id) as {features: {geometry: {coordinates: unknown}, properties: Record<string, unknown>}[]};
+    expect(collection('travel-ties').features.map(f => f.geometry.coordinates)).toEqual([tie]);
+    expect(collection('travel').features.map(f => f.geometry.coordinates)).toEqual([[[-122.5, 47.9], [-122.43, 47.9]]]);
+    const dots = collection('occurrences').features;
+    // the bout's own dot stays an ordinary one; the head is a second feature, at the tie's end, standing for the bout
+    expect(dots.map(f => [f.properties['id'], f.properties['head'], f.properties['of']])).toEqual([
+      ['s1', false, undefined], ['s2', false, undefined], ['b', false, undefined], ['b~head', true, 'b'],
+    ]);
+    expect(dots.at(-1)!.geometry.coordinates).toEqual([-122.41, 47.9]);
+    expect(dots.at(-1)!.properties['label']).toContain('Seen 3×');
+    el.remove();
+  });
+
+  it('draws the head on the last sighting, and no tie, when the track has none', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences.map(o => o.id === 'b' ? {...o, tie: undefined} : o));
+    expect((map.style!.get('travel-ties') as {features: unknown[]}).features).toEqual([]);
+    const dots = (map.style!.get('occurrences') as {features: {properties: Record<string, unknown>}[]}).features;
+    expect(dots.map(f => [f.properties['id'], f.properties['head']])).toEqual([['s1', false], ['s2', true], ['b', false]]);
     el.remove();
   });
 });

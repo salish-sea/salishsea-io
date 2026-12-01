@@ -58,6 +58,8 @@ export type OccurrenceProperties = {
   label?: string;
   /** Clockwise from east, in degrees, when the report gives a direction of travel. */
   directionDeg?: number;
+  /** On a head drawn at its track's tie's end (decision 126): the id of the report it stands for, which a click opens. */
+  of?: string;
 };
 
 /**
@@ -77,9 +79,11 @@ export type OccurrenceProperties = {
  * labels.
  */
 export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperties {
-  const {direction, isLast, segmentIdentifiers, segmentIdentity, segmentLength, segmentSpanHours} = occurrence;
+  const {direction, drawsLine, headAt, isLast, segmentIdentifiers, segmentIdentity, segmentLength, segmentSpanHours} = occurrence;
   const {color} = GROUPS[taxonGroup(occurrence.taxon.scientific_name)];
-  const head = !!isLast;
+  // A report whose track ends in a tie stays an ordinary dot at its own point; its head is
+  // drawn apart, at the tie's end (decision 126, `headFeature` in obs-map.ts).
+  const head = !!isLast && !headAt;
   // An unconfirmed sighting is an outlined dot, white inside and edged in its taxon's
   // colour, the size of a confirmed one (decision 080): not faded, which reads as older
   // or less important, and not 077's ring, which means "somewhere in here".
@@ -93,7 +97,7 @@ export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperti
     unconfirmed,
     dead: occurrence.vitality === 'dead',
     // A segment of one report draws no line, so its dot is neither a start nor an end.
-    sort: isLast ? ((segmentLength ?? 1) > 1 ? 2 : 0) : occurrence.isFirst ? 1 : 0,
+    sort: head ? ((drawsLine ?? (segmentLength ?? 1) > 1) ? 2 : 0) : occurrence.isFirst ? 1 : 0,
   };
 
   if (head) {
@@ -306,7 +310,7 @@ export const REGION_FILL = REFERENCE_LAYER_IDS.regions[0];
 /** The map's sources, all GeoJSON in longitude and latitude, empty until filled. */
 export const SOURCES = [
   'mask', 'haulouts', 'haulout-rings', 'viewpoints', 'hydrophones', 'salmon',
-  'uncertainty', 'travel', 'travel-arrows', 'travel-now', 'occurrences', 'subject', 'selected', 'user-location', 'drawing',
+  'uncertainty', 'travel', 'travel-ties', 'travel-arrows', 'travel-now', 'occurrences', 'subject', 'selected', 'user-location', 'drawing',
 ] as const;
 export type SourceId = typeof SOURCES[number];
 
@@ -410,6 +414,12 @@ const LAYERS: LayerSpecification[] = [
     paint: {'line-color': 'rgba(255, 255, 255, 0.9)', 'line-width': 4}},
   {id: 'travel-line', type: 'line', source: 'travel',
     paint: {'line-color': 'rgba(71, 85, 105, 0.85)', 'line-width': 2}},
+  // A tie, from a track's last sighting to the edge of the range of the bout that follows it
+  // (decision 126): round dots, thinner and quieter than the line, with no casing and no
+  // arrow. A dash would read as a ring's edge or a boundary, which the rings already are.
+  {id: 'travel-tie', type: 'line', source: 'travel-ties',
+    layout: {'line-cap': 'round'},
+    paint: {'line-color': 'rgba(71, 85, 105, 0.6)', 'line-width': 1.75, 'line-dasharray': [0.1, 2.2]}},
   {id: 'travel-arrow', type: 'symbol', source: 'travel-arrows', minzoom: TRAVEL_DETAIL_MIN_ZOOM,
     layout: {'icon-image': 'travel-arrow', 'icon-rotate': ['get', 'rotation'], 'icon-rotation-alignment': 'map',
       // The arrow's tip sits three quarters of the way along it, on the hop's midpoint.

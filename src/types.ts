@@ -94,6 +94,22 @@ export type Occurrence = {
    */
   leg?: [number, number][];
   /**
+   * How far the animals may have been from this report's point, in metres, when the report
+   * is an area and not a point (decision 126): an Orcasound bout is, by its hydrophone's
+   * hearing range. A track's line runs through its sightings, not through areas. Written
+   * by the build (src/segments.ts, `areaRadiusM`); absent for a sighting, and from a day
+   * file written before this, whose reports are all points.
+   */
+  area_m?: number;
+  /**
+   * A track's tie, on the area report that ends it, or begins it (decision 126): the route
+   * by sea, `[lon, lat]`, from the track's last sighting to the nearest point of the edge
+   * of this report's range if it is the track's last report, or from such a point to the
+   * track's first sighting if it is the first. Both ends included; the end at the range's
+   * edge is in water. Written by the build only where the sighting is outside the range.
+   */
+  tie?: [number, number][];
+  /**
    * The water region its point is in, as a card says it ("Haro Strait", "off Vancouver
    * Island"), named by the read-path build from the basemap's regions (salish-fwyt.2).
    * Null where no region is; absent from a sighting the build hasn't seen yet.
@@ -138,6 +154,10 @@ export type Occurrence = {
 export type SegmentPlacement = {
   isFirst?: true;
   isLast?: true;
+  /** On a head: whether its track draws a line, which needs two sightings (decision 126). */
+  drawsLine?: boolean;
+  /** On a head whose track's tie ends elsewhere than at the report: where the head is drawn, the tie's end. */
+  headAt?: [number, number];
   /** Occurrences in the segment. 1 for a singleton, which is a segment of one. */
   segmentLength?: number;
   /** Identifiers pooled across the whole segment, deduplicated and sorted. */

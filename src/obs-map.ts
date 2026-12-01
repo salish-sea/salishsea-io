@@ -16,7 +16,7 @@ import { addImages, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFER
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
 import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, type Names } from './stretches.ts';
-import { daySegments, imputedPositions, placeInSegment, segment2travelLine, travelArrows, type TravelLineProperties } from './segments.ts';
+import { daySegments, imputedPositions, placeInSegment, segment2ties, segment2travelLine, travelArrows, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
 import type { Extent } from './constants.ts';
@@ -413,7 +413,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       return;
     }
     const occurrence = top && OCCURRENCE_LAYERS.includes(top.layer.id)
-      ? this.#occurrences.get(top.properties['id'])
+      ? this.#occurrences.get(top.properties['of'] ?? top.properties['id'])
       : undefined;
     if (occurrence) {
       if (occurrence.id !== this.#selectedId) {
@@ -543,18 +543,19 @@ user-location-control.inactive svg { color: var(--color-text); }
     const placed = segments.flatMap(placeInSegment);
     this.#placed = placed;
     this.#occurrences = new Map(placed.map(occurrence => [occurrence.id, occurrence]));
-    this.#setData('occurrences', {type: 'FeatureCollection', features: compactMap(placed, occurrenceFeature)});
+    this.#setData('occurrences', {type: 'FeatureCollection', features: placed.flatMap(occurrenceFeatures)});
     // A label rolls its identifiers up to matrilines, which only the catalogue knows: drawn
     // again when it arrives, from whatever the map holds by then. Without it, labels stay as drawn.
     if (catalogCodes() === null)
       loadCatalogCodes().then(() => {
-        this.#setData('occurrences', {type: 'FeatureCollection', features: compactMap([...this.#occurrences.values()], occurrenceFeature)});
+        this.#setData('occurrences', {type: 'FeatureCollection', features: [...this.#occurrences.values()].flatMap(occurrenceFeatures)});
         this.#select(this.#selectedId);
       }, () => { /* labels keep every identifier, capped */ });
     this.#drawRings();
 
     this.#travelLines = compactMap(segments, segment2travelLine);
     this.#setData('travel', {type: 'FeatureCollection', features: this.#travelLines});
+    this.#setData('travel-ties', {type: 'FeatureCollection', features: segments.flatMap(segment2ties)});
     this.#setData('travel-arrows', {type: 'FeatureCollection', features: this.#travelLines.flatMap(travelArrows)});
     this.#drawImputedPositions();
 
@@ -800,6 +801,23 @@ function occurrenceFeature(occurrence: Occurrence): Feature | undefined {
     return undefined;
   }
   return {type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]}, properties: occurrenceProperties(occurrence)};
+}
+
+/**
+ * An occurrence's dot, and when it is the head of a track whose tie ends away from it
+ * (decision 126), the head too, at the tie's end: larger, ringed in white and labelled,
+ * under an id of its own and naming the report it stands for, which a click opens.
+ */
+function occurrenceFeatures(occurrence: Occurrence): Feature[] {
+  const dot = occurrenceFeature(occurrence);
+  if (!dot) return [];
+  if (!occurrence.headAt) return [dot];
+  const head: Feature = {
+    type: 'Feature',
+    geometry: {type: 'Point', coordinates: occurrence.headAt},
+    properties: {...occurrenceProperties({...occurrence, headAt: undefined}), id: `${occurrence.id}~head`, of: occurrence.id},
+  };
+  return [dot, head];
 }
 
 /**
