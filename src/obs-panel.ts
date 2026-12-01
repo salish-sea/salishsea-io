@@ -407,7 +407,7 @@ export class ObsPanel extends LitElement {
   /** Open the form on a saved sighting, or with `copy`, on a new one copied from it. */
   async editObservation(observation: Occurrence, {copy = false} = {}) {
     await this.doShowForm();
-    // Prefer OBSERVATION_TIME_ZONE for consistency with sighting-form validation
+    // The form shows the time on this device's clock, the clock it reads a typed time on.
     this.sightingForForm = observationToFormData(observation);
     this.sightingIsNew = copy;
     this.formRef.value!.scrollIntoView();
