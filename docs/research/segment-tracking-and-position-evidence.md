@@ -105,6 +105,8 @@ The 14:56 point is a different question. Under the random-walk model, a gate tha
 
 **Warns against** interpolating smooth paths through gaps; `aniMotum` ships a helper to reroute estimated tracks around land, because they otherwise cross it.
 
+Measured later: [joining and drawing tracks when reports are areas](joining-and-drawing-tracks-when-reports-are-areas.md) scores these models, and wider allowances for the join, on a year of tracks and the labelled days (2026-11-30).
+
 ## 3. Better position evidence
 
 ### 3.1 Where the error comes from
