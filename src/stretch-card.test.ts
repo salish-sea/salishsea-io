@@ -54,7 +54,7 @@ describe('a stretch\'s card', () => {
   test('says the species, the clock, the hydrophone, the ecotypes with counts and how many are confirmed', async () => {
     const root = (await mount(killer)).shadowRoot!;
     expect(root.querySelector('.title')!.textContent).toBe('Killer whale');
-    expect(root.querySelector('header time')!.textContent).toBe('04:00–05:00');
+    expect(root.querySelector('header time')!.textContent).toBe('04:00–05:00 PST');
     expect(root.querySelector('.where')!.textContent).toBe('Andrews Bay hydrophone');
     expect(root.querySelector('ul.taxa')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Southern Resident3');
     expect(root.querySelector('.counts')!.textContent).toBe('3 detections, 1 confirmed, and also 2 detections of a whale, species not known, within 30 minutes.');
@@ -188,8 +188,8 @@ describe('a stretch\'s card', () => {
     expect([...strips].every(strip => strip.getAttribute('aria-hidden') === 'true')).toBe(true);
     expect(root.querySelector('[role="img"]')).toBeNull();
     const [own, other] = [...root.querySelectorAll('.visually-hidden')].map(p => p.textContent);
-    expect(own).toMatch(/^Timeline at Andrews Bay, 03:5\d to 05:2\d: Southern Resident, 3 detections, 1 confirmed; Whale, 1 detection, none confirmed\.$/);
-    expect(other).toMatch(/^Orcasound Lab heard, 03:5\d to 05:2\d: Southern Resident, 1 detection, none confirmed\.$/);
+    expect(own).toMatch(/^Timeline at Andrews Bay, 03:5\d to 05:2\d PST: Southern Resident, 3 detections, 1 confirmed; Whale, 1 detection, none confirmed\.$/);
+    expect(other).toMatch(/^Orcasound Lab heard, 03:5\d to 05:2\d PST: Southern Resident, 1 detection, none confirmed\.$/);
   });
 
   test('links to the hydrophone on live.orcasound.net by its slug', async () => {
@@ -211,7 +211,7 @@ describe('a hydrophone\'s mark', () => {
   test('a line for each species, the confirmed one first, each with its ecotypes and times', () => {
     const lines = [...draw().element.querySelectorAll('.hmark-line')];
     expect(lines.map(l => l.querySelector('.hmark-animals')!.textContent)).toEqual(['Killer whale: Southern Resident', 'Humpback whale']);
-    expect(lines.map(l => l.querySelector('.hmark-clock')!.textContent)).toEqual(['04:00–05:00', '06:00–06:10']);
+    expect(lines.map(l => l.querySelector('.hmark-clock')!.textContent)).toEqual(['04:00–05:00 PST', '06:00–06:10 PST']);
   });
 
   test('says nothing of earlier stretches', () => {
@@ -256,7 +256,7 @@ describe('a hydrophone\'s mark', () => {
 
   test('the button is described as a whole for a screen reader', () => {
     expect(draw().element.querySelector('button')!.getAttribute('aria-label'))
-      .toBe('Andrews Bay: Killer whale: Southern Resident 04:00–05:00; Humpback whale 06:00–06:10, none confirmed; heard 2 min ago. Opens the latest stretch.');
+      .toBe('Andrews Bay: Killer whale: Southern Resident 04:00–05:00 PST; Humpback whale 06:00–06:10 PST, none confirmed; heard 2 min ago. Opens the latest stretch.');
   });
 
   test('the line of the open stretch\'s species shows as selected', () => {
@@ -265,6 +265,6 @@ describe('a hydrophone\'s mark', () => {
   });
 
   test('a line is described for a screen reader', () => {
-    expect(lineDescription(markLines(day, 'feed_A', names)[1]!)).toBe('Humpback whale 06:00–06:10, none confirmed');
+    expect(lineDescription(markLines(day, 'feed_A', names)[1]!)).toBe('Humpback whale 06:00–06:10 PST, none confirmed');
   });
 });

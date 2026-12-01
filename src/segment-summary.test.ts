@@ -105,7 +105,7 @@ describe('what the reports say the animals were doing (decision 116)', () => {
     expect(behaviourSpells(reports).map(({tags}) => tags)).toEqual([['milling', 'foraging']]);
     const card = await mount([said(report('a', 0, ''), ['milling', 'foraging?'])]);
     expect(card.shadowRoot!.querySelector('p.behaviour')!.textContent!.replace(/\s+/g, ' ').trim())
-      .toBe('Milling and possibly foraging 12:00.');
+      .toBe('Milling and possibly foraging 12:00 PDT.');
   });
 
   test('the card says it as a sentence, with times, and nothing when no report says anything', async () => {
@@ -117,7 +117,7 @@ describe('what the reports say the animals were doing (decision 116)', () => {
     ]);
     // each tag in a form a sentence can hold: "quickly" is "moving quickly" (Peter, 2026-11-12)
     expect(card.shadowRoot!.querySelector('p.behaviour')!.textContent!.replace(/\s+/g, ' ').trim())
-      .toBe('Spread out 12:00, then milling and foraging 12:30–13:00, then moving quickly and spread out 13:30.');
+      .toBe('Spread out 12:00 PDT, then milling and foraging 12:30–13:00 PDT, then moving quickly and spread out 13:30 PDT.');
     card.sightings = [report('a', 0, 'Orcas'), report('b', 30, 'Orcas')];
     await card.updateComplete;
     expect(card.shadowRoot!.querySelector('p.behaviour')).toBeNull();
@@ -125,7 +125,7 @@ describe('what the reports say the animals were doing (decision 116)', () => {
 
   test("'Latest' says when the newest report is the leaders' or the trailers' position", async () => {
     const card = await mount([report('a', 0, 'J pod NB'), said(report('b', 30, 'J pod trailers here'), [], 'trailers')]);
-    expect(card.shadowRoot!.querySelector('.latest .label')!.textContent).toBe('Latest, 12:30, the trailers:');
+    expect(card.shadowRoot!.querySelector('.latest .label')!.textContent).toBe('Latest, 12:30 PDT, the trailers:');
   });
 });
 

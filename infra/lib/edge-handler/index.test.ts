@@ -128,7 +128,7 @@ describe('Lambda@Edge OG meta handler', () => {
     const event = makeEvent('facebookexternalhit/1.1', 'o=abc123');
     const result = await handler(event) as { status: string; body: string };
     expect(result.body).toContain('Orca · August 29, 2026');
-    expect(result.body).toContain('6:38 PM');
+    expect(result.body).toContain('6:38 PM PDT');
     expect(result.body).not.toContain('August 30, 2026');
     expect(result.body).not.toContain('1:38 AM');
   });
@@ -160,6 +160,20 @@ describe('Lambda@Edge OG meta handler', () => {
     expect(result.body).toContain('Orca · June 3, 2025');
   });
 
+  it('names each clock when a bout spans the change from daylight time', async () => {
+    const bout = {
+      id: 'orcasound:bout_x:SSA:0000900',
+      taxon: { vernacular_name: 'Killer whale' },
+      observed_at: '2026-11-01T08:55:00Z',
+      observed_until: '2026-11-01T09:05:00Z',
+      count: null, photos: [], location: { lon: -122.76, lat: 48.13 },
+      provider_slug: 'orcasound', identifiers: [], attribution: 'Orcasound moderators at Port Townsend',
+    };
+    servePublished(bout);
+    const result = await handler(makeEvent('Slackbot-LinkExpanding 1.0', `o=${encodeURIComponent(bout.id)}`)) as { status: string; body: string };
+    expect(result.body).toContain('1:55 AM PDT–1:05 AM PST');
+  });
+
   // An Orcasound bout (decision 053): heard over a span at a hydrophone, no count,
   // and the whales named in its identifiers rather than counted.
   it('describes an acoustic occurrence as heard, over its span, at its hydrophone', async () => {
@@ -179,7 +193,7 @@ describe('Lambda@Edge OG meta handler', () => {
     const event = makeEvent('Slackbot-LinkExpanding 1.0', `o=${encodeURIComponent(bout.id)}`);
     const result = await handler(event) as { status: string; body: string };
     expect(result.body).toContain('Killer whale heard · November 9, 2025');
-    expect(result.body).toContain('J pod, K pod, Southern Resident · 8:00 PM–8:30 PM · Port Townsend hydrophone');
+    expect(result.body).toContain('J pod, K pod, Southern Resident · 8:00 PM–8:30 PM PST · Port Townsend hydrophone');
     expect(result.body).not.toContain('1 Killer whales');
     expect(result.body).toContain(`https://salishsea.io/cards/o/${encodeURIComponent(bout.id)}.jpg`);
   });
@@ -683,9 +697,9 @@ describe('map cards', () => {
 
   it('says where a sighting was, as its card on the site does', async () => {
     const body = await bodyFor('o=abc123', { ...sampleOccurrence, place: 'Admiralty Inlet', landmark: 'Olele Point' });
-    expect(body).toContain('<meta property="og:description" content="3 Orcas · 7:32 AM · Admiralty Inlet, off Olele Point">');
+    expect(body).toContain('<meta property="og:description" content="3 Orcas · 7:32 AM PDT · Admiralty Inlet, off Olele Point">');
     expect(await bodyFor('o=abc123', { ...sampleOccurrence, place: 'Admiralty Inlet', landmark: null }))
-      .toContain('content="3 Orcas · 7:32 AM · Admiralty Inlet"');
+      .toContain('content="3 Orcas · 7:32 AM PDT · Admiralty Inlet"');
   });
 
   it('prefers the occurrence card when both o and d are present', async () => {

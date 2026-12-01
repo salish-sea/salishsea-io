@@ -267,7 +267,7 @@ export class ObsPanel extends LitElement {
   private user: User | undefined;
 
   @property({attribute: false})
-  private sightingForForm = {...newSighting(), id: v7()};
+  private sightingForForm: ReturnType<typeof newSighting> & {id: string, observed_at?: string} = {...newSighting(), id: v7()};
 
   /** Whether the form holds a sighting not yet saved, a blank one or a copy, which may suggest its accuracy (decision 077). */
   @state()
@@ -320,7 +320,7 @@ export class ObsPanel extends LitElement {
   lastOwnOccurrence: Occurrence | null = null
 
   protected render() {
-    const {id, ...sighting} = this.sightingForForm;
+    const {id, observed_at, ...sighting} = this.sightingForForm;
     // The same bounds the calendar disables its cells against, so the steppers
     // and the grid agree on where the navigable range ends.
     const selected = Temporal.PlainDate.from(this.date);
@@ -386,6 +386,7 @@ export class ObsPanel extends LitElement {
           @sighting-saved=${this.onSightingSaved}
           .initialValues=${sighting}
           .isNew=${this.sightingIsNew}
+          .savedInstant=${this.sightingIsNew ? null : observed_at ?? null}
           sightingId=${id}
           date=${this.date}
         ></sighting-form>
@@ -407,7 +408,7 @@ export class ObsPanel extends LitElement {
   /** Open the form on a saved sighting, or with `copy`, on a new one copied from it. */
   async editObservation(observation: Occurrence, {copy = false} = {}) {
     await this.doShowForm();
-    // Prefer OBSERVATION_TIME_ZONE for consistency with sighting-form validation
+    // The form shows the time on this device's clock, the clock it reads a typed time on.
     this.sightingForForm = observationToFormData(observation);
     this.sightingIsNew = copy;
     this.formRef.value!.scrollIntoView();
