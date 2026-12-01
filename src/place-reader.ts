@@ -148,9 +148,10 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     for (const o of ORGANISATIONS)
       for (const m of text.matchAll(new RegExp(`(?<![\\p{L}])${escape(o)}(?![\\p{L}])`, 'giu'))) taken.push(span(m));
     // Nor is an observer's name in the credits: "(Marla Smith)" is not Smith Island.
-    taken.push(...creditSpans(text, isListedName, isAbbreviation).filter(([a, b]) => !overlaps(a, b)));
+    // A credit may hold an organisation's name, already taken: "(Marla Smith Puget Sound Express)".
+    taken.push(...creditSpans(text, isListedName, isAbbreviation));
     const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Found =>
-      ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra, spans: [...spans], places: where });
+      ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra, spans: [...spans], places: [p, ...where.filter((x) => x !== p)] });
     // "Kingston ferry" is the boat on the Edmonds–Kingston route, so somewhere along that
     // crossing, not the town; "Kingston ferry terminal" or "dock" is the terminal itself.
     for (const f of routes) {
@@ -220,7 +221,8 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
         if (byName.has(words(w)) && counts(words(w), at!)) { reading = 'listed'; break; } // found as a listed name below
         if (byName.has(words(w))) continue; // a community not placed: an unknown name, as before it was listed
         const alike = spelledAlike(w);
-        if (alike) { reading = { alike, written: w, at: at! }; break; }
+        // not where an abbreviation or a route already took part of it
+        if (alike && !overlaps(at!, m.index + m[0].length)) { reading = { alike, written: w, at: at! }; break; }
       }
       if (reading === 'listed') continue;
       if (reading) {
@@ -261,10 +263,15 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       // A name shown as unknown where it wasn't placed is known once a later mention places it.
       const had = found.findIndex((f) => f.key === key);
       // The same place under another of its names ("Maury" in "Maury side" after "Maury Island").
-      const same = found.find((f) => f.places?.[0] === where[0]);
+      const same = found.find((f) => where.some((p) => f.places?.includes(p)));
       if (had >= 0 && found[had]!.unknown) found[had] = { key, ...known(where[0]!, where, [...found[had]!.spans, ...spans]) };
       else if (had >= 0) mention(found[had]!, spans);
-      else if (same) mention(same, spans);
+      else if (same) {
+        // its places are those of both names: one Stuart Island under an alias, both under the name
+        mention(same, spans);
+        same.places = [...same.places!, ...where.filter((p) => !same.places!.includes(p))];
+        same.alike = same.places.length;
+      }
       else found.push({ key, ...known(where[0]!, where, spans) });
     }
     // In the order the text first mentions them, each with its mentions in text order.
@@ -277,7 +284,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
 // and an apostrophe allowed inside one ("Smiths" is "Smith's").
 function mentionOf(key: string): RegExp {
   const word = (w: string) => [...w].map(escape).join("['’]?");
-  return new RegExp(`(?<![\\p{L}\\p{N}])${key.split(' ').map(word).join('[^\\p{L}\\p{N}\\n]+')}(?![\\p{L}\\p{N}])`, 'giu');
+  // Between its words, anything but a line break or the end of a sentence; a full stop only after
+  // a short word, as in "St. Helens" or "Pt. Defiance", so "Back in Port. Angeles was next" is not Port Angeles.
+  const between = (w: string) => w.length <= 3 ? '\\.?[^\\p{L}\\p{N}\\n\\r.!?]+' : '[^\\p{L}\\p{N}\\n\\r.!?]+';
+  const ws = key.split(' ');
+  return new RegExp(`(?<![\\p{L}\\p{N}])${ws.map((w, i) => word(w) + (i < ws.length - 1 ? between(w) : '')).join('')}(?![\\p{L}\\p{N}])`, 'giu');
 }
 
 // One to three capitalised words, then a word for a kind of place: capitalised, or in lower
@@ -322,7 +333,7 @@ export function withinOneEdit(a: string, b: string): boolean {
 // abbreviation ("PNP") is a place, not a credit. Square brackets are left alone: staff gloss a
 // place in them, "Tillicum Beach [Camano]". A parenthesis a cut-off text leaves open counts.
 const CREDIT_WORDS = new Set(['id', 'ids', 'idd', 'ided', 'identified', 'identification', 'relayed', 'reported', 'report', 'reports',
-  'photo', 'photos', 'video', 'videos', 'pic', 'pics', 'via', 'per', 'by', 'from', 'courtesy', 'thanks', 'thank', 'you', 'edit',
+  'photo', 'photos', 'video', 'videos', 'pic', 'pics', 'via', 'per', 'by', 'courtesy', 'thanks', 'thank', 'you', 'edit',
   'edited', 'later', 'with', 'w', 'and']);
 const NAME = /^(?:\p{Lu}[\p{L}\p{M}'’.-]*|(?:van|von|de|del|der|da|la|le|st)\.?)(?:[ \t]+(?:\p{Lu}[\p{L}\p{M}'’.-]*|(?:van|von|de|del|der|da|la|le)))*$/u;
 
@@ -338,7 +349,16 @@ export function creditSpans(text: string, isListedName: (s: string) => boolean =
       const lead = raw.length - raw.trimStart().length;
       let rest = raw.trim();
       // the words that say what the person did, before their name: "ID later by", "relayed from"
-      for (let w = LEAD.exec(rest); w && CREDIT_WORDS.has(w[1]!.toLowerCase()); w = LEAD.exec(rest)) rest = rest.slice(w[0].length);
+      // "from" only after one of them: "relayed from Victoria Clipper V", but "(from Stamm)" places.
+      let after = '';
+      for (let w = LEAD.exec(rest); w; w = LEAD.exec(rest)) {
+        const word = w[1]!.toLowerCase();
+        if (!CREDIT_WORDS.has(word) && !(word === 'from' && after)) break;
+        after = word;
+        rest = rest.slice(w[0].length);
+      }
+      // a ferry is a place, even when written as a name: "(Kingston Ferry)"
+      if (/(?<!\p{L})ferr(?:y|ies)(?!\p{L})/iu.test(rest)) continue;
       if (!rest || rest.split(/[ \t]+/).length > 5 || !NAME.test(rest) || isListedName(rest) || isAbbreviation(rest)) continue;
       out.push([base + item.index! + lead, base + item.index! + raw.trimEnd().length]);
     }

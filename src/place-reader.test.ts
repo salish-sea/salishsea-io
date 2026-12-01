@@ -282,14 +282,18 @@ describe('where the finder says each place is mentioned', () => {
         const texts = [...loadGold().map(r => r.text), ...loadStaffPoints().map(r => r.text)];
         const bad: string[] = [];
         for (const text of texts) {
-            const all = find(text).flatMap(p => p.spans.map(s => ({p: p.name, s})));
-            for (const {p, s: [a, b]} of all)
-                if (!(0 <= a && a < b && b <= text.length)) bad.push(`${p} [${a}, ${b}) outside: ${text}`);
-            all.sort((x, y) => x.s[0] - y.s[0]);
+            const got = find(text);
+            for (const p of got) {
+                for (const [a, b] of p.spans) if (!(0 <= a && a < b && b <= text.length)) bad.push(`${p.name} [${a}, ${b}) outside: ${text}`);
+                if (p.spans.some((s, i) => i > 0 && s[0] < p.spans[i - 1]![0])) bad.push(`${p.name}'s mentions out of order: ${text}`);
+            }
+            if (got.some((p, i) => i > 0 && p.spans[0]![0] < got[i - 1]!.spans[0]![0])) bad.push(`places out of text order: ${text}`);
+            const all = got.flatMap(p => p.spans.map(s => ({p: p.name, s}))).sort((x, y) => x.s[0] - y.s[0]);
             for (let i = 1; i < all.length; i++)
                 if (all[i]!.s[0] < all[i - 1]!.s[1]) bad.push(`${all[i - 1]!.p} and ${all[i]!.p} overlap: ${text}`);
-            const names = find(text).filter(p => !p.unknown).map(p => p.places?.[0]);
-            if (new Set(names).size !== names.length) bad.push(`a place twice: ${text}`);
+            // one entry per place: a route by its route, a listed place by the place it gives
+            const ids = got.filter(p => !p.unknown).map(p => p.route ?? p.places?.[0]);
+            if (new Set(ids).size !== ids.length) bad.push(`a place twice: ${text}`);
         }
         expect(bad).toEqual([]);
     }, 120_000);

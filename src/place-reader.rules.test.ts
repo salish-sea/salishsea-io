@@ -134,6 +134,15 @@ describe('placeFinder', () => {
         const withAbbreviation = placeFinder([place('Edmonds', 'city'), place('Hood Canal', 'water'), place('Point No Point', 'point')],
             [{abbreviation: 'PNP', place: 'Point No Point', terminal: false}]);
         expect(withAbbreviation('Orcas heading south (Edmonds) and (Hood Canal) and (PNP)').map(p => p.name)).toEqual(['Edmonds', 'Hood Canal', 'Point No Point']);
+        // in parentheses, a ferry, a park after "from", and an organisation inside a credit
+        const more = placeFinder([place('Smith Island', 'island'), at(-122.36, 47.83, 16)('Stamm Overlook Park', 'park'),
+            at(-122.495, 47.795, 13)('Kingston', 'ferry_terminal'), at(-122.385, 47.813, 13)('Edmonds', 'ferry_terminal')].map((p) =>
+            p.kind === 'park' ? {...p, park: true, shortNames: ['Stamm']} : p), [],
+            [{name: 'Kingston', route: 'Edmonds–Kingston', terminals: ['Edmonds', 'Kingston']}]);
+        const moreNames = (t: string) => more(t).map(p => p.name);
+        expect(moreNames('seen from (Kingston Ferry)')).toEqual(['Edmonds–Kingston ferry']);
+        expect(moreNames('Orcas (from Stamm)')).toEqual(['Stamm Overlook Park']);
+        expect(moreNames('NB (Marla Smith Puget Sound Express)')).toEqual([]);
         // square brackets are a place staff gloss, not a credit
         expect(names('Tillicum Beach [Camano] heading south')).toEqual(['Tillicum Beach?', 'Camano Island']);
         const credits = (t: string) => creditSpans(t).map(([a, b]) => t.slice(a, b));
@@ -174,6 +183,31 @@ describe('placeFinder', () => {
         expect(names('the Kingston ferry docking at Edmonds')).toEqual(['Edmonds–Kingston ferry', 'Edmonds']);
         expect(names('midchannel off E Jeff Head!')).toEqual(['Point Jefferson']);
         expect(find('the Kingston ferry')[0]!.line).toEqual([[-122.385, 47.813], [-122.495, 47.795]]);
+    });
+
+    test('the place a reading chose comes first among the places of its name', () => {
+        const island = at(-122.88, 48.5, 12)('Lopez Island', 'island'), terminal = at(-122.68, 48.57, 13)('Lopez Island', 'ferry_terminal');
+        const find = placeFinder([island, terminal], [{abbreviation: 'LPZ', place: 'Lopez Island', terminal: true}]);
+        const got = find('LPZ [Lopez Island] dock');
+        expect(got.map(p => [p.kind, p.places!.map(x => x.kind)])).toEqual([['ferry_terminal', ['ferry_terminal', 'island']]]);
+        expect(got[0]!.lon).toBe(terminal.lon);
+    });
+
+    test('a place under an alias and under its name is one entry, with every place of both', () => {
+        const north = {...at(-123.18, 48.68, 12)('Stuart Island', 'island'), otherNames: ['Boundary Stuart']};
+        const south = at(-122.9, 47.2, 12)('Stuart Island', 'island');
+        const got = placeFinder([north, south])('Stuart Island, then Boundary Stuart');
+        expect(got).toHaveLength(1);
+        expect(got[0]!.places).toEqual([north, south]);
+        expect(got[0]!.alike).toBe(2);
+    });
+
+    test('a listed name is not read across the end of a sentence or a line', () => {
+        const find = placeFinder([at(-123.43, 48.12)('Port Angeles', 'town'), at(-122.8, 46.86)('St. Helens', 'town')]);
+        const names = (t: string) => find(t).map(p => p.name);
+        expect(names('Back in Port. Angeles was next.')).toEqual([]);
+        expect(names('Port\r\nAngeles')).toEqual([]);
+        expect(names('off Port Angeles, near St. Helens')).toEqual(['Port Angeles', 'St. Helens']);
     });
 
     test('a terminal code is the terminal, and a phrase matches in any case', () => {
