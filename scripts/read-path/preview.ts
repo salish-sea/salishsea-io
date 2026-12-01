@@ -30,14 +30,11 @@ import { readFile, stat } from 'node:fs/promises';
 import { brotliCompress, gzip, constants as zlibConstants } from 'node:zlib';
 import { promisify } from 'node:util';
 
-import { observedZoneName } from '../../src/constants.ts';
+import { observedClock, observedClockRange } from '../../src/constants.ts';
 import { placeLine } from '../../src/place.ts';
-import { idShard, isLegacyMaplifyId } from '../../src/read-path-shard.ts';
+import { findOccurrenceWith } from '../../src/read-path-shard.ts';
 import { escapeAttr, replaceOnce } from './html-edit.ts';
 
-// Public Facebook App ID: links shared content to our app for Facebook's Domain Insights.
-// Not a secret; it appears in the page's meta tags by design.
-const FB_APP_ID = '678644427974059';
 const SITE = 'https://salishsea.io';
 
 /** Washington's clock, the one every date and time on the site is read in (decision 127). */
@@ -153,14 +150,6 @@ const formatDate = (instant: string) => new Intl.DateTimeFormat('en-US', {
     month: 'long', day: 'numeric', year: 'numeric', timeZone: PACIFIC,
 }).format(new Date(instant));
 
-/** "3:28 PM" on Washington's clock, with no clock named. */
-const formatTime = (instant: string) => new Intl.DateTimeFormat('en-US', {
-    hour: 'numeric', minute: '2-digit', timeZone: PACIFIC,
-}).format(new Date(instant));
-
-/** "3:28 PM PST": the time, naming the clock (decision 127). */
-const formatTimeNamed = (instant: string) => `${formatTime(instant)} ${observedZoneName(instant)}`;
-
 // ---- the previews ----------------------------------------------------------------
 
 export function dayPreview(date: string, view: MapView | null): Preview {
@@ -200,9 +189,6 @@ export function occurrencePreview(occ: Occurrence, requestedId: string, view: Ma
     const from = toInstant(occ.observed_at);
     const until = occ.observed_until ? toInstant(occ.observed_until) : null;
     const date = formatDate(from);
-    // A range names the clock once, after its end, unless the two ends are on different
-    // clocks, across a change in the fall or spring.
-    const start = until && observedZoneName(from) === observedZoneName(until) ? formatTime(from) : formatTimeNamed(from);
 
     let title: string;
     let description: string;
@@ -211,16 +197,16 @@ export function occurrencePreview(occ: Occurrence, requestedId: string, view: Ma
         // in its identifiers ("J pod, K pod, Southern Resident"). The hydrophone is in the
         // attribution ("Orcasound moderators at Port Townsend").
         title = `${species} heard · ${date}`;
-        const end = until ? `–${formatTimeNamed(until)}` : '';
+        const when = until ? observedClockRange(from, until) : observedClock(from);
         const who = occ.identifiers?.length ? occ.identifiers.join(', ') : species;
         const where = occ.attribution?.replace(/^Orcasound moderators at /, '') ?? 'Orcasound';
-        description = `${who} · ${start}${end} · ${where} hydrophone`;
+        description = `${who} · ${when} · ${where} hydrophone`;
     } else {
         title = `${species} · ${date}`;
-        // "{count} {species} · {time} · {place}", the place as a sighting's card on the
-        // site says it: "4 Killer whales · 3:28 PM PST · Puget Sound, off Wing Point".
+        // "{count} {species} · {time} · {place}", the time and the place as a sighting's card
+        // on the site says them (decisions 100 and 127): "4 Killer whales · 15:28 PST · Puget Sound, off Wing Point".
         const place = placeLine(occ);
-        description = `${countedSpecies(occ.count ?? 1, species)} · ${start}${place ? ` · ${place}` : ''}`;
+        description = `${countedSpecies(occ.count ?? 1, species)} · ${observedClock(from)}${place ? ` · ${place}` : ''}`;
     }
 
     // An open-licensed photo of the animal if there is one, otherwise a rendered map of
@@ -243,8 +229,8 @@ export function occurrencePreview(occ: Occurrence, requestedId: string, view: Ma
  * The map page with a preview's tags in place of its generic ones. Every pattern must
  * match the shell exactly once, so a change to index.html that moves or renames a tag
  * fails here, loudly, instead of serving the generic title for every link. A preview of
- * null is the generic page, which still gets `fb:app_id` and, for a sighting link
- * that found nothing, `noindex`.
+ * null is the generic page, which still gets `noindex` for a sighting link that found
+ * nothing. (`fb:app_id` is in index.html itself.)
  */
 export function applyPreview(shell: string, preview: Preview | null, noindex: boolean): string {
     let html = shell;
@@ -265,28 +251,42 @@ export function applyPreview(shell: string, preview: Preview | null, noindex: bo
     }
     const twitterCard = /<meta name="twitter:card" content="[^"]*">/;
     const card = html.match(twitterCard)?.[0] ?? '';
-    const added = [metaTag('property', 'fb:app_id', FB_APP_ID), ...(noindex ? [metaTag('name', 'robots', 'noindex')] : [])];
-    return replaceOnce(html, twitterCard, [card, ...added].join('\n    '), 'twitter:card meta');
+    return noindex ? replaceOnce(html, twitterCard, `${card}\n    ${metaTag('name', 'robots', 'noindex')}`, 'twitter:card meta') : html;
 }
 
 function metaTag(attr: 'name' | 'property', key: string, value: string): string {
     return `<meta ${attr}="${key}" content="${escapeAttr(value)}">`;
 }
 
+/** Every tag the handler replaces or relies on, as the page writes it. */
+const PREVIEW_TAGS: [string, RegExp][] = [
+    ['<title>', /<title>[^<]*<\/title>/],
+    ['description meta', /<meta name="description" content="[^"]*">/],
+    ...['og:title', 'og:description', 'og:url', 'og:image', 'og:image:width', 'og:image:height', 'fb:app_id']
+        .map(key => [`${key} meta`, new RegExp(`<meta property="${key}" content="[^"]*">`)] as [string, RegExp]),
+    ['twitter:card meta', /<meta name="twitter:card" content="[^"]*">/],
+];
+
 /**
- * Where the preview tags must sit in the built page: all of them within its first
- * `limit` bytes and before any inlined style, because a crawler that reads only the start
- * of a page must still find them (Facebook's reads a limited prefix). Returns what is
- * wrong, or null. Checked at build time (scripts/check-preview-tags.ts) and in a test, so
- * a later change to index.html that pushes the tags down fails.
+ * Where the preview tags must sit in the built page: every one the handler replaces or
+ * relies on is there once, before any inlined style, and ends within the first `limit`
+ * bytes, because a crawler that reads only the start of a page must still find them
+ * (Facebook's reads a limited prefix). Returns what is wrong, or null. Checked at build
+ * time (scripts/check-preview-tags.ts) and in a test, so a later change to index.html
+ * that pushes the tags down fails.
  */
 export function misplacedTags(html: string, limit = 4096): string | null {
-    const lastTag = Math.max(...['og:image"', 'twitter:card"', 'og:description"'].map(k => html.indexOf(k)));
-    if (lastTag < 0) return 'the page has no Open Graph tags';
     const style = html.indexOf('<style');
-    if (style >= 0 && lastTag > style) return `an Open Graph tag comes after the first <style>, at byte ${style}`;
-    if (lastTag > limit - 400) return `the Open Graph tags run to byte ${lastTag}; they must end within the first ${limit}`;
-    return null;
+    const problems: string[] = [];
+    for (const [what, pattern] of PREVIEW_TAGS) {
+        const found = [...html.matchAll(new RegExp(pattern.source, 'g'))];
+        if (found.length !== 1) { problems.push(`${what}: expected exactly one, found ${found.length}`); continue; }
+        const start = found[0]!.index;
+        const end = Buffer.byteLength(html.slice(0, start + found[0]![0].length), 'utf8');
+        if (style >= 0 && start > style) problems.push(`${what} comes after the first <style>`);
+        if (end > limit) problems.push(`${what} ends at byte ${end}, past the first ${limit}`);
+    }
+    return problems.length ? problems.join('; ') : null;
 }
 
 // ---- looking a sighting up -------------------------------------------------------
@@ -305,24 +305,47 @@ async function readJson(file: string): Promise<unknown | null> {
     }
 }
 
-const own = (table: unknown, key: string): unknown =>
-    table !== null && typeof table === 'object' && Object.hasOwn(table, key) ? (table as Record<string, unknown>)[key] : undefined;
+/**
+ * Parsed day files, the most recent few, each kept while its file is as it was. Crawlers
+ * walk many sightings of one day in a row, and a day's file is the one thing a lookup reads
+ * that can be megabytes; parsing it afresh for every request is what would let the
+ * handler's memory grow with the traffic. The count is small because the files are not.
+ */
+const DAY_CACHE_SIZE = 3;
+const dayCache = new Map<string, {key: string, occurrences: Occurrence[]}>();
 
-/** A sighting as the build published it: the id index names its day, and the day's file holds it. */
-async function indexedOccurrence(exportDir: string, id: string): Promise<Occurrence | null> {
-    const day = own(await readJson(`${exportDir}/ids/${idShard(id)}.json`), id);
-    if (typeof day !== 'string' || !isCalendarDate(day)) return null;
-    const occurrences = await readJson(`${exportDir}/days/${day}.json`);
-    return Array.isArray(occurrences) ? (occurrences.find(o => o?.id === id) ?? null) : null;
+async function readDay(file: string): Promise<Occurrence[]> {
+    let key: string;
+    try {
+        const {mtimeMs, size} = await stat(file);
+        key = `${mtimeMs}:${size}`;
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+        throw error;
+    }
+    const hit = dayCache.get(file);
+    if (hit?.key === key) {
+        // Most recently used last, so the first entry is the one to drop.
+        dayCache.delete(file);
+        dayCache.set(file, hit);
+        return hit.occurrences;
+    }
+    const parsed = await readJson(file);
+    const occurrences = Array.isArray(parsed) ? parsed as Occurrence[] : [];
+    dayCache.delete(file);
+    dayCache.set(file, {key, occurrences});
+    while (dayCache.size > DAY_CACHE_SIZE) dayCache.delete(dayCache.keys().next().value!);
+    return occurrences;
 }
 
-export async function publishedOccurrence(exportDir: string, id: string): Promise<Occurrence | null> {
-    const found = await indexedOccurrence(exportDir, id);
-    if (found || !isLegacyMaplifyId(id)) return found;
-    // A link written before decision 112 names a Maplify sighting by its number alone; the
-    // build's aliases say which sighting that was, where exactly one source uses the number.
-    const current = own(await readJson(`${exportDir}/aliases/${idShard(id)}.json`), id);
-    return typeof current === 'string' ? indexedOccurrence(exportDir, current) : null;
+/** The sighting an id names, as the build published it (src/read-path-shard.ts is the shared lookup); null when it holds none. */
+export function publishedOccurrence(exportDir: string, id: string): Promise<Occurrence | null> {
+    return findOccurrenceWith<Occurrence>(id, {
+        ids: shard => readJson(`${exportDir}/ids/${shard}.json`),
+        aliases: shard => readJson(`${exportDir}/aliases/${shard}.json`),
+        // The day comes from the index, but is checked before it becomes part of a path.
+        day: day => isCalendarDate(day) ? readDay(`${exportDir}/days/${day}.json`) : Promise.resolve([]),
+    });
 }
 
 /**
@@ -378,12 +401,27 @@ export async function pageFor(
 const brotli = promisify(brotliCompress);
 const gz = promisify(gzip);
 
+/**
+ * Whether Accept-Encoding offers a coding: named (or `*`) with a quality above zero.
+ * `br;q=0` refuses it.
+ */
+export function acceptsEncoding(acceptEncoding: string, coding: string): boolean {
+    let named: number | null = null, any: number | null = null;
+    for (const part of acceptEncoding.split(',')) {
+        const [name, ...params] = part.trim().toLowerCase().split(';').map(p => p.trim());
+        const q = params.map(p => /^q=([0-9.]+)$/.exec(p)?.[1]).find(v => v !== undefined);
+        const quality = q === undefined ? 1 : Number(q);
+        if (name === coding) named = quality;
+        else if (name === '*') any = quality;
+    }
+    return (named ?? any ?? 0) > 0;
+}
+
 /** The page as the Accept-Encoding header allows: Brotli, as the static page is served, else gzip, else as is. */
 async function encoded(body: Buffer, acceptEncoding: string): Promise<{body: Buffer, encoding: string | null}> {
-    const accepts = (name: string) => new RegExp(`(^|[\\s,])${name}\\s*(;|,|$)`).test(acceptEncoding);
-    if (accepts('br'))
+    if (acceptsEncoding(acceptEncoding, 'br'))
         return {body: await brotli(body, {params: {[zlibConstants.BROTLI_PARAM_QUALITY]: 5}}), encoding: 'br'};
-    if (accepts('gzip')) return {body: await gz(body), encoding: 'gzip'};
+    if (acceptsEncoding(acceptEncoding, 'gzip')) return {body: await gz(body), encoding: 'gzip'};
     return {body, encoding: null};
 }
 
@@ -402,8 +440,21 @@ export function pageFile(file: string): () => Promise<string> {
     };
 }
 
-export function handler(shell: () => Promise<string>, lookup: (id: string) => Promise<Occurrence | null>) {
+/**
+ * How many requests are answered at once; one more is told to try later (503), which Caddy
+ * turns into the static page. A request holds a parsed day file and a compressed page, so
+ * what is in flight bounds the handler's memory; crawlers can send fifty at a time.
+ */
+export const MAX_IN_FLIGHT = 4;
+
+export function handler(shell: () => Promise<string>, lookup: (id: string) => Promise<Occurrence | null>, maxInFlight = MAX_IN_FLIGHT) {
+    let inFlight = 0;
     return async (req: IncomingMessage, res: ServerResponse) => {
+        if (inFlight >= maxInFlight) {
+            res.writeHead(503, {'Retry-After': '1'}).end();
+            return;
+        }
+        inFlight += 1;
         try {
             if (req.method !== 'GET' && req.method !== 'HEAD') {
                 res.writeHead(405, {Allow: 'GET, HEAD'}).end();
@@ -419,7 +470,7 @@ export function handler(shell: () => Promise<string>, lookup: (id: string) => Pr
             const etag = `W/"${createHash('sha256').update(body).digest('base64url').slice(0, 22)}"`;
             const headers = {'Cache-Control': 'no-cache', 'ETag': etag, 'Vary': 'Accept-Encoding'};
             const match = req.headers['if-none-match'];
-            if (match && match.split(',').some(tag => tag.trim() === etag || tag.trim() === '*')) {
+            if (match && match.split(',').some(tag => tag.trim() === etag)) {
                 res.writeHead(304, headers).end();
                 return;
             }
@@ -437,6 +488,8 @@ export function handler(shell: () => Promise<string>, lookup: (id: string) => Pr
             console.error('preview:', req.url, error);
             if (!res.headersSent) res.writeHead(500);
             res.end();
+        } finally {
+            inFlight -= 1;
         }
     };
 }

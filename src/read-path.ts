@@ -8,7 +8,7 @@
  */
 
 import type { Extent } from './extents.ts';
-import { idShard, isLegacyMaplifyId } from './read-path-shard.ts';
+import { findOccurrenceWith } from './read-path-shard.ts';
 import { HAULOUT_SITES_FILE, type AnimalName, type HauloutSite } from './catalog.ts';
 import type { StretchDay } from './types.ts';
 
@@ -180,36 +180,17 @@ function monthsBetween(from: string, to: string): string[] {
  * unknown, as any id the build lacks is.
  */
 export async function findOccurrence<T extends Located & {id: string}>(id: string): Promise<T | null> {
-  const found = await findIndexed<T>(id);
-  if (found || !isLegacyMaplifyId(id)) return found;
-  const current = await legacyAlias(id);
-  return current ? findIndexed<T>(current) : null;
-}
-
-async function findIndexed<T extends Located & {id: string}>(id: string): Promise<T | null> {
-  const url = `${READ_PATH_BASE}ids/${idShard(id)}.json`;
-  const days = await readJson<unknown>(url);
-  if (days === null) {
-    if (await fetchManifest()) return null;
-    throw new Error(`${url}: nothing built yet`);
-  }
-  // The id comes from the URL: `constructor` must not find an inherited property.
-  const day = days && typeof days === 'object' && Object.hasOwn(days, id)
-    ? (days as Record<string, unknown>)[id]
-    : undefined;
-  if (typeof day !== 'string') return null;
-  const occurrences = await fetchDayOccurrences<T>(day, null);
-  return occurrences.find(o => o.id === id) ?? null;
-}
-
-/** The id the build gives the sighting an old-form Maplify id named, or null. */
-async function legacyAlias(id: string): Promise<string | null> {
-  // A build from before the aliases existed has no such file, and an id with none is unknown.
-  const aliases = await readJson<unknown>(`${READ_PATH_BASE}aliases/${idShard(id)}.json`);
-  const current = aliases && typeof aliases === 'object' && Object.hasOwn(aliases, id)
-    ? (aliases as Record<string, unknown>)[id]
-    : undefined;
-  return typeof current === 'string' ? current : null;
+  return findOccurrenceWith<T>(id, {
+    ids: async shard => {
+      const url = `${READ_PATH_BASE}ids/${shard}.json`;
+      const days = await readJson<unknown>(url);
+      if (days === null && !await fetchManifest()) throw new Error(`${url}: nothing built yet`);
+      return days;
+    },
+    // A build from before the aliases existed has no such file, and an id with none is unknown.
+    aliases: shard => readJson<unknown>(`${READ_PATH_BASE}aliases/${shard}.json`),
+    day: day => fetchDayOccurrences<T>(day, null),
+  });
 }
 
 /**

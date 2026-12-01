@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { idShard } from '../../src/read-path-shard.ts';
 import {
-    applyPreview, cardImageUrl, handler, misplacedTags, nativeOccurrence, pageFile, pageFor, publishedOccurrence,
+    acceptsEncoding, applyPreview, cardImageUrl, handler, misplacedTags, nativeOccurrence, pageFile, pageFor, publishedOccurrence,
     type Occurrence,
 } from './preview.ts';
 
@@ -72,8 +72,8 @@ describe('the preview of a sighting', () => {
         const html = await pageOf('o=abc123', sampleOccurrence);
         expect(html).toContain('<title>Orca · June 3, 2025</title>');
         expect(metaContent(html, 'og:title')).toBe('Orca · June 3, 2025');
-        expect(metaContent(html, 'og:description')).toBe('3 Orcas · 7:32 AM PDT');
-        expect(metaContent(html, 'description')).toBe('3 Orcas · 7:32 AM PDT');
+        expect(metaContent(html, 'og:description')).toBe('3 Orcas · 07:32 PDT');
+        expect(metaContent(html, 'description')).toBe('3 Orcas · 07:32 PDT');
         expect(metaContent(html, 'og:image')).toBe('https://example.com/orca.jpg');
         expect(metaContent(html, 'og:url')).toBe('https://salishsea.io/?o=abc123');
         expect(metaContent(html, 'twitter:card')).toBe('summary_large_image');
@@ -93,42 +93,42 @@ describe('the preview of a sighting', () => {
     it('reads an evening sighting, next-day in UTC, on Washington\'s clock', async () => {
         const html = await pageOf('o=abc123', { ...sampleOccurrence, observed_at: '2026-08-30T01:38:00Z', count: 5 });
         expect(html).toContain('Orca · August 29, 2026');
-        expect(html).toContain('6:38 PM PDT');
+        expect(html).toContain('18:38 PDT');
         expect(html).not.toContain('August 30, 2026');
-        expect(html).not.toContain('1:38 AM');
+        expect(html).not.toContain('01:38');
     });
 
     it('reads a timestamp with no zone as UTC', async () => {
         const html = await pageOf('o=abc123', { ...sampleOccurrence, observed_at: '2026-08-30 01:38:00' });
         expect(html).toContain('Orca · August 29, 2026');
-        expect(html).toContain('6:38 PM PDT');
+        expect(html).toContain('18:38 PDT');
     });
 
     it('leaves an explicit negative offset alone', async () => {
         const html = await pageOf('o=abc123', { ...sampleOccurrence, observed_at: '2026-08-29T18:38:00-07:00' });
         expect(html).toContain('Orca · August 29, 2026');
-        expect(html).toContain('6:38 PM PDT');
+        expect(html).toContain('18:38 PDT');
     });
 
     it('names a winter clock PST', async () => {
         const html = await pageOf('o=abc123', { ...sampleOccurrence, observed_at: '2026-11-29T23:28:00Z', count: 4 });
-        expect(metaContent(html, 'og:description')).toBe('4 Orcas · 3:28 PM PST');
+        expect(metaContent(html, 'og:description')).toBe('4 Orcas · 15:28 PST');
     });
 
     it('says "1 Orca" for one animal, not "1 Orcas"', async () => {
-        expect(metaContent(await pageOf('o=abc123', { ...sampleOccurrence, count: 1 }), 'og:description')).toBe('1 Orca · 7:32 AM PDT');
-        expect(metaContent(await pageOf('o=abc123', { ...sampleOccurrence, count: null }), 'og:description')).toBe('1 Orca · 7:32 AM PDT');
-        expect(metaContent(await pageOf('o=abc123', { ...sampleOccurrence, count: 0 }), 'og:description')).toBe('0 Orcas · 7:32 AM PDT');
+        expect(metaContent(await pageOf('o=abc123', { ...sampleOccurrence, count: 1 }), 'og:description')).toBe('1 Orca · 07:32 PDT');
+        expect(metaContent(await pageOf('o=abc123', { ...sampleOccurrence, count: null }), 'og:description')).toBe('1 Orca · 07:32 PDT');
+        expect(metaContent(await pageOf('o=abc123', { ...sampleOccurrence, count: 0 }), 'og:description')).toBe('0 Orcas · 07:32 PDT');
     });
 
     it('says where a sighting was, as its card on the site does', async () => {
         expect(metaContent(await pageOf('o=abc123', { ...sampleOccurrence, place: 'Admiralty Inlet', landmark: 'Olele Point' }), 'og:description'))
-            .toBe('3 Orcas · 7:32 AM PDT · Admiralty Inlet, off Olele Point');
+            .toBe('3 Orcas · 07:32 PDT · Admiralty Inlet, off Olele Point');
         expect(metaContent(await pageOf('o=abc123', { ...sampleOccurrence, place: 'Admiralty Inlet', landmark: null }), 'og:description'))
-            .toBe('3 Orcas · 7:32 AM PDT · Admiralty Inlet');
+            .toBe('3 Orcas · 07:32 PDT · Admiralty Inlet');
         // A landmark comes only with a region.
         expect(metaContent(await pageOf('o=abc123', { ...sampleOccurrence, place: null, landmark: 'Olele Point' }), 'og:description'))
-            .toBe('3 Orcas · 7:32 AM PDT');
+            .toBe('3 Orcas · 07:32 PDT');
     });
 
     it('names each clock when a bout spans the change from daylight time', async () => {
@@ -140,7 +140,7 @@ describe('the preview of a sighting', () => {
             count: null, photos: [], location: { lon: -122.76, lat: 48.13 },
             provider_slug: 'orcasound', identifiers: [], attribution: 'Orcasound moderators at Port Townsend',
         };
-        expect(await pageOf(`o=${encodeURIComponent(bout.id)}`, bout)).toContain('1:55 AM PDT–1:05 AM PST');
+        expect(await pageOf(`o=${encodeURIComponent(bout.id)}`, bout)).toContain('01:55 PDT–01:05 PST');
     });
 
     it('describes an acoustic occurrence as heard, over its span, at its hydrophone', async () => {
@@ -156,7 +156,7 @@ describe('the preview of a sighting', () => {
         };
         const html = await pageOf(`o=${encodeURIComponent(bout.id)}`, bout);
         expect(html).toContain('Killer whale heard · November 9, 2025');
-        expect(html).toContain('J pod, K pod, Southern Resident · 8:00 PM–8:30 PM PST · Port Townsend hydrophone');
+        expect(html).toContain('J pod, K pod, Southern Resident · 20:01–20:31 PST · Port Townsend hydrophone');
         expect(html).not.toContain('1 Killer whales');
         expect(metaContent(html, 'og:image')).toBe(`https://salishsea.io/cards/o/${encodeURIComponent(bout.id)}.jpg`);
     });
@@ -301,6 +301,10 @@ describe('what a search engine is told', () => {
 
     it('does not say it of the page in the image', () => {
         expect(SHELL).not.toContain('robots');
+    });
+
+    it('has fb:app_id in the page itself, so the generic page and every fallback carry it', () => {
+        expect(metaContent(SHELL, 'fb:app_id')).toBe('678644427974059');
     });
 });
 
@@ -482,8 +486,18 @@ describe('the page it rewrites', () => {
     it('notices tags pushed past the start of the page, or behind a style', () => {
         const css = '<style>' + 'a{}'.repeat(2000) + '</style>';
         expect(misplacedTags(SHELL.replace('<title>', css + '<title>'))).toMatch(/after the first <style>/);
-        expect(misplacedTags(SHELL.replace('<title>', '<!--' + 'x'.repeat(5000) + '-->\n<title>'))).toMatch(/within the first 4096/);
-        expect(misplacedTags('<html></html>')).toMatch(/no Open Graph/);
+        expect(misplacedTags(SHELL.replace('<title>', '<!--' + 'x'.repeat(5000) + '-->\n<title>'))).toMatch(/past the first 4096/);
+        // Each tag the handler relies on is checked, not only the last: a moved og:title fails, and so does a missing fb:app_id.
+        const style = '<style>a{}</style>';
+        for (const tag of ['og:title', 'og:url', 'fb:app_id']) {
+            const line = SHELL.match(new RegExp(`\\s*<meta property="${tag}" content="[^"]*">`))![0];
+            expect(misplacedTags(SHELL.replace(line, '').replace('</head>', style + line + '</head>')), tag).toMatch(new RegExp(`${tag} meta comes after the first <style>`));
+            expect(misplacedTags(SHELL.replace(line, '')), tag).toMatch(new RegExp(`${tag} meta: expected exactly one, found 0`));
+        }
+        // The end is measured in bytes: multibyte text before the tags counts for what it takes on the wire.
+        expect(misplacedTags(SHELL.replace('<title>', '<!--' + 'é'.repeat(1800) + '-->\n<title>'))).toMatch(/past the first 4096/);
+        expect(misplacedTags(SHELL.replace('<title>', '<!--' + 'e'.repeat(1800) + '-->\n<title>'))).toBeNull();
+        expect(misplacedTags('<html></html>')).toMatch(/og:title meta: expected exactly one, found 0/);
     });
 });
 
@@ -542,6 +556,7 @@ describe('the server', () => {
         expect(gzip.headers['content-encoding']).toBe('gzip');
         expect(gunzipSync(gzip.body).toString()).toBe(plain);
         expect(gzip.headers['vary']).toBe('Accept-Encoding');
+        expect((await get('/?o=abc123', { 'accept-encoding': 'br;q=0, gzip;q=1' })).headers['content-encoding']).toBe('gzip');
         // A coding it was not offered is not used, and a name that only contains one does not count.
         expect((await get('/?o=abc123', { 'accept-encoding': 'zstd, xbr' })).headers['content-encoding']).toBeUndefined();
     });
@@ -630,5 +645,70 @@ describe('the server', () => {
             console.error = quiet;
         }
         expect((await get('/?o=abc123')).status).toBe(200);
+    });
+});
+
+describe('Accept-Encoding', () => {
+    it.each([
+        ['br', 'br', true],
+        ['gzip, deflate, br', 'br', true],
+        ['br;q=0, gzip;q=1', 'br', false],
+        ['br;q=0, gzip;q=1', 'gzip', true],
+        ['br; q=0.0', 'br', false],
+        ['gzip;q=0.8, identity', 'br', false],
+        ['*', 'br', true],
+        ['*;q=0', 'gzip', false],
+        ['br;q=0, *', 'br', false],
+        ['BR', 'br', true],
+        ['xbr, zstd', 'br', false],
+        ['', 'gzip', false],
+    ])('%j offers %s: %s', (header, coding, offered) => {
+        expect(acceptsEncoding(header, coding)).toBe(offered);
+    });
+});
+
+describe('the handler\'s memory', () => {
+    it('keeps a day\'s parsed file while it is as it was, and only the last few days', async () => {
+        const days = ['2025-06-01', '2025-06-02', '2025-06-03', '2025-06-04'];
+        mkdirSync(join(dir, 'ids'), { recursive: true });
+        mkdirSync(join(dir, 'days'), { recursive: true });
+        const index: Record<string, string> = {};
+        days.forEach((day, i) => {
+            index[`s${i}`] = day;
+            writeFileSync(join(dir, 'days', `${day}.json`), JSON.stringify([{ ...sampleOccurrence, id: `s${i}` }]));
+        });
+        writeFileSync(join(dir, 'ids', `${idShard('s0')}.json`), JSON.stringify(index));
+        // The index is read per shard; give every id its shard's file with the whole index.
+        for (let i = 0; i < 4; i++) writeFileSync(join(dir, 'ids', `${idShard(`s${i}`)}.json`), JSON.stringify(index));
+        const first = await publishedOccurrence(dir, 's0');
+        expect(await publishedOccurrence(dir, 's0')).toBe(first); // the same parsed object: not read again
+        for (const i of [1, 2, 3]) await publishedOccurrence(dir, `s${i}`);
+        expect(await publishedOccurrence(dir, 's0')).not.toBe(first); // the oldest was dropped
+        // A changed file is read again.
+        const before = await publishedOccurrence(dir, 's3');
+        await new Promise(resolve => setTimeout(resolve, 15));
+        writeFileSync(join(dir, 'days', '2025-06-04.json'), JSON.stringify([{ ...sampleOccurrence, id: 's3', count: 9 }]));
+        expect(await publishedOccurrence(dir, 's3')).toMatchObject({ count: 9 });
+        expect(before).toMatchObject({ count: 3 });
+    });
+
+    it('answers 503 beyond its limit of requests at once, and goes on afterwards', async () => {
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        const server = createServer(handler(async () => SHELL, async () => { await gate; return null; }, 2));
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const port = (server.address() as AddressInfo).port;
+        const status = () => new Promise<number>(resolve => request({ host: '127.0.0.1', port, path: '/?o=x' }, res => { res.resume(); resolve(res.statusCode!); }).end());
+        try {
+            const held = [status(), status()];
+            await new Promise(resolve => setTimeout(resolve, 50));
+            expect(await status()).toBe(503);
+            release();
+            expect(await Promise.all(held)).toEqual([200, 200]);
+            expect(await status()).toBe(200);
+        } finally {
+            server.closeAllConnections();
+            server.close();
+        }
     });
 });
