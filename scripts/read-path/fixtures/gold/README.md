@@ -1,12 +1,12 @@
 # The gold set for reading sighting text
 
-[`sighting-text.json`](sighting-text.json) holds 353 Maplify reports with what each one says, read by hand (decision [102](../../../../docs/decisions/102-reading-sighting-text-is-measured-against-a-gold-set.md)). It is the measure for any change to how the site reads free text: the reader in [`src/sighting-text.ts`](../../../../src/sighting-text.ts), which the build and the browser share (decision [105](../../../../docs/decisions/105-the-build-and-the-browser-read-sighting-text-with-one-reader.md)), or a model's reading later. [`src/sighting-text.test.ts`](../../../../src/sighting-text.test.ts) runs the reader over every row and records which rows it gets wrong today, field by field.
+[`sighting-text.json`](sighting-text.json) holds 202 Maplify reports with what each one says, read by hand (decision [102](../../../../docs/decisions/102-reading-sighting-text-is-measured-against-a-gold-set.md)). It is the measure for any change to how the site reads free text: the reader in [`src/sighting-text.ts`](../../../../src/sighting-text.ts), which the build and the browser share (decision [105](../../../../docs/decisions/105-the-build-and-the-browser-read-sighting-text-with-one-reader.md)), or a model's reading later. [`src/sighting-text.test.ts`](../../../../src/sighting-text.test.ts) runs the reader over every row and records which rows it gets wrong today, field by field.
 
 The labels are the truth here, not the reader's output. A row's labels change only when someone rereads the text and disagrees. The lists in the test change whenever the reader does, as a reviewed edit.
 
 ## How the rows were drawn
 
-From the Maplify mirror on 2026-10-31: every report received in the year to 2026-10-30 with a non-empty comment, from any source but the two the ingest excludes (`rwsas`, `wras`), 5,123 reports, 2,656 of them killer whales. Seven strata, each a seeded uniform draw (seed 20261031), without replacement across strata, make up the first 202 rows. An eighth stratum, drawn on 2026-12-01 and described below the table, adds 151:
+From the Maplify mirror on 2026-10-31: every report received in the year to 2026-10-30 with a non-empty comment, from any source but the two the ingest excludes (`rwsas`, `wras`), 5,123 reports, 2,656 of them killer whales. Seven strata, each a seeded uniform draw (seed 20261031), without replacement across strata, make up the 202 rows of `sighting-text.json`. An eighth stratum, drawn on 2026-12-01 and described below the table, is the 151 rows of `heard.json`:
 
 | stratum | rows | drawn from |
 |---|---|---|
@@ -34,7 +34,9 @@ Rows 203 to 353, drawn from the same mirror on 2026-12-01 with a filter made loo
 
 The 60 were drawn by sorting the 498 by Maplify id, shuffling with a Fisher-Yates shuffle driven by the mulberry32 generator seeded with 20261201, and taking the first 60. The 591 reports matched in all. Matching on 2026-12-01, the mirror held reports up to 2026-11-30.
 
-These 151 rows carry only the text columns and the three labels `known_by`, `hydrophones` and `own_position`. The other labels (codes, direction, counts and the rest) are not written for them, so [`loadGold`](../../../gold/gold.ts) leaves them out and the reader's scores, the place finder's test and the behaviour test are unchanged. `loadAllGold` returns every row. They are not in Peter's Google Sheet.
+### Two files
+
+[`sighting-text.json`](sighting-text.json) holds rows 1 to 202, each read for every field below. [`heard.json`](heard.json) holds rows 203 to 353, the stratum above, each read only for how the animals were known: it has the text columns and `known_by`, `hydrophones` and `own_position`, and none of the other labels. They are two files so that no row is skipped for lacking a field: [`loadGold`](../../../gold/gold.ts) reads every row of the first, [`loadHeard`](../../../gold/gold.ts) reads the second and throws on a row that lacks a field or has a value of the wrong kind, and `loadKnownBy` returns the three labels for all 353 rows. The three labels are on the 202 rows too. Row numbers are unique across both files (`src/gold-files.test.ts`). Neither file is the Google Sheet's contents: the Sheet holds rows 1 to 200 and has no column for the three labels.
 
 **These labels are Claude's draft of 2026-12-01. Peter has not reviewed them.** The rows its author was least sure of say so in `notes`, beginning "Unsure".
 
@@ -42,7 +44,7 @@ The two random strata estimate the corpus. The hard strata say how an extraction
 
 ## The columns
 
-Each row is one report. `comment` is the comment as Maplify sent it, which the build's macros read. `text` is the comment with its collection tag (`[Orca Network]`), its trailing *Submitted by* line and its HTML removed, which is what was read for the labels. `maplify_id`, `maplify_name`, `number_sighted` and `collection_tag` are as sent.
+Each row is one report. The three labels `known_by`, `hydrophones` and `own_position` are in both files; every other label is only in `sighting-text.json`. `comment` is the comment as Maplify sent it, which the build's macros read. `text` is the comment with its collection tag (`[Orca Network]`), its trailing *Submitted by* line and its HTML removed, which is what was read for the labels. `maplify_id`, `maplify_name`, `number_sighted` and `collection_tag` are as sent.
 
 The labels say what the text says, not what is true of the animals:
 
