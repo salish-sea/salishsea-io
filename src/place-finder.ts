@@ -405,9 +405,11 @@ const ROLE_CUES: [Role, RegExp][] = [
 export function roleAt(text: string, start: number, end: number): Role {
   const after = text.slice(end, end + 20);
   if (/^\s*(?:hydrophones?|webcams?|cams?|cameras?)\b/i.test(after)) return 'observer';
-  // the clause the mention is in: from the last sentence break, comma, bracket or dash
-  const before = text.slice(0, start);
-  const clauseStart = Math.max(...[...before.matchAll(/[.;!?\n,()[\]]|\s[-–—]\s/g)].map((m) => m.index! + m[0].length), 0);
+  // the clause the mention is in: from the last sentence break, comma, bracket or dash, though not
+  // a bracket just before the place ("seen from (Carkeek)") or the full stop of an abbreviation ("N. of")
+  const before = text.slice(0, start).replace(/[([]\s*$/, '');
+  const clauseStart = Math.max(...[...before.matchAll(/(?<!\b(?:[NSEW]|NE|NW|SE|SW|Pt|St|Mt|Ft))\.|[;!?\n,()[\]]|\s[-–—]\s/g)]
+    .map((m) => m.index! + m[0].length), 0);
   const clause = before.slice(clauseStart);
   // a spread names its ends: "spread from Clinton to Hat Island", "spread S Bainbridge to south of Blake"
   const spread = /\bspread\b(?<rest>.*)$/i.exec(clause)?.groups!.rest;

@@ -22,7 +22,7 @@ export type StaffRow = {
     comment: string, text: string, matched: boolean, drawn: boolean, places?: string[] | null,
 };
 
-export type Read = {name: string, kind?: string, lon?: number, lat?: number, unknown?: boolean, roles?: Role[]};
+export type Read = {name: string, kind?: string, lon?: number, lat?: number, unknown?: boolean, spans?: [number, number][], roles?: Role[]};
 
 export const STAFF_POINTS = new URL('../read-path/fixtures/staff-points/reports.json', import.meta.url);
 
@@ -101,8 +101,10 @@ export function scoreRows(find: (text: string) => Read[], regions: WaterRegions,
         const placed = find(row.text).filter(p => !p.unknown && p.lon !== undefined);
         if (!placed.length) return [];
         const ds = placed.map(p => distance(regions, p, row.lon, row.lat, outlineOf));
-        const at = Math.max(placed.findIndex(p => p.roles?.includes('animals')), 0);
-        const role = placed[at]!.roles?.includes('animals') ? 'animals' : placed[at]!.roles?.[0] ?? 'animals';
+        // the place with the earliest mention where the animals were, not the first place with any such mention
+        const where = placed.flatMap((p, i) => (p.spans ?? []).filter((_, j) => p.roles?.[j] === 'animals').map(([a]) => ({i, a})));
+        const at = where.length ? where.reduce((x, y) => (y.a < x.a ? y : x)).i : 0;
+        const role = where.length ? 'animals' : placed[0]!.roles?.[0] ?? 'animals';
         return [{row, place: placed[at]!, role, ...ds[at]!, nearestKm: Math.min(...ds.map(d => d.km))}];
     });
 }

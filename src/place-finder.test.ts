@@ -206,9 +206,9 @@ const STAFF_TODAY = {
         {kind: 'ferry route', reports: 16, medianKm: 4.4, within1: 0.06, within5: 0.56},
     ],
     byRole: [
-        {role: 'animals', reports: 977, medianKm: 1.1, within2_5: 0.74, within5: 0.86},
+        {role: 'animals', reports: 976, medianKm: 1.1, within2_5: 0.74, within5: 0.86},
         {role: 'destination', reports: 461, medianKm: 2.3, within2_5: 0.54, within5: 0.79},
-        {role: 'offset', reports: 128, medianKm: 1.9, within2_5: 0.63, within5: 0.84},
+        {role: 'offset', reports: 129, medianKm: 2, within2_5: 0.62, within5: 0.84},
         {role: 'origin', reports: 88, medianKm: 0.8, within2_5: 0.73, within5: 0.82},
         {role: 'observer', reports: 69, medianKm: 3.6, within2_5: 0.36, within5: 0.71},
         {role: 'extent', reports: 61, medianKm: 2.8, within2_5: 0.44, within5: 0.72},
@@ -221,7 +221,7 @@ const STAFF_TODAY = {
  * within it, then the share of the odd years' that do (`within`), the share within 2.5 km, the
  * margin salish-i1a.3.18 assumed (`within2_5`), and how many of the odd years' are more than 20 km
  * off, mostly misreadings. An island counts when it is measured to its outline, and only readings
- * of where the animals were count (salish-i1a.3.13). Nine in ten needs 4.5 km for an island, 6 km
+ * of where the animals were count (salish-i1a.3.13). Nine in ten needs 4.5 km for an island, 5.5 km
  * for a water and 6.5 km for a town; 2.5 km holds 84% of islands and headlands, 79% of waters and
  * 32% of towns (before roles were read: 81%, 62%, 72% and 38%). A headland's margin of 105.5 km is
  * the misreadings among the even years' 102 (Prospect Point, Carlson Point): with destinations
@@ -229,7 +229,7 @@ const STAFF_TODAY = {
  * readings measures the finder's errors more than the staff's offset.
  */
 const MARGINS_TODAY = [
-    {kind: 'water', chosenOn: 198, marginKm: 6, testedOn: 111, within: 0.89, within2_5: 0.79, over20: 10},
+    {kind: 'water', chosenOn: 197, marginKm: 5.5, testedOn: 111, within: 0.88, within2_5: 0.79, over20: 10},
     {kind: 'island', chosenOn: 196, marginKm: 4.5, testedOn: 89, within: 0.91, within2_5: 0.84, over20: 1},
     {kind: 'point', chosenOn: 102, marginKm: 105.5, testedOn: 58, within: 0.97, within2_5: 0.84, over20: 4},
     {kind: 'town', chosenOn: 39, marginKm: 6.5, testedOn: 19, within: 0.89, within2_5: 0.32, over20: 0},
