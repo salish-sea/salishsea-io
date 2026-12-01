@@ -34,3 +34,5 @@ The epic `salish-20u7` changes the rule's distance from straight-line to distanc
 - A segment's id is its oldest report's id, so it changes when an older report joins the segment, and a tab that holds a segment's id (the day list's card key) re-keys on the next build.
 
 **Amended 2026-11-30 by [126](126-a-bout-is-an-area-the-animals-were-in-not-a-point-a-tracks-line-runs-to.md):** a row may also carry `area_m`, the radius of the range the animals may have been in, when the report is an area and not a point; `tie` on the bout that ends a track and `tie_start` on the one that begins it (when the last or first sighting is outside its range); and `gap: true` on a sighting that has no line from the one before. The segments, and which reports join, are as before.
+
+**Amended 2026-12-01 by [128](128-a-report-that-only-repeats-what-an-orcasound-hydrophone-heard-leaves-its-tracks-line.md):** a row may also carry `relays`, the slug of the Orcasound hydrophone whose sound the report only repeats; the build writes it from `relaysHydrophone` (`src/relayed.ts`), and the browser reads it, as it reads `area_m`. It changes no segment.
