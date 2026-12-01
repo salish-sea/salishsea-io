@@ -6,8 +6,9 @@
  * a kilometre or two apart, in time order.
  */
 import { describe, expect, test } from 'vitest';
-import { headOf, imputedPositions, isArea, tieAreas, placeInSegment, segment2ties, segment2travelLine, travelArrows, areaRadiusM, daySegments, type Segment } from './segments.ts';
+import { headOf, imputedPositions, isArea, isRelayed, tieAreas, placeInSegment, segment2ties, segment2travelLine, travelArrows, areaRadiusM, daySegments, type Segment } from './segments.ts';
 import type { Occurrence } from './types.ts';
+import { ownOccurrence } from './own-occurrence.ts';
 
 const T0 = Date.parse('2026-11-20T18:00:00Z');
 type Extra = Partial<Occurrence>;
@@ -376,7 +377,7 @@ import shared from '../test/track-drawing.json' with { type: 'json' };
 
 type SharedCase = {
   name: string; lines: number[][][]; arrows?: number; ties: number[][][]; head: string; headAt?: number[];
-  reports: {id: string, at: number, until?: number, lon: number, lat: number, area_m?: number, leg?: number[][], tie?: number[][], tie_start?: number[][], gap?: boolean}[];
+  reports: {id: string, at: number, until?: number, lon: number, lat: number, area_m?: number, relays?: string, leg?: number[][], tie?: number[][], tie_start?: number[][], gap?: boolean}[];
 };
 const cases = shared as unknown as {cases: SharedCase[]};
 
@@ -386,6 +387,7 @@ describe('the shared drawing cases (test/track-drawing.json)', () => {
       const reports = c.reports.map(r => report(r.id, r.at, r.lon, r.lat, {
         ...(r.until !== undefined && {observed_until: new Date(T0 + r.until * 60_000).toISOString()}),
         ...(r.area_m && {area_m: r.area_m, provider_slug: 'orcasound'}),
+        ...(r.relays && {relays: r.relays}),
         ...('gap' in r && {gap: true as const}),
         ...('leg' in r && {leg: r.leg as [number, number][]}),
         ...('tie' in r && {tie: r.tie as [number, number][]}),
@@ -402,4 +404,56 @@ describe('the shared drawing cases (test/track-drawing.json)', () => {
       expect(placed.headAt).toEqual('headAt' in c ? c.headAt : undefined);
     });
   }
+});
+
+describe('a report that only relays a hydrophone (decision 128)', () => {
+  const relayed = (id: string, minutes: number, lon: number, lat = 48.56) => sighting(id, minutes, lon, lat, {relays: 'sunset-bay'});
+  const s1 = sighting('s1', 0, -123.30), s2 = sighting('s2', 30, -123.25);
+  const north = (ring: ReturnType<typeof imputedPositions>[number]) => (ring.geometry.coordinates as [number, number][])[0]!;
+
+  test('it is neither a sighting nor an area, and stays in the track', () => {
+    expect(isRelayed(relayed('r', 10, -123.27))).toBe(true);
+    expect(isRelayed(sighting('s', 0, -123.2))).toBe(false);
+    expect(isRelayed({})).toBe(false);
+    expect(isArea(relayed('r', 10, -123.27))).toBe(false);
+    const segment = segmentOf(s1, relayed('r', 10, -123.27), s2);
+    expect(segment.occurrences).toHaveLength(3);
+    expect(head(segment).segmentLength).toBe(3);
+  });
+
+  test('the half-hour ring follows the reports that remain: the last sighting, aged from its own time', () => {
+    const late = relayed('r', 100, -123.10);
+    const rings = imputedPositions(segmentOf(s1, s2, late), T0 + 80 * 60_000);
+    expect(rings).toHaveLength(4);
+    expect(north(rings[0]!)[0]).toBeCloseTo(-123.25, 4);
+    // 50 minutes after the last sighting at 6 km/h, not 20 minutes after the relayed report would be
+    expect((north(rings[0]!)[1] - 48.5) * 111.195).toBeCloseTo(6 * 50 / 60, 1);
+    expect(rings[1]!.properties).toEqual({label: 'now at 6km/h'});
+  });
+
+  test('a sighting and a relayed report have no ring: the track has one report that remains', () => {
+    expect(imputedPositions(segmentOf(s1, relayed('r', 10, -123.27)), T0 + 40 * 60_000)).toEqual([]);
+  });
+
+  test('a bout later than the relayed report is still the end area, and a relayed report makes no tie of its own', () => {
+    const b = bout('b', 60, -123.10, 48.5, {tie: [[-123.25, 48.5], [-123.19, 48.5]]});
+    const segment = segmentOf(s1, s2, relayed('r', 45, -123.2), b);
+    expect(tieAreas(segment.occurrences).end?.id).toBe('b');
+    expect(segment2ties(segment).map(f => f.geometry.coordinates)).toEqual([[[-123.25, 48.5], [-123.19, 48.5]]]);
+    expect(head(segment)).toMatchObject({id: 'b', headAt: [-123.19, 48.5]});
+  });
+
+  test('without a published tie the label stays on the last sighting, not on a relayed report after it', () => {
+    expect(head(segmentOf(s1, s2, relayed('r', 45, -123.2))).id).toBe('s2');
+  });
+
+  test('a tab\'s own sighting is read as the build reads it', () => {
+    const own = ownOccurrence({id: 'own', observed_at: '2026-11-20T19:00:00Z', location: {lon: -123.2, lat: 48.5}, observed_from: null,
+      body: '[Orcasound] J pod calls on Sunset Bay hydrophone', count: null, direction: null, url: null, entity_id: 'SSA:1', accuracy: null,
+      photos: [], contributor_id: 1, updated_at: '2026-11-20T19:00:00Z'}, {name: 'Ann'}, undefined);
+    expect(own.relays).toBe('sunset-bay');
+    expect(ownOccurrence({id: 'own', observed_at: '2026-11-20T19:00:00Z', location: {lon: -123.2, lat: 48.5}, observed_from: null,
+      body: '[Orcasound] J pod calls on Sunset Bay hydrophone', count: null, direction: null, url: null, entity_id: 'SSA:1', accuracy: 290,
+      photos: [], contributor_id: 1, updated_at: '2026-11-20T19:00:00Z'}, {name: 'Ann'}, undefined)).not.toHaveProperty('relays');
+  });
 });

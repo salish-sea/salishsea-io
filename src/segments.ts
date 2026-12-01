@@ -34,14 +34,15 @@ const straightLine: DistanceM = (a, b) => distance(a, b, {units: 'meters'});
  * the answer on it as `area_m`, which the browser reads (decision 111).
  *
  * An Orcasound bout is one, its `accuracy` being its hydrophone's hearing range (077).
- * A later kind joins here: a report whose text says the animals were heard on a
- * hydrophone (salish-2rki.7) is an area of that hydrophone's hearing range.
+ * A report whose text says the animals were heard on a hydrophone is not one (decision 128):
+ * where staff place such a report is a median 4 km from the hydrophone, so a hearing range round
+ * that point would reach a long way beyond it. It is a report that leaves its track's line
+ * (`isRelayed`), and has no range of its own.
  *
- * Read this before adding one (bd `salish-2rki.7`): a tie ends at the edge of the circle of
- * this radius, but the ring the map draws comes from elsewhere, `uncertaintyRadius` in
- * src/style.ts (which draws an Orcasound bout's `accuracy`) and the stretch file's
- * `hearing_range_m`, and a new kind of area would get a tie ending at a ring nobody draws
- * unless those draw it too.
+ * Read this before adding one: a tie ends at the edge of the circle of this radius, but the
+ * ring the map draws comes from elsewhere, `uncertaintyRadius` in src/style.ts (which draws an
+ * Orcasound bout's `accuracy`) and the stretch file's `hearing_range_m`, and a new kind of area
+ * would get a tie ending at a ring nobody draws unless those draw it too.
  */
 export function areaRadiusM(report: {provider_slug?: unknown, accuracy?: unknown}): number | null {
   if (report.provider_slug === 'orcasound' && typeof report.accuracy === 'number' && report.accuracy > 0)
@@ -51,6 +52,16 @@ export function areaRadiusM(report: {provider_slug?: unknown, accuracy?: unknown
 
 /** Whether the build marked a report as an area (`area_m`); a sighting, or any report in a file from before, is a point. */
 export const isArea = (report: Pick<Occurrence, 'area_m'>): boolean => (report.area_m ?? 0) > 0;
+
+/**
+ * Whether the build marked a report as only relaying what one of Orcasound's hydrophones heard
+ * (`relays`, decision 128, decided by `relaysHydrophone` in src/relayed.ts). Such a report stays in
+ * its track, which joins it and counts it, and keeps its dot, its card, its position and its
+ * accuracy; but it is not a vertex of the track's line, and it is neither a sighting nor an area:
+ * no ring, no tie, no gap, and the track's end, its label and its half-hour ring follow the
+ * reports that remain. A report in a file from before is not one.
+ */
+export const isRelayed = (report: Pick<Occurrence, 'relays'>): boolean => !!report.relays;
 
 /**
  * A day's occurrences joined into travel segments (decision 063).
@@ -279,7 +290,7 @@ export function placeInSegment(segment: Segment): Occurrence[] {
   if (occurrences.length === 0)
     throw new Error("Segment had no occurrences");
   const placed: Occurrence[] = occurrences.map(occurrence => ({...occurrence}));
-  const sightingAt = occurrences.flatMap((o, i) => isArea(o) ? [] : [i]);
+  const sightingAt = occurrences.flatMap((o, i) => isArea(o) || isRelayed(o) ? [] : [i]);
   const last = occurrences.length - 1;
   const {end: endArea} = tieAreas(occurrences);
   const end = ties(segment).end;
@@ -287,7 +298,7 @@ export function placeInSegment(segment: Segment): Occurrence[] {
   placed[sightingAt.length >= 2 ? sightingAt[0]! : 0]!.isFirst = true;
   // The label sits at the end of what is drawn. With a tie, the head is the end area's report,
   // drawn at the tie's end (`headAt`); its own point stays an ordinary dot. Without one it is the
-  // last sighting, whatever bout follows it, or the latest report where there is no sighting.
+  // last sighting, whatever bout or relayed report follows it, or the latest report where there is no sighting.
   const headIndex = end ? occurrences.indexOf(endArea!) : sightingAt.length > 0 ? sightingAt[sightingAt.length - 1]! : last;
   const head = placed[headIndex]!;
   // A code one report names plainly and another only possibly ('T65A?') is named (decision 054).
@@ -336,13 +347,14 @@ function near(a: readonly [number, number], b: readonly [number, number]): boole
   return Math.abs(a[0] - b[0]) < 1e-5 && Math.abs(a[1] - b[1]) < 1e-5;
 }
 
-/** The reports that are not areas, oldest first: the ones a track's line runs through. */
-const sightingsOf = (occurrences: readonly Occurrence[]) => occurrences.filter(o => !isArea(o));
+/** The reports that are neither areas nor relayed ones, oldest first: the ones a track's line runs through. */
+const sightingsOf = (occurrences: readonly Occurrence[]) => occurrences.filter(o => !isArea(o) && !isRelayed(o));
 
 /**
  * A segment's sightings as the line the map draws through them (decision 126), the areas
  * among its reports left out: a bout is where the animals were somewhere in a range, not
- * a point the track runs to. Where a sighting carries a `leg`, the route by sea from the
+ * a point the track runs to. A report that only relays a hydrophone is left out too
+ * (decision 128), as if it were absent. Where a sighting carries a `leg`, the route by sea from the
  * sighting before it (decision 113), its interior points are put between the two, so the
  * line bends at headlands instead of crossing land. The sightings themselves stay at
  * their own locations. A sighting without a `leg`, such as a tab's own unpublished
@@ -500,12 +512,13 @@ export function imputedPositions(segment: Segment, now: number): Feature<LineStr
   const sightings = sightingsOf(segment.occurrences);
   // A track whose latest report is a sighting has the ring round it, as it always had, with or
   // without a line: it needs a second report (a bout, or a second sighting), as a one-report track has none.
-  if (!area && (sightings.length === 0 || segment.occurrences.length < 2))
+  // A relayed report is not a report here (decision 128): the ring follows the reports that remain.
+  if (!area && (sightings.length === 0 || segment.occurrences.filter(o => !isRelayed(o)).length < 2))
     return [];
   const centre = area ? coord(area) : coord(sightings[sightings.length - 1]!);
   const baseKm = area ? (area.area_m ?? 0) / 1000 : 0;
   // A bout still being heard has no age yet, so it has the range as it is; for a sighting the age is as it always was.
-  const sinceMs = now - (area ? endsAt(area) : segment.lastOccurrenceAt.valueOf());
+  const sinceMs = now - (area ? endsAt(area) : sightings[sightings.length - 1]!.observed_at_ms);
   const ageHours = (area ? Math.max(0, sinceMs) : sinceMs) / hour_in_ms;
   if (ageHours >= 6)
     return [];
