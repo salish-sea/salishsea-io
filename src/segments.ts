@@ -36,6 +36,12 @@ const straightLine: DistanceM = (a, b) => distance(a, b, {units: 'meters'});
  * An Orcasound bout is one, its `accuracy` being its hydrophone's hearing range (077).
  * A later kind joins here: a report whose text says the animals were heard on a
  * hydrophone (salish-2rki.7) is an area of that hydrophone's hearing range.
+ *
+ * Read this before adding one (bd `salish-2rki.7`): a tie ends at the edge of the circle of
+ * this radius, but the ring the map draws comes from elsewhere, `uncertaintyRadius` in
+ * src/style.ts (which draws an Orcasound bout's `accuracy`) and the stretch file's
+ * `hearing_range_m`, and a new kind of area would get a tie ending at a ring nobody draws
+ * unless those draw it too.
  */
 export function areaRadiusM(report: {provider_slug?: unknown, accuracy?: unknown}): number | null {
   if (report.provider_slug === 'orcasound' && typeof report.accuracy === 'number' && report.accuracy > 0)
@@ -274,15 +280,16 @@ export function placeInSegment(segment: Segment): Occurrence[] {
     throw new Error("Segment had no occurrences");
   const placed: Occurrence[] = occurrences.map(occurrence => ({...occurrence}));
   const sightingAt = occurrences.flatMap((o, i) => isArea(o) ? [] : [i]);
-  const drawsLine = sightingAt.length >= 2;
   const last = occurrences.length - 1;
+  const {end: endArea} = tieAreas(occurrences);
   const end = ties(segment).end;
   // The line starts at the first sighting, not at a bout before it (decision 126).
-  placed[drawsLine ? sightingAt[0]! : 0]!.isFirst = true;
-  // The head is the latest report, unless that is an area with no tie to speak for it: then
-  // the last sighting, the end of what is drawn. With a tie the head is the area's report
-  // still, drawn at the tie's end (`headAt`); the area's own point stays an ordinary dot.
-  const head = placed[isArea(occurrences[last]!) && sightingAt.length > 0 && !end ? sightingAt[sightingAt.length - 1]! : last]!;
+  placed[sightingAt.length >= 2 ? sightingAt[0]! : 0]!.isFirst = true;
+  // The label sits at the end of what is drawn. With a tie, the head is the end area's report,
+  // drawn at the tie's end (`headAt`); its own point stays an ordinary dot. Without one it is the
+  // last sighting, whatever bout follows it, or the latest report where there is no sighting.
+  const headIndex = end ? occurrences.indexOf(endArea!) : sightingAt.length > 0 ? sightingAt[sightingAt.length - 1]! : last;
+  const head = placed[headIndex]!;
   // A code one report names plainly and another only possibly ('T65A?') is named (decision 054).
   const named = new Set(occurrences.flatMap(occurrence => occurrence.identifiers ?? []));
   const identifiers = [...named].filter(id => !(id.endsWith('?') && named.has(id.slice(0, -1))));
@@ -299,6 +306,15 @@ export function placeInSegment(segment: Segment): Occurrence[] {
       (occurrences[last]!.observed_at_ms - occurrences[0]!.observed_at_ms) / hour_in_ms,
   });
   return placed;
+}
+
+/** The report that is the head of a track, as the map labels it (`placeInSegment`), for a card that focuses the head. */
+export function headOf(reports: readonly Occurrence[]): Occurrence | undefined {
+  if (reports.length === 0) return undefined;
+  const last = reports[reports.length - 1]!;
+  const placed = placeInSegment({expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(last.observed_at_ms), occurrences: [...reports], taxon: last.taxon});
+  const id = placed.find(o => o.isLast)?.id;
+  return reports.find(o => o.id === id);
 }
 
 export type TravelLineProperties = {
@@ -370,31 +386,53 @@ export function segment2travelLine(segment: Segment): Feature<LineString, Travel
   };
 }
 
+/** When a report ends: a bout's `observed_until`, else the instant it was made. */
+const endsAt = (o: Pick<Occurrence, 'observed_at_ms' | 'observed_until'>): number =>
+  o.observed_until ? Date.parse(o.observed_until) : o.observed_at_ms;
+
 /**
- * The ties of a segment, as the build published them on its areas (decision 126), the
- * route from its last sighting to the edge of its last report's range, and from the edge
- * of its first report's range to its first sighting. Each is kept only if it still joins
- * what is drawn: the area is still the track's last (or first) report, and the tie
- * starts (or ends) at the sighting that is now the track's last (or first), which a tab's
- * own sighting may have changed; otherwise it is dropped, since a route drawn from
- * elsewhere would not be one by sea. A track with fewer than two sightings has none.
+ * The areas a track's ties are at, and the sightings they are tied to (decision 126). A bout
+ * is at the track's end if it ends after the last sighting starts, and at its start if it
+ * starts before the first sighting does; one long bout can be both. Of several at an end, the
+ * one that ends latest (at the start, the one that starts earliest). The build writes the ties
+ * on these reports and the browser reads them from these, so both ask this function. None for
+ * a track with fewer than two sightings.
  */
-function ties({occurrences}: Segment): {start?: [number, number][], end?: [number, number][]} {
+export function tieAreas(occurrences: readonly Occurrence[]): {first?: Occurrence, last?: Occurrence, end?: Occurrence, start?: Occurrence} {
   const sightings = sightingsOf(occurrences);
-  if (sightings.length < 2)
-    return {};
-  const first = occurrences[0]!, last = occurrences[occurrences.length - 1]!;
-  const end = isArea(last) && last.tie && last.tie.length >= 2 && near(last.tie[0]!, coord(sightings[sightings.length - 1]!)) ? last.tie : undefined;
-  const start = isArea(first) && first.tie && first.tie.length >= 2 && near(first.tie[first.tie.length - 1]!, coord(sightings[0]!)) ? first.tie : undefined;
-  return {...(start && {start}), ...(end && {end})};
+  if (sightings.length === 0) return {};
+  const first = sightings[0]!, last = sightings[sightings.length - 1]!;
+  if (sightings.length < 2) return {first, last};
+  const areas = occurrences.filter(isArea);
+  const end = areas.filter(o => endsAt(o) > last.observed_at_ms)
+    .reduce<Occurrence | undefined>((best, o) => !best || endsAt(o) > endsAt(best) || (endsAt(o) === endsAt(best) && o.id > best.id) ? o : best, undefined);
+  const start = areas.filter(o => o.observed_at_ms < first.observed_at_ms)
+    .reduce<Occurrence | undefined>((best, o) => !best || o.observed_at_ms < best.observed_at_ms || (o.observed_at_ms === best.observed_at_ms && o.id < best.id) ? o : best, undefined);
+  return {first, last, ...(end && {end}), ...(start && {start})};
+}
+
+/**
+ * The ties of a segment, as the build published them on its areas (decision 126): the route
+ * from its last sighting to the edge of the end area's range (`tie`), and from the edge of the
+ * start area's range to its first sighting (`tie_start`). Each is kept only if it still joins
+ * what is drawn: it starts (or ends) at the sighting that is now the track's last (or first),
+ * which a tab's own sighting may have changed; otherwise it is dropped, since a route drawn
+ * from elsewhere would not be one by sea.
+ */
+function ties(segment: Segment): {start?: [number, number][], end?: [number, number][]} {
+  const {first, last, end, start} = tieAreas(segment.occurrences);
+  const endTie = end?.tie && end.tie.length >= 2 && near(end.tie[0]!, coord(last!)) ? end.tie : undefined;
+  const startTie = start?.tie_start && start.tie_start.length >= 2 && near(start.tie_start[start.tie_start.length - 1]!, coord(first!)) ? start.tie_start : undefined;
+  return {...(startTie && {start: startTie}), ...(endTie && {end: endTie})};
 }
 
 /** A segment's ties as lines for the map: dotted, quieter than the track (decision 126). */
 export function segment2ties(segment: Segment): Feature<LineString, TieProperties>[] {
   const {start, end} = ties(segment);
+  const {start: startArea, end: endArea} = tieAreas(segment.occurrences);
   return [
-    ...(start ? [{type: 'Feature' as const, id: `tie-to-${segment.occurrences[0]!.id}`, geometry: {type: 'LineString' as const, coordinates: start}, properties: {end: 'start' as const}}] : []),
-    ...(end ? [{type: 'Feature' as const, id: `tie-from-${segment.occurrences[segment.occurrences.length - 1]!.id}`, geometry: {type: 'LineString' as const, coordinates: end}, properties: {end: 'end' as const}}] : []),
+    ...(start ? [{type: 'Feature' as const, id: `tie-to-${startArea!.id}`, geometry: {type: 'LineString' as const, coordinates: start}, properties: {end: 'start' as const}}] : []),
+    ...(end ? [{type: 'Feature' as const, id: `tie-from-${endArea!.id}`, geometry: {type: 'LineString' as const, coordinates: end}, properties: {end: 'end' as const}}] : []),
   ];
 }
 

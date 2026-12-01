@@ -42,7 +42,7 @@ import * as path from 'node:path';
 import { access, readdir, rename, rm, writeFile } from 'node:fs/promises';
 
 import type { Occurrence } from '../../src/types.ts';
-import { areaRadiusM, occurrences2segments, type DistanceM } from '../../src/segments.ts';
+import { areaRadiusM, occurrences2segments, tieAreas, type DistanceM } from '../../src/segments.ts';
 import { nearestEdgePoint, type LegOf, type TieOf } from '../../src/sea-distance.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { dayOf } from './pacific-day.ts';
@@ -212,9 +212,9 @@ export async function* dayFiles(
  *    not reach across water, the route by sea between the two (`legOf`, given only when the
  *    build has the water mask). A bout between two sightings is skipped: the line runs
  *    through sightings only;
- *  - `tie` on an area that ends a segment, or begins it, when the segment's last (or first)
- *    sighting is outside its range: the route by sea from that sighting to the nearest point
- *    of the range's edge, or from it to the sighting. `tieOf` routes it with the mask; without
+ *  - `tie` on the area that ends a segment (`tieAreas`, src/segments.ts), when the segment's last
+ *    sighting is outside its range: the route by sea from that sighting to the nearest point of
+ *    the range's edge; `tie_start` on the area that begins it, from the edge to the first sighting. `tieOf` routes it with the mask; without
  *    one it is the straight line, which a hand run or a test may draw across land.
  *
  * The join reads `observed_at_ms`, which the browser adds on reading a file; it is added
@@ -227,28 +227,31 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
     const areas = new Map<string, number>();
     const legs = new Map<string, [number, number][]>();
     const ties = new Map<string, [number, number][]>();
+    const startTies = new Map<string, [number, number][]>();
     for (const {occurrences} of segments) {
-        const radius = (report: Occurrence) => areaRadiusM(report as unknown as Record<string, unknown>);
-        let before: Occurrence | undefined;
-        // the segment's reports are already in time order, the order the join took them
         for (const report of occurrences) {
             ids.set(report.id, occurrences[0]!.id);
-            const area = radius(report);
-            if (area !== null) { areas.set(report.id, area); continue; }
-            const leg = before && legOf ? legOf(coord(before), coord(report)) : null;
+            const area = areaRadiusM(report as unknown as Record<string, unknown>);
+            if (area !== null) areas.set(report.id, area);
+        }
+        // the segment's reports are already in time order, the order the join took them
+        let before: Occurrence | undefined, skipped = 0;
+        for (const report of occurrences) {
+            if (areas.has(report.id)) { skipped++; continue; }
+            // A line that skips areas stands for the hops it replaces: searched out to their limits together.
+            const leg = before && legOf ? legOf(coord(before), coord(report), skipped + 1) : null;
             if (leg) legs.set(report.id, leg);
             before = report;
+            skipped = 0;
         }
-        const sightings = occurrences.filter(report => !areas.has(report.id));
-        if (sightings.length < 2) continue;
-        const first = occurrences[0]!, last = occurrences[occurrences.length - 1]!;
-        if (areas.has(last.id)) {
-            const tie = tieFor(coord(sightings[sightings.length - 1]!), coord(last), areas.get(last.id)!, tieOf);
-            if (tie) ties.set(last.id, tie);
+        const {first, last, end, start} = tieAreas(occurrences.map(report => areas.has(report.id) ? {...report, area_m: areas.get(report.id)} : report));
+        if (end) {
+            const tie = tieFor(coord(last!), coord(end), areas.get(end.id)!, tieOf);
+            if (tie) ties.set(end.id, tie);
         }
-        if (areas.has(first.id)) {
-            const tie = tieFor(coord(sightings[0]!), coord(first), areas.get(first.id)!, tieOf);
-            if (tie) ties.set(first.id, tie.reverse());
+        if (start) {
+            const tie = tieFor(coord(first!), coord(start), areas.get(start.id)!, tieOf);
+            if (tie) startTies.set(start.id, tie.reverse());
         }
     }
     return list.map(doc => {
@@ -258,6 +261,7 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
             ...(areas.has(id) && {area_m: areas.get(id)}),
             ...(legs.has(id) && {leg: legs.get(id)}),
             ...(ties.has(id) && {tie: ties.get(id)}),
+            ...(startTies.has(id) && {tie_start: startTies.get(id)}),
         };
     });
 }

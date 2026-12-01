@@ -6,7 +6,7 @@ import { linkStyles } from './icons.ts';
 import { catalogCodes, catalogLookups, loadCatalogCodes, pooledAnimals, populationCodes, populationPage } from './individual-links.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { channelOf } from './encounter.ts';
-import { segmentMovement, type SegmentMovement } from './segments.ts';
+import { headOf, segmentMovement, type SegmentMovement } from './segments.ts';
 import { displayNameFor, GROUPS, taxonGroup } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 import { sightingText } from './obs-summary.ts';
@@ -307,7 +307,8 @@ export class SegmentSummary extends LitElement {
 
   private focusHead = (event: Event) => {
     event.preventDefault();
-    const head = this.sightings[this.sightings.length - 1];
+    // The head as the map draws it: where a bout follows the last sighting, that is not always the last report.
+    const head = headOf(this.sightings) ?? this.sightings[this.sightings.length - 1];
     this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: head}));
   };
 }

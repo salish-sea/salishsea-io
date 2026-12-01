@@ -102,13 +102,15 @@ export type Occurrence = {
    */
   area_m?: number;
   /**
-   * A track's tie, on the area report that ends it, or begins it (decision 126): the route
-   * by sea, `[lon, lat]`, from the track's last sighting to the nearest point of the edge
-   * of this report's range if it is the track's last report, or from such a point to the
-   * track's first sighting if it is the first. Both ends included; the end at the range's
-   * edge is in water. Written by the build only where the sighting is outside the range.
+   * A track's tie at its end, on the area report that ends it (decision 126, `tieAreas` in
+   * src/segments.ts says which): the route by sea, `[lon, lat]`, from the track's last
+   * sighting to the nearest point of the edge of this report's range. Both ends included; the
+   * end at the range's edge is in water. Written by the build only where the sighting is
+   * outside the range, and the track has two sightings.
    */
   tie?: [number, number][];
+  /** The same at a track's start, on the area report that begins it: from a point of the edge of its range to the track's first sighting. */
+  tie_start?: [number, number][];
   /**
    * The water region its point is in, as a card says it ("Haro Strait", "off Vancouver
    * Island"), named by the read-path build from the basemap's regions (salish-fwyt.2).

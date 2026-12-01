@@ -400,7 +400,8 @@ describe('the area and the tie a bout carries (decision 126)', () => {
             sighting('s1', '2026-11-20T19:00:00Z', hydrophone.lon, north(5)),
             bout('b', '2026-11-20T18:00:00Z', hydrophone.lon, hydrophone.lat),
         ], distanceM, legOf, tieOf));
-        const tie = rows['b']!['tie'] as [number, number][];
+        const tie = rows['b']!['tie_start'] as [number, number][];
+        expect(rows['b']).not.toHaveProperty('tie');
         expect(tie.at(-1)).toEqual([hydrophone.lon, Math.round(north(5) * 1e5) / 1e5]);
         expect(distance(tie[0]!, [hydrophone.lon, hydrophone.lat]) * 1000).toBeCloseTo(6000, -1);
     });
@@ -460,5 +461,34 @@ describe('the area and the tie a bout carries (decision 126)', () => {
         const withAreas = withSegments(list, distanceM, legOf, tieOf).map(r => r['segment']);
         const asPoints = withSegments(list.map(r => ({...r, provider_slug: 'maplify'})), distanceM, legOf, tieOf).map(r => r['segment']);
         expect(withAreas).toEqual(asPoints);
+    });
+
+    test('a line that skips a bout is searched as far as the hops it replaces (the Orcasound Lab case)', () => {
+        // Each sighting is within the join's 20 km by sea of the bout (19.3 and 11.9 km), but San Juan Island lies
+        // between them and no route joins them within 20 km: the leg skipping the bout needs the two limits together.
+        const a = sighting('s1', '2026-11-20T14:00:00Z', -123.02, 48.43), c = sighting('s2', '2026-11-20T18:00:00Z', -123.17, 48.66);
+        const lab = bout('b', '2026-11-20T16:00:00Z', -123.1735, 48.5583);
+        const rows = byId(withSegments([c, lab, a], distanceM, legOf, tieOf));
+        expect(new Set((Object.values(rows) as Record<string, unknown>[]).map(r => r['segment'])).size).toBe(1);
+        const leg = rows['s2']!['leg'] as [number, number][];
+        expect(leg).toBeDefined();
+        expect(leg[0]).toEqual([-123.02, 48.43]);
+        expect(leg.at(-1)).toEqual([-123.17, 48.66]);
+        for (let i = 1; i < leg.length; i++) expect(straightLineInWater(grid, leg[i - 1]!, leg[i]!), `hop ${i}`).toBe(true);
+        expect(rows['b']).not.toHaveProperty('leg');
+    });
+
+    test('a bout from before the first sighting to after the last carries both ties', () => {
+        const long = {...bout('b', '2026-11-20T18:00:00Z', hydrophone.lon, hydrophone.lat), observed_until: '2026-11-20T22:00:00Z'};
+        const rows = byId(withSegments([
+            sighting('s3', '2026-11-20T21:20:00Z', hydrophone.lon, north(2)),
+            sighting('s2', '2026-11-20T20:00:00Z', hydrophone.lon, north(3)),
+            sighting('s1', '2026-11-20T18:30:00Z', hydrophone.lon, north(4)),
+            long,
+        ], distanceM, legOf, tieOf));
+        expect(rows['b']).toHaveProperty('tie');
+        expect(rows['b']).toHaveProperty('tie_start');
+        expect((rows['b']!['tie'] as [number, number][])[0]).toEqual([hydrophone.lon, Math.round(north(2) * 1e5) / 1e5]);
+        expect((rows['b']!['tie_start'] as [number, number][]).at(-1)).toEqual([hydrophone.lon, Math.round(north(4) * 1e5) / 1e5]);
     });
 });

@@ -82,7 +82,7 @@ export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperti
   const {direction, headAt, isLast, segmentIdentifiers, segmentIdentity, segmentLength, segmentSpanHours} = occurrence;
   const {color} = GROUPS[taxonGroup(occurrence.taxon.scientific_name)];
   // A report whose track ends in a tie stays an ordinary dot at its own point; its head is
-  // drawn apart, at the tie's end (decision 126, `headFeature` in obs-map.ts).
+  // drawn apart, at the tie's end (decision 126, `occurrenceFeatures` in obs-map.ts).
   const head = !!isLast && !headAt;
   // An unconfirmed sighting is an outlined dot, white inside and edged in its taxon's
   // colour, the size of a confirmed one (decision 080): not faded, which reads as older

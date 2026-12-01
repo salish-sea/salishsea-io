@@ -83,6 +83,8 @@ export class ObsMap extends LitElement {
   #occurrences = new Map<string, Occurrence>();
   #travelLines: Feature<LineString, TravelLineProperties>[] = [];
   #selectedId: string | null = null;
+  /** The id of the feature drawn as selected: the occurrence's own, or its head's (`<id>~head`) where the head is drawn away from it (decision 126). */
+  #selectedFeatureId: string | null = null;
   #hauloutsLoaded: Promise<void> | null = null;
   /** A frame asked for before the map existed or had a size. */
   #pendingFrame: Extent | null = null;
@@ -416,8 +418,10 @@ user-location-control.inactive svg { color: var(--color-text); }
       ? this.#occurrences.get(top.properties['of'] ?? top.properties['id'])
       : undefined;
     if (occurrence) {
-      if (occurrence.id !== this.#selectedId) {
-        this.#select(occurrence.id);
+      // A press on a track's head, drawn at the end of its tie, selects the head there; one on the report's own dot, that dot.
+      const head = top!.properties['of'] !== undefined;
+      if (occurrence.id !== this.#selectedId || head !== (this.#selectedFeatureId !== occurrence.id)) {
+        this.#select(occurrence.id, head);
         this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: occurrence}));
       }
       return;
@@ -667,16 +671,24 @@ user-location-control.inactive svg { color: var(--color-text); }
     this.#setData('travel-now', {type: 'FeatureCollection', features: this.#travelLines.flatMap(line => imputedPositions(line, time))});
   }
 
-  /** Mark an occurrence selected, drawing it again on top in the selection's style; `null` clears it. */
-  #select(id: string | null) {
-    if (this.#loaded && this.#selectedId && this.#selectedId !== id)
-      this.#map!.setFeatureState({source: 'occurrences', id: this.#selectedId}, {selected: false});
+  /**
+   * Mark an occurrence selected, drawing it again on top in the selection's style; `null`
+   * clears it. `head` selects the head of its track where that is drawn away from the
+   * report, at the end of the track's tie (decision 126), and not the report's own dot.
+   */
+  #select(id: string | null, head?: boolean) {
+    // Drawn again (the data changed) it stays as it was selected.
+    head ??= id !== null && id === this.#selectedId && !!this.#selectedFeatureId?.endsWith('~head');
+    if (this.#loaded && this.#selectedFeatureId)
+      this.#map!.setFeatureState({source: 'occurrences', id: this.#selectedFeatureId}, {selected: false});
     this.#selectedId = id;
     const occurrence = id ? this.#occurrences.get(id) : undefined;
-    const feature = occurrence && occurrenceFeature(occurrence);
+    const features = occurrence ? occurrenceFeatures(occurrence) : [];
+    const feature = (head ? features[1] : undefined) ?? features[0];
+    this.#selectedFeatureId = occurrence && feature ? String(feature.properties!['id']) : null;
     this.#setData('selected', {type: 'FeatureCollection', features: feature ? [feature] : []});
-    if (this.#loaded && id)
-      this.#map!.setFeatureState({source: 'occurrences', id}, {selected: true});
+    if (this.#loaded && this.#selectedFeatureId)
+      this.#map!.setFeatureState({source: 'occurrences', id: this.#selectedFeatureId}, {selected: true});
   }
 
   #applyVisibility() {
@@ -703,8 +715,9 @@ user-location-control.inactive svg { color: var(--color-text); }
     if (changedProperties.has('focusedOccurrenceId') && this.focusedOccurrenceId) {
       const occurrence = this.#occurrences.get(this.focusedOccurrenceId);
       if (occurrence) {
-        this.#select(occurrence.id);
-        this.ensureInViewport([occurrence.location.lon, occurrence.location.lat]);
+        // Focusing a report that is the head of a track tied to a bout's range acts on where the head is drawn.
+        if (occurrence.id !== this.#selectedId) this.#select(occurrence.id, !!occurrence.headAt);
+        this.ensureInViewport(this.#selectedFeatureId !== occurrence.id && occurrence.headAt ? occurrence.headAt : [occurrence.location.lon, occurrence.location.lat]);
       }
     }
     // Another kind of card opened (a stretch's): no dot is selected any more.
