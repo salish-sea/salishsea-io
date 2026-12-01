@@ -1,0 +1,253 @@
+/**
+ * A bout is an area the animals were in, not a point a track's line runs to (decision 126):
+ * a track's line runs through its sightings, a dotted tie runs on to the edge of the range
+ * of a bout that ends or begins it, and the track's label sits at the end of what is drawn.
+ * Each test is one rule of the decision, on a track whose reports are laid out west to east
+ * a kilometre or two apart, in time order.
+ */
+import { describe, expect, test } from 'vitest';
+import { imputedPositions, isArea, placeInSegment, segment2ties, segment2travelLine, travelArrows, areaRadiusM, daySegments, type Segment } from './segments.ts';
+import type { Occurrence } from './types.ts';
+
+const T0 = Date.parse('2026-11-20T18:00:00Z');
+type Extra = Partial<Occurrence>;
+
+function report(id: string, minutes: number, lon: number, lat: number, extra: Extra = {}): Occurrence {
+  const observed_at_ms = T0 + minutes * 60_000;
+  return {
+    id, url: null, attribution: null, body: null, count: null, direction: null, location: {lon, lat}, accuracy: null,
+    photos: [], observed_at: new Date(observed_at_ms).toISOString(), observed_at_ms, observed_from: null, observed_until: null,
+    certainty: null, confirmation: 'confirmed', disagreements: null, vitality: null,
+    taxon: {scientific_name: 'Megaptera novaeangliae', vernacular_name: 'Humpback whale', species_id: 41566, entity_id: null},
+    identifiers: [], contributor_id: null, observer: null, collection: null, source_url: null, organization: null,
+    organization_url: null, provider: null, provider_slug: null, absent: [], behaviour: [], group_part: null,
+    ...extra,
+  } as Occurrence;
+}
+const sighting = (id: string, minutes: number, lon: number, lat = 48.5, extra: Extra = {}) => report(id, minutes, lon, lat, extra);
+const bout = (id: string, minutes: number, lon: number, lat = 48.5, extra: Extra = {}) =>
+  report(id, minutes, lon, lat, {provider_slug: 'orcasound', accuracy: 6000, area_m: 6000, ...extra});
+
+function segmentOf(...occurrences: Occurrence[]): Segment {
+  const last = occurrences[occurrences.length - 1]!;
+  return {expectedTravelSpeedKmph: 6, lastOccurrenceAt: new Date(last.observed_at_ms), occurrences, taxon: last.taxon};
+}
+const coords = (line: {geometry: {coordinates: unknown}} | null) => line?.geometry.coordinates;
+const head = (segment: Segment) => placeInSegment(segment).find(o => o.isLast)!;
+
+describe('which reports are areas', () => {
+  test('an Orcasound bout is an area of its hydrophone\'s hearing range, from its accuracy', () => {
+    expect(areaRadiusM({provider_slug: 'orcasound', accuracy: 6000})).toBe(6000);
+  });
+  test('a bout with no accuracy, and every other source, is a point', () => {
+    expect(areaRadiusM({provider_slug: 'orcasound', accuracy: null})).toBeNull();
+    expect(areaRadiusM({provider_slug: 'maplify', accuracy: 1500})).toBeNull();
+    expect(areaRadiusM({provider_slug: 'direct', accuracy: 200})).toBeNull();
+  });
+  test('the browser takes the build\'s word: a report is an area when it carries area_m', () => {
+    expect(isArea(bout('b', 0, -123.2))).toBe(true);
+    expect(isArea(sighting('s', 0, -123.2))).toBe(false);
+    expect(isArea({})).toBe(false);
+  });
+});
+
+describe('1. the line runs through the sightings only, and a bout stays on its track', () => {
+  // a sighting, a bout 15 minutes later in between, two more sightings
+  const s1 = sighting('s1', 0, -123.20), b = bout('b', 20, -123.17, 48.55), s2 = sighting('s2', 40, -123.14), s3 = sighting('s3', 70, -123.10);
+  const segment = segmentOf(s1, b, s2, s3);
+
+  test('a bout in the middle is not a vertex', () => {
+    expect(coords(segment2travelLine(segment))).toEqual([[-123.20, 48.5], [-123.14, 48.5], [-123.10, 48.5]]);
+  });
+  test('the arrows are one a hop between sightings, none to or from the bout', () => {
+    expect(travelArrows(segment2travelLine(segment)!)).toHaveLength(2);
+  });
+  test('the label still counts the bout: four reports over 70 minutes', () => {
+    const placed = head(segment);
+    expect(placed.id).toBe('s3');
+    expect(placed.segmentLength).toBe(4);
+    expect(placed.segmentSpanHours).toBeCloseTo(70 / 60);
+  });
+  test('the bout is still in the segment, and nothing is tied', () => {
+    expect(segment.occurrences.map(o => o.id)).toEqual(['s1', 'b', 's2', 's3']);
+    expect(segment2ties(segment)).toEqual([]);
+  });
+  test('a leg from the sighting before the bout is used for the sighting after it', () => {
+    const leg: [number, number][] = [[-123.20, 48.5], [-123.17, 48.45], [-123.14, 48.5]];
+    const line = segment2travelLine(segmentOf(s1, b, {...s2, leg}, s3))!;
+    expect(line.geometry.coordinates).toEqual([[-123.20, 48.5], [-123.17, 48.45], [-123.14, 48.5], [-123.10, 48.5]]);
+    expect(line.properties.reportAt).toEqual([0, 2, 3]);
+  });
+  test('a leg that starts at the bout, as an older file wrote it, is not used: that hop is straight', () => {
+    const line = segment2travelLine(segmentOf(s1, b, {...s2, leg: [[-123.17, 48.55], [-123.16, 48.5], [-123.14, 48.5]]}, s3))!;
+    expect(line.geometry.coordinates).toEqual([[-123.20, 48.5], [-123.14, 48.5], [-123.10, 48.5]]);
+  });
+  test('a segment with no area is drawn exactly as before', () => {
+    const plain = segmentOf(s1, s2, s3);
+    expect(coords(segment2travelLine(plain))).toEqual([[-123.20, 48.5], [-123.14, 48.5], [-123.10, 48.5]]);
+    expect(placeInSegment(plain).map(o => [o.isFirst, o.isLast])).toEqual([[true, undefined], [undefined, undefined], [undefined, true]]);
+  });
+});
+
+describe('2. a tie runs from the last sighting to the edge of the range of the bout that ends the track', () => {
+  const s1 = sighting('s1', 0, -123.30), s2 = sighting('s2', 30, -123.25);
+  const edge: [number, number] = [-123.19, 48.5];
+  const tie: [number, number][] = [[-123.25, 48.5], [-123.22, 48.51], edge];
+
+  test('a track ending in a bout whose tie starts at the last sighting draws the tie', () => {
+    const segment = segmentOf(s1, s2, bout('b', 60, -123.10, 48.5, {tie}));
+    expect(coords(segment2travelLine(segment))).toEqual([[-123.30, 48.5], [-123.25, 48.5]]);
+    const [drawn] = segment2ties(segment);
+    expect(drawn!.geometry.coordinates).toEqual(tie);
+    expect(drawn!.properties.end).toBe('end');
+  });
+
+  test('two bouts at different hydrophones: the tie is the latest bout\'s', () => {
+    const earlier = bout('b1', 45, -123.00, 48.6);
+    const latest = bout('b2', 60, -123.10, 48.5, {tie});
+    const segment = segmentOf(s1, s2, earlier, latest);
+    expect(segment2ties(segment).map(f => f.geometry.coordinates)).toEqual([tie]);
+    expect(head(segment).id).toBe('b2');
+  });
+
+  test('a tie on a bout that is not the last report is not drawn', () => {
+    const segment = segmentOf(s1, s2, bout('b1', 45, -123.00, 48.6, {tie}), bout('b2', 60, -123.10));
+    expect(segment2ties(segment)).toEqual([]);
+  });
+
+  test('the last sighting inside the range: the build wrote no tie, and none is drawn', () => {
+    const segment = segmentOf(s1, s2, bout('b', 60, -123.26));
+    expect(segment2ties(segment)).toEqual([]);
+  });
+});
+
+describe('2. the same at the start of a track', () => {
+  const s1 = sighting('s1', 60, -123.20), s2 = sighting('s2', 90, -123.15);
+  const tie: [number, number][] = [[-123.27, 48.5], [-123.24, 48.49], [-123.20, 48.5]];
+
+  test('a track beginning with a bout draws the tie from the range to the first sighting', () => {
+    const segment = segmentOf(bout('b', 0, -123.35, 48.5, {tie}), s1, s2);
+    expect(coords(segment2travelLine(segment))).toEqual([[-123.20, 48.5], [-123.15, 48.5]]);
+    const [drawn] = segment2ties(segment);
+    expect(drawn!.geometry.coordinates).toEqual(tie);
+    expect(drawn!.properties.end).toBe('start');
+  });
+
+  test('the line\'s start is the first sighting, not the bout', () => {
+    const placed = placeInSegment(segmentOf(bout('b', 0, -123.35, 48.5, {tie}), s1, s2));
+    expect(placed.map(o => [o.id, !!o.isFirst, !!o.isLast])).toEqual([['b', false, false], ['s1', true, false], ['s2', false, true]]);
+  });
+
+  test('a track with a bout at each end has a tie at each', () => {
+    const endTie: [number, number][] = [[-123.15, 48.5], [-123.10, 48.5]];
+    const segment = segmentOf(bout('b0', 0, -123.35, 48.5, {tie}), s1, s2, bout('b9', 120, -123.0, 48.5, {tie: endTie}));
+    expect(segment2ties(segment).map(f => f.properties.end)).toEqual(['start', 'end']);
+  });
+});
+
+describe('3. the label sits at the end of what is drawn', () => {
+  const s1 = sighting('s1', 0, -123.30), s2 = sighting('s2', 30, -123.25);
+  const tie: [number, number][] = [[-123.25, 48.5], [-123.19, 48.5]];
+
+  test('with a tie, the head is the latest bout, drawn at the tie\'s end; its own point stays a dot', () => {
+    const placed = placeInSegment(segmentOf(s1, s2, bout('b', 60, -123.10, 48.5, {tie})));
+    const h = placed.find(o => o.isLast)!;
+    expect(h.id).toBe('b');
+    expect(h.headAt).toEqual([-123.19, 48.5]);
+    expect(h.segmentLength).toBe(3);
+    expect(h.drawsLine).toBe(true);
+  });
+
+  test('without a tie, the head is the last sighting, though the latest report is a bout', () => {
+    const placed = placeInSegment(segmentOf(s1, s2, bout('b', 60, -123.26)));
+    expect(placed.map(o => !!o.isLast)).toEqual([false, true, false]);
+    const h = placed.find(o => o.isLast)!;
+    expect(h.headAt).toBeUndefined();
+    // the label still speaks for the three reports, the bout included, over its hour
+    expect(h.segmentLength).toBe(3);
+    expect(h.segmentSpanHours).toBeCloseTo(1);
+  });
+});
+
+describe('4. fewer than two sightings: no line and no tie', () => {
+  test('one sighting and bouts: dots and rings, the label on the sighting', () => {
+    const segment = segmentOf(bout('b0', 0, -123.35, 48.5, {tie: [[-123.3, 48.5], [-123.2, 48.5]]}), sighting('s', 30, -123.20), bout('b1', 60, -123.0, 48.5, {tie: [[-123.2, 48.5], [-123.1, 48.5]]}));
+    expect(segment2travelLine(segment)).toBeNull();
+    expect(segment2ties(segment)).toEqual([]);
+    const placed = placeInSegment(segment);
+    expect(placed.find(o => o.isLast)!.id).toBe('s');
+    expect(placed.find(o => o.isLast)!.drawsLine).toBe(false);
+    expect(placed.find(o => o.isLast)!.headAt).toBeUndefined();
+  });
+
+  test('only bouts: no line, no tie, the label on the latest bout', () => {
+    const segment = segmentOf(bout('b0', 0, -123.35), bout('b1', 60, -123.30));
+    expect(segment2travelLine(segment)).toBeNull();
+    expect(segment2ties(segment)).toEqual([]);
+    expect(head(segment).id).toBe('b1');
+  });
+});
+
+describe('a tab\'s own sighting joining a track (decision 111)', () => {
+  const s1 = sighting('s1', 0, -123.30), s2 = sighting('s2', 30, -123.25);
+  const tie: [number, number][] = [[-123.25, 48.5], [-123.19, 48.5]];
+  const published = [s1, s2, bout('b', 60, -123.10, 48.5, {tie})];
+
+  test('after the bout: the bout is not the last report, so its tie is dropped and the line runs on straight', () => {
+    const own = sighting('own', 90, -123.05);
+    const segment = segmentOf(...published, own);
+    expect(segment2ties(segment)).toEqual([]);
+    expect(coords(segment2travelLine(segment))).toEqual([[-123.30, 48.5], [-123.25, 48.5], [-123.05, 48.5]]);
+    expect(head(segment).id).toBe('own');
+  });
+
+  test('before the bout but after the last sighting: the tie no longer starts at the last sighting, so it is dropped', () => {
+    const segment = segmentOf(s1, s2, sighting('own', 45, -123.22), published[2]!);
+    expect(segment2ties(segment)).toEqual([]);
+    // the head falls to the last sighting, with no tie to speak for the bout
+    expect(head(segment).id).toBe('own');
+  });
+
+  test('before the first sighting of a track that begins with a bout: the start tie is dropped', () => {
+    const startTie: [number, number][] = [[-123.35, 48.5], [-123.30, 48.5]];
+    const segment = segmentOf(bout('b0', 0, -123.4, 48.5, {tie: startTie}), sighting('own', 5, -123.33), sighting('s1', 10, -123.30), sighting('s2', 40, -123.25));
+    expect(segment2ties(segment)).toEqual([]);
+  });
+
+  test('in the middle: the published tie still holds', () => {
+    const segment = segmentOf(s1, sighting('own', 15, -123.28), s2, published[2]!);
+    expect(segment2ties(segment)).toHaveLength(1);
+  });
+
+  test('daySegments keeps a published bout\'s area and tie, and puts the own sighting where its time says', () => {
+    const rows = published.map(o => ({...o, segment: 's1'}));
+    const own = sighting('own', 45, -123.22);
+    const [segment] = daySegments([...rows, own]);
+    expect(segment!.occurrences.map(o => o.id)).toEqual(['s1', 's2', 'own', 'b']);
+    expect(segment!.occurrences[3]!.tie).toEqual(tie);
+  });
+});
+
+describe('the half-hour ring of a track that ends in a bout (decision 126)', () => {
+  const s1 = sighting('s1', 0, -123.30), s2 = sighting('s2', 30, -123.25);
+  const tie: [number, number][] = [[-123.25, 48.5], [-123.19, 48.5]];
+  const nowMs = T0 + 60 * 60_000 + 20 * 60_000;     // 80 minutes after the bout at +60: no, 20 minutes
+
+  test('centred on the end of the tie, aged from the latest report', () => {
+    const segment = segmentOf(s1, s2, bout('b', 60, -123.10, 48.5, {tie}));
+    const rings = imputedPositions(segment2travelLine(segment)!, nowMs);
+    const outline = rings[0]!.geometry.coordinates as [number, number][];
+    // the ring's northernmost point is due north of its centre, at the tie's end; its age is 20 minutes
+    expect(outline[0]![0]).toBeCloseTo(-123.19, 4);
+    expect(rings[1]!.properties).toEqual({label: 'now at 6km/h'});
+  });
+
+  test('without a tie, centred on the last sighting, still aged from the bout', () => {
+    const segment = segmentOf(s1, s2, bout('b', 60, -123.26));
+    const rings = imputedPositions(segment2travelLine(segment)!, nowMs);
+    expect((rings[0]!.geometry.coordinates as [number, number][])[0]![0]).toBeCloseTo(-123.25, 4);
+    // 20 minutes at 6 km/h: a ring 2 km across the radius, though the sighting itself is 50 minutes old
+    const outline = rings[0]!.geometry.coordinates as [number, number][];
+    expect(outline[0]![1] - 48.5).toBeCloseTo(2 / 111.19, 3);
+  });
+});
