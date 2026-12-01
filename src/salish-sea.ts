@@ -15,7 +15,9 @@ import { SEGMENT_CARD_MIN } from './segment-summary.ts';
 import './segment-summary.ts';
 import { LAYERS_PARAM, layersParam, parseLayersParam, type ReferenceLayer } from "./reference-layers.ts";
 import type { CloneSightingEvent, EditSightingEvent } from "./obs-summary.ts";
-import { fetchDayOccurrences, fetchAnimalNames, findOccurrence, NotBuiltYet, watchManifest, withinExtent } from "./read-path.ts";
+import { fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest, withinExtent } from "./read-path.ts";
+import { insertStretches, stretchesWithin, type Names } from './stretches.ts';
+import './stretch-card.ts';
 import { fetchMe, fetchOwnSightings, fetchPublicSighting, overlayOwn, ownOccurrence, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
 import { initSentry } from "./sentry.ts";
 import { promptGoogleSignIn } from "./google-signin.ts";
@@ -31,7 +33,7 @@ import { fromLonLat } from './map-view.ts';
 import { DEFAULT_REGION_SLUG, type Extent, isExtent, observationToday, regionBySlug, type Region, OBSERVATION_TIME_ZONE, observedDate } from "./constants.ts";
 import { ObsPanel } from "./obs-panel.ts";
 import { createRef, ref } from "lit/directives/ref.js";
-import type { Contributor, Occurrence } from "./types.ts";
+import type { Contributor, Occurrence, Stretch, StretchDay } from "./types.ts";
 import lockupUrl from "./assets/lockup-dark.svg?url";
 import { renderSiteNav } from './site-nav.ts';
 import './site-search.ts';
@@ -45,16 +47,19 @@ import { parseSubject, readableSubject, sameSubject, SUBJECT_PARAM, subjectParam
  * the map's own segments (salish-fwyt.5), and every other sighting as its own. Keyed by
  * a segment's oldest report, which stays its oldest as later reports join it.
  */
-type DayItem = {key: string, at: number} & ({reports: Occurrence[], sighting?: never} | {sighting: Occurrence, reports?: never});
+type DayItem = {key: string, at: number, ms: number} & ({reports: Occurrence[], sighting?: never} | {sighting: Occurrence, reports?: never});
+/** A stretch's card among the day's (decision 125): placed by its last detection, as a segment is by its newest report. */
+type StretchItem = {stretch: Stretch, ms: number};
 
-function dayList(sightings: Occurrence[]): DayItem[] {
+function dayList(sightings: Occurrence[], stretches: readonly Stretch[] = []): (DayItem | StretchItem)[] {
   const position = new Map(sightings.map((s, i) => [s.id, i]));
-  return daySegments(sightings).flatMap((segment): DayItem[] => {
+  const items = daySegments(sightings).flatMap((segment): DayItem[] => {
     const reports = segment.occurrences;
     return reports.length >= SEGMENT_CARD_MIN
-      ? [{key: `segment-${reports[0]!.id}`, at: Math.min(...reports.map(r => position.get(r.id)!)), reports}]
-      : reports.map(sighting => ({key: sighting.id, at: position.get(sighting.id)!, sighting}));
+      ? [{key: `segment-${reports[0]!.id}`, at: Math.min(...reports.map(r => position.get(r.id)!)), ms: Math.max(...reports.map(r => r.observed_at_ms)), reports}]
+      : reports.map(sighting => ({key: sighting.id, at: position.get(sighting.id)!, ms: sighting.observed_at_ms, sighting}));
   }).sort((a, b) => a.at - b.at);
+  return insertStretches(items, stretches);
 }
 
 // Every animal and group the sidebar opens is a killer whale (the register's catalogue
@@ -287,6 +292,21 @@ export default class SalishSea extends LitElement {
   @property({attribute: false})
   private focusedOccurrenceId: string | null = initialParams.occurrenceId;
 
+  /** The day's stretches of Orcasound detections, in the region (decision 125); none until the file arrives, or for a day with none. */
+  @state() private stretchDay: StretchDay = NO_STRETCHES;
+  /** Names for the species and ecotypes the stretches mention, from the register's file. */
+  @state() private stretchNames: Names = new Map();
+  /**
+   * The stretch whose card a press on a hydrophone's mark opened, in the page only: it has no
+   * place in the address and makes no history entry. Named by what a reload of the day finds again.
+   */
+  @state() private focusedStretchKey: {hydrophone: string, species: string, started_at: string} | null = null;
+  private get focusedStretch(): Stretch | null {
+    const key = this.focusedStretchKey;
+    return key ? this.stretchDay.stretches.find(s => s.hydrophone === key.hydrophone && s.species === key.species && s.started_at === key.started_at) ?? null : null;
+  }
+  #stretchRequest = 0;
+
   private mapRef = createRef<ObsMap>();
   private panelRef = createRef<ObsPanel>();
   private errorToastRef = createRef<ErrorToast>();
@@ -310,6 +330,10 @@ export default class SalishSea extends LitElement {
     if (d === this.#date)
       return;
     this.#date = d;
+    // Another day's detections are not this day's.
+    this.stretchDay = NO_STRETCHES;
+    this.focusedStretchKey = null;
+    this.#drawStretches();
     this.refetchOccurrences(d);
     if (!this.#isRestoringFromHistory) {
       if (this.#isFocusingOccurrence) {
@@ -334,6 +358,11 @@ export default class SalishSea extends LitElement {
     if (r.slug === this.#region.slug)
       return;
     this.#region = r;
+    // Another region's stretches are not this one's: gone from the list, the marks and the
+    // rings now, so that if the new region's file fails to load they are not left under it.
+    this.stretchDay = NO_STRETCHES;
+    this.focusedStretchKey = null;
+    this.#drawStretches();
     this.requestUpdate();
     this.refetchOccurrences(this.date);
     // The calendar invalidates its own counts when the new slug reaches it —
@@ -400,6 +429,7 @@ export default class SalishSea extends LitElement {
   #drawMap() {
     const map = this.mapRef.value;
     if (!map) return;
+    this.#drawStretches();
     if (this.subject) {
       map.setOccurrences([]);
       map.setSubjectSightings(this.#subjectSightings, SUBJECT_COLOR);
@@ -667,9 +697,14 @@ export default class SalishSea extends LitElement {
         <account-menu .lastOwnOccurrence=${this.lastOwnOccurrence}></account-menu>
       </header>
       <main @open-subject=${this.#openSubject} @close-subject=${this.#closeSubject} @go-to-occurrence=${this.#goToOccurrence} @subject-sightings=${this.#onSubjectSightings}>
-        <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
+        <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
         <obs-panel ${ref(this.panelRef)} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
-          ${repeat(dayList(this.sightings), item => item.key, item => {
+          ${repeat(dayList(this.sightings, this.stretchDay.stretches), item => 'stretch' in item ? `${item.stretch.hydrophone}.${item.stretch.species}.${item.stretch.started_at}` : item.key, item => {
+            if ('stretch' in item) {
+              const focused = item.stretch === this.focusedStretch;
+              return html`<stretch-card ?focused=${focused} .stretch=${item.stretch} .day=${this.stretchDay}
+                .names=${this.stretchNames}></stretch-card>`;
+            }
             if (item.reports)
               return html`<segment-summary .sightings=${item.reports} .focusedId=${this.focusedOccurrenceId}></segment-summary>`;
             const id = item.sighting.id;
@@ -806,6 +841,8 @@ export default class SalishSea extends LitElement {
 
   focusOccurrence(occurrence: Occurrence | null) {
     this.focusedOccurrenceId = occurrence?.id || null;
+    // A sighting takes the focus from a stretch's card.
+    if (occurrence) this.focusedStretchKey = null;
     // A sighting is shown in the day's list, so focusing one (a dot on the map, your last
     // sighting from the account menu) closes the subject the sidebar shows; one history entry.
     const leaving = !!occurrence && !!this.subject;
@@ -866,6 +903,9 @@ export default class SalishSea extends LitElement {
     // for the revision — see #listRevision.
     const region = this.#region;
     const revision = this.#listRevision;
+    // Beside the day's occurrences, not before them: most days have no detections, and the
+    // map and the list are right without them (decision 125).
+    void this.#loadStretches(date, region);
     const startOfDay = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: '00:00:00'});
     const endOfDay = startOfDay.add({days: 1});
     type Row = Omit<Occurrence, 'observed_at_ms'>;
@@ -934,6 +974,38 @@ export default class SalishSea extends LitElement {
     this.receiveOccurrences(occurrences as Occurrence[], date, region.slug);
     return true;
   }
+
+  /** The day's stretches, loaded without holding up the day's occurrences, and drawn on the map and in the list. */
+  async #loadStretches(date: string, region: Region) {
+    const request = ++this.#stretchRequest;
+    try {
+      const day = stretchesWithin(await fetchDayStretches(date), region.extent);
+      const entities = new Set([...Object.keys(day.species), ...Object.values(day.species)]);
+      const names = day.stretches.length ? await fetchAnimalNames([...entities]).catch(() => undefined) : undefined;
+      if (request !== this.#stretchRequest || date !== this.date || region.slug !== this.#region.slug) return;
+      this.stretchDay = day;
+      // Added to, not replaced: a day whose names failed to load must not name its species by
+      // another day's gaps, and what was known stays right.
+      if (names) this.stretchNames = new Map([...this.stretchNames, ...names]);
+      this.#drawStretches();
+    } catch (err) {
+      if (request === this.#stretchRequest)
+        reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: err});
+    }
+  }
+
+  #drawStretches() {
+    this.mapRef.value?.setStretches(this.subject ? NO_STRETCHES : this.stretchDay, this.stretchNames, this.date);
+  }
+
+  /** A hydrophone's mark, or its icon, was pressed: open the latest stretch's card, which the list scrolls to. In the page only: no address, no history entry. */
+  #onFocusStretch = (evt: Event) => {
+    const {hydrophone, species, started_at} = (evt as CustomEvent<Stretch>).detail;
+    this.focusedOccurrenceId = null;
+    // The sighting's `o=` goes, but not as a step of history: the entry is replaced.
+    if (new URLSearchParams(window.location.search).has('o')) setQueryParams({}, {remove: ['o'], replace: true});
+    this.focusedStretchKey = {hydrophone, species, started_at};
+  };
 
   /**
    * Open the app on the sighting a `?o=` link names: fetch it, move the day and

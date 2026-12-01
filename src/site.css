@@ -15,12 +15,13 @@
 @import "@fontsource/noto-sans-mono/400.css";
 
 :root {
-  font-family: "Work Sans", Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans);
   font-weight: 300;
   line-height: 1.5;
   color: var(--color-text);
   background-color: var(--color-surface);
 
+  --font-sans: "Work Sans", Helvetica, Arial, sans-serif;
   --font-mono: "Noto Sans Mono", ui-monospace, monospace;
 
   --fs-h4: 2.125rem;

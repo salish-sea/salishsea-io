@@ -84,6 +84,16 @@ const ARCHIVE_URL = process.env['ARCHIVE_URL'] ?? 'https://salishsea.io/dwca/sal
 const ARCHIVE_MINUTES = Number(process.env['ARCHIVE_MINUTES'] ?? 26 * 60);
 
 /**
+ * The file the stretches task writes on every run (scripts/read-path/stretches.ts, decision
+ * 125), at the address the site serves it from. The task runs at least daily and is not a
+ * manifest input, so nothing else would say it had been failing for a week.
+ */
+const STRETCHES_URL = process.env['STRETCHES_URL'] ?? 'https://salishsea.io/read-path/stretches/built.json';
+
+/** As the archive's: written at least daily, with the build that crosses midnight UTC allowed for. */
+const STRETCHES_MINUTES = Number(process.env['STRETCHES_MINUTES'] ?? 26 * 60);
+
+/**
  * Sources the ingest pipeline must keep fresh. The register too (decision 064): the build
  * asks for its newest release every run, and a run that fails without being transient —
  * an edition refused because it would un-name Maplify sightings — is a curator's to fix.
@@ -127,6 +137,8 @@ export type Thresholds = {
     readonly publishedMinutes?: number;
     /** How old the Darwin Core archive may be; unchecked when absent. */
     readonly archiveMinutes?: number;
+    /** How old the stretches' marker file may be; unchecked when absent. */
+    readonly stretchesMinutes?: number;
 };
 
 export type SuccessAt = {
@@ -188,10 +200,12 @@ export type HeartbeatInput = {
     readonly publishedAt?: Date | null;
     /** When the build last wrote the Darwin Core archive; null when there is none. */
     readonly archivedAt?: Date | null;
+    /** When the build last ran the stretches task (the marker file's Last-Modified); null when there is none. */
+    readonly stretchesAt?: Date | null;
 };
 
 export type Finding = {
-    readonly kind: 'never_succeeded' | 'stale' | 'stuck' | 'gap' | 'upstream_outage' | 'unpublished' | 'archive_stale'
+    readonly kind: 'never_succeeded' | 'stale' | 'stuck' | 'gap' | 'upstream_outage' | 'unpublished' | 'archive_stale' | 'stretches_stale'
         | 'maintenance_overrun' | 'defect';
     readonly source: string;
     readonly message: string;
@@ -383,6 +397,20 @@ export function evaluateHeartbeat(input: HeartbeatInput, thresholds: Thresholds)
             });
         }
     }
+    // The stretches of Orcasound detections are not a published file the manifest waits on
+    // either, and their task runs at least daily, so a marker older than that means it fails.
+    if (input.stretchesAt !== undefined && thresholds.stretchesMinutes !== undefined) {
+        const age = input.stretchesAt === null ? null : minutesBetween(input.stretchesAt, input.now);
+        if (age === null || age > thresholds.stretchesMinutes) {
+            findings.push({
+                kind: 'stretches_stale',
+                source: 'stretches',
+                message: age === null
+                    ? 'the stretches of Orcasound detections have not been written'
+                    : `the stretches of Orcasound detections were last written ${age}m ago (threshold ${thresholds.stretchesMinutes}m)`,
+            });
+        }
+    }
     return findings;
 }
 
@@ -470,6 +498,22 @@ export async function fetchArchivedAt(url = ARCHIVE_URL): Promise<Date | null> {
     return at;
 }
 
+/**
+ * When the stretches task last ran (the marker's Last-Modified), or null when there is none. The
+ * Fly app answers a missing file under stretches/ with an empty document and no Last-Modified
+ * (fly/Caddyfile), which is none too.
+ */
+export async function fetchStretchesAt(url = STRETCHES_URL): Promise<Date | null> {
+    const response = await fetch(url, {method: 'HEAD', signal: AbortSignal.timeout(30_000)});
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    const modified = response.headers.get('last-modified');
+    if (modified === null) return null;
+    const at = new Date(modified);
+    if (Number.isNaN(at.getTime())) throw new Error(`${url}: no readable Last-Modified`);
+    return at;
+}
+
 /** The run log, or an error naming what went wrong: the build unreachable is itself an alarm. */
 export async function fetchRuns(url = RUNS_URL): Promise<RunsFile> {
     const response = await fetch(url, {signal: AbortSignal.timeout(30_000)});
@@ -500,6 +544,10 @@ function reportBody(findings: readonly Finding[], input: HeartbeatInput): string
         `passes; \`fly logs -a salishsea-io\` names the task.\n` +
         `archive_stale: the Darwin Core archive (the dwca task) has not been rebuilt in over\n` +
         `a day, though it is at least daily; \`fly logs -a salishsea-io\` names why.\n` +
+        `stretches_stale: the stretches of Orcasound detections (the stretches task) have not\n` +
+        `been written in over a day, though the task runs at least daily and holds nothing else\n` +
+        `back; \`fly logs -a salishsea-io\` names the failure. The cards for those detections are\n` +
+        `frozen at the last good files until it passes.\n` +
         `defect: a scheduled run failed for a reason of ours, not the source's: a bug, a\n` +
         `response we can't parse, or the register refusing an edition. Runs either side of it\n` +
         `may have succeeded, which is why nothing else reports it (decision 042). It keeps\n` +
@@ -544,6 +592,7 @@ export async function main(): Promise<void> {
         ...heartbeatInput(await fetchRuns(), new Date()),
         publishedAt: await fetchPublishedAt(),
         archivedAt: await fetchArchivedAt(),
+        stretchesAt: await fetchStretchesAt(),
     };
 
     const thresholds: Thresholds = {
@@ -552,6 +601,7 @@ export async function main(): Promise<void> {
         upstreamMinutes: UPSTREAM_MINUTES,
         publishedMinutes: PUBLISHED_MINUTES,
         archiveMinutes: ARCHIVE_MINUTES,
+        stretchesMinutes: STRETCHES_MINUTES,
     };
     const findings = evaluateHeartbeat(input, thresholds);
 

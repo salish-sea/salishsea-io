@@ -1,0 +1,364 @@
+import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { linkStyles } from './icons.ts';
+import {
+  axisLabels, DEFAULT_TRACK_PX, speciesColour, speciesName, stripSpan, stretchClock, taxonLabel, taxonParts,
+  type Names,
+} from './stretches.ts';
+import { observedClock } from './constants.ts';
+import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './types.ts';
+
+/**
+ * One stretch of one species' detections at one hydrophone, as a card in the day's list
+ * (decision 125). It says what the detections claim and how many a person has confirmed,
+ * and draws the stretch's own time as a timeline: a row for each taxon, a bar for each
+ * detection (hollow if nobody has confirmed it, solid if someone has, the solid ones over
+ * the hollow), with the detections of each hydrophone that hears the same water beneath it
+ * on the same axis. Everything it says is in the day's file; bouts are not on the card.
+ */
+@customElement('stretch-card')
+export class StretchCard extends LitElement {
+  static styles = [linkStyles, css`
+    :host {
+      background-color: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 8px;
+      display: block;
+      font-size: var(--fs-body2);
+      line-height: 1.5;
+      padding: 0.625rem 0.75rem;
+    }
+    :host([focused]) {
+      background-color: var(--color-primary-tint);
+      border-color: var(--color-primary);
+    }
+    header {
+      align-items: baseline;
+      display: flex;
+      gap: 0.375rem;
+    }
+    .dot {
+      align-self: flex-start;
+      border: 2px solid var(--color-surface);
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px var(--color-border-strong);
+      display: inline-block;
+      flex: none;
+      height: 0.75rem;
+      margin-top: calc((1.5em - 1rem) / 2);
+      width: 0.75rem;
+    }
+    .dot.unconfirmed {
+      border-color: var(--species-color);
+    }
+    .title {
+      flex-grow: 1;
+    }
+    time {
+      color: var(--color-text-muted);
+      font-family: var(--font-mono);
+      font-size: var(--fs-mono);
+      white-space: nowrap;
+    }
+    p {
+      margin: 0.25rem 0 0;
+    }
+    .where, .counts {
+      color: var(--color-text-secondary);
+    }
+    ul.taxa {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.25rem;
+      list-style: none;
+      margin: 0.375rem 0 0;
+      padding: 0;
+    }
+    ul.taxa li {
+      background: var(--color-fill);
+      border: 1px solid transparent;
+      border-radius: 999px;
+      line-height: 22px;
+      padding: 0 8px;
+      white-space: nowrap;
+    }
+    /* A claim of the detectors that nobody has answered, hedged as a sighting's possible animal is. */
+    ul.taxa li.claim {
+      background: transparent;
+      border: 1px dashed var(--color-border-strong);
+    }
+    .support {
+      color: var(--color-text-muted);
+      font-size: var(--fs-caption);
+      font-weight: 400;
+      margin-left: 0.25rem;
+    }
+    h4 {
+      color: var(--color-text-muted);
+      font-size: var(--fs-caption);
+      font-weight: 400;
+      margin: 0.75rem 0 0.25rem;
+    }
+    /* The timeline: names in a column, a row for each taxon, the detections as bars. */
+    .strip {
+      display: grid;
+      grid-template-columns: 7rem 1fr;
+      margin-top: 0.25rem;
+      position: relative;
+    }
+    .strip .label {
+      color: var(--color-text-secondary);
+      font-size: var(--fs-caption);
+      font-weight: 400;
+      line-height: 16px;
+      overflow: hidden;
+      padding: 4px 0;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .strip .track {
+      border-top: 1px solid var(--color-border);
+      height: 24px;
+      position: relative;
+    }
+    .strip .axis {
+      color: var(--color-text-muted);
+      font-family: var(--font-mono);
+      font-size: var(--fs-mono);
+      font-weight: 400;
+      height: 20px;
+      position: relative;
+    }
+    .strip .axis span {
+      position: absolute;
+      transform: translateX(-50%);
+    }
+    /* A label near either end stays inside the card. */
+    .strip .axis span.start {
+      transform: none;
+    }
+    .strip .axis span.end {
+      transform: translateX(-100%);
+    }
+    /* Behind the rows of a hydrophone: the lines of the axis, and where the stretch itself lies. */
+    .strip .band {
+      grid-column: 2;
+      pointer-events: none;
+      position: relative;
+    }
+    .strip .band > div {
+      bottom: 0;
+      position: absolute;
+      top: 0;
+    }
+    .strip .band .grid {
+      border-left: 1px solid var(--color-border);
+      width: 0;
+    }
+    .strip .band .stretch {
+      background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+      border-left: 1px solid var(--color-primary);
+      border-right: 1px solid var(--color-primary);
+      min-width: 2px;
+    }
+    /* A detection, a bar 6px wide and 16px tall, so a burst of calls reads as a block: solid in the
+       species' colour (--species-color) when someone has confirmed it, white inside and edged in the
+       colour when nobody has, as a report's dot is (decision 080). */
+    .tick {
+      border: 1px solid var(--species-color);
+      box-sizing: border-box;
+      height: 16px;
+      margin: -8px 0 0 calc(-6px / 2);
+      position: absolute;
+      top: 50%;
+      width: 6px;
+    }
+    .tick.unconfirmed {
+      background: var(--color-surface);
+    }
+    /* In a track an unconfirmed detection is two layers: every bar's edge, then every bar's
+       white interior, inset by the edge's width, over them all. So bars that overlap merge into
+       one outlined block, whose inner edges the interiors erase, and a run of unconfirmed
+       detections doesn't stack its edges into a block that looks solid. */
+    .tick.edge {
+      background: var(--species-color);
+      border: 0;
+    }
+    .tick.interior {
+      background: var(--color-surface);
+      border: 0;
+      height: 14px;
+      margin: -7px 0 0 calc(-4px / 2);
+      width: 4px;
+    }
+    .strip-name {
+      color: var(--color-text-secondary);
+      font-size: var(--fs-caption);
+      font-weight: 400;
+      margin: 0.5rem 0 0;
+    }
+    .key {
+      color: var(--color-text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      font-size: var(--fs-caption);
+      font-weight: 400;
+      gap: 0.25rem 0.75rem;
+      margin: 0.5rem 0 0;
+    }
+    .key span {
+      align-items: center;
+      display: inline-flex;
+      gap: 0.25rem;
+    }
+    .key .tick, .key .swatch {
+      margin: 0;
+      position: static;
+    }
+    .key .swatch {
+      background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+      border: 1px solid var(--color-primary);
+      height: 12px;
+      width: 16px;
+    }
+    .visually-hidden {
+      clip-path: inset(50%);
+      height: 1px;
+      overflow: hidden;
+      position: absolute;
+      white-space: nowrap;
+      width: 1px;
+    }
+    /* A touch target of 44px (rule 12), the text centred in it. */
+    .listen {
+      align-items: center;
+      display: inline-flex;
+      margin-top: 0.25rem;
+      min-height: 44px;
+    }
+  `];
+
+  @property({attribute: false}) stretch!: Stretch;
+  /** The day's file, for the hydrophones' ticks. */
+  @property({attribute: false}) day!: StretchDay;
+  @property({attribute: false}) names: Names = new Map();
+  @property({type: Boolean, reflect: true}) focused = false;
+  /** How wide the timeline's track is on screen, in pixels, measured; its axis puts its labels as far apart as that allows. */
+  @state() trackPx = DEFAULT_TRACK_PX;
+  #resize: ResizeObserver | undefined;
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    // Optional because jsdom has no ResizeObserver; every browser does.
+    if (typeof ResizeObserver === 'undefined') return;
+    this.#resize = new ResizeObserver(() => {
+      const width = this.shadowRoot?.querySelector('.axis')?.getBoundingClientRect().width;
+      if (width && Math.abs(width - this.trackPx) >= 1) this.trackPx = width;
+    });
+    this.#resize.observe(this);
+  }
+
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#resize?.disconnect();
+  }
+
+  protected updated(changed: PropertyValues<this>): void {
+    // Optional because jsdom, which the tests run in, has no scrollIntoView; every browser does.
+    if (changed.has('focused') && this.focused)
+      this.scrollIntoView?.({block: 'center'});
+  }
+
+  protected render() {
+    const {stretch, day, names} = this;
+    const hydrophone = day.hydrophones.find(h => h.id === stretch.hydrophone);
+    if (!hydrophone) return nothing;
+    const colour = speciesColour(names, stretch.species);
+    const unconfirmed = stretch.confirmed === 0;
+    const ecotypes = taxonParts(stretch, names).filter(part => part.ecotype);
+    const counts = `${stretch.detections} detection${stretch.detections === 1 ? '' : 's'}`
+      + (stretch.confirmed ? `, ${stretch.confirmed} confirmed` : ', none confirmed yet');
+    const whale = stretch.whale_only.detections;
+    // The detections of this stretch, and those of a whale counted on it, are the ticks that
+    // name it: no time is compared to find them.
+    const index = day.stretches.indexOf(stretch);
+    const own = hydrophone.detections.filter(tick => tick[3] === index);
+    const {startMs, endMs} = stripSpan(stretch, own.map(tick => tick[0]));
+    const others = hydrophone.overlaps.flatMap(id => day.hydrophones.filter(h => h.id === id));
+    return html`
+      <header>
+        <span class="dot ${unconfirmed ? 'unconfirmed' : ''}"
+          style="background-color: ${unconfirmed ? '#ffffff' : colour}; --species-color: ${colour}"></span>
+        <span class="title"><b>${speciesName(names, stretch.species)}</b></span>
+        <time>${stretchClock(stretch)}</time>
+      </header>
+      <p class="where">${hydrophone.name} hydrophone</p>
+      ${ecotypes.length ? html`<ul class="taxa">${ecotypes.map(part => html`
+        <li class=${part.confirmed ? '' : 'claim'} title=${`${part.detections} detections, ${part.confirmed} confirmed`}>${
+          part.confirmed ? part.label : `${part.label}?`}<span class="support">${part.detections}</span></li>`)}</ul>` : nothing}
+      <p class="counts">${counts}${whale
+        ? html`, and also ${whale} detection${whale === 1 ? '' : 's'} of a whale, species not known, within 30 minutes` : nothing}.</p>
+      ${this.strip(hydrophone, own, startMs, endMs, stretch, true)}
+      ${others.map(other => {
+        // Another hydrophone's detections are tied to none of this stretch: what it heard in this span.
+        const heard = other.detections.filter(([at]) => at * 1000 >= startMs && at * 1000 <= endMs);
+        return html`<p class="strip-name">${other.name}, which hears the same water${heard.length ? '' : ': nothing heard then'}</p>${
+          heard.length ? this.strip(other, heard, startMs, endMs, null, false) : nothing}`;
+      })}
+      ${this.key(colour)}
+      <a class="listen" href=${`https://live.orcasound.net/listen/${hydrophone.slug}`} target="_blank" rel="noopener">Listen at ${hydrophone.name} on Orcasound</a>
+    `;
+  }
+
+  /** A row for each taxon among the ticks, and a bar on it for each detection. */
+  private strip(hydrophone: StretchHydrophone, ticks: readonly DetectionTick[], startMs: number, endMs: number, highlight: Stretch | null, axis: boolean) {
+    const at = (ms: number) => `${(ms - startMs) / (endMs - startMs) * 100}%`;
+    const perTaxon = new Map<string, DetectionTick[]>();
+    for (const tick of ticks) perTaxon.set(tick[1], [...(perTaxon.get(tick[1]) ?? []), tick]);
+    const rows = [...perTaxon].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
+    const labels = axisLabels(startMs, endMs, this.trackPx);
+    // The timeline is a picture; what it shows is said in words beside it, for a screen reader.
+    const counted = rows.map(([taxon, mine]) => {
+      const confirmed = mine.filter(t => t[2]).length;
+      return `${taxonLabel(this.names, this.day.species, taxon)}, ${mine.length} detection${mine.length === 1 ? '' : 's'}, ${confirmed ? `${confirmed} confirmed` : 'none confirmed'}`;
+    }).join('; ');
+    const summary = `${axis ? `Timeline at ${hydrophone.name}` : `${hydrophone.name} heard`}, ${observedClock(new Date(startMs).toISOString())} to ${observedClock(new Date(endMs).toISOString())}: ${counted}.`;
+    return html`<p class="visually-hidden">${summary}</p><div class="strip" aria-hidden="true">
+      ${axis ? html`<span></span><div class="axis">${labels.map(({ms, label, align}) => html`<span class=${align === 'middle' ? '' : align} style="left: ${at(ms)}">${label}</span>`)}</div>` : nothing}
+      <div class="band" style="grid-row: ${axis ? 2 : 1} / span ${rows.length}">
+        ${labels.map(({ms}) => html`<div class="grid" style="left: ${at(ms)}"></div>`)}
+        ${highlight ? html`<div class="stretch" style="left: ${at(Date.parse(highlight.started_at))}; width: calc(${
+          at(Date.parse(highlight.ended_at))} - ${at(Date.parse(highlight.started_at))})"></div>` : nothing}
+      </div>
+      ${rows.map(([taxon, mine], i) => {
+        const colour = speciesColour(this.names, this.day.species[taxon] ?? taxon);
+        const row = (axis ? 2 : 1) + i;
+        const left = (time: number) => `left: ${at(time * 1000)}`;
+        const unconfirmed = mine.filter(t => !t[2]);
+        // Unconfirmed edges, then their interiors over them, then the confirmed over all.
+        return html`
+          <span class="label" style="grid-column: 1; grid-row: ${row}">${taxonLabel(this.names, this.day.species, taxon)}</span>
+          <div class="track" style="grid-column: 2; grid-row: ${row}; --species-color: ${colour}">${[
+            ...unconfirmed.map(([time]) => html`<span class="tick edge unconfirmed" style=${left(time)}></span>`),
+            ...unconfirmed.map(([time]) => html`<span class="tick interior unconfirmed" style=${left(time)}></span>`),
+            ...mine.filter(t => t[2]).map(([time]) => html`<span class="tick confirmed" style="${left(time)}; background-color: ${colour}"></span>`),
+          ]}</div>`;
+      })}
+    </div>`;
+  }
+
+  /** What the timeline's marks mean, drawn as the timeline draws them. */
+  private key(colour: string) {
+    return html`<p class="key" style="--species-color: ${colour}">
+      <span><span class="tick confirmed" style="background-color: ${colour}"></span>confirmed detection</span>
+      <span><span class="tick unconfirmed"></span>unconfirmed detection</span>
+      <span><span class="swatch"></span>this stretch</span>
+    </p>`;
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'stretch-card': StretchCard;
+  }
+}
