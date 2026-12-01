@@ -31,6 +31,13 @@ describe('waterRegions', () => {
         expect(regions.regionAt(-110, 40)).toBeNull();
     });
 
+    test('how far a point is from a named region: none inside it, to the edge outside it', () => {
+        expect(regions.distanceKm('Mud Bay', -122.98, 48.1)).toBe(0);
+        // the middle of the island in the bay, 0.05° of longitude from its shore
+        expect(regions.distanceKm('Mud Bay', -122.9, 48.1)).toBeCloseTo(0.05 * 111.2 * Math.cos(48.1 * Math.PI / 180), 1);
+        expect(regions.distanceKm('Nowhere Sound', -122.98, 48.1)).toBeNull();
+    });
+
     test('a place borders the region it is in, or one whose edge is close enough', () => {
         expect(regions.borders('Mud Bay', -122.98, 48.1, 0.5)).toBe(true);
         // on Mud Bay's eastern shore, about 0.37 km east of its edge at 48.1°N
