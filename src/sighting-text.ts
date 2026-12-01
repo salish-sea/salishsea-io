@@ -99,6 +99,12 @@ export const podLetters = (r: Pick<Reading, 'claims'>) =>
 export const identifierLabels = (r: Pick<Reading, 'claims'>) =>
     r.claims.filter(c => c.presence === 'present').map(c => c.certainty === 'possible' ? `${c.code}?` : c.code);
 
+/** A body as plain text: the "Submitted by" attribution and any HTML removed, whitespace collapsed; its collection tag still in place. */
+export function plainBody(body: string): string {
+    return body.replace(/<br><br>Submitted by .*$/s, '').replace(/<[^>]+>/g, ' ')
+        .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+}
+
 /**
  * The part of a sighting's body a reader should read: the collection tag at the front
  * ("[Orca Network] "), Maplify's trailing "Submitted by …" attribution and any HTML
@@ -107,8 +113,7 @@ export const identifierLabels = (r: Pick<Reading, 'claims'>) =>
  * ("[Orca Network: T65As northbound]"), and then the report is what follows the colon.
  */
 export function reportText(body: string): string {
-    let text = body.replace(/<br><br>Submitted by .*$/s, '').replace(/<[^>]+>/g, ' ')
-        .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    let text = plainBody(body);
     const tag = /^\[([^\]:]+)(?::([^\]]*))?\]+/.exec(text);
     // A collection's name has no digits; "[T65A5] heading north" is a note, and is read.
     if (tag && !/\d/.test(tag[1]!)) text = ((tag[2] ?? '') + ' ' + text.slice(tag[0].length)).trim();

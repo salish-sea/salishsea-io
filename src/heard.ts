@@ -46,7 +46,9 @@ const HEDGED = /\b(likely|presumably|possibly|maybe|inferred|appears?|seems?|bas
 // What a negation takes away: from "no", "not" or "without" to the end of its clause, so that
 // "no calls on Bush Point hydrophone" and "not on Orcasound Lab hydrophone" name no hydrophone
 // and are no evidence of a device.
-const NEGATED = /\b(?:no|not|never|without|nor)\b[^,.;()]*|\b\w+n['’]t\b[^,.;()]*/gi;
+// It ends at "but" and its like, so that "no calls on Bush Point hydrophone but calls on Andrews Bay hydrophone" keeps the second clause.
+const CLAUSE = String.raw`(?:(?!\b(?:but|however|although|though|yet)\b)[^,.;()])*`;
+const NEGATED = new RegExp(String.raw`\b(?:no|not|never|without|nor)\b${CLAUSE}|\b\w+n['’]t\b${CLAUSE}`, 'gi');
 const positive = (text: string): string => text.replace(NEGATED, ' ');
 
 type Form = {slug: string, re: RegExp};
@@ -88,14 +90,14 @@ const MOVING = /\b(?:head(?:ing|ed)|trend\w*|moving|travell?ing|going|continu\w*
 const GROUP_PART = /\b(?:trailers?|leaders?|inshore|offshore|mid[- ]?channel|about here)\b/i;
 const BOUND = /\b[NSEW]{1,2}B\b|\b(?:north|south|east|west|[nsew]{1,2})[a-z]*[- ]?bound\b/i;
 // A capitalised word in the middle of a sentence that is not a name the text is about: a place's.
-const NOT_A_PLACE = new Set(['Biggs', 'Bigg', "Bigg's", 'Orca', 'Orcas', 'Humpback', 'Humpbacks', 'Southern', 'Resident', 'Residents', 'Orcasound', 'OrcaHello', 'Js', 'Ks', 'Ls', 'Transients', 'Minke', 'Gray', 'Killer', 'Whale', 'Whales', 'Pod', 'Pods', 'Clip', 'Bout', 'AI']);
+const NOT_A_PLACE = new Set(['Biggs', 'Bigg', "Bigg's", 'Orca', 'Orcas', 'Humpback', 'Humpbacks', 'Southern', 'Resident', 'Residents', 'Orcasound', 'OrcaHello', 'Js', 'Ks', 'Ls', 'Transients', 'Minke', 'Gray', 'Killer', 'Whale', 'Whales', 'Pod', 'Pods', 'Clip', 'Bout', 'AI', 'Human']);
 
 /**
  * The text with the report's own hydrophones taken out ("on Sunset Bay hydrophone", "calls on Sunset Bay"),
  * and with the reporter's names in its closing parentheses, so that what is left can speak of a place.
  */
 function withoutOwnHydrophones(text: string): string {
-    let t = text.replace(/(?:\s*\([^()]*\))+\s*$/, '').replace(/\bby AI\b/gi, ' ');
+    let t = withoutCredits(text).replace(/\bby AI\b/gi, ' ');
     for (const {re} of FORMS) {
         const source = re.source, flags = re.flags.includes('g') ? re.flags : re.flags + 'g';
         // a hydrophone's name followed by the word hydrophone, or the object of "on"
@@ -192,6 +194,16 @@ const CREDIT = new RegExp(String.raw`^(?:ID\s+)?${NAME_WORD}(?:\s+${NAME_WORD}){
 const isCredit = (inside: string): boolean => !/\d/.test(inside) && !FORM_RE.test(inside) &&
     inside.split(/\s*(?:,|&|;|\band\b)\s*/).every(part => CREDIT.test(part.trim()));
 
+/** The text without the reporter's credits in its closing parentheses; a parenthesis that is not one stays. */
+function withoutCredits(text: string): string {
+    let t = text;
+    for (;;) {
+        const m = /\s*\(([^()]*)\)\s*$/.exec(t);
+        if (!m || !isCredit(m[1]!)) return t;
+        t = t.slice(0, m.index);
+    }
+}
+
 /**
  * The words of a text that a relayed report is not made of: what is left when the hydrophones it names (with their
  * device word), the animals the reader finds, times, counts and call types, reporters' credits in the closing
@@ -199,12 +211,7 @@ const isCredit = (inside: string): boolean => !/\d/.test(inside) && !FORM_RE.tes
  * fully understood. A negation, a place, a direction, a word for seeing: anything the list does not know is left.
  */
 export function unexplainedWords(text: string): string[] {
-    let t = text.replace(URL_ORCASOUND, ' ');
-    for (;;) {
-        const m = /\s*\(([^()]*)\)\s*$/.exec(t);
-        if (!m || !isCredit(m[1]!)) break;
-        t = t.slice(0, m.index);
-    }
+    let t = withoutCredits(text.replace(URL_ORCASOUND, ' '));
     // only where the match has its word for the device
     t = t.replace(OWN_HYDROPHONES, m => /\b(?:hydrophones?|hydro|node)\b/i.test(m) ? ' ' : m);
     const spans = [...namedCodes(t), ...groupTokens(t)].sort((a, b) => b.start - a.start);
@@ -231,7 +238,7 @@ export function relayedHydrophone(text: string, opts: {at?: {lat: number, lon: n
     return near[0]?.slug ?? null;
 }
 
-/** Whether a body's own bracket prefix, if it has one, is a collection's tag ("[J pod seen] Calls on …" is not). */
+/** Whether a body's own bracket prefix, if it has one, is a collection's tag. Given the body as plain text (`plainBody`, HTML removed, the tag still in place) ("[J pod seen] Calls on …" is not). */
 export function hasOnlyACollectionTag(body: string): boolean {
     const m = /^\s*\[([^\]:]*)(?::[^\]]*)?\]/.exec(body);
     return !m || COLLECTION_TAGS.has(m[1]!.trim());

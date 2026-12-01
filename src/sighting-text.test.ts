@@ -641,7 +641,22 @@ describe('a report that relays a hydrophone', () => {
         expect(report('Calls on Andrews Bay hydrophone')).toBe('andrews-bay');
         expect(report('[J pod seen] Calls on Andrews Bay hydrophone')).toBe(null);
         expect(report('[OBI] Calls on Andrews Bay hydrophone')).toBe(null);
+        // the prefix is checked after the HTML is removed, as reportText removes it
+        expect(report('<p>[J pod seen] Calls on Andrews Bay hydrophone</p>')).toBe(null);
+        expect(report('<p>[Orca Network] Calls on Andrews Bay hydrophone</p>')).toBe('andrews-bay');
+        expect(report('[Orca Network] Calls on Andrews Bay hydrophone<br><br>Submitted by a Trusted Observer Via Webmap')).toBe('andrews-bay');
         expect(report('[T65A5] Calls on Andrews Bay hydrophone')).toBe(null);
+    });
+
+    test('a parenthesis that is not a reporter\'s credit reaches the position reader; a negation ends at "but"', () => {
+        expect(readSighting('Calls on Bush Point hydrophone (2 miles offshore)').ownPosition).toBe(true);
+        expect(readSighting('Calls on Bush Point hydrophone (Rachel Haight)').ownPosition).toBe(false);
+        const both = readSighting('No calls on Bush Point hydrophone but calls on Andrews Bay hydrophone');
+        expect(both.hydrophones).toEqual(['andrews-bay']);
+        expect(both.knownBy).toBe('heard');
+        const alone = readSighting('No calls on Bush Point hydrophone');
+        expect(alone.hydrophones).toEqual([]);
+        expect(alone.knownBy).toBe('not-heard');
     });
 
     test('the collection tags it allows are the bracket rows of maplify-collection-rules.tsv', () => {
