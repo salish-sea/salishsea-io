@@ -9,7 +9,7 @@ set -euo pipefail
 
 HOST=maderas
 BASE=https://peter.amandrai.net/fb-demo
-APP='$HOME/fb-demo'          # the code: src/ and tools/facebook-demo/, replaced on each deploy
+APP='$HOME/fb-demo'          # the code: src/, scripts/ and tools/facebook-demo/, replaced on each deploy
 DATA='$HOME/fb-demo-data'    # config.json, demo.sqlite, raw/: never replaced
 WEB=/var/www/peter.amandrai.net/htdocs/fb-demo
 NODE='$HOME/.nvm/versions/node/v24.18.0/bin/node'
@@ -25,6 +25,9 @@ case "${1:-deploy}" in
 deploy)
   remote "mkdir -p $APP/tools $DATA $WEB && chmod 700 $DATA"
   rsync -a --delete src/ "$HOST:fb-demo/src/"
+  # The place finder's lists load through scripts/read-path/finder-lists.ts, which imports other
+  # scripts; all of scripts/ but its fixtures, so a new import there can't break the demo.
+  rsync -a --delete --exclude fixtures scripts/ "$HOST:fb-demo/scripts/"
   remote "mkdir -p $APP/data/reference"
   rsync -a data/abbreviations.tsv data/ferry-routes.tsv "$HOST:fb-demo/data/"
   rsync -a data/reference/landmarks.tsv "$HOST:fb-demo/data/reference/"

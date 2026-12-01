@@ -36,11 +36,14 @@ const words = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/[^\
 /**
  * Whether a found place is the one a label names: the found name's words run inside the label's
  * ("Langley" in "Sandy Point, Langley", "Anacortes" in "Anacortes terminal"), or the label's
- * words begin the found name ("Kopachuck" for Kopachuck State Park).
+ * words begin the found name ("Kopachuck" for Kopachuck State Park), or the found name's words but
+ * its last, two or more of them, begin the label ("Lime Kiln" of Lime Kiln Point in "Lime Kiln webcam").
  */
 function names(label: string, found: Found): boolean {
     const [l, f] = [` ${words(label)} `, ` ${words(found.name)} `];
-    return l.includes(f) || f.startsWith(l);
+    // or the found name without its word for a kind of place begins the label: Lime Kiln Point for "Lime Kiln webcam"
+    const stem = words(found.name).split(' ').slice(0, -1).join(' ');
+    return l.includes(f) || f.startsWith(l) || (stem.includes(' ') && l.startsWith(` ${stem} `));
 }
 
 const outcome = () => ({listed: [] as string[], unknown: [] as string[], missed: [] as string[], phrases: [] as string[], extra: [] as string[]});
@@ -64,8 +67,9 @@ function scoreLabels(find: (text: string) => Found[], rows: readonly {id: number
 
 /**
  * What the finder does today. The 45 labelled rows hold 60 labels: 15 position phrases
- * and 45 named places, of which it finds 29 as a listed place, 8 only as a name it can't place,
- * and misses 8 (Lime Kiln twice; Sitka and Humboldt are outside the lists' area). The match is
+ * and 45 named places, of which it finds 31 as a listed place, 8 only as a name it can't place,
+ * and misses 6 (Sitka and Humboldt are outside the lists' area); "Lime Kiln", which it missed
+ * twice, is found since Peter confirmed it as a short form (data/abbreviations.tsv, 2026-11-30). The match is
  * loose: Hood Canal Bridge counts as found because the finder found Hood Canal, the water.
  * Its only finds that no label names are "Point Blue Lighthouse" in "From Point Blue Lighthouse
  * Observer", which the labels don't count as a place; observers' names in the credits, which it
@@ -82,9 +86,11 @@ const TODAY = {
         '37: Holmes Harbor',
         '39: Edmonds',
         '70: Kopachuck',
+        '79: Lime Kiln',
         '81: Orcas Island',
         '81: Deer Harbor',
         '91: West Point lighthouse',
+        '94: Lime Kiln',
         '95: Port Susan',
         '99: Hood Canal Bridge',
         '100: Skunk Bay webcam',
@@ -116,8 +122,6 @@ const TODAY = {
     missed: [
         '25: Kayu Kayu',
         '77: Thea Foss Waterway',
-        '79: Lime Kiln',
-        '94: Lime Kiln',
         '123: Sitka',
         '181: Shilshole breakwater',
         '183: Humboldt',
@@ -172,12 +176,12 @@ describe('finding places in sighting text', () => {
  * ("Young humpback", "Current direction").
  */
 const STAFF_TODAY = {
-    placed: 1775,
+    placed: 1782,
     farOver20Km: 136,
     byKind: [
-        {kind: 'water', reports: 544, medianKm: 0.3, within1: 0.6, within5: 0.88},
-        {kind: 'point', reports: 342, medianKm: 1.9, within1: 0.24, within5: 0.81},
-        {kind: 'island', reports: 329, medianKm: 6.4, within1: 0.02, within5: 0.42},
+        {kind: 'water', reports: 543, medianKm: 0.3, within1: 0.6, within5: 0.88},
+        {kind: 'point', reports: 351, medianKm: 2, within1: 0.24, within5: 0.81},
+        {kind: 'island', reports: 328, medianKm: 6.3, within1: 0.02, within5: 0.42},
         {kind: 'town', reports: 178, medianKm: 5.4, within1: 0.06, within5: 0.45},
         {kind: 'community', reports: 120, medianKm: 2.1, within1: 0.23, within5: 0.82},
         {kind: 'park', reports: 93, medianKm: 2.5, within1: 0.25, within5: 0.74},
@@ -199,8 +203,8 @@ describe('placing Orca Network reports', () => {
 /**
  * The finder against the places a person read in the 200 drawn Orca Network reports, by Maplify
  * id, scored as the gold set's labels are above. 41 reports hold 49 labels: 19 position phrases
- * and 30 named places, of which it finds 16 as a listed place, 6 only as a name it can't place
- * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 8. Its two finds that no
+ * and 30 named places, of which it finds 17 as a listed place, 6 only as a name it can't place
+ * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 7. Its two finds that no
  * label names are Smith Island for "[Marla Smith]", a credit in square brackets, which are not
  * taken as credits because staff put places in them, and Camano Island, its reading of "Camano
  * state park", which it misses.
@@ -218,6 +222,7 @@ const DRAWN_TODAY = {
         '206541: west side of Case Inlet',
         '208827: Doe Bay Resort',
         '209121: Eld Inlet',
+        '213459: Lime Kiln webcam',
         '216681: Carr Inlet',
         '239916: Skunk Bay cam',
         '263386: Point Evans',
@@ -239,7 +244,6 @@ const DRAWN_TODAY = {
         '179925: muk-mid channel',
         '179925: whidbey-midchannel',
         '182620: Pt D terminal',
-        '213459: Lime Kiln webcam',
         '263703: mid Shilshoe',
     ],
     phrases: [

@@ -5,8 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readPost, clockTime, agoToTime, postId, sentPostId, fromDialog, EXPANDERS } from './read.mjs';
 import { openStore, recordSend, rereadAll } from './store.mjs';
-import { readAbbreviations, readFerryRoutes, readCommunities, readParks } from './places.mjs';
-// The place finder's own tests are in src/place-finder.rules.test.ts.
+// The place finder's own tests are in src/place-finder.rules.test.ts, and its lists' in
+// scripts/read-path/finder-lists.test.ts.
 import { contextFor, kindOf } from './context.mjs';
 import { classifyPost, stripMention, staffTime } from './classify.mjs';
 import { parseTitle } from './title.mjs';
@@ -115,26 +115,6 @@ test('two identical lines in one post are kept apart by their order', () => {
   assert.equal(r.added, 3);
 });
 
-test('the small communities: GNIS rows reporters use, without a compass-word name', () => {
-  const rows = readCommunities();
-  assert.ok(['Richmond Beach', 'West Seattle'].every((n) => rows.some((r) => r.name === n)) && rows.every((r) => r.community));
-  assert.ok(!rows.some((r) => ['South Beach', 'West Beach', 'Waldron', 'Birchwood'].includes(r.name)));
-});
-
-test('the ferry routes reporters name by a terminal', () => {
-  assert.ok(readFerryRoutes().some((r) => r.name === 'Clinton' && r.route === 'Mukilteo–Clinton'));
-});
-
-test('a shore park takes what reporters call it, and short forms of its name', () => {
-  const list = { columns: ['name', 'kind', 'lon', 'lat', 'zoom', 'other_names'], places: [
-    ['Stamm Overlook Park', 'park', -122.359, 47.834, 16, []],
-    ['Charles Richey Senior Viewpoint', 'park', -122.417, 47.574, 15, []],
-  ] };
-  const parks = readParks(list);
-  assert.ok(parks.some((p) => p.name === 'Charles Richey Senior Viewpoint' && p.otherNames.includes('Constellation Park') && p.shortNames.includes('Constellation')));
-  assert.deepEqual(parks.find((p) => p.name === 'Stamm Overlook Park').shortNames, ['Stamm', 'Stamm Overlook']);
-});
-
 test('reading stored rows again updates their results and clears marks on the ones that change', () => {
   const db = openStore(':memory:');
   const html = '<div role="main"><div dir="auto"><div dir="auto">BCY0141 off Richmond Beach</div><div dir="auto">12:00 T137s</div></div></div>';
@@ -204,13 +184,6 @@ test('the animals a report means but does not name', () => {
   assert.equal(kindOf('BCY141'), kindOf('BCX1068'));
   assert.equal(kindOf('J27'), kindOf('L119'));
   assert.notEqual(kindOf('T137s'), kindOf('J27'));
-});
-
-test('confirmed abbreviations: only places, and a terminal code is marked so', () => {
-  const confirmed = readAbbreviations();
-  assert.ok(confirmed.some((a) => a.abbreviation === 'PNP' && a.place === 'Point No Point'));
-  assert.ok(!confirmed.some((a) => a.abbreviation === 'HB'), 'only place abbreviations');
-  assert.ok(confirmed.find((r) => r.abbreviation === 'FAU')?.terminal);
 });
 
 test('a day post\'s title gives its date, animals, group and region', () => {
