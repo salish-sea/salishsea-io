@@ -2,11 +2,11 @@
  * The place finder's rules, each on a few made-up places (salish-quqf.8). Moved here with the
  * finder from the Facebook demo's tests (tools/facebook-demo/demo.test.mjs), which CI doesn't run;
  * the tests of the demo's loaders, which read its data files, stay there. How the finder scores
- * on real reports is src/place-reader.test.ts.
+ * on real reports is src/place-finder.test.ts.
  */
 
 import { describe, expect, test } from 'vitest';
-import { placeFinder, withinOneEdit, type FinderPlace } from './place-reader.ts';
+import { placeFinder, withinOneEdit, type FinderPlace } from './place-finder.ts';
 
 const at = (lon: number, lat: number, zoom = 11) => (name: string, kind: string): FinderPlace => ({name, kind, lon, lat, zoom, otherNames: []});
 

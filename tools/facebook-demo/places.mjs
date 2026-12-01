@@ -1,9 +1,9 @@
-// Loads the lists the place finder reads (src/place-reader.ts), so the demo can show whether a
+// Loads the lists the place finder reads (src/place-finder.ts), so the demo can show whether a
 // sighting could be put on the map: the gazetteers the site's search uses (src/places.ts), the
 // small communities and shore parks, confirmed abbreviations and ferry routes.
 import { readFileSync } from 'node:fs';
 import { PLACE_LISTS, readPlaces } from '../../src/places.ts';
-import { placeFinder, withinOneEdit } from '../../src/place-reader.ts';
+import { placeFinder, withinOneEdit } from '../../src/place-finder.ts';
 
 export { placeFinder, withinOneEdit };
 

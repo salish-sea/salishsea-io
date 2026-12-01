@@ -1,6 +1,6 @@
 /**
- * Scores a place reader against the points Orca Network's staff placed their reports at
- * (scripts/read-path/fixtures/staff-points/, salish-quqf.8 step 1b). For each report the reader
+ * Scores the place finder against the points Orca Network's staff placed their reports at
+ * (scripts/read-path/fixtures/staff-points/, salish-quqf.8 step 1b). For each report the finder
  * places, the straight-line distance from the staff's point to the place it read: to the edge of
  * a water the basemap's water regions outline (0 inside it), and to the listed point of any
  * other place, since islands, headlands and towns have no outline yet (step 3 of the issue).
@@ -9,7 +9,7 @@
  *
  * The staff's point is another reading of the same text, by people with context we don't hold,
  * so the scores show gross misreadings and which of several places the staff took; a median by
- * kind is mostly the staff's offset from the place, not the reader's error.
+ * kind is mostly the staff's offset from the place, not the finder's error.
  */
 
 import { readFileSync } from 'node:fs';
@@ -43,7 +43,7 @@ export function distance(regions: WaterRegions, place: Read, lon: number, lat: n
 
 export type Scored = {row: StaffRow, place: Read, km: number, edge: boolean, nearestKm: number};
 
-/** Each report the reader places: the first place it read, and the nearest of all it read. */
+/** Each report the finder places: the first place it read, and the nearest of all it read. */
 export function scoreRows(find: (text: string) => Read[], regions: WaterRegions, rows: readonly StaffRow[]): Scored[] {
     return rows.flatMap(row => {
         const placed = find(row.text).filter(p => !p.unknown && p.lon !== undefined);

@@ -5,9 +5,9 @@
  * are what it does today, so a change to the finder shows here as a change to them, reviewed in
  * its pull request. The labels are the truth; the lists are not targets.
  *
- * The finder is src/place-reader.ts, with the lists the Facebook demo's loader reads
+ * The finder is src/place-finder.ts, with the lists the Facebook demo's loader reads
  * (tools/facebook-demo/places.mjs); its rules are tested on made-up places in
- * src/place-reader.rules.test.ts.
+ * src/place-finder.rules.test.ts.
  *
  * The place lists and water regions come from the basemap, fetched once and cached
  * (scripts/gold/place-lists.ts).
@@ -167,7 +167,7 @@ describe('finding places in sighting text', () => {
  * how many reports, the median distance from the staff's point in km, and the share within 1 km
  * and 5 km, the first place being the first the text mentions. A water is measured to its
  * outline's edge, anything else to its listed point. Observers' names in parentheses are not
- * read as places; before they were, 1,159 reports were more than 20 km off, 991 of them for that.
+ * read as places; when the set was drawn, 1,152 reports were more than 20 km off, 991 of them for that.
  * Most of the 136 left are a namesake far away (Sandy Point) or an ordinary word read as a place
  * ("Young humpback", "Current direction").
  */

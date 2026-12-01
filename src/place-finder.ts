@@ -4,8 +4,9 @@
  * ferry routes (salish-quqf.8). It reads no files, so the build, the browser and the Facebook demo
  * can share it; their loaders read the lists and pass them in.
  *
- * Moved here from the Facebook demo (tools/facebook-demo/places.mjs) unchanged in what it finds;
- * src/place-reader.test.ts records how it scores.
+ * Moved here from the Facebook demo (tools/facebook-demo/places.mjs), and changed since one scored
+ * step at a time; src/place-finder.test.ts records how it scores, and src/place-finder.rules.test.ts
+ * tests its rules.
  */
 
 import { placeHref, type Place } from './places.ts';

@@ -1,15 +1,18 @@
 /**
- * Draws the fixed set of Orca Network reports that a place reader is scored against, with the
+ * Draws the fixed set of Orca Network reports that the place finder is scored against, with the
  * point Orca Network's staff placed each one at (salish-quqf.8, step 1b). Run once; the rows are
- * never redrawn, so later readers are scored on the same reports.
+ * never redrawn, so later versions of the finder are scored on the same reports. The finder has
+ * changed since, so this script no longer draws the same set; to see how it was drawn, run it as
+ * it was at commit 5342d29.
  *
  *   node scripts/gold/staff-points.ts <maplify.sqlite> <out.json>
  *
  * A report is in the set when it is filed under Orca Network by the build's rules (a leading
  * bracket tag, data/reference/maplify-collection-rules.tsv) and either:
- *  - the Facebook demo's place finder, unchanged, finds any place in its text, observers' names
- *    in parentheses included, or a name it can't place: a rule looser than any reader to be tested, so the set
- *    also holds the reports a later reader gets right by finding less; or
+ *  - the place finder as it was when the set was drawn, the Facebook demo's at commit 5342d29,
+ *    finds any place in its text, observers' names in parentheses included, or a name it can't place:
+ *    a rule looser than any finder to be tested, so the set
+ *    also holds the reports a later finder gets right by finding less; or
  *  - it is in a seeded draw of 200 from all of Orca Network's reports with text, for a person to
  *    label which places the text names, so that misses can be counted.
  */

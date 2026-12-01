@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readPost, clockTime, agoToTime, postId, sentPostId, fromDialog, EXPANDERS } from './read.mjs';
 import { openStore, recordSend, rereadAll } from './store.mjs';
 import { readAbbreviations, readFerryRoutes, readCommunities, readParks } from './places.mjs';
-// The place finder's own tests are in src/place-reader.rules.test.ts.
+// The place finder's own tests are in src/place-finder.rules.test.ts.
 import { contextFor, kindOf } from './context.mjs';
 import { classifyPost, stripMention, staffTime } from './classify.mjs';
 import { parseTitle } from './title.mjs';

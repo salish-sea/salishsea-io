@@ -1,5 +1,5 @@
 /**
- * The basemap's lists a place reader is scored with: its place lists and its water regions, from
+ * The basemap's lists the place finder is scored with: its place lists and its water regions, from
  * the URLs the site's style names (src/basemap-style.json). Each URL holds a hash of the list's
  * contents, so the list behind a URL never changes; each is fetched once and kept in
  * node_modules/.cache, since OpenStreetMap's positions can't be checked in (ODbL, data/README.md).
@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { waterRegions, type RegionList, type WaterRegions } from '../read-path/water-regions.ts';
 // @ts-expect-error the demo is plain JavaScript, with no declarations
 import { loadLists } from '../../tools/facebook-demo/places.mjs';
-import { placeFinder, type Found } from '../../src/place-reader.ts';
+import { placeFinder, type Found } from '../../src/place-finder.ts';
 
 const CACHE = new URL('../../node_modules/.cache/place-lists/', import.meta.url);
 
@@ -29,7 +29,7 @@ export async function cachedFetch(url: string): Promise<{ok: boolean, status: nu
     return answer(list);
 }
 
-/** The place finder (src/place-reader.ts), with the lists the Facebook demo's loader reads. */
+/** The place finder (src/place-finder.ts), with the lists the Facebook demo's loader reads. */
 export async function loadFinder(): Promise<(text: string) => Found[]> {
     const [places, abbreviations, routes] = await loadLists(cachedFetch);
     return placeFinder(places, abbreviations, routes);
