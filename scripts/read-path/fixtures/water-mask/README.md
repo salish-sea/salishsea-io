@@ -1,1 +1,3 @@
 A cut of the basemap's water mask (basemap decision 028) from 125.5 to 122 degrees west and 47 to 50.5 degrees north: `water-mask.png` is the sea as a 1-bit picture (white is water, rows run north to south), and `water-mask.json` says where it lies, with the whole mask's `licence` and `attribution`, which apply to this cut too. Made by `scripts/read-path/crop-water-mask.ts` from the published mask; the tests of `src/sea-distance.ts` run on it.
+
+`water-regions.json` is one region, "The Sea", over the whole cut: it stands for the basemap's list of named water regions in the tests of the placement seaward of a point on shore (decision 124), which places the animals only in a named water region and not at all in a build with no list.
