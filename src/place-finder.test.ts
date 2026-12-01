@@ -39,11 +39,17 @@ const words = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/[^\
  * words begin the found name ("Kopachuck" for Kopachuck State Park), or the found name's words but
  * its last, two or more of them, begin the label ("Lime Kiln" of Lime Kiln Point in "Lime Kiln webcam").
  */
+const OTHER_PLACE = /^(?:state|county|park|beach|point|bay|harbor|harbour|head|spit|marina|lighthouse|terminal)\b/;
+
 function names(label: string, found: Found): boolean {
-    const [l, f] = [` ${words(label)} `, ` ${words(found.name)} `];
+    // a found name without its "The": The Narrows for "Narrows bridge"
+    const [l, f] = [` ${words(label)} `, ` ${words(found.name).replace(/^the /, '')} `];
     // or the found name without its word for a kind of place begins the label: Lime Kiln Point for "Lime Kiln webcam"
     const stem = words(found.name).split(' ').slice(0, -1).join(' ');
-    return l.includes(f) || f.startsWith(l) || (stem.includes(' ') && l.startsWith(` ${stem} `));
+    // (one word will do for an island, "Vashon shore" being Vashon Island's, unless the next word
+    // names another place: "Camano state park" is not Camano Island)
+    const islandStem = found.kind === 'island' && l.startsWith(` ${stem} `) && !OTHER_PLACE.test(l.slice(stem.length + 2));
+    return l.includes(f) || f.startsWith(l) || (stem.includes(' ') && l.startsWith(` ${stem} `)) || islandStem;
 }
 
 const outcome = () => ({listed: [] as string[], unknown: [] as string[], missed: [] as string[], phrases: [] as string[], extra: [] as string[]});
@@ -177,17 +183,17 @@ describe('finding places in sighting text', () => {
  * ("Young humpback", "Current direction").
  */
 const STAFF_TODAY = {
-    placed: 1782,
+    placed: 1784,
     farOver20Km: 106,
     byKind: [
-        {kind: 'water', reports: 543, medianKm: 0.3, within1: 0.6, within5: 0.88},
+        {kind: 'water', reports: 563, medianKm: 0.4, within1: 0.58, within5: 0.87},
+        {kind: 'island', reports: 393, medianKm: 1.3, within1: 0.41, within5: 0.9},
         {kind: 'point', reports: 351, medianKm: 2, within1: 0.24, within5: 0.81},
-        {kind: 'island', reports: 328, medianKm: 1.4, within1: 0.38, within5: 0.89},
-        {kind: 'town', reports: 178, medianKm: 5.4, within1: 0.06, within5: 0.45},
         {kind: 'community', reports: 120, medianKm: 2.1, within1: 0.23, within5: 0.82},
-        {kind: 'park', reports: 93, medianKm: 2.5, within1: 0.25, within5: 0.74},
+        {kind: 'town', reports: 112, medianKm: 4, within1: 0.09, within5: 0.65},
+        {kind: 'park', reports: 77, medianKm: 1.9, within1: 0.3, within5: 0.83},
         {kind: 'village', reports: 55, medianKm: 2.8, within1: 0.13, within5: 0.67},
-        {kind: 'city', reports: 37, medianKm: 7.3, within1: 0.03, within5: 0.3},
+        {kind: 'city', reports: 36, medianKm: 7.2, within1: 0.03, within5: 0.31},
         {kind: 'ferry_terminal', reports: 32, medianKm: 1.3, within1: 0.44, within5: 0.91},
         {kind: 'nature_reserve', reports: 28, medianKm: 2.6, within1: 0.04, within5: 0.82},
         {kind: 'ferry route', reports: 17, medianKm: 3.8, within1: 0.06, within5: 0.65},
@@ -200,18 +206,18 @@ const STAFF_TODAY = {
  * within it, then the share of the odd years' that do (`within`), the share within 2.5 km, the
  * margin salish-i1a.3.18 assumed (`within2_5`), and how many of the odd years' are more than 20 km
  * off, mostly misreadings. An island counts when it is measured to its outline. Nine in ten needs
- * 4.5 km for an island, 6 km for a water and 12 to 14 km for a headland or a town; 2.5 km holds 80%
- * of islands, 73% of waters, 62% of headlands and 22% of towns.
+ * 4.5 km for an island, 6.5 km for a water, 8.5 km for a town and 12 km for a headland; 2.5 km
+ * holds 81% of islands, 72% of waters, 62% of headlands and 38% of towns.
  */
 const MARGINS_TODAY = [
-    {kind: 'water', chosenOn: 341, marginKm: 6, testedOn: 202, within: 0.88, within2_5: 0.73, over20: 15},
+    {kind: 'water', chosenOn: 354, marginKm: 6.5, testedOn: 209, within: 0.89, within2_5: 0.72, over20: 16},
+    {kind: 'island', chosenOn: 244, marginKm: 4.5, testedOn: 138, within: 0.92, within2_5: 0.81, over20: 1},
     {kind: 'point', chosenOn: 226, marginKm: 12, testedOn: 125, within: 0.92, within2_5: 0.62, over20: 9},
-    {kind: 'island', chosenOn: 211, marginKm: 4.5, testedOn: 106, within: 0.92, within2_5: 0.8, over20: 1},
-    {kind: 'town', chosenOn: 104, marginKm: 14, testedOn: 74, within: 0.89, within2_5: 0.22, over20: 0},
     {kind: 'community', chosenOn: 79, marginKm: 6.5, testedOn: 41, within: 0.83, within2_5: 0.56, over20: 1},
-    {kind: 'park', chosenOn: 61, marginKm: 7, testedOn: 32, within: 0.88, within2_5: 0.56, over20: 1},
+    {kind: 'town', chosenOn: 70, marginKm: 8.5, testedOn: 42, within: 0.93, within2_5: 0.38, over20: 0},
+    {kind: 'park', chosenOn: 51, marginKm: 7.5, testedOn: 26, within: 0.92, within2_5: 0.65, over20: 0},
     {kind: 'village', chosenOn: 43, marginKm: 111.5, testedOn: 12, within: 1, within2_5: 0.42, over20: 0},
-    {kind: 'city', chosenOn: 27, marginKm: 11.5, testedOn: 10, within: 0.6, within2_5: 0.1, over20: 1},
+    {kind: 'city', chosenOn: 26, marginKm: 11.5, testedOn: 10, within: 0.6, within2_5: 0.1, over20: 1},
     {kind: 'ferry_terminal', chosenOn: 21, marginKm: 6.5, testedOn: 11, within: 1, within2_5: 0.82, over20: 0},
     {kind: 'nature_reserve', chosenOn: 21, marginKm: 10.5, testedOn: 7, within: 1, within2_5: 0.71, over20: 0},
     {kind: 'ferry route', chosenOn: 11, marginKm: 10, testedOn: 6, within: 0.83, within2_5: 0.33, over20: 1},
@@ -229,14 +235,15 @@ describe('placing Orca Network reports', () => {
 /**
  * The finder against the places a person read in the 200 drawn Orca Network reports, by Maplify
  * id, scored as the gold set's labels are above. 41 reports hold 49 labels: 19 position phrases
- * and 30 named places, of which it finds 17 as a listed place, 6 only as a name it can't place
- * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 7. Its two finds that no
+ * and 30 named places, of which it finds 18 as a listed place, 6 only as a name it can't place
+ * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 6. Its two finds that no
  * label names are Smith Island for "[Marla Smith]", a credit in square brackets, which are not
  * taken as credits because staff put places in them, and Camano Island, its reading of "Camano
  * state park", which it misses.
  */
 const DRAWN_TODAY = {
     listed: [
+        '151034: Narrows bridge',
         '152176: West Point',
         '157534: eastern side of Holmes Harbor',
         '179925: possession sound',
@@ -264,7 +271,6 @@ const DRAWN_TODAY = {
         '254615: Moran Beach County Park',
     ],
     missed: [
-        '151034: Narrows bridge',
         '152663: Camano state park',
         '175482: gulf islands',
         '179925: muk-mid channel',

@@ -72,13 +72,17 @@ const PARK_WORDS = new Set(['state', 'county', 'beach', 'waterfront', 'marine', 
 /** A function from a text to the places it names, from the places, abbreviations and ferry routes given. */
 export function placeFinder(places: readonly FinderPlace[], abbreviations: readonly Abbreviation[] = [], ferryRoutes: readonly FerryRoute[] = []): (text: string) => Found[] {
   const byName = new Map<string, FinderPlace[]>();
+  const theKeys = new Set<string>();
   for (const p of places) {
     for (const name of [p.name, ...p.otherNames]) {
       // Reporters drop the generic word: "Camano" for Camano Island, "Saratoga" for Saratoga Passage.
       // Only from a place's own name, never a ferry terminal's (its other names include whole
       // island names: "San Juan Island"), and never when what is left is an ordinary word.
       const short = name === p.name && p.kind !== 'ferry_terminal' ? /^(.+) (island|passage)$/i.exec(name)?.[1] : null;
-      for (const key of [words(name), short && !COMMON_WORDS.has(words(short)) && words(short)]) {
+      // and "The": "Narrows" for The Narrows, a water, but only standing alone (theKeys)
+      const the = name === p.name && p.kind === 'water' ? /^the (.+)$/i.exec(name)?.[1] : null;
+      if (the && !COMMON_WORDS.has(words(the))) theKeys.add(words(the));
+      for (const key of [words(name), short && !COMMON_WORDS.has(words(short)) && words(short), the && !COMMON_WORDS.has(words(the)) && words(the)]) {
         if (!key || NOT_PLACES.has(key)) continue;
         const list = byName.get(key) ?? [];
         if (!list.includes(p)) list.push(p);
@@ -103,9 +107,16 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
   // last: "San Juan Island" is the island before Friday Harbor's terminal, which lists the island
   // among its other names, and "Orcas Island" the island before its terminal.
   for (const [key, list] of byName) {
-    const rank = (p: FinderPlace) => (key === words(p.name) || key === words(p.name).replace(/ (?:island|passage)$/, '') || shortKeys.has(key) ? 0 : 2)
+    const rank = (p: FinderPlace) => (key === words(p.name) || key === words(p.name).replace(/ (?:island|passage)$/, '').replace(/^the /, '') || shortKeys.has(key) ? 0 : 2)
       + (p.kind === 'ferry_terminal' ? 1 : 0);
     list.sort((a, b) => rank(a) - rank(b));
+    // A town or village named for the island it stands on gives way to the island: "Vashon" in a
+    // report is Vashon Island far more often than the town on it, and so for Mayne, Galiano, Guemes
+    // and Gabriola. Not a city ("Vancouver"), and not one far from the island (Newcastle).
+    const town = list[0];
+    const island = town && TOWNS.has(town.kind) ? list.find((p) => p.kind === 'island' && roughKm(town, p) <= ISLAND_TOWN_KM) : undefined;
+    if (island && town)
+      list.splice(list.indexOf(island), 1), list.unshift(island);
   }
   const keys = [...byName.keys()].sort((a, b) => b.length - a.length);
   const parkName = (key: string) => !shortKeys.has(key) && !!byName.get(key)?.every((p) => p.park);
@@ -142,7 +153,9 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     const placed = (i: number) => /\p{Lu}/u.test(text[i] ?? '') && PLACING.test(text.slice(Math.max(0, i - 40), i));
     // Whether a listed name at this point of the text counts: a community's only where placed,
     // and so is a park's short form ("from Stamm").
-    const counts = (key: string, i: number) => !(community(key) || shortKeys.has(key)) || placed(i);
+    // "Narrows" is The Narrows only standing alone: "Tacoma Narrows" and "Washington Narrows" are names of their own.
+    const named = (i: number) => { const w = /(\p{Lu}[\p{L}'’]*)[ \t]+$/u.exec(text.slice(Math.max(0, i - 30), i))?.[1]; return !!w && !LEADING.has(w.toLowerCase()) && !MORE_PLACING.has(w.toLowerCase()); };
+    const counts = (key: string, i: number) => (!(community(key) || shortKeys.has(key)) || placed(i)) && !(theKeys.has(key) && named(i));
     const hay = ` ${words(text)} `;
     const found: (Found & {key: string})[] = [];
     // A mention of a place already found adds to its spans.
@@ -333,6 +346,13 @@ const starts = (str: string, ws: string[]) => { let o = 0; return ws.map((w) => 
 // "And" places only in "between X and": "Thanks Pat and Eldon" names people.
 const PLACING = /(?:^|[^\p{L}])(?:off|near|at|from|past|by|of|around|rounding|between|to|toward|towards|outside|passing|passed|abeam|in|into|across|between[ \t]+\S+(?:[ \t]+\S+){0,2}[ \t]+and)[ \t]+(?:the[ \t]+)?$/iu;
 const DIRECTION_WORDS = new Set(['north', 'south', 'east', 'west', 'upper', 'lower', 'old', 'new']);
+const TOWNS = new Set(['town', 'village', 'hamlet']);
+// Placing words that may start a sentence before a name, beyond LEADING's: "Into Narrows".
+const MORE_PLACING = new Set(['into', 'abeam', 'rounding', 'passed', 'across', 'towards', 'toward']);
+const ISLAND_TOWN_KM = 10;
+// Distance in km on a plane, close enough to tell 5 km from 200.
+const roughKm = (a: {lon: number, lat: number}, b: {lon: number, lat: number}) =>
+  Math.hypot((a.lon - b.lon) * 111.2 * Math.cos((a.lat + b.lat) / 2 * Math.PI / 180), (a.lat - b.lat) * 111.2);
 const COMPASS = /^(?:[NSEW]|NE|NW|SE|SW|NB|SB|EB|WB|NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW)$/;
 const KIND_WORD = new RegExp(`^(?:${KINDS})$`, 'i');
 // The word for a kind of place that ends a name, as one spelling: "Pt" and "Pt." are "point".
