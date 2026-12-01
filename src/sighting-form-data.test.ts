@@ -44,6 +44,9 @@ describe('latLonInBoundsValidator', () => {
 });
 
 // The request a save sends (salish-h2n). #742 was the accuracy going missing on this road.
+// The device's zone is passed in, so these tests read the same on a machine in any zone (CI's is UTC).
+const WASHINGTON_DEVICE = 'America/Los_Angeles';
+
 describe('sightingPayload', () => {
   const subject: [number, number] = [-123.1501, 48.5102];
   const observer: [number, number] = [-123.1201, 48.5402];
@@ -53,7 +56,7 @@ describe('sightingPayload', () => {
   });
 
   it('carries every field the author filled in, the accuracy included', () => {
-    expect(sightingPayload(filled(), {id: 'abc', date: '2026-07-04', observer, subject, photos: []})).toEqual({
+    expect(sightingPayload(filled(), {id: 'abc', date: '2026-07-04', observer, subject, photos: []}, WASHINGTON_DEVICE)).toEqual({
       id: 'abc', body: 'J pod heading north', count: 12, direction: 'north',
       // 13:45 on 4 July in Pacific daylight time
       observed_at: '2026-07-04T20:45:00Z',
@@ -62,8 +65,8 @@ describe('sightingPayload', () => {
     });
   });
 
-  it('reads the time in Pacific time whatever the season', () => {
-    const payload = sightingPayload({...filled(), observed_time: '13:45'}, {id: 'abc', date: '2026-01-15', observer, subject, photos: []});
+  it("reads the time on a Washington device's clock whatever the season", () => {
+    const payload = sightingPayload({...filled(), observed_time: '13:45'}, {id: 'abc', date: '2026-01-15', observer, subject, photos: []}, WASHINGTON_DEVICE);
     expect(payload.observed_at).toBe('2026-01-15T21:45:00Z');
   });
 
