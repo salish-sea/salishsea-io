@@ -47,11 +47,14 @@ export function observedClock(instant: string): string {
 
 /**
  * Two instants' times on Washington's clock, naming the clock once, after the end: "04:17–07:48 PST".
- * The times are one when they read the same minute: "04:17 PST".
+ * The times are one when they read the same minute on the same clock: "04:17 PST". When the two are on
+ * different clocks (a range across the change in the fall or spring), each names its own:
+ * "01:30 PDT–01:30 PST".
  */
-export function observedClockRange(from: string, to: string): string {
+export function observedClockRange(from: string, to: string, separator = '–'): string {
   const start = observedClockBare(from);
-  return start === observedClockBare(to) ? observedClock(to) : `${start}–${observedClock(to)}`;
+  if (observedZoneName(from) !== observedZoneName(to)) return `${observedClock(from)}${separator}${observedClock(to)}`;
+  return start === observedClockBare(to) ? observedClock(to) : `${start}${separator}${observedClock(to)}`;
 }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { AnimalName } from './catalog.ts';
 import {
-  ago, animalsLabel, axisLabels, latestStretch, markSide, insertStretches, markLines, stretchClock, stretchesWithin,
+  ago, animalsLabel, axisLabels, axisZoneName, latestStretch, markSide, insertStretches, markLines, stretchClock, stretchesWithin,
   LABEL_GAP_PX, stripSpan, taxonLabel, taxonParts, type Names,
 } from './stretches.ts';
 import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
@@ -37,6 +37,10 @@ describe('what a stretch is called', () => {
   });
   test('a whale-only stretch is "Whale", not Cetacean (decision 125)', () => {
     expect(animalsLabel(stretch({species: 'SSA:0000934', taxa: {'SSA:0000934': {detections: 3, confirmed: 0}}}), names)).toBe('Whale');
+  });
+  test('an axis names one clock, or both where the span crosses the change', () => {
+    expect(axisZoneName(Date.parse('2026-11-19T12:00:00Z'), Date.parse('2026-11-19T13:00:00Z'))).toBe('PST');
+    expect(axisZoneName(Date.parse('2026-11-01T08:00:00Z'), Date.parse('2026-11-01T10:00:00Z'))).toBe('PDT, then PST');
   });
   test('times are on the Pacific clock', () => {
     expect(stretchClock(stretch({}))).toBe('04:00–05:00 PST');

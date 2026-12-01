@@ -160,6 +160,20 @@ describe('Lambda@Edge OG meta handler', () => {
     expect(result.body).toContain('Orca · June 3, 2025');
   });
 
+  it('names each clock when a bout spans the change from daylight time', async () => {
+    const bout = {
+      id: 'orcasound:bout_x:SSA:0000900',
+      taxon: { vernacular_name: 'Killer whale' },
+      observed_at: '2026-11-01T08:55:00Z',
+      observed_until: '2026-11-01T09:05:00Z',
+      count: null, photos: [], location: { lon: -122.76, lat: 48.13 },
+      provider_slug: 'orcasound', identifiers: [], attribution: 'Orcasound moderators at Port Townsend',
+    };
+    servePublished(bout);
+    const result = await handler(makeEvent('Slackbot-LinkExpanding 1.0', `o=${encodeURIComponent(bout.id)}`)) as { status: string; body: string };
+    expect(result.body).toContain('1:55 AM PDT–1:05 AM PST');
+  });
+
   // An Orcasound bout (decision 053): heard over a span at a hydrophone, no count,
   // and the whales named in its identifiers rather than counted.
   it('describes an acoustic occurrence as heard, over its span, at its hydrophone', async () => {

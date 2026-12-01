@@ -193,6 +193,13 @@ test('the clock is named PST in winter and PDT in summer, by the instant', () =>
   expect(observedClock('2026-03-08T10:00:00Z')).toBe('03:00 PDT');
 });
 
+test('observedClockRange names each clock when the two ends are on different ones, and does not collapse them', () => {
+  // The clocks went back at 09:00Z on 1 November 2026: 01:30 PDT is 08:30Z and 01:30 PST is 09:30Z.
+  expect(observedClockRange('2026-11-01T08:30:00Z', '2026-11-01T09:30:00Z')).toBe('01:30 PDT–01:30 PST');
+  expect(observedClockRange('2026-11-01T08:30:00Z', '2026-11-01T09:30:00Z', ' to ')).toBe('01:30 PDT to 01:30 PST');
+  expect(observedClockRange('2026-11-01T08:10:00Z', '2026-11-01T08:50:00Z')).toBe('01:10–01:50 PDT');
+});
+
 test('observedClockRange names the clock once, after the end, and a single time when both read the same', () => {
   expect(observedClockRange('2026-12-05T12:17:00Z', '2026-12-05T15:48:00Z')).toBe('04:17–07:48 PST');
   expect(observedClockRange('2026-12-05T12:17:10Z', '2026-12-05T12:17:20Z')).toBe('04:17 PST');

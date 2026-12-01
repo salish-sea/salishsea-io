@@ -5,7 +5,7 @@ import {
   axisLabels, axisZoneName, DEFAULT_TRACK_PX, speciesColour, speciesName, stripSpan, stretchClock, taxonLabel, taxonParts,
   type Names,
 } from './stretches.ts';
-import { observedClockBare, observedClock } from './constants.ts';
+import { observedClockRange } from './constants.ts';
 import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './types.ts';
 
 /**
@@ -126,7 +126,8 @@ export class StretchCard extends LitElement {
       color: var(--color-text-muted);
       font-size: var(--fs-caption);
       font-weight: 400;
-      line-height: 20px;
+      line-height: 16px;
+      padding: 2px 0;
     }
     .strip .axis {
       color: var(--color-text-muted);
@@ -329,9 +330,9 @@ export class StretchCard extends LitElement {
       const confirmed = mine.filter(t => t[2]).length;
       return `${taxonLabel(this.names, this.day.species, taxon)}, ${mine.length} detection${mine.length === 1 ? '' : 's'}, ${confirmed ? `${confirmed} confirmed` : 'none confirmed'}`;
     }).join('; ');
-    const summary = `${axis ? `Timeline at ${hydrophone.name}` : `${hydrophone.name} heard`}, ${observedClockBare(new Date(startMs).toISOString())} to ${observedClock(new Date(endMs).toISOString())}: ${counted}.`;
+    const summary = `${axis ? `Timeline at ${hydrophone.name}` : `${hydrophone.name} heard`}, ${observedClockRange(new Date(startMs).toISOString(), new Date(endMs).toISOString(), ' to ')}: ${counted}.`;
     return html`<p class="visually-hidden">${summary}</p><div class="strip" aria-hidden="true">
-      ${axis ? html`<span class="zone">Times in ${axisZoneName(endMs)}</span><div class="axis">${labels.map(({ms, label, align}) => html`<span class=${align === 'middle' ? '' : align} style="left: ${at(ms)}">${label}</span>`)}</div>` : nothing}
+      ${axis ? html`<span class="zone">Times in ${axisZoneName(startMs, endMs)}</span><div class="axis">${labels.map(({ms, label, align}) => html`<span class=${align === 'middle' ? '' : align} style="left: ${at(ms)}">${label}</span>`)}</div>` : nothing}
       <div class="band" style="grid-row: ${axis ? 2 : 1} / span ${rows.length}">
         ${labels.map(({ms}) => html`<div class="grid" style="left: ${at(ms)}"></div>`)}
         ${highlight ? html`<div class="stretch" style="left: ${at(Date.parse(highlight.started_at))}; width: calc(${

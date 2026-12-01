@@ -9,6 +9,7 @@
 
 import { convert as parseCoords } from 'geo-coordinates-parser';
 import { acartiaExtent } from './constants.ts';
+import { Temporal } from "temporal-polyfill";
 import { deviceTimeZone, momentOnDeviceClock, timeOnDeviceClock } from './device-clock.ts';
 import { MAX_ACCURACY_M, type LonLat } from "./sighting-drafts.ts";
 import { newPhotoId, type Photo } from "./photo-attachment.ts";
@@ -121,11 +122,13 @@ export function newSighting(): SightingFormData {
  * The form for a saved sighting. Its time is the time on the device's clock (`zone`), so that saving it
  * unchanged leaves the instant where it was.
  */
-export function observationToFormData(observation: Occurrence, zone: string = deviceTimeZone()): SightingFormData & {id: string} {
+export function observationToFormData(observation: Occurrence, zone: string = deviceTimeZone()): SightingFormData & {id: string, observed_at: string} {
   return {
     body: observation.body || '',
     count: observation.count || NaN,
     id: observation.id,
+    // The instant itself, which the form keeps when the time is left as it was shown (see `SightingContext.saved`).
+    observed_at: observation.observed_at,
     observed_time: timeOnDeviceClock(observation.observed_at, zone),
     // Only our own sighting's observer's location is the visitor's own kind of fact; on a Whale Alert or
     // iNaturalist occurrence it is a stranger's phone position, which the build keeps as the point the
@@ -173,16 +176,18 @@ export type SightingContext = {
   observer: LonLat | null;
   subject: LonLat | null;
   photos: readonly Photo[];
+  /** The instant of the sighting being edited, kept when its time field is left as it was; a copy or a new sighting has none. */
+  saved?: string | null;
 };
 
 /**
  * The request the write API is sent when the form is saved. Throws when the subject has
  * no point, which the form's own checks stop before it gets here.
  */
-export function sightingPayload(value: SightingFormData, {id, date, observer, subject, photos}: SightingContext, zone: string = deviceTimeZone()): UpsertObservationArgs {
+export function sightingPayload(value: SightingFormData, {id, date, observer, subject, photos, saved}: SightingContext, zone: string = deviceTimeZone()): UpsertObservationArgs {
   if (!subject)
     throw new Error("Subject coordinates not set");
-  const observedAt = momentOnDeviceClock(date, value.observed_time, zone);
+  const observedAt = momentOnDeviceClock(date, value.observed_time, zone, saved ? Temporal.Instant.from(saved) : null);
   if (!observedAt)
     throw new Error("The time doesn't occur on the selected day");
   return {

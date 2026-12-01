@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { Temporal } from 'temporal-polyfill';
 import { describe, expect, test } from 'vitest';
 import { deviceClockNote, momentOnDeviceClock, momentsOnDeviceClock, timeOnDeviceClock } from './device-clock.ts';
 import type { SightingContext } from './sighting-form-data.ts';
@@ -36,6 +37,19 @@ describe('the moment a time on the device clock means', () => {
     expect(momentOnDeviceClock('2026-03-08', '02:30', '-05:00')).toBeNull();
   });
 
+  test('a time the device\'s clock skipped is read at no moment, though the next hour exists', () => {
+    // In Washington, 02:30 on 8 March 2026 never happened: the clock went from 02:00 to 03:00.
+    expect(momentsOnDeviceClock('2026-03-08', '02:30', WA)).toEqual([]);
+    expect(momentOnDeviceClock('2026-03-08', '02:30', WA)).toBeNull();
+    expect(momentOnDeviceClock('2026-03-08', '03:30', WA)?.toString()).toBe('2026-03-08T10:30:00Z');
+  });
+
+  test('a time in an hour the device\'s clock repeated is read at both moments', () => {
+    expect(momentsOnDeviceClock('2026-11-01', '01:30', WA).map(String)).toEqual(['2026-11-01T08:30:00Z', '2026-11-01T09:30:00Z']);
+    expect(momentOnDeviceClock('2026-11-01', '01:30', WA)?.toString()).toBe('2026-11-01T08:30:00Z');
+    expect(momentOnDeviceClock('2026-11-01', '01:30', WA, Temporal.Instant.from('2026-11-01T09:30:00Z'))?.toString()).toBe('2026-11-01T09:30:00Z');
+  });
+
   test('where the day has two such moments the earlier is taken', () => {
     // 1 November 2026 is Washington's 25-hour day, 07:00Z to 08:00Z the next day, so a device on UTC-7 reads 00:30 twice in it.
     expect(momentsOnDeviceClock('2026-11-01', '00:30', '-07:00').map(String)).toEqual(['2026-11-01T07:30:00Z', '2026-11-02T07:30:00Z']);
@@ -62,6 +76,12 @@ describe('the note beside the Time field', () => {
     expect(deviceClockNote('2026-12-05', '14:30', '-08:30')).toBe("this device's clock, 30 minutes behind PST");
   });
 
+  test('a time that cannot be read falls back to the selected day, not to now', () => {
+    expect(deviceClockNote('2026-12-05', 'soon', BC)).toBe("this device's clock, 1 hour ahead of PST");
+    expect(deviceClockNote('2026-07-05', 'soon', BC)).toBe('PDT');
+    expect(deviceClockNote('2026-12-05', 'soon', WA)).toBe('PST');
+  });
+
   test('answers before a time is typed, and for a time that cannot be read', () => {
     expect(deviceClockNote('2026-12-05', '', BC)).toBe("this device's clock, 1 hour ahead of PST");
     expect(deviceClockNote('2026-12-05', 'soon', BC)).toBe("this device's clock, 1 hour ahead of PST");
@@ -83,6 +103,19 @@ describe('a saved sighting through the form', () => {
     const form = observationToFormData(occurrence(instant), zone);
     expect(form.observed_time).toBe(timeOnDeviceClock(instant, zone));
     expect(sightingPayload(form, context(date), zone).observed_at).toBe(instant);
+  });
+
+  test('a sighting at the second of two moments is not moved a day by saving it with another field changed', () => {
+    // 1 November 2026 is a 25-hour Washington day, so a UTC-7 device reads 00:30 at 07:30Z on the 1st and on the 2nd.
+    const instant = '2026-11-02T07:30:00Z';
+    const form = observationToFormData(occurrence(instant), BC);
+    expect(form.observed_time).toBe('00:30:00');
+    expect(form.observed_at).toBe(instant);
+    expect(sightingPayload(form, {...context('2026-11-01'), saved: form.observed_at}, BC).observed_at).toBe(instant);
+    // Typed afresh (a copy, or a new sighting), the same text takes the earlier moment.
+    expect(sightingPayload(form, context('2026-11-01'), BC).observed_at).toBe('2026-11-01T07:30:00Z');
+    // A different time ignores the saved instant.
+    expect(sightingPayload({...form, observed_time: '01:30'}, {...context('2026-11-01'), saved: instant}, BC).observed_at).toBe('2026-11-01T08:30:00Z');
   });
 
   test('a time typed on a BC device is saved as that moment', () => {

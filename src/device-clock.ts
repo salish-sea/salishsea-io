@@ -28,15 +28,25 @@ function washingtonDay(date: string): {start: Temporal.ZonedDateTime, end: Tempo
  *
  * A clock reads a given time once a day, so a Washington day of about 24 hours holds one such moment
  * (the days either side are tried, because the device's day starts and ends at other moments than
- * Washington's). It holds none when Washington's day is 23 hours long and the device's clock is in the
- * hour left out, and two when the device's own clock repeats an hour at the end of daylight time, or
- * when Washington's day is 25 hours long. The caller decides what to do about those.
+ * Washington's). A time the clock skipped, in the hour lost when its daylight time begins, is read at no
+ * moment, though Temporal would move it to the nearest hour that exists: it is left out. The day holds
+ * none when Washington's day is 23 hours long and the device's clock is in the hour left out, and two
+ * when the device's own clock repeats an hour at the end of daylight time or Washington's day is 25 hours
+ * long. The caller decides what to do about those.
  */
 export function momentsOnDeviceClock(date: string, time: string, zone: string = deviceTimeZone()): Temporal.Instant[] {
   const {start, end} = washingtonDay(date);
   const selected = Temporal.PlainDate.from(date);
-  const moments = [-1, 0, 1]
-    .map(days => selected.add({days}).toZonedDateTime({timeZone: zone, plainTime: time}).toInstant())
+  const wanted = Temporal.PlainTime.from(time);
+  const moments = [-1, 0, 1].flatMap(days => {
+    const day = selected.add({days});
+    // A time in a repeated hour occurs twice, which 'earlier' and 'later' tell apart.
+    return (['earlier', 'later'] as const)
+      .map(disambiguation => day.toPlainDateTime(wanted).toZonedDateTime(zone, {disambiguation}))
+      // Only a moment at which the clock did read this date and time.
+      .filter(moment => moment.toPlainDate().equals(day) && moment.toPlainTime().equals(wanted))
+      .map(moment => moment.toInstant());
+  })
     .filter(moment => Temporal.Instant.compare(moment, start.toInstant()) >= 0 && Temporal.Instant.compare(moment, end.toInstant()) < 0)
     .sort(Temporal.Instant.compare);
   return moments.filter((moment, i) => i === 0 || !moment.equals(moments[i - 1]!));
@@ -44,11 +54,14 @@ export function momentsOnDeviceClock(date: string, time: string, zone: string = 
 
 /**
  * The moment a time typed in the form means: within the selected Washington day, when the device's
- * clock read that time. Where the day holds two such moments (see above), the earlier one; where it
- * holds none, `null`, and the form says the time isn't on that day, which is better than guessing.
+ * clock read that time. Where the day holds two such moments (see above), the earlier one, unless
+ * `saved` (the instant a sighting being edited was saved at) is one of them, which is kept so that saving
+ * a sighting without changing its time never moves it; where it holds none, `null`, and the form says
+ * the time isn't on that day, which is better than guessing.
  */
-export function momentOnDeviceClock(date: string, time: string, zone: string = deviceTimeZone()): Temporal.Instant | null {
-  return momentsOnDeviceClock(date, time, zone)[0] ?? null;
+export function momentOnDeviceClock(date: string, time: string, zone: string = deviceTimeZone(), saved: Temporal.Instant | null = null): Temporal.Instant | null {
+  const moments = momentsOnDeviceClock(date, time, zone);
+  return (saved && moments.find(moment => moment.equals(saved))) || moments[0] || null;
 }
 
 /** An instant's time on the device's clock, as a time field holds it: "14:05:00". */
@@ -73,13 +86,19 @@ function span(minutes: number): string {
  * on the day), the start of the selected Washington day, and if there is no day, now.
  */
 export function deviceClockNote(date: string, time: string, zone: string = deviceTimeZone()): string {
+  // The moment the typed time means; failing that, the start of the selected day; failing that, now.
   let moment: Temporal.Instant | null = null;
   try {
     moment = time.trim() ? momentOnDeviceClock(date, time.trim(), zone) : null;
-    moment ??= washingtonDay(date).start.toInstant();
   } catch {
-    // A time or a day that can't be read has no moment; the field's own check reports it.
-    moment = Temporal.Now.instant();
+    // A time that can't be read has no moment; the field's own check reports it.
+  }
+  if (!moment) {
+    try {
+      moment = washingtonDay(date).start.toInstant();
+    } catch {
+      moment = Temporal.Now.instant();
+    }
   }
   const washington = moment.toZonedDateTimeISO(OBSERVATION_TIME_ZONE);
   const name = observedZoneName(moment.toString());

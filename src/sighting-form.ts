@@ -81,6 +81,10 @@ export default class SightingForm extends LitElement {
   @property({attribute: false, type: Object})
   initialValues: Partial<SightingFormData> = {}
 
+  /** The instant of the saved sighting being edited, kept while its time field is as it was shown; a copy, which is a new sighting, has none. */
+  @property({attribute: false})
+  savedInstant: string | null = null
+
   /** True for a sighting not yet saved, a blank one or a copy of another; false while editing a saved one. */
   @property({attribute: false, type: Boolean})
   isNew = true
@@ -329,7 +333,7 @@ export default class SightingForm extends LitElement {
     defaultValues: newSighting(),
     onSubmit: ({value}) => {
       const payload = sightingPayload(value, {
-        id: this.sightingId, date: this.date, photos: this.photos,
+        id: this.sightingId, date: this.date, photos: this.photos, saved: this.savedInstant,
         observer: this.#draft?.observer ?? null, subject: this.#draft?.subject ?? null,
       });
       this._saveTask.run([this.mustAgree && this.agreeing ? {...payload, agree_terms: TERMS_VERSION} : payload]);
@@ -415,7 +419,7 @@ export default class SightingForm extends LitElement {
               return;
             try {
               // The time is read on the device's clock, within the selected Washington day (decision 126).
-              const observedAt = momentOnDeviceClock(this.date, str);
+              const observedAt = momentOnDeviceClock(this.date, str, undefined, this.savedInstant ? Temporal.Instant.from(this.savedInstant) : null);
               if (!observedAt)
                 return "That time doesn't occur on the selected day";
               if (Temporal.Instant.compare(observedAt, Temporal.Now.instant()) > 0) {

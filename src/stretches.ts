@@ -247,9 +247,14 @@ export const DEFAULT_TRACK_PX = 206;
 /** A label on a strip's axis, and where it lies on a track `trackPx` wide: left-aligned at its tick near the start, right-aligned near the end, centred between, so none leaves the card. */
 export type AxisLabel = {ms: number, label: string, align: 'start' | 'middle' | 'end', x0: number, x1: number};
 
-/** The name of Washington's clock that an axis' labels are on, said once for the axis: the clock at its end. */
-export function axisZoneName(endMs: number): 'PST' | 'PDT' {
-  return observedZoneName(new Date(endMs).toISOString());
+/**
+ * The name of Washington's clock that an axis' labels are on, said once for the axis: "PST", or, where the
+ * clock changes within the span, the clock it starts on and the one it ends on ("PDT, then PST").
+ */
+export function axisZoneName(startMs: number, endMs: number): string {
+  const from = observedZoneName(new Date(startMs).toISOString());
+  const to = observedZoneName(new Date(endMs).toISOString());
+  return from === to ? to : `${from}, then ${to}`;
 }
 
 /**

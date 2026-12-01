@@ -465,7 +465,9 @@ export const handler = async (event: any): Promise<any> => {
       hour: 'numeric', minute: '2-digit', timeZone: PACIFIC, ...(zone ? { timeZoneName: 'short' as const } : {}),
     }).format(at);
     const observedUntil = occ.observed_until ? new Date(normalizeInstant(occ.observed_until)) : null;
-    const time = observedUntil ? clockOf(observedAt, false) : clockOf(observedAt, true);
+    const clockName = (at: Date) => clockOf(at, true).split(' ').pop();
+    // The start leaves the clock to the end's name unless the two are on different clocks, across a change in the fall or spring.
+    const time = observedUntil && clockName(observedAt) === clockName(observedUntil) ? clockOf(observedAt, false) : clockOf(observedAt, true);
 
     let title: string;
     let description: string;
