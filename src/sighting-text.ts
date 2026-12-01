@@ -39,8 +39,7 @@
  * and "stalled" or "milling" there means milling. Its behaviour tags and the part of a
  * spread group its position is come from src/behaviour.ts (decision 116). How the animals
  * were known (heard on a hydrophone, seen, or both), the hydrophones the text names and whether
- * it gives a position of its own are read by src/heard.ts (decision 128), which is also given
- * the collection tag that `reportText` cuts.
+ * it gives a position of its own are read by src/heard.ts (decision 128).
  *
  * Measured against the hand-read gold set (scripts/read-path/fixtures/gold/, decision
  * 102), whose hard strata and the first half of its random strata it was developed
@@ -108,27 +107,17 @@ export const identifierLabels = (r: Pick<Reading, 'claims'>) =>
  * ("[Orca Network: T65As northbound]"), and then the report is what follows the colon.
  */
 export function reportText(body: string): string {
-    return cutTag(body).text;
-}
-
-/** The collection tag at the front of a report ("Orca Network" in "[Orca Network] …"), or null. */
-export function collectionTag(body: string): string | null {
-    return cutTag(body).tag;
-}
-
-function cutTag(body: string): {text: string, tag: string | null} {
     let text = body.replace(/<br><br>Submitted by .*$/s, '').replace(/<[^>]+>/g, ' ')
         .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
     const tag = /^\[([^\]:]+)(?::([^\]]*))?\]+/.exec(text);
     // A collection's name has no digits; "[T65A5] heading north" is a note, and is read.
-    if (!tag || /\d/.test(tag[1]!)) return {text, tag: null};
-    return {text: ((tag[2] ?? '') + ' ' + text.slice(tag[0].length)).trim(), tag: tag[1]!.trim()};
+    if (tag && !/\d/.test(tag[1]!)) text = ((tag[2] ?? '') + ' ' + text.slice(tag[0].length)).trim();
+    return text;
 }
 
 /** A sighting's body, as a source stores it, read. */
 export function readSighting(body: string): Reading {
-    const {text, tag} = cutTag(body);
-    return readText(text, tag);
+    return readText(reportText(body));
 }
 
 const EXCLUDE = /\(\s*-\s*|\bminus\b|(?<=[A-Za-z0-9]s)\s+-(?=[A-Z])/g;
@@ -154,11 +143,8 @@ const base = (code: string, dropLastGroup: boolean) => {
     return b;
 };
 
-/**
- * The text a reader should read (reportText), read. `tag` is the report's collection tag, which
- * reportText cut from the text and which only the reading of how the animals were known uses.
- */
-export function readText(text: string, tag: string | null = null): Reading {
+/** The text a reader should read (reportText), read. */
+export function readText(text: string): Reading {
     const named = namedCodes(text);
     const groups = groupTokens(text);
 
@@ -311,7 +297,7 @@ export function readText(text: string, tag: string | null = null): Reading {
     const direction = readDirection(text);
     return {
         claims, direction, behaviour: readBehaviour(text, marks), groupPart: readGroupPart(text),
-        knownBy: readKnownBy(text, tag, direction), hydrophones: hydrophonesNamed(text), ownPosition: givesOwnPosition(text, direction),
+        knownBy: readKnownBy(text, direction), hydrophones: hydrophonesNamed(text), ownPosition: givesOwnPosition(text, direction),
     };
 }
 

@@ -330,7 +330,7 @@ export function headOf(reports: readonly Occurrence[]): Occurrence | undefined {
 
 export type TravelLineProperties = {
   expectedTravelSpeedKmph: number | null;
-  /** When the segment's latest report was, a bout or a sighting alike: what the imputed position's age is measured from. */
+  /** When the segment's latest report of any kind was, a relayed report included. The half-hour ring is not measured from it: `imputedPositions` ages it from the last sighting or the end of the last bout. */
   lastOccurrenceAt: number;
 };
 

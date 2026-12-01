@@ -7,7 +7,7 @@
  */
 
 import { relayedHydrophone } from './heard.ts';
-import { readSighting } from './sighting-text.ts';
+import { reportText } from './sighting-text.ts';
 
 /**
  * The slug of the Orcasound hydrophone a report relays, or null for a report that does not.
@@ -15,14 +15,19 @@ import { readSighting } from './sighting-text.ts';
  * hydrophone and not seen, and gives no position or direction of its own.
  *
  * Only a report whose position a person placed from what the text says is read: Maplify's,
- * and our own sightings. A sighting of our own that states an accuracy has been placed by its
- * author, on the animals, and is left alone, as is anything else (iNaturalist's descriptions,
- * Orcasound's own bouts, which are areas already).
+ * and our own sightings. A sighting of our own that states an accuracy is left alone, as is
+ * anything else (iNaturalist's descriptions, Orcasound's own bouts, which are areas already). A
+ * report with a direction is left alone, and one whose point is more than 12 km from the hydrophone
+ * (twice its hearing range) is not that hydrophone's.
  */
-export function relaysHydrophone(report: {provider_slug?: unknown, accuracy?: unknown, body?: unknown}): string | null {
-    const {provider_slug: provider, accuracy, body} = report;
+export function relaysHydrophone(report: {provider_slug?: unknown, accuracy?: unknown, body?: unknown, direction?: unknown, location?: unknown}): string | null {
+    const {provider_slug: provider, accuracy, body, direction, location} = report;
     if (typeof body !== 'string' || body === '') return null;
     if (provider === 'direct') { if (accuracy != null) return null; }
     else if (provider !== 'maplify') return null;
-    return relayedHydrophone(readSighting(body));
+    // our own sighting's direction is the one its author chose in the form; a Maplify report's is the text's
+    if (typeof direction === 'string' && direction !== '') return null;
+    const at = location as {lat?: unknown, lon?: unknown} | null | undefined;
+    if (typeof at?.lat !== 'number' || typeof at.lon !== 'number') return null;
+    return relayedHydrophone(reportText(body), {direction: null, at: {lat: at.lat, lon: at.lon}});
 }

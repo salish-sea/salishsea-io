@@ -35,7 +35,7 @@ export function ownOccurrence(sighting: OwnSighting, contributor: Pick<Contribut
   names: ReadonlyMap<string, SpeciesNames> | undefined): Occurrence {
   const species = names?.get(sighting.entity_id);
   // As the build will mark it once it reads the sighting (decision 128): a report that only relays a hydrophone.
-  const relays = relaysHydrophone({provider_slug: 'direct', accuracy: sighting.accuracy, body: sighting.body});
+  const relays = relaysHydrophone({provider_slug: 'direct', accuracy: sighting.accuracy, body: sighting.body, direction: sighting.direction, location: sighting.location});
   return {
     id: sighting.id,
     url: sighting.url,

@@ -251,13 +251,15 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
         // the segment's reports are already in time order, the order the join took them
         let before: Occurrence | undefined;
         let skipped: Occurrence[] = [];
+        let skippedRelayed = 0;
         for (const report of occurrences) {
-            // a relayed report is skipped as if absent: it makes no gap and is no area the line must pass through
-            if (relayed.has(report.id)) continue;
+            // a relayed report is skipped as if absent: it makes no gap and is no area the line must pass through,
+            // but the join took a hop to it, so a line that skips it is searched out to that hop's limit too
+            if (relayed.has(report.id)) { skippedRelayed++; continue; }
             if (areas.has(report.id)) { skipped.push(report); continue; }
             if (before) {
                 // A line that skips areas stands for the hops it replaces: searched out to their limits together.
-                const leg = legOf ? legOf(coord(before), coord(report), skipped.length + 1) : null;
+                const leg = legOf ? legOf(coord(before), coord(report), skipped.length + skippedRelayed + 1) : null;
                 // ...and is drawn only where it passes through the range of each area it skips. Otherwise it
                 // contradicts the area (the animals were in its range), and the line has a gap there.
                 const path = leg ?? [coord(before), coord(report)];
@@ -266,6 +268,7 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
             }
             before = report;
             skipped = [];
+            skippedRelayed = 0;
         }
         const {first, last, end, start} = tieAreas(occurrences.map(report => areas.has(report.id) ? {...report, area_m: areas.get(report.id)} : relayed.has(report.id) ? {...report, relays: relayed.get(report.id)} : report));
         if (end) {

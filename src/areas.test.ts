@@ -447,13 +447,14 @@ describe('a report that only relays a hydrophone (decision 128)', () => {
     expect(head(segmentOf(s1, s2, relayed('r', 45, -123.2))).id).toBe('s2');
   });
 
-  test('a tab\'s own sighting is read as the build reads it', () => {
-    const own = ownOccurrence({id: 'own', observed_at: '2026-11-20T19:00:00Z', location: {lon: -123.2, lat: 48.5}, observed_from: null,
+  test('a tab\'s own sighting is read as the build reads it: no accuracy of its own, no direction chosen, near the hydrophone', () => {
+    const own = (extra: Record<string, unknown>) => ownOccurrence({id: 'own', observed_at: '2026-11-20T19:00:00Z', location: {lon: -122.34, lat: 47.87}, observed_from: null,
       body: '[Orcasound] J pod calls on Sunset Bay hydrophone', count: null, direction: null, url: null, entity_id: 'SSA:1', accuracy: null,
-      photos: [], contributor_id: 1, updated_at: '2026-11-20T19:00:00Z'}, {name: 'Ann'}, undefined);
-    expect(own.relays).toBe('sunset-bay');
-    expect(ownOccurrence({id: 'own', observed_at: '2026-11-20T19:00:00Z', location: {lon: -123.2, lat: 48.5}, observed_from: null,
-      body: '[Orcasound] J pod calls on Sunset Bay hydrophone', count: null, direction: null, url: null, entity_id: 'SSA:1', accuracy: 290,
-      photos: [], contributor_id: 1, updated_at: '2026-11-20T19:00:00Z'}, {name: 'Ann'}, undefined)).not.toHaveProperty('relays');
+      photos: [], contributor_id: 1, updated_at: '2026-11-20T19:00:00Z', ...extra}, {name: 'Ann'}, undefined);
+    expect(own({}).relays).toBe('sunset-bay');
+    expect(own({accuracy: 290})).not.toHaveProperty('relays');
+    // the direction its author chose in the form is a position of its own
+    expect(own({direction: 'north'})).not.toHaveProperty('relays');
+    expect(own({location: {lon: -123.2, lat: 48.5}})).not.toHaveProperty('relays');
   });
 });
