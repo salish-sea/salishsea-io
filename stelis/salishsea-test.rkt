@@ -90,9 +90,11 @@
                (regexp-match? #rx"-snapshot$" (symbol->string o)))
              "the snapshot copies none of the catalogue")
 (check-not-false (memq 'register.ancestor (inputs-of 'derive-catalogue)))
-(for ([export (in-list '(calendar occurrence-ids))])
-  (check-equal? (inputs-of export) '(build.occurrences)
-                "every occurrence export reads the build's occurrences, and nothing of Postgres's answer"))
+(check-equal? (inputs-of 'occurrence-ids) '(build.occurrences)
+              "every occurrence export reads the build's occurrences, and nothing of Postgres's answer")
+;; The calendar runs daily too, so a new month has its file before its first sighting.
+(check-equal? (inputs-of 'calendar) '(build.occurrences snapshot-day)
+              "the calendar reads the build's occurrences, and runs at least daily")
 ;; The day files join each day into segments by sea (decision 063, amended), so they read the
 ;; water mask too; the encounters join the same days and must read it likewise.
 (check-equal? (inputs-of 'occurrence-days) '(build.occurrences water-mask.png water-mask.json)
