@@ -7,6 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { loadGold, loadHeard } from '../scripts/gold/gold.ts';
 import hydrophoneNames from '../data/reference/hydrophone-names.json' with { type: 'json' };
+import relayedWords from '../data/reference/relayed-words.json' with { type: 'json' };
 import { FIELDS, scoreRow, type Field } from '../scripts/gold/score.ts';
 import { readBehaviour } from './behaviour.ts';
 import { absent, hedged, identifierLabels, podLetters, present, readDirection, readSighting, readText, reportText } from './sighting-text.ts';
@@ -519,8 +520,8 @@ describe('a report that relays a hydrophone', () => {
         const rows = labelled();
         expect(rows.filter(labelledRelayed)).toHaveLength(48);
         expect(rows.filter(r => relayedOf(r) && !labelledRelayed(r)).map(r => r.row)).toEqual([]);
-        // 211, 251 and 287 name no word for a device ("calls on Sunset Bay"); 315 has a capitalised word after its time
-        expect(rows.filter(r => !relayedOf(r) && labelledRelayed(r)).map(r => r.row)).toEqual([211, 251, 287, 315]);
+        // 211, 251 and 287 name no word for a device ("calls on Sunset Bay")
+        expect(rows.filter(r => !relayedOf(r) && labelledRelayed(r)).map(r => r.row)).toEqual([211, 251, 287]);
     });
 
     test('placed reports at Sunset Bay that mention audibility are not relayed reports', () => {
@@ -547,13 +548,15 @@ describe('a report that relays a hydrophone', () => {
         expect(relayedHydrophone('J pod seen, calls on Sunset Bay hydrophone')).toBe(null);
     });
 
-    // Texts a review of 117 real marks found marked and not relayed, or marked for want of a word for a device.
+    // Texts that four reviews invented or found, which an earlier version of the rule marked or might have. Each is
+    // not relayed for one reason: it holds something the closed list of words (data/reference/relayed-words.json) does not know.
     test.each([
-        // a word for the device is required
+        // no word for a device, or a place's name where a hydrophone's should be
         'Js at Point Robinson. Heard them before we found them',
         'T-party just made a kill at Point Robinson, vocals galore',
         'Detected 4 orcas at Point Robinson',
         'Got several calls about orcas in Sunset Bay',
+        'Passing Orcasound Lab',
         // a position of its own
         'J pod at Point No Point, calls on Sunset Bay hydrophone',
         'J pod between the ferries, audible on Bush Point hydrophone',
@@ -565,7 +568,15 @@ describe('a report that relays a hydrophone', () => {
         'Calls on Orcasound Lab hydrophone, so estimating this half-way location',
         'Calls on Orcasound Lab hydrophone, position interpolated between sightings',
         'Calls on Andrews Bay hydrophone, about 3 km west',
-        // the other placing words and headings, and the other ways to say it was before now
+        'calls on bush point hydrophone, orcas in mutiny bay',
+        'j pod in haro strait, calls on orcasound lab hydrophone',
+        'Calls on Bush Point hydrophone, 6 orcas under the ferry',
+        'Calls on Sunset Bay hydrophone. Kingston side',
+        'Orcas under the hydro lines in Port Townsend, calls loud',
+        'Calls on Bush Point hydrophone, close to shore',
+        'Calls on Sunset Bay hydrophone, then turned south',
+        'Calls on Bush Point hydrophone (2 miles offshore)',
+        'Whales in Andrews Bay; calls on Orcasound Lab hydrophone.',
         'J pod around Kingston, calls on Bush Point hydrophone',
         'J pod inside Admiralty Inlet, calls on Bush Point hydrophone',
         'J pod outside Active Pass, calls on Orcasound Lab hydrophone',
@@ -574,18 +585,22 @@ describe('a report that relays a hydrophone', () => {
         'J pod entering the pass, calls on Orcasound Lab hydrophone',
         'J pod leaving the bay, calls on Andrews Bay hydrophone',
         'J pod crossing the strait, calls on Orcasound Lab hydrophone',
-        'Calls on Andrews Bay hydrophone yesterday',
-        'Calls on Andrews Bay hydrophone last night',
-        'Calls on Andrews Bay hydrophone an hour ago',
-        'Calls on Andrews Bay hydrophone, previously on Orcasound Lab',
+        'Lime Kiln and Orcasound hydrophones, now off Lime Kiln',
+        // seen
+        'Calls on Bush Point hydrophone, I can make out fins through binoculars',
+        'Calls on Bush Point hydrophone, pec slaps and tail lobs',
+        'Calls on Bush Point hydrophone, we are with them',
+        'Calls on Bush Point hydrophone, no photos but whales visible.',
+        'J pod seen from Bush Point, also on the hydrophone earlier',
         // a negation, and the past
         'J pod heard with our own ears from the beach, not on Orcasound Lab hydrophone',
         'No calls on Bush Point hydrophone',
         'Were heard on OS Lab hydrophone this morning, now at Lime Kiln',
-        // left alone before and still: no device, seen, or elsewhere
-        'Passing Orcasound Lab',
-        'J pod seen from Bush Point, also on the hydrophone earlier',
-        'Calls on Lime Kiln hydrophone, now off Lime Kiln',
+        'Calls on Andrews Bay hydrophone yesterday',
+        'Calls on Andrews Bay hydrophone last night',
+        'Calls on Andrews Bay hydrophone an hour ago',
+        'Calls on Andrews Bay hydrophone, previously on Orcasound Lab',
+        // a bracket that is not a collection's tag is checked with the body, below
     ])('is not a relayed report: %s', text => {
         expect(relayedHydrophone(text)).toBe(null);
     });
@@ -593,10 +608,46 @@ describe('a report that relays a hydrophone', () => {
     test.each([
         'Faint calls on Sunset Bay hydrophone, location approximate, likely K pod but IDs unconfirmed',
         'Humpback calls audible on Orcasound Lab hydrophone, location approximate',
-        'J pod calls detected on Andrews Bay hydrophone (AI and humans)',
         'Orcas audible on OS Lab hydrophone, location and numbers approximate, direction of travel and ecotype unknown',
+        'Calls on Statsraad Lehmkuhl hydrophone',
+        'SRKW faint calls on Lime Kiln and Orcasound hydrophones, location approximate (Justine Buckmaster)',
+        'J pod calls heard on Sunset Bay hydrophone 07:16-07:54 (Alisa Lemire Brooks, ID Monika Wieland Shields)',
+        'Biggs KW calls on Orcasound Lab hydrophone, S01 and S10 calls — https://live.orcasound.net/reports/cand_034IRek7iBlbA14WIBhv4V',
     ])('is a relayed report: %s', text => {
         expect(relayedHydrophone(text)).not.toBe(null);
+    });
+
+    test('any one unknown word, put anywhere in a relayed text, makes it not relayed', () => {
+        const texts = [
+            'Faint calls on Sunset Bay hydrophone, location approximate, likely K pod but IDs unconfirmed',
+            'Orcas audible on OS Lab hydrophone, location and numbers approximate, direction of travel and ecotype unknown',
+            'J pod calls heard on Sunset Bay hydrophone 07:16-07:54, faint and still audible',
+        ];
+        // (a word put inside a reporter's credit is another name in it, which is the credit's business, tested above)
+        for (const text of texts) {
+            expect(relayedHydrophone(text), text).not.toBe(null);
+            const words = text.split(' ');
+            for (let i = 0; i <= words.length; i++)
+                for (const odd of ['zzyzx', 'Kingston', 'seen', 'north']) {
+                    const changed = [...words.slice(0, i), odd, ...words.slice(i)].join(' ');
+                    expect(relayedHydrophone(changed), changed).toBe(null);
+                }
+        }
+    });
+
+    test('a body that begins with a bracket that is not a collection\'s tag is not read, and one that does is', () => {
+        const report = (body: string) => relaysHydrophone({provider_slug: 'maplify', accuracy: 1500, body, location: {lat: 48.55, lon: -123.17}});
+        expect(report('[Orca Network] Calls on Andrews Bay hydrophone')).toBe('andrews-bay');
+        expect(report('Calls on Andrews Bay hydrophone')).toBe('andrews-bay');
+        expect(report('[J pod seen] Calls on Andrews Bay hydrophone')).toBe(null);
+        expect(report('[OBI] Calls on Andrews Bay hydrophone')).toBe(null);
+        expect(report('[T65A5] Calls on Andrews Bay hydrophone')).toBe(null);
+    });
+
+    test('the collection tags it allows are the bracket rows of maplify-collection-rules.tsv', () => {
+        const rows = readFileSync(new URL('../data/reference/maplify-collection-rules.tsv', import.meta.url), 'utf8').trim().split('\n').slice(1).map(l => l.split('\t'));
+        const brackets = [...new Set(rows.filter(r => r[1] === 'bracket').map(r => r[2]!.replace(/^"|"$/g, '').trim()))].sort();
+        expect(relayedWords.collectionTags).toEqual(brackets);
     });
 
     test('a report with a direction of its own, a far point, or a Orcasound hydrophone without a position is not the hydrophone\'s', () => {

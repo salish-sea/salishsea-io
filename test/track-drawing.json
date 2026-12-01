@@ -1245,6 +1245,29 @@
    "arrows": 0,
    "ties": [],
    "head": "r2"
+  },
+  {
+   "name": "a bout followed by a relayed report and no sighting: the label is on the bout",
+   "reports": [
+    {
+     "id": "b",
+     "at": 0,
+     "lon": -123.26,
+     "lat": 48.5,
+     "area_m": 6000
+    },
+    {
+     "id": "r",
+     "at": 30,
+     "lon": -123.2,
+     "lat": 48.56,
+     "relays": "sunset-bay"
+    }
+   ],
+   "lines": [],
+   "arrows": 0,
+   "ties": [],
+   "head": "b"
   }
  ]
 }

@@ -298,8 +298,10 @@ export function placeInSegment(segment: Segment): Occurrence[] {
   placed[sightingAt.length >= 2 ? sightingAt[0]! : 0]!.isFirst = true;
   // The label sits at the end of what is drawn. With a tie, the head is the end area's report,
   // drawn at the tie's end (`headAt`); its own point stays an ordinary dot. Without one it is the
-  // last sighting, whatever bout or relayed report follows it, or the latest report where there is no sighting.
-  const headIndex = end ? occurrences.indexOf(endArea!) : sightingAt.length > 0 ? sightingAt[sightingAt.length - 1]! : last;
+  // last sighting, whatever bout or relayed report follows it; with no sighting, the latest report that is not relayed, or the last when all are.
+  // With no sighting, the latest report that is not relayed (a bout), and the last only when every report is relayed.
+  const latestRemaining = occurrences.findLastIndex(o => !isRelayed(o));
+  const headIndex = end ? occurrences.indexOf(endArea!) : sightingAt.length > 0 ? sightingAt[sightingAt.length - 1]! : latestRemaining >= 0 ? latestRemaining : last;
   const head = placed[headIndex]!;
   // A code one report names plainly and another only possibly ('T65A?') is named (decision 054).
   const named = new Set(occurrences.flatMap(occurrence => occurrence.identifiers ?? []));

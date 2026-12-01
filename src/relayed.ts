@@ -6,8 +6,8 @@
  * has not published yet, so that it is drawn the same before the build sees it.
  */
 
-import { relayedHydrophone } from './heard.ts';
-import { reportText } from './sighting-text.ts';
+import { hasOnlyACollectionTag, relayedHydrophone } from './heard.ts';
+import { readText, reportText } from './sighting-text.ts';
 
 /**
  * The slug of the Orcasound hydrophone a report relays, or null for a report that does not.
@@ -29,5 +29,11 @@ export function relaysHydrophone(report: {provider_slug?: unknown, accuracy?: un
     if (typeof direction === 'string' && direction !== '') return null;
     const at = location as {lat?: unknown, lon?: unknown} | null | undefined;
     if (typeof at?.lat !== 'number' || typeof at.lon !== 'number') return null;
-    return relayedHydrophone(reportText(body), {direction: null, at: {lat: at.lat, lon: at.lon}});
+    // a body that begins with a bracket that is not a collection's tag ("[J pod seen] …") is not read
+    if (!hasOnlyACollectionTag(body)) return null;
+    const text = reportText(body);
+    // the direction the text gives, as the reader reads it, is a position of its own for any report
+    const read = readText(text).direction;
+    if (read !== null && read !== 'unknown' && read !== 'milling') return null;
+    return relayedHydrophone(text, {at: {lat: at.lat, lon: at.lon}});
 }

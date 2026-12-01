@@ -174,7 +174,9 @@ export function drawSegment(reports: readonly Occurrence[]): SegmentDrawing {
     }
   }
   const lastSighting = sightings.at(-1);
-  const head = tieEnd && endArea ? { id: endArea.id, at: tieEnd } : { id: (lastSighting ?? sorted.at(-1)!).id };
+  // With no sighting: the latest report that is not relayed (a bout), and the last only when every report is relayed.
+  const fallback = [...sorted].reverse().find(o => !isRelayed(o)) ?? sorted.at(-1)!;
+  const head = tieEnd && endArea ? { id: endArea.id, at: tieEnd } : { id: (lastSighting ?? fallback).id };
   return { lines, ties, head };
 }
 

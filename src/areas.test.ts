@@ -447,6 +447,12 @@ describe('a report that only relays a hydrophone (decision 128)', () => {
     expect(head(segmentOf(s1, s2, relayed('r', 45, -123.2))).id).toBe('s2');
   });
 
+  test('a track of a bout and a relayed report after it has the label on the bout; of relayed reports only, on the last', () => {
+    expect(head(segmentOf(bout('b', 0, -123.26), relayed('r', 30, -123.2))).id).toBe('b');
+    expect(head(segmentOf(relayed('r1', 0, -123.26), relayed('r2', 30, -123.2))).id).toBe('r2');
+    expect(headOf([bout('b', 0, -123.26), relayed('r', 30, -123.2)])!.id).toBe('b');
+  });
+
   test('a tab\'s own sighting is read as the build reads it: no accuracy of its own, no direction chosen, near the hydrophone', () => {
     const own = (extra: Record<string, unknown>) => ownOccurrence({id: 'own', observed_at: '2026-11-20T19:00:00Z', location: {lon: -122.34, lat: 47.87}, observed_from: null,
       body: '[Orcasound] J pod calls on Sunset Bay hydrophone', count: null, direction: null, url: null, entity_id: 'SSA:1', accuracy: null,

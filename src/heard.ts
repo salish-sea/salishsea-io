@@ -6,16 +6,19 @@
  * `known_by`, `hydrophones` and `own_position` labels (decision 102,
  * src/sighting-text.test.ts).
  *
- * Words only: no model, no network. The collection tag at the front of the report
- * ("[Orcasound]", "[WSSJI]") is evidence, and reaches the rule as `tag` though `reportText`
- * cuts it from the text. The hydrophones' names are data, data/reference/hydrophone-names.json.
+ * Words only: no model, no network. The collection tag at the front of the report is not
+ * read here (`reportText` cuts it). The hydrophones' names are data,
+ * data/reference/hydrophone-names.json.
  *
- * The rule leans toward "this report gives a position of its own" wherever it is unsure,
- * because a report wrongly taken to have none loses its place on the track's line
- * (`relayedHydrophone`), while one wrongly taken to have one only stays where it was.
+ * Whether a report only repeats what a hydrophone heard is a different kind of test from the
+ * three readings above, and a stricter one (`relayedHydrophone`): the text must be fully
+ * understood, made of the hydrophone, the animals, times and a short closed list of words
+ * (data/reference/relayed-words.json), and any word left over means it is not.
  */
 
 import hydrophoneNames from '../data/reference/hydrophone-names.json' with { type: 'json' };
+import relayedWords from '../data/reference/relayed-words.json' with { type: 'json' };
+import { groupTokens, namedCodes } from './mentions.ts';
 
 /** How the text says the animals were known (the gold set's `known_by`, without `unclear`, a reader's verdict the rule does not give). */
 export type KnownBy = 'heard' | 'seen-and-heard' | 'not-heard';
@@ -45,9 +48,6 @@ const HEDGED = /\b(likely|presumably|possibly|maybe|inferred|appears?|seems?|bas
 // and are no evidence of a device.
 const NEGATED = /\b(?:no|not|never|without|nor)\b[^,.;()]*|\b\w+n['’]t\b[^,.;()]*/gi;
 const positive = (text: string): string => text.replace(NEGATED, ' ');
-
-// A report of something that was heard before now ("were heard on OS Lab this morning, now at Lime Kiln").
-const PAST = /\b(this morning|yesterday|last (?:night|week)|earlier|previously|ago)\b/i;
 
 type Form = {slug: string, re: RegExp};
 const FORMS: Form[] = hydrophoneNames.hydrophones.flatMap(h => [
@@ -169,19 +169,58 @@ function metresBetween(a: {lat: number, lon: number}, b: {lat: number, lon: numb
     return 2 * 6371008.8 * Math.asin(Math.sqrt(h));
 }
 
+// What a relayed report is made of besides the hydrophone and the animals (data/reference/relayed-words.json).
+const WORDS = new Set(relayedWords.words.map(w => w.toLowerCase()));
+const COLLECTION_TAGS = new Set<string>(relayedWords.collectionTags);
+
+const FORM_SOURCES = hydrophoneNames.hydrophones.flatMap(h => [...h.forms, ...(('exact' in h ? h.exact : []) as string[])])
+    .toSorted((a, b) => b.length - a.length)
+    .map(f => f.trim().split(/\s+/).map(escape).join(String.raw`\s+`));
+const ANY_FORM = `(?:${FORM_SOURCES.join('|')})`;
+const DEVICE_AFTER = String.raw`(?:\s+(?:test\s+)?(?:hydrophones?|hydro|node)\b)?`;
+// "Andrews Bay and Lime Kiln hydrophone", "Orcasound Lab hydrophone": hydrophone names, a list of them, and the word for the device.
+const OWN_HYDROPHONES = new RegExp(String.raw`(?<![\w])${ANY_FORM}(?:\s*(?:,|&|\band\b)\s*${ANY_FORM})*${DEVICE_AFTER}(?:\s*(?:,|&|\band\b)\s*${ANY_FORM}${DEVICE_AFTER})*`, 'gi');
+const FORM_RE = new RegExp(String.raw`(?<![\w])${ANY_FORM}(?![\w])`, 'i');
+const URL_ORCASOUND = /https?:\/\/live\.orcasound\.net\/\S*/gi;
+const TIMES = /\b\d{1,2}:\d{2}(?:\s*(?:-|–|to|until)\s*\d{1,2}:\d{2})?\b|\b\d{4}\s*-\s*\d{4}\b/gi;
+const CALL_TYPE = /\bS\d{1,2}s?\b/g;
+// a whole number that is not part of a decimal, a time or a coordinate
+const COUNT = /(?<![\d.:°-])\d+(?![\d.:°])/g;
+// A reporter's credit: a name, or names, in the closing parentheses.
+const NAME_WORD = String.raw`(?:[A-Z][\w'’.-]*|de|la|van|von|der)`;
+const CREDIT = new RegExp(String.raw`^(?:ID\s+)?${NAME_WORD}(?:\s+${NAME_WORD}){0,4}$`);
+const isCredit = (inside: string): boolean => !/\d/.test(inside) && !FORM_RE.test(inside) &&
+    inside.split(/\s*(?:,|&|;|\band\b)\s*/).every(part => CREDIT.test(part.trim()));
+
 /**
- * The Orcasound hydrophone a report only relays, or null (decision 128). The text says, in a word for a
- * device (hydrophone, node, OrcaHello, "by AI"), that the animals were heard on a hydrophone of Orcasound's
- * and not seen, not of an earlier time, and gives no position or direction of its own; the report has no
- * direction of its own (`direction`, which for our own sightings is the one the author chose in the form);
- * and where its point is given (`at`) it lies within `RELAY_REACH_M` of the hydrophone. Of the Orcasound
- * hydrophones the text names, the nearest to the point, or the first when there is no point.
+ * The words of a text that a relayed report is not made of: what is left when the hydrophones it names (with their
+ * device word), the animals the reader finds, times, counts and call types, reporters' credits in the closing
+ * parentheses and Orcasound's own links are taken out, and the words of the closed list. Empty for a text that is
+ * fully understood. A negation, a place, a direction, a word for seeing: anything the list does not know is left.
  */
-export function relayedHydrophone(text: string, opts: {direction?: string | null, at?: {lat: number, lon: number} | null} = {}): string | null {
-    const t = positive(text);
-    if (!DEVICE_WORD.test(t) || PAST.test(text)) return null;
-    if (opts.direction) return null;
-    if (readKnownBy(text, null) !== 'heard' || givesOwnPosition(text, null)) return null;
+export function unexplainedWords(text: string): string[] {
+    let t = text.replace(URL_ORCASOUND, ' ');
+    for (;;) {
+        const m = /\s*\(([^()]*)\)\s*$/.exec(t);
+        if (!m || !isCredit(m[1]!)) break;
+        t = t.slice(0, m.index);
+    }
+    // only where the match has its word for the device
+    t = t.replace(OWN_HYDROPHONES, m => /\b(?:hydrophones?|hydro|node)\b/i.test(m) ? ' ' : m);
+    const spans = [...namedCodes(t), ...groupTokens(t)].sort((a, b) => b.start - a.start);
+    for (const sp of spans) t = t.slice(0, sp.start) + ' ' + t.slice(sp.end);
+    t = t.replace(TIMES, ' ').replace(CALL_TYPE, ' ').replace(COUNT, ' ');
+    return (t.match(/[A-Za-z0-9]+(?:['’][A-Za-z]+)*/g) ?? []).filter(w => !WORDS.has(w.toLowerCase()));
+}
+
+/**
+ * The Orcasound hydrophone a report only relays, or null (decision 128). Only a text that is fully understood
+ * (`unexplainedWords` is empty), has a word for a device (hydrophone, hydro, node) and names a hydrophone of
+ * Orcasound's; where the point is given (`at`), within `RELAY_REACH_M` of it:
+ * of the Orcasound hydrophones the text names, the nearest to the point, or the first when there is no point.
+ */
+export function relayedHydrophone(text: string, opts: {at?: {lat: number, lon: number} | null} = {}): string | null {
+    if (!DEVICE_WORD.test(text) || unexplainedWords(text).length > 0) return null;
     const named = hydrophonesNamed(text).filter(isOrcasoundHydrophone);
     if (!opts.at) return named[0] ?? null;
     const near = named.flatMap(slug => {
@@ -190,4 +229,10 @@ export function relayedHydrophone(text: string, opts: {direction?: string | null
         return d <= RELAY_REACH_M ? [{slug, d}] : [];
     }).sort((a, b) => a.d - b.d);
     return near[0]?.slug ?? null;
+}
+
+/** Whether a body's own bracket prefix, if it has one, is a collection's tag ("[J pod seen] Calls on …" is not). */
+export function hasOnlyACollectionTag(body: string): boolean {
+    const m = /^\s*\[([^\]:]*)(?::[^\]]*)?\]/.exec(body);
+    return !m || COLLECTION_TAGS.has(m[1]!.trim());
 }
