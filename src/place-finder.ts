@@ -43,6 +43,8 @@ export type Found = {
     unknown?: true,
     /** Where the text mentions it, as [start, end) offsets, in text order. */
     spans: [number, number][],
+    /** The role the place plays at each mention, in the order of `spans` (salish-i1a.3.13). */
+    roles: Role[],
     /**
      * Every listed place of the name, the first of which gives `kind`, `lon` and `lat`: two Stuart
      * Islands, or Orcas Island the island and the ferry terminal. Which the text means is not chosen
@@ -157,9 +159,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     const named = (i: number) => { const w = /(\p{Lu}[\p{L}'’]*)[ \t]+$/u.exec(text.slice(Math.max(0, i - 30), i))?.[1]; return !!w && !LEADING.has(w.toLowerCase()) && !MORE_PLACING.has(w.toLowerCase()); };
     const counts = (key: string, i: number) => (!(community(key) || shortKeys.has(key)) || placed(i)) && !(theKeys.has(key) && named(i));
     const hay = ` ${words(text)} `;
-    const found: (Found & {key: string})[] = [];
+    // a place's roles are given once all its mentions are found
+    type Finding = Omit<Found, 'roles'> & {key: string, roles?: Role[]};
+    const found: Finding[] = [];
     // A mention of a place already found adds to its spans.
-    const mention = (f: Found, spans: [number, number][]) => { f.spans.push(...spans); };
+    const mention = (f: Finding, spans: [number, number][]) => { f.spans.push(...spans); };
     const taken: [number, number][] = []; // [start, end) of each mention already accounted for
     const overlaps = (a: number, b: number) => taken.some(([s, e]) => a < e && s < b);
     // An organisation's name is not a place; hide it first.
@@ -183,7 +187,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       const initials = !!before && /^\p{Lu}{2,3}$/u.test(before) && !COMPASS.test(before);
       return personWord(before) || initials || personWord(after);
     };
-    const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Found =>
+    const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Omit<Found, 'roles'> =>
       ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra, spans: [...spans], places: [p, ...where.filter((x) => x !== p)] });
     // "Kingston ferry" is the boat on the Edmonds–Kingston route, so somewhere along that
     // crossing, not the town; "Kingston ferry terminal" or "dock" is the terminal itself.
@@ -311,7 +315,8 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     }
     // In the order the text first mentions them, each with its mentions in text order.
     for (const f of found) f.spans.sort((a, b) => a[0] - b[0]);
-    return found.sort((a, b) => a.spans[0]![0] - b.spans[0]![0]).map(({ key: _, ...rest }) => rest);
+    return found.sort((a, b) => a.spans[0]![0] - b.spans[0]![0])
+      .map(({ key: _, ...rest }) => ({ ...rest, roles: rest.spans.map(([a, b]) => roleAt(text, a, b)) }));
   };
 }
 

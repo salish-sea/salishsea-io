@@ -16,7 +16,9 @@
 import { describe, expect, test } from 'vitest';
 import { loadGold } from '../scripts/gold/gold.ts';
 import { loadFinder, loadOutlines, loadRegions } from '../scripts/gold/place-lists.ts';
-import { loadStaffPoints, margins, outlines, scoreRows, summarise } from '../scripts/gold/staff-points-score.ts';
+import { byRole, loadStaffPoints, margins, outlines, scoreRows, summarise } from '../scripts/gold/staff-points-score.ts';
+import { readFileSync } from 'node:fs';
+import { roleAt } from './place-finder.ts';
 
 type Found = {name: string, kind?: string, unknown?: boolean};
 
@@ -173,30 +175,43 @@ describe('finding places in sighting text', () => {
 
 /**
  * The same finder against the points Orca Network's staff placed their reports at
- * (scripts/read-path/fixtures/staff-points/README.md): by the kind of the first place it reads,
- * how many reports, the median distance from the staff's point in km, and the share within 1 km
- * and 5 km, the first place being the first the text mentions. A water is measured to the edge of
+ * (scripts/read-path/fixtures/staff-points/README.md). A report's reading is the first place the
+ * text names where the animals were, by roleAt() (salish-i1a.3.13), or failing that the first
+ * place it names: "southbound toward Point No Point" is read as Point No Point, a destination.
+ * By the kind of that place, and again by its role: how many reports, the median distance from
+ * the staff's point in km, and the share within 1 km and 5 km (2.5 km and 5 km by role). A water is measured to the edge of
  * its region and an island to its outline (basemap 2026.11.5, salish-sea/basemap#58), anything else
  * to its listed point; an island's median was 6.3 km to its point. Observers' names in parentheses are not
  * read as places; when the set was drawn, 1,152 reports were more than 20 km off, 991 of them for that.
- * Most of the 106 left are a namesake far away (Sandy Point) or an ordinary word read as a place
- * ("Young humpback", "Current direction").
+ * Most of the 104 left are a namesake far away (Sandy Point) or an ordinary word read as a place
+ * ("Young humpback", "Current direction", "south end" as a water named South End). Three in four
+ * readings of where the animals were are within 2.5 km of the staff's point, half of destinations
+ * and a third of observers' spots. The staff read the same words, so given only a destination
+ * they likely placed the point near it, and these shares overstate how close a destination is.
  */
 const STAFF_TODAY = {
     placed: 1784,
-    farOver20Km: 106,
+    farOver20Km: 104,
     byKind: [
-        {kind: 'water', reports: 563, medianKm: 0.4, within1: 0.58, within5: 0.87},
-        {kind: 'island', reports: 393, medianKm: 1.3, within1: 0.41, within5: 0.9},
-        {kind: 'point', reports: 351, medianKm: 2, within1: 0.24, within5: 0.81},
-        {kind: 'community', reports: 120, medianKm: 2.1, within1: 0.23, within5: 0.82},
-        {kind: 'town', reports: 112, medianKm: 4, within1: 0.09, within5: 0.65},
-        {kind: 'park', reports: 77, medianKm: 1.9, within1: 0.3, within5: 0.83},
+        {kind: 'water', reports: 562, medianKm: 0.4, within1: 0.58, within5: 0.88},
+        {kind: 'island', reports: 405, medianKm: 1.3, within1: 0.4, within5: 0.9},
+        {kind: 'point', reports: 346, medianKm: 2, within1: 0.24, within5: 0.82},
+        {kind: 'community', reports: 116, medianKm: 2.1, within1: 0.25, within5: 0.81},
+        {kind: 'town', reports: 115, medianKm: 4.1, within1: 0.09, within5: 0.65},
+        {kind: 'park', reports: 73, medianKm: 1.6, within1: 0.3, within5: 0.86},
         {kind: 'village', reports: 55, medianKm: 2.8, within1: 0.13, within5: 0.67},
-        {kind: 'city', reports: 36, medianKm: 7.2, within1: 0.03, within5: 0.31},
+        {kind: 'city', reports: 37, medianKm: 6.7, within1: 0.03, within5: 0.32},
         {kind: 'ferry_terminal', reports: 32, medianKm: 1.3, within1: 0.44, within5: 0.91},
-        {kind: 'nature_reserve', reports: 28, medianKm: 2.6, within1: 0.04, within5: 0.82},
-        {kind: 'ferry route', reports: 17, medianKm: 3.8, within1: 0.06, within5: 0.65},
+        {kind: 'nature_reserve', reports: 27, medianKm: 2.8, within1: 0.04, within5: 0.81},
+        {kind: 'ferry route', reports: 16, medianKm: 4.4, within1: 0.06, within5: 0.56},
+    ],
+    byRole: [
+        {role: 'animals', reports: 977, medianKm: 1.1, within2_5: 0.74, within5: 0.86},
+        {role: 'destination', reports: 461, medianKm: 2.3, within2_5: 0.54, within5: 0.79},
+        {role: 'offset', reports: 128, medianKm: 1.9, within2_5: 0.63, within5: 0.84},
+        {role: 'origin', reports: 88, medianKm: 0.8, within2_5: 0.73, within5: 0.82},
+        {role: 'observer', reports: 69, medianKm: 3.6, within2_5: 0.36, within5: 0.71},
+        {role: 'extent', reports: 61, medianKm: 2.8, within2_5: 0.44, within5: 0.72},
     ],
 };
 
@@ -205,29 +220,33 @@ const STAFF_TODAY = {
  * scripts/gold/staff-points-score.ts): chosen so nine in ten of the even years' staff points fall
  * within it, then the share of the odd years' that do (`within`), the share within 2.5 km, the
  * margin salish-i1a.3.18 assumed (`within2_5`), and how many of the odd years' are more than 20 km
- * off, mostly misreadings. An island counts when it is measured to its outline. Nine in ten needs
- * 4.5 km for an island, 6.5 km for a water, 8.5 km for a town and 12 km for a headland; 2.5 km
- * holds 81% of islands, 72% of waters, 62% of headlands and 38% of towns.
+ * off, mostly misreadings. An island counts when it is measured to its outline, and only readings
+ * of where the animals were count (salish-i1a.3.13). Nine in ten needs 4.5 km for an island, 6 km
+ * for a water and 6.5 km for a town; 2.5 km holds 84% of islands and headlands, 79% of waters and
+ * 32% of towns (before roles were read: 81%, 62%, 72% and 38%). A headland's margin of 105.5 km is
+ * the misreadings among the even years' 102 (Prospect Point, Carlson Point): with destinations
+ * left out, more than one in ten of what is left is a misreading, so a margin chosen on so few
+ * readings measures the finder's errors more than the staff's offset.
  */
 const MARGINS_TODAY = [
-    {kind: 'water', chosenOn: 354, marginKm: 6.5, testedOn: 209, within: 0.89, within2_5: 0.72, over20: 16},
-    {kind: 'island', chosenOn: 244, marginKm: 4.5, testedOn: 138, within: 0.92, within2_5: 0.81, over20: 1},
-    {kind: 'point', chosenOn: 226, marginKm: 12, testedOn: 125, within: 0.92, within2_5: 0.62, over20: 9},
-    {kind: 'community', chosenOn: 79, marginKm: 6.5, testedOn: 41, within: 0.83, within2_5: 0.56, over20: 1},
-    {kind: 'town', chosenOn: 70, marginKm: 8.5, testedOn: 42, within: 0.93, within2_5: 0.38, over20: 0},
-    {kind: 'park', chosenOn: 51, marginKm: 7.5, testedOn: 26, within: 0.92, within2_5: 0.65, over20: 0},
-    {kind: 'village', chosenOn: 43, marginKm: 111.5, testedOn: 12, within: 1, within2_5: 0.42, over20: 0},
-    {kind: 'city', chosenOn: 26, marginKm: 11.5, testedOn: 10, within: 0.6, within2_5: 0.1, over20: 1},
-    {kind: 'ferry_terminal', chosenOn: 21, marginKm: 6.5, testedOn: 11, within: 1, within2_5: 0.82, over20: 0},
-    {kind: 'nature_reserve', chosenOn: 21, marginKm: 10.5, testedOn: 7, within: 1, within2_5: 0.71, over20: 0},
-    {kind: 'ferry route', chosenOn: 11, marginKm: 10, testedOn: 6, within: 0.83, within2_5: 0.33, over20: 1},
+    {kind: 'water', chosenOn: 198, marginKm: 6, testedOn: 111, within: 0.89, within2_5: 0.79, over20: 10},
+    {kind: 'island', chosenOn: 196, marginKm: 4.5, testedOn: 89, within: 0.91, within2_5: 0.84, over20: 1},
+    {kind: 'point', chosenOn: 102, marginKm: 105.5, testedOn: 58, within: 0.97, within2_5: 0.84, over20: 4},
+    {kind: 'town', chosenOn: 39, marginKm: 6.5, testedOn: 19, within: 0.89, within2_5: 0.32, over20: 0},
+    {kind: 'community', chosenOn: 36, marginKm: 5, testedOn: 13, within: 1, within2_5: 0.69, over20: 0},
+    {kind: 'park', chosenOn: 23, marginKm: 3.5, testedOn: 13, within: 0.77, within2_5: 0.77, over20: 0},
+    {kind: 'village', chosenOn: 18, marginKm: 283.5, testedOn: 3, within: 1, within2_5: 0.67, over20: 0},
+    {kind: 'city', chosenOn: 17, marginKm: 10, testedOn: 3, within: 0.33, within2_5: 0, over20: 1},
+    {kind: 'ferry_terminal', chosenOn: 9, marginKm: 7, testedOn: 5, within: 1, within2_5: 0.8, over20: 0},
+    {kind: 'nature_reserve', chosenOn: 8, marginKm: 5, testedOn: 2, within: 1, within2_5: 1, over20: 0},
+    {kind: 'ferry route', chosenOn: 3, marginKm: 22, testedOn: 4, within: 1, within2_5: 0.25, over20: 1},
 ];
 
 describe('placing Orca Network reports', () => {
     test('how far the places it reads are from the staff\'s points', async () => {
         const list = await loadOutlines(null);
         const scored = scoreRows(await loadFinder(), await loadRegions(), loadStaffPoints(), list ? outlines(list) : undefined);
-        expect({placed: scored.length, farOver20Km: scored.filter(s => s.km > 20).length, byKind: summarise(scored)}).toEqual(STAFF_TODAY);
+        expect({placed: scored.length, farOver20Km: scored.filter(s => s.km > 20).length, byKind: summarise(scored), byRole: byRole(scored)}).toEqual(STAFF_TODAY);
         expect(margins(scored)).toEqual(MARGINS_TODAY);
     }, 120_000);
 });
@@ -333,4 +352,39 @@ describe('where the finder says each place is mentioned', () => {
         }
         expect(bad).toEqual([]);
     }, 120_000);
+});
+
+/**
+ * The role roleAt() gives each hand-labelled mention in scripts/read-path/fixtures/place-roles/:
+ * where the animals were, where they were heading, where they came from, where the observer, a
+ * webcam or a hydrophone was, a place a direction or distance is measured from, or one end of a
+ * spread group. Mentions labelled as no place or as a place in another role (the ferry the observer
+ * rode) are left out. The rule was written from the first 200 and tested on 100 drawn after it, by
+ * the `set` of each mention; it gets 191 of 197 and 93 of 99. Each mention it gets wrong, as
+ * "row: label→rule".
+ */
+const ROLES_TODAY = {
+    'written from': {right: 191, of: 197},
+    'tested on': {right: 93, of: 99},
+    wrong: [
+        '0: observer→animals', '10: destination→animals', '11: extent→destination', '108: observer→animals', '115: animals→destination', '160: destination→animals', '226: animals→extent', '244: observer→origin', '264: animals→destination', '278: destination→animals', '286: destination→animals', '294: animals→destination',
+    ],
+};
+
+describe('the role of each place a report names', () => {
+    test('against the hand-labelled mentions', () => {
+        type Mention = {text: string, start: number, end: number, role: string, set: string};
+        const rows = JSON.parse(readFileSync(new URL('../scripts/read-path/fixtures/place-roles/mentions.json', import.meta.url), 'utf8')) as Mention[];
+        const got: Record<string, {right: number, of: number}> = {};
+        const wrong: string[] = [];
+        rows.forEach((r, i) => {
+            if (r.role === 'not_a_place' || r.role === 'other') return;
+            const role = roleAt(r.text, r.start, r.end);
+            const set = got[r.set] ??= {right: 0, of: 0};
+            set.of++;
+            if (role === r.role) set.right++;
+            else wrong.push(`${i}: ${r.role}→${role}`);
+        });
+        expect({...got, wrong}).toEqual(ROLES_TODAY);
+    });
 });
