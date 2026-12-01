@@ -80,5 +80,17 @@ export async function loadPlaces(fetchImpl = fetch) {
   const style = JSON.parse(readFileSync(new URL('../../src/basemap-style.json', import.meta.url), 'utf8'));
   const parksUrl = style.metadata?.['salishsea:places']?.parks;
   const parks = parksUrl ? readParks(await get(parksUrl)) : [];
-  return placeFinder([...lists.flatMap(readPlaces), ...readCommunities(), ...parks], readAbbreviations(), readFerryRoutes());
+  const find = placeFinder([...lists.flatMap(readPlaces), ...readCommunities(), ...parks], readAbbreviations(), readFerryRoutes());
+  return (text) => asBefore(find(text));
+}
+
+/**
+ * The finder's places with the fields the demo has always stored: known names first, then
+ * unknown ones, without where they are in the text or the other places of their name. Known names
+ * used to come in the order the finder happened to find them and now come in text order, so where
+ * a row names two known places, a server started with this code reads that row as changed and
+ * clears the marks on it (rereadAll in store.mjs).
+ */
+export function asBefore(found) {
+  return found.sort((a, b) => !!a.unknown - !!b.unknown).map(({ spans, places, ...rest }) => rest);
 }

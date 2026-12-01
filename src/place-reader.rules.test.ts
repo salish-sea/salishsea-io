@@ -26,7 +26,7 @@ describe('placeFinder', () => {
         const find = placeFinder([place('Richmond', 'city'), place('Alki Point', 'point'), place('Elliott Bay', 'water')]);
         const names = (t: string) => find(t).map(p => p.name + (p.unknown ? '?' : ''));
         expect(names('12:20, BCY0141 Falcon is feeding around Richmond Beach')).toEqual(['Richmond Beach?']);
-        expect(names('Off Alki Point heading to Elliott Bay')).toEqual(['Elliott Bay', 'Alki Point']);
+        expect(names('Off Alki Point heading to Elliott Bay')).toEqual(['Alki Point', 'Elliott Bay']);
         expect(names('Seen from Richmond, heading north')).toEqual(['Richmond']);
         expect(names('Viewing from Boston harbor 9:19 heading north')).toEqual(['Boston harbor?']);
         expect(names('just north of Richmond ferry')).toEqual(['Richmond']);
@@ -102,12 +102,24 @@ describe('placeFinder', () => {
         expect(found('heading off Alki')).toEqual([]);
     });
 
+    test('places come in the order the text first mentions them, each with where it is mentioned', () => {
+        const place = at(-123.1, 49.2);
+        const find = placeFinder([place('Richmond', 'city'), place('Alki Point', 'point'), place('Stuart Island', 'island'), at(-125, 50)('Stuart Island', 'island')],
+            [{abbreviation: 'AP', place: 'Alki Point', terminal: false}]);
+        const text = 'Off Richmond Beach, then AP, then Stuart Island and back to Alki Point';
+        const got = find(text);
+        expect(got.map(p => [p.name, p.spans.map(([a, b]) => text.slice(a, b))])).toEqual([
+            ['Richmond Beach', ['Richmond Beach']], ['Alki Point', ['AP', 'Alki Point']], ['Stuart Island', ['Stuart Island']]]);
+        // every listed place of a name, not only the first
+        expect(got[2]!.places!.map(p => p.lon)).toEqual([-123.1, -125]);
+    });
+
     test('a mention elsewhere in the text, and names across a full stop, are each their own', () => {
         const place = at(-123.1, 49.2);
         const find = placeFinder([place('Richmond', 'city'), place('Alki Point', 'point')]);
         const names = (t: string) => find(t).map(p => p.name + (p.unknown ? '?' : ''));
-        expect(names('Richmond Beach; later seen from Richmond')).toEqual(['Richmond', 'Richmond Beach?']);
-        expect(names('Richmond Beach. Alki Point.')).toEqual(['Alki Point', 'Richmond Beach?']);
+        expect(names('Richmond Beach; later seen from Richmond')).toEqual(['Richmond Beach?', 'Richmond']);
+        expect(names('Richmond Beach. Alki Point.')).toEqual(['Richmond Beach?', 'Alki Point']);
     });
 
     test('confirmed abbreviations, and no name across a line break', () => {

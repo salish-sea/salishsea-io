@@ -169,26 +169,27 @@ describe('finding places in sighting text', () => {
  * The same finder against the points Orca Network's staff placed their reports at
  * (scripts/read-path/fixtures/staff-points/README.md): by the kind of the first place it reads,
  * how many reports, the median distance from the staff's point in km, and the share within 1 km
- * and 5 km. A water is measured to its outline's edge, anything else to its listed point. Of the
- * 1,152 reports more than 20 km off, 991 are an observer's name in the credits read as a place
+ * and 5 km, the first place being the first the text mentions. A water is measured to its
+ * outline's edge, anything else to its listed point. Of the 1,159 reports more than 20 km off, most
+ * are an observer's name in the credits read as a place
  * (Smith Island, John Passage); most of the rest are a namesake far away (Sandy Point) or an
  * ordinary word read as a place ("Young humpback", "Current direction").
  */
 const STAFF_TODAY = {
     placed: 2822,
-    farOver20Km: 1152,
+    farOver20Km: 1159,
     byKind: [
-        {kind: 'island', reports: 1025, medianKm: 62.9, within1: 0.01, within5: 0.11},
-        {kind: 'water', reports: 754, medianKm: 1.9, within1: 0.44, within5: 0.64},
-        {kind: 'point', reports: 353, medianKm: 2, within1: 0.23, within5: 0.81},
-        {kind: 'ferry_terminal', reports: 151, medianKm: 4.5, within1: 0.14, within5: 0.53},
-        {kind: 'town', reports: 140, medianKm: 7.4, within1: 0.06, within5: 0.35},
-        {kind: 'community', reports: 113, medianKm: 2.3, within1: 0.25, within5: 0.81},
-        {kind: 'park', reports: 102, medianKm: 2.8, within1: 0.24, within5: 0.75},
-        {kind: 'village', reports: 66, medianKm: 20.7, within1: 0.09, within5: 0.35},
-        {kind: 'city', reports: 46, medianKm: 11.1, within1: 0.02, within5: 0.2},
-        {kind: 'nature_reserve', reports: 37, medianKm: 2.4, within1: 0.03, within5: 0.86},
-        {kind: 'ferry route', reports: 35, medianKm: 3.4, within1: 0.17, within5: 0.71},
+        {kind: 'island', reports: 1028, medianKm: 62.5, within1: 0.01, within5: 0.12},
+        {kind: 'water', reports: 757, medianKm: 1.9, within1: 0.43, within5: 0.63},
+        {kind: 'point', reports: 342, medianKm: 1.9, within1: 0.24, within5: 0.81},
+        {kind: 'ferry_terminal', reports: 160, medianKm: 4.5, within1: 0.13, within5: 0.53},
+        {kind: 'town', reports: 154, medianKm: 8, within1: 0.05, within5: 0.31},
+        {kind: 'community', reports: 120, medianKm: 2.1, within1: 0.23, within5: 0.82},
+        {kind: 'park', reports: 93, medianKm: 2.5, within1: 0.25, within5: 0.74},
+        {kind: 'village', reports: 67, medianKm: 20.6, within1: 0.09, within5: 0.34},
+        {kind: 'city', reports: 56, medianKm: 10.1, within1: 0.02, within5: 0.2},
+        {kind: 'nature_reserve', reports: 28, medianKm: 2.6, within1: 0.04, within5: 0.82},
+        {kind: 'ferry route', reports: 17, medianKm: 3.8, within1: 0.06, within5: 0.65},
     ],
 };
 

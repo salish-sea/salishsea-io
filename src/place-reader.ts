@@ -40,6 +40,14 @@ export type Found = {
     /** How the text spelled a name it read as a listed one ("Elliot Bay"). */
     written?: string,
     unknown?: true,
+    /** Where the text mentions it, as [start, end) offsets, in text order. */
+    spans: [number, number][],
+    /**
+     * Every listed place of the name, the first of which gives `kind`, `lon` and `lat`: two Stuart
+     * Islands, or Orcas Island the island and the ferry terminal. Which the text means is not chosen
+     * here (salish-i1a.3.6).
+     */
+    places?: readonly FinderPlace[],
 };
 
 // Words a sighting uses for something else: "Orcas" is the whales far more often than Orcas Island.
@@ -127,12 +135,15 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     const counts = (key: string, i: number) => !(community(key) || shortKeys.has(key)) || placed(i);
     const hay = ` ${words(text)} `;
     const found: (Found & {key: string})[] = [];
+    // A mention of a place already found adds to its spans.
+    const mention = (f: Found, spans: [number, number][]) => { f.spans.push(...spans); };
     const taken: [number, number][] = []; // [start, end) of each mention already accounted for
     const overlaps = (a: number, b: number) => taken.some(([s, e]) => a < e && s < b);
     // An organisation's name is not a place; hide it first.
     for (const o of ORGANISATIONS)
       for (const m of text.matchAll(new RegExp(`(?<![\\p{L}])${escape(o)}(?![\\p{L}])`, 'giu'))) taken.push(span(m));
-    const known = (p: FinderPlace, where: readonly FinderPlace[], extra: Partial<Found> = {}): Found => ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra });
+    const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Found =>
+      ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra, spans: [...spans], places: where });
     // "Kingston ferry" is the boat on the Edmonds–Kingston route, so somewhere along that
     // crossing, not the town; "Kingston ferry terminal" or "dock" is the terminal itself.
     for (const f of routes) {
@@ -140,10 +151,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       const spans = [...text.matchAll(re)].map(span).filter(([a, b]) => !overlaps(a, b));
       if (!spans.length) continue;
       taken.push(...spans); // every mention, even of a route already found by its other terminal
-      if (found.some((x) => x.route === f.route)) continue;
+      const had = found.find((x) => x.route === f.route);
+      if (had) { mention(had, spans); continue; }
       const lon = f.ends.reduce((a, e) => a + e.lon, 0) / f.ends.length, lat = f.ends.reduce((a, e) => a + e.lat, 0) / f.ends.length;
       found.push({ key: `route:${f.route}`, name: `${f.route} ferry`, kind: 'ferry route', route: f.route, line: f.ends.map((e): [number, number] => [e.lon, e.lat]),
-        lon, lat, href: placeHref({ lon, lat, zoom: 11 }), alike: 1 });
+        lon, lat, href: placeHref({ lon, lat, zoom: 11 }), alike: 1, spans: [...spans] });
     }
     // "Kingston Ferry Terminal" or "dock": the terminal, before it can look like an unknown name.
     for (const t of places.filter((p) => p.kind === 'ferry_terminal')) {
@@ -152,7 +164,9 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       if (!spans.length) continue;
       taken.push(...spans);
       const key = words(t.name);
-      if (!found.some((x) => x.key === key)) found.push({ key, ...known(t, byName.get(key) ?? [t]) });
+      const had = found.find((x) => x.key === key);
+      if (had) mention(had, spans);
+      else found.push({ key, ...known(t, byName.get(key) ?? [t], spans) });
     }
     // A confirmed abbreviation, in capitals as written: "PNP" for Point No Point.
     // A code in capitals must be written so ("LPZ"); one with lower case is a phrase, in any case ("the hook").
@@ -166,7 +180,9 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
         .map(span).filter(([a, b]) => !overlaps(a, b));
       if (!spans.length) continue;
       taken.push(...spans);
-      if (!found.some((x) => x.key === words(place) && x.kind === p.kind)) found.push({ key: words(place), ...known(p, where!, { abbreviation }) });
+      const had = found.find((x) => x.key === words(place) && x.kind === p.kind);
+      if (had) mention(had, spans);
+      else found.push({ key: words(place), ...known(p, where!, spans, { abbreviation }) });
     }
     // A name the text gives that ends in a word for a kind of place ("Richmond Beach") but
     // that the gazetteers lack is shown as unknown, not as a shorter name inside it ("Richmond").
@@ -199,9 +215,12 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       }
       if (reading === 'listed') continue;
       if (reading) {
-        taken.push([reading.at, m.index + m[0].length]);
+        const at: [number, number] = [reading.at, m.index + m[0].length];
+        taken.push(at);
         const k = words(reading.alike.name);
-        if (!found.some((f) => f.key === k)) found.push({ key: k, ...known(reading.alike, byName.get(k) ?? [reading.alike], { written: reading.written }) });
+        const had = found.find((f) => f.key === k);
+        if (had) mention(had, [at]);
+        else found.push({ key: k, ...known(reading.alike, byName.get(k) ?? [reading.alike], [at], { written: reading.written }) });
         continue;
       }
       // A capitalised word before an unknown name is often the start of a sentence: "Off Richmond Beach".
@@ -209,9 +228,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       while (name.length > 2 && LEADING.has(name[0]!.toLowerCase())) dropped += name.shift()!.length + 1;
       const written = name.join(' ');
       const key = words(written);
-      taken.push([m.index + dropped, m.index + m[0].length]);
-      if (found.some((f) => f.key === key)) continue;
-      found.push({ key, name: written, unknown: true });
+      const at: [number, number] = [m.index + dropped, m.index + m[0].length];
+      taken.push(at);
+      const had = found.find((f) => f.key === key);
+      if (had) mention(had, [at]);
+      else found.push({ key, name: written, unknown: true, spans: [at] });
     }
     for (const key of keys) {
       if (!hay.includes(` ${key} `)) continue;
@@ -230,12 +251,13 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       const where = byName.get(key)!;
       // A name shown as unknown where it wasn't placed is known once a later mention places it.
       const had = found.findIndex((f) => f.key === key);
-      if (had >= 0 && found[had]!.unknown) found[had] = { key, ...known(where[0]!, where) };
-      if (had >= 0) continue;
-      found.push({ key, ...known(where[0]!, where) });
+      if (had >= 0 && found[had]!.unknown) found[had] = { key, ...known(where[0]!, where, [...found[had]!.spans, ...spans]) };
+      else if (had >= 0) mention(found[had]!, spans);
+      else found.push({ key, ...known(where[0]!, where, spans) });
     }
-    // Known names first, in the order found; unknown ones after.
-    return found.sort((a, b) => Number(!!a.unknown) - Number(!!b.unknown)).map(({ key: _, ...rest }) => rest);
+    // In the order the text first mentions them, each with its mentions in text order.
+    for (const f of found) f.spans.sort((a, b) => a[0] - b[0]);
+    return found.sort((a, b) => a.spans[0]![0] - b.spans[0]![0]).map(({ key: _, ...rest }) => rest);
   };
 }
 
