@@ -75,7 +75,10 @@ redirect_pid=$!
 # pause when it exits, and not in the `wait -n` below or the maintenance one: a fault in
 # preview code must cost a link its preview, never the site, and Caddy serves the static
 # page while it is down. Started before the maintenance branch so that it runs in that mode
-# too; there the write API is down, which it takes to mean "no such sighting".
+# too; there the write API is down, which it takes to mean "no such sighting". The heap
+# limit is above what normal traffic uses (measured: a 2 MB day file, 1500 requests) and
+# keeps a runaway to a restart by this loop, since the machine's memory is shared with the
+# build (decision 091).
 (
     # this script runs with -e, which would end the loop at the handler's first exit
     set +e
@@ -83,7 +86,7 @@ redirect_pid=$!
     stopping='' node_pid=''
     trap 'stopping=1; [ -z "$node_pid" ] || kill -TERM "$node_pid"' TERM
     while [ -z "$stopping" ]; do
-        node scripts/read-path/preview.ts /app/dist/index.html "$READ_PATH_EXPORT_DIR" 8083 8082 &
+        node --max-old-space-size=96 scripts/read-path/preview.ts /app/dist/index.html "$READ_PATH_EXPORT_DIR" 8083 8082 &
         node_pid=$!
         # A signal before there was a pid to pass it to ran the trap with nothing to kill.
         [ -z "$stopping" ] || kill -TERM "$node_pid"
