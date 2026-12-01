@@ -302,7 +302,13 @@ describe('which bout is at which end of a track (decision 126)', () => {
 });
 
 // The cases the preview card's drawing runs too (infra/lib/card-renderer/caption.test.ts).
-import cases from '../test/track-drawing.json' with { type: 'json' };
+import shared from '../test/track-drawing.json' with { type: 'json' };
+
+type SharedCase = {
+  name: string; line: number[][] | null; ties: number[][][]; head: string; headAt?: number[];
+  reports: {id: string, at: number, until?: number, lon: number, lat: number, area_m?: number, leg?: number[][], tie?: number[][], tie_start?: number[][]}[];
+};
+const cases = shared as unknown as {cases: SharedCase[]};
 
 describe('the shared drawing cases (test/track-drawing.json)', () => {
   for (const c of cases.cases) {
