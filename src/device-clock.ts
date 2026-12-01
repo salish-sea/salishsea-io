@@ -4,7 +4,7 @@ import { OBSERVATION_TIME_ZONE, observedZoneName } from './constants.ts';
 /**
  * The sighting form's time field is read on the clock of the person's device, which is
  * Washington's clock for most people and, in winter, an hour ahead of it for someone on
- * British Columbia's year-round clock (decision 126). The site's days are Washington's, so
+ * British Columbia's year-round clock (decision 127). The site's days are Washington's, so
  * the form has no date field: the time typed is a time on the day the site has selected.
  */
 

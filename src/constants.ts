@@ -40,7 +40,7 @@ export function observedClockBare(instant: string): string {
   return inObservationZone(instant).toPlainTime().toString({smallestUnit: 'minute', roundingMode: 'halfCeil'});
 }
 
-/** An instant's time on Washington's clock to the minute, as a card shows it, naming the clock: "14:05 PST" (decision 126). */
+/** An instant's time on Washington's clock to the minute, as a card shows it, naming the clock: "14:05 PST" (decision 127). */
 export function observedClock(instant: string): string {
   return `${observedClockBare(instant)} ${observedZoneName(instant)}`;
 }

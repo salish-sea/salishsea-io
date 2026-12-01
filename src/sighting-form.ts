@@ -247,7 +247,7 @@ export default class SightingForm extends LitElement {
       font-weight: 400;
       margin-top: 0.25rem;
     }
-    /* Which clock the time is read on (decision 126): a plain note like a hint, with the time's own mono size. */
+    /* Which clock the time is read on (decision 127): a plain note like a hint, with the time's own mono size. */
     .clock-note {
       color: var(--color-text-muted);
       font-size: var(--fs-caption);
@@ -418,7 +418,7 @@ export default class SightingForm extends LitElement {
             if (str.length === 0)
               return;
             try {
-              // The time is read on the device's clock, within the selected Washington day (decision 126).
+              // The time is read on the device's clock, within the selected Washington day (decision 127).
               const observedAt = momentOnDeviceClock(this.date, str, undefined, this.savedInstant ? Temporal.Instant.from(this.savedInstant) : null);
               if (!observedAt)
                 return "That time doesn't occur on the selected day";

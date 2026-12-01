@@ -1,4 +1,4 @@
-# 126 — Days and times are on Washington's clock, every time says so, and the form reads the device's clock
+# 127 — Days and times are on Washington's clock, every time says so, and the form reads the device's clock
 
 **Status:** accepted · **Decided:** 2026-12-01, by Peter · **Work:** bd `salish-vzsl` · **Relates:** [086](086-what-we-know-now-is-a-file-to-poll.md) (how late reports reach us), [063](063-segments-join-by-space-and-time-and-never-across-ecotypes.md) (the join rule, which reads times)
 

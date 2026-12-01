@@ -460,7 +460,7 @@ export const handler = async (event: any): Promise<any> => {
     const date = new Intl.DateTimeFormat('en-US', {
       month: 'long', day: 'numeric', year: 'numeric', timeZone: PACIFIC,
     }).format(observedAt);
-    // Every time names Washington's clock, "6:38 PM PST" (decision 126); a range names it once, after its end.
+    // Every time names Washington's clock, "6:38 PM PST" (decision 127); a range names it once, after its end.
     const clockOf = (at: Date, zone: boolean) => new Intl.DateTimeFormat('en-US', {
       hour: 'numeric', minute: '2-digit', timeZone: PACIFIC, ...(zone ? { timeZoneName: 'short' as const } : {}),
     }).format(at);

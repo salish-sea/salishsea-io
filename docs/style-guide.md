@@ -11,7 +11,7 @@ Not yet covered: icons other than the link mark, and motion. Until they are, mat
 3. Every size is a step of the scale. Never write a size in a component.
 4. A list of records is set one step smaller than prose.
 5. Text at 12px is Regular, except text meant to be passed over, which is Light in a darker grey.
-6. Values a machine produced (times, coordinates) are Noto Sans Mono at `--fs-mono`. Counts and estimates are not. A time of day names its clock, "14:05 PST" (Washington's, `PST` or `PDT`, [decision 126](decisions/126-days-and-times-are-on-washingtons-clock-and-say-so.md)), and a range names it once, after its end. Where a name on each of a row of times would be noise, as on a timeline's axis, the element names it once.
+6. Values a machine produced (times, coordinates) are Noto Sans Mono at `--fs-mono`. Counts and estimates are not. A time of day names its clock, "14:05 PST" (Washington's, `PST` or `PDT`, [decision 127](decisions/126-days-and-times-are-on-washingtons-clock-and-say-so.md)), and a range names it once, after its end. Where a name on each of a row of times would be noise, as on a timeline's axis, the element names it once.
 7. Headings are in sentence case. Capitals only for a kicker, the label above a page's title.
 8. A link in running text is underlined, or, if it leaves the site, ends in the "open in new" mark instead. A link that stands on its own is neither. A link that leaves the site opens a new tab.
 9. A component names a colour's role (`var(--color-text-muted)`), never its value. Only a colour that encodes data says its value, and says why.

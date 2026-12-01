@@ -171,7 +171,7 @@ export function latLonInBoundsValidator(value: string) {
 /** What the form knows besides its fields: which sighting, which day, its points, and its photos. */
 export type SightingContext = {
   id: string;
-  /** The day being shown, 'YYYY-MM-DD'; the time field is a time on it, on the device's clock (decision 126). */
+  /** The day being shown, 'YYYY-MM-DD'; the time field is a time on it, on the device's clock (decision 127). */
   date: string;
   observer: LonLat | null;
   subject: LonLat | null;
