@@ -9,6 +9,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { waterRegions, type RegionList, type WaterRegions } from '../read-path/water-regions.ts';
 import { loadFinderLists } from '../read-path/finder-lists.ts';
 import { placeFinder, type Found } from '../../src/place-finder.ts';
+import type { OutlineList } from './staff-points-score.ts';
 
 const CACHE = new URL('../../node_modules/.cache/place-lists/', import.meta.url);
 
@@ -40,4 +41,20 @@ export async function loadRegions(): Promise<WaterRegions> {
     const res = await cachedFetch(style.metadata['salishsea:places'].regions);
     if (!res.ok) throw new Error(`water regions: ${res.status}`);
     return waterRegions(await res.json() as RegionList);
+}
+
+/**
+ * The outlines of islands and other places (salish-sea/basemap#58): from a local file named by
+ * PLACE_OUTLINES, to score one before it is published, or else from the style once it names one
+ * (`salishsea:places`.outlines); null when there is neither.
+ */
+export async function loadOutlines(): Promise<OutlineList | null> {
+    const path = process.env.PLACE_OUTLINES;
+    if (path) return JSON.parse(readFileSync(path, 'utf8')) as OutlineList;
+    const style = JSON.parse(readFileSync(new URL('../../src/basemap-style.json', import.meta.url), 'utf8'));
+    const url: string | undefined = style.metadata?.['salishsea:places']?.outlines;
+    if (!url) return null;
+    const res = await cachedFetch(url);
+    if (!res.ok) throw new Error(`outlines: ${res.status}`);
+    return await res.json() as OutlineList;
 }
