@@ -27,6 +27,30 @@
 	}
 }
 
+# The static map page, answering 200 whatever went wrong on the way to it: what a link to
+# the map gets when the preview handler (below) can't answer. The Brotli copy the build
+# writes beside it, else gzip, else the file as is.
+(map-page) {
+	# The static page as a whole, whatever the request asks: a conditional or range request
+	# matching the file would make file_server send no body or a part, and `status 200`
+	# would pass that off as the page (it was an empty 200 for If-None-Match). The visitor
+	# or CloudFront that sent the validator holds the handler's page, not this one.
+	request_header -If-None-Match
+	request_header -If-Modified-Since
+	request_header -Range
+	request_header -If-Range
+	header Cache-Control "no-cache"
+	# A sighting link is not for search engines (decision 129), outage or not.
+	@sightingLink expression `{query.o} != ''`
+	header @sightingLink X-Robots-Tag "noindex"
+	root * /app/dist
+	rewrite * /index.html
+	file_server {
+		precompressed br
+		status 200
+	}
+}
+
 :8080 {
 	encode zstd gzip
 
@@ -210,6 +234,30 @@
 		}
 	}
 
+	# A link to the map that names a sighting (?o=) or a day (?d=): the preview handler
+	# (scripts/read-path/preview.ts, decision 129) answers with the map page carrying that
+	# sighting's or day's link-preview tags. Anything else reaches the static page below, and
+	# a plain / never touches the handler. The page is the fallback, with status 200, in
+	# every way the handler can fail: it answers an error (handle_response), or isn't
+	# running or is too slow (the 502 or 504 Caddy raises, caught by handle_errors at the
+	# end of this block). The handler compresses its own answer, so `compression off`
+	# keeps Go's transport from adding an Accept-Encoding of its own, and `encode` leaves a
+	# response that already has a Content-Encoding alone.
+	@mapPreview expression `method('GET', 'HEAD') && path('/', '/index.html') && ({query.o} != '' || {query.d} != '')`
+	handle @mapPreview {
+		reverse_proxy 127.0.0.1:8083 {
+			transport http {
+				compression off
+				dial_timeout 500ms
+				response_header_timeout 2s
+			}
+			@previewFailed status 4xx 5xx
+			handle_response @previewFailed {
+				import map-page
+			}
+		}
+	}
+
 	handle {
 		root * /app/dist
 
@@ -244,6 +292,16 @@
 		# precompress-brotli); `encode` above still gzips for a browser without Brotli.
 		file_server {
 			precompressed br
+		}
+	}
+
+	# The preview handler not running, or not answering in time, is a 502 or 504 raised
+	# here, not a response from it: a link to the map still gets the map page.
+	handle_errors {
+		encode zstd gzip
+		@mapPreviewError expression `method('GET', 'HEAD') && path('/', '/index.html') && ({query.o} != '' || {query.d} != '')`
+		handle @mapPreviewError {
+			import map-page
 		}
 	}
 }
