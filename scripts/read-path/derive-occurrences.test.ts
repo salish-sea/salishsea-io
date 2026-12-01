@@ -627,12 +627,28 @@ describe('the derivations over the fixture', () => {
                     .map(([id, metres, protocol, remarks]) => [String(id).replace(/^maplify:\w+:/, ''), [metres === null ? null : Number(metres), protocol, remarks]])));
             const ours = "coordinateUncertaintyInMeters is SalishSea.io's estimate, not a value the reporter or Maplify stated: the radius we expect to hold the animals nine times in ten, ";
             const protocol = "The position is as the reporter or the reporting organization's staff gave it, and was not measured to the animals.";
+            const placedProtocol = "The position was placed by SalishSea.io, about 900 m seaward of the point the reporter gave. Neither was measured to the animals.";
             expect(archive['91001']).toEqual([1500, protocol, ours + "for a point Orca Network's staff placed."]);
             expect(archive['91003']![0]).toBe(1500);
-            expect(archive['91004']).toEqual([6000, protocol, ours + "for a point from a reporter's phone on or near the shore, which is likely the observer's position."]);
+            expect(archive['91004']).toEqual([3000, placedProtocol, ours + "for the position given here, which is about 900 m seaward of a point from a reporter's phone on or near the shore. That point is likely the observer's position, and is in verbatimLatitude and verbatimLongitude."]);
             expect(archive['91006']).toEqual([1500, protocol, ours + "for a point from a reporter's phone well out on the water."]);
             expect(archive['91007']).toEqual([6000, protocol, ours + "for a point from a reporter's phone whose distance from the shore we could not tell."]);
-            expect(archive['91008']).toEqual([6000, protocol, ours + 'for a report that names no collection, so we treat its point as we do one from a reporter\'s phone.']);
+            expect(archive['91008']).toEqual([3000, placedProtocol, ours + "for the position given here, which is about 900 m seaward of the point of a report that names no collection. We treat that point as we do one from a reporter's phone: on or near the shore, it is likely the observer's position, and it is in verbatimLatitude and verbatimLongitude."]);
+            expect(archive['91009']).toEqual([1500, protocol, ours + 'for a report that names no collection, so we treat its point as we do one from a reporter\'s phone.']);
+            // The archive's position is the placed one where the occurrences step placed the animals, with the reported
+            // point kept as text in the verbatim columns; every other record has the reported point and no verbatim
+            const positions2 = await withDwc(snapshot, mirrors, async conn => Object.fromEntries(
+                (await conn.runAndReadAll(`SELECT "occurrenceID", "decimalLatitude", "decimalLongitude", "verbatimLatitude", "verbatimLongitude"
+                    FROM archive.dwc.occurrences WHERE "occurrenceID" LIKE 'maplify:%:910%' ORDER BY 1`)).getRows()
+                    .map(([id, lat, lon, vlat, vlon]) => [String(id).replace(/^maplify:\w+:/, ''), [Number(lat), Number(lon), vlat, vlon]])));
+            for (const id of ['91004', '91005', '91008']) {
+                expect(positions2[id]![2]).toBe('48.45');
+                expect(positions2[id]![3]).toBe(id === '91005' ? '-122.924' : '-122.914');
+                expect(positions2[id]![1] as number).toBeLessThan(-122.916); // west, out to sea: the land is to the east here
+                expect(Math.abs((positions2[id]![0] as number) - 48.45)).toBeLessThan(0.01);
+            }
+            for (const id of ['91001', '91006', '91007', '91009']) expect(positions2[id]!.slice(2), id).toEqual([null, null]);
+            expect(positions2['91006']!.slice(0, 2)).toEqual([48.45, -123.2]);
             // every Maplify record states a value and says which case applied, or neither
             const mismatched = await withDwc(snapshot, mirrors, async conn => (await conn.runAndReadAll(`
                 SELECT "occurrenceID" FROM archive.dwc.occurrences WHERE "occurrenceID" LIKE 'maplify:%'

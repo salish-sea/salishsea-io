@@ -80,6 +80,9 @@ export const OCCURRENCE_FIELDS = [
     // the uncertainty SalishSea.io states for Maplify records, and what it means (decision 124)
     { name: 'georeferenceProtocol',  termUri: 'http://rs.tdwg.org/dwc/terms/georeferenceProtocol' },  // 28 APPENDED
     { name: 'georeferenceRemarks',   termUri: 'http://rs.tdwg.org/dwc/terms/georeferenceRemarks' },   // 29 APPENDED
+    // the point a reporter gave, where the position above is placed seaward of it (decision 124, salish-quqf.12)
+    { name: 'verbatimLatitude',      termUri: 'http://rs.tdwg.org/dwc/terms/verbatimLatitude' },      // 30 APPENDED
+    { name: 'verbatimLongitude',     termUri: 'http://rs.tdwg.org/dwc/terms/verbatimLongitude' },     // 31 APPENDED
 ] as const satisfies readonly OccurrenceField[];
 
 /**
