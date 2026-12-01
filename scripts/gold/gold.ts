@@ -33,12 +33,25 @@ export type GoldRow = {
     places: string[];
     identifier_named: boolean;
     later_edit: boolean;
+    known_by: 'heard' | 'seen-and-heard' | 'not-heard';
+    hydrophones: string[];
+    own_position: boolean;
     notes: string | null;
 };
 
 export const GOLD_PATH = new URL('../read-path/fixtures/gold/sighting-text.json', import.meta.url);
 
+/**
+ * The rows labelled for everything the readers are scored on. The "hard: mentions hearing or
+ * a hydrophone" rows carry only `known_by`, `hydrophones` and `own_position` so far, so the
+ * readers, the scorer and the place and behaviour tests do not see them.
+ */
 export function loadGold(): GoldRow[] {
+    return loadAllGold().filter(row => row.codes_present !== undefined);
+}
+
+/** Every row in the fixture, including those labelled only for how the animals were known. */
+export function loadAllGold(): GoldRow[] {
     return JSON.parse(readFileSync(GOLD_PATH, 'utf8'));
 }
 

@@ -1,12 +1,12 @@
 # The gold set for reading sighting text
 
-[`sighting-text.json`](sighting-text.json) holds 202 Maplify reports with what each one says, read by hand (decision [102](../../../../docs/decisions/102-reading-sighting-text-is-measured-against-a-gold-set.md)). It is the measure for any change to how the site reads free text: the reader in [`src/sighting-text.ts`](../../../../src/sighting-text.ts), which the build and the browser share (decision [105](../../../../docs/decisions/105-the-build-and-the-browser-read-sighting-text-with-one-reader.md)), or a model's reading later. [`src/sighting-text.test.ts`](../../../../src/sighting-text.test.ts) runs the reader over every row and records which rows it gets wrong today, field by field.
+[`sighting-text.json`](sighting-text.json) holds 353 Maplify reports with what each one says, read by hand (decision [102](../../../../docs/decisions/102-reading-sighting-text-is-measured-against-a-gold-set.md)). It is the measure for any change to how the site reads free text: the reader in [`src/sighting-text.ts`](../../../../src/sighting-text.ts), which the build and the browser share (decision [105](../../../../docs/decisions/105-the-build-and-the-browser-read-sighting-text-with-one-reader.md)), or a model's reading later. [`src/sighting-text.test.ts`](../../../../src/sighting-text.test.ts) runs the reader over every row and records which rows it gets wrong today, field by field.
 
 The labels are the truth here, not the reader's output. A row's labels change only when someone rereads the text and disagrees. The lists in the test change whenever the reader does, as a reviewed edit.
 
 ## How the rows were drawn
 
-From the Maplify mirror on 2026-10-31: every report received in the year to 2026-10-30 with a non-empty comment, from any source but the two the ingest excludes (`rwsas`, `wras`), 5,123 reports, 2,656 of them killer whales. Seven strata, each a seeded uniform draw (seed 20261031), without replacement across strata:
+From the Maplify mirror on 2026-10-31: every report received in the year to 2026-10-30 with a non-empty comment, from any source but the two the ingest excludes (`rwsas`, `wras`), 5,123 reports, 2,656 of them killer whales. Seven strata, each a seeded uniform draw (seed 20261031), without replacement across strata, make up the first 202 rows. An eighth stratum, drawn on 2026-12-01 and described below the table, adds 151:
 
 | stratum | rows | drawn from |
 |---|---|---|
@@ -19,8 +19,24 @@ From the Maplify mirror on 2026-10-31: every report received in the year to 2026
 | hard: abbreviated direction | 5 | reports with `NB`, `SB`, `EB`, `WB` or `N bound` |
 | filter miss | 12 | rows a hard stratum's filter matched by accident, moved here so they don't count for the pattern: five drawn for a catalogue nickname where the filter matched a common word, two drawn for a code without its letter where it matched ", 10 orcas" and a date, and five drawn for a change of direction where it matched *now* or *earlier* in a report that changes none |
 | found in production | 2 | added after the draw, as *Improving the reader* in [`scripts/gold/README.md`](../../../gold/README.md) says: reports the reader was found to misread on the site, labelled the same way. They count toward no estimate. Rows 201 and 202 write "J Pod" with a capital (`salish-vb56`) |
+| hard: mentions hearing or a hydrophone | 151 | reports whose comment mentions listening, drawn on 2026-12-01 as described below |
 
 Every comment is public Maplify data as the mirror holds it, reporter names included, as the twin fixture's Maplify rows are.
+
+### The stratum "hard: mentions hearing or a hydrophone"
+
+Rows 203 to 353, drawn from the same mirror on 2026-12-01 with a filter made looser than any rule on purpose, so that a rule is scored on reports it was not written to find. A report matched when its comment contained, in any case, any of: *hydrophone*, *hydro*, *audible*, *heard*, *hear*, *hearing*, *listening*, *listen*, *calls*, *calling*, *vocal*, *vocals*, *vocalizing*, *vocalising*, *clicks*, *whistles*, *echolocation*, *acoustic*, *livestream*, *OrcaHello*, *sound of*, *sounds like*, *on the mic*, *speaker*. The words match inside longer words (*hear* in *heart*, *calls* in *recalls*, a surname), as the filter was meant to. Reports from `rwsas` and `wras`, and those with an empty comment, were left out, as in the first draw.
+
+| part | rows | matched by the filter | already in the set | drawn |
+|---|---|---|---|---|
+| received 2025-12-01 to 2026-11-30 | 203 to 293 | 93 | 2 (rows 53 and 79) | all 91 left, in the order of their Maplify id |
+| received before 2025-12-01, any year (2016 to 2025) | 294 to 353 | 498 | 0 | 60 of the 498, a seeded uniform draw (seed 20261201), in the order of their Maplify id |
+
+The 60 were drawn by sorting the 498 by Maplify id, shuffling with a Fisher-Yates shuffle driven by the mulberry32 generator seeded with 20261201, and taking the first 60. The 591 reports matched in all. Matching on 2026-12-01, the mirror held reports up to 2026-11-30.
+
+These 151 rows carry only the text columns and the three labels `known_by`, `hydrophones` and `own_position`. The other labels (codes, direction, counts and the rest) are not written for them, so [`loadGold`](../../../gold/gold.ts) leaves them out and the reader's scores, the place finder's test and the behaviour test are unchanged. `loadAllGold` returns every row. They are not in Peter's Google Sheet.
+
+**These labels are Claude's draft of 2026-12-01. Peter has not reviewed them.** The rows its author was least sure of say so in `notes`, beginning "Unsure".
 
 The two random strata estimate the corpus. The hard strata say how an extraction does on the pattern named, not how often it occurs. The same 200 rows, with the labels in columns and the regexes scored by formula, are in Peter's Google Sheet [Sighting text gold set](https://docs.google.com/spreadsheets/d/1m3gk46RfjPeYmawpS6Z5ZOeGXDl-Qsthq0izNpTA14E/edit?usp=sharing), readable by anyone with the link and open to comments, where they were reviewed. The fixture is what the tests read and the sheet is where a person reads and edits; a change to one is made in the other.
 
@@ -49,6 +65,9 @@ The labels say what the text says, not what is true of the animals:
 - `places`: place names and position phrases: landmarks, waterways, webcams, *mid channel*.
 - `identifier_named`: the text names who made the identification: *(ID Bart Rulon)*.
 - `later_edit`: the text is or contains a later edit: *EDIT: K pod*, *Edit by Alisa LB*.
+- `known_by`: how the text says the animals were known, from the words of the text and not from what happened. `heard` when the text says the animals were heard on a hydrophone or another listening device (a hydrophone, an automated detector such as OrcaHello, a recording), and says nothing that means someone saw them. `seen-and-heard` when it says both, or when it says they were audible and also says something only seeing gives: *visible on the webcam*, *surface active*, *trailers here, leaders further W*, a point marked for the animals (*about here*), a sighting by another person. `not-heard` otherwise: the animals were seen, or the text says nothing of hearing. Hearing with one's own ears is not hearing on a device, so *heard blows from the beach* and *we could hear them* are `not-heard`, and so is *I heard there were whales*, which is hearsay. A report that says only *hearing* with no device and nothing else is `heard`, flagged as unsure. Calls, clicks and vocalizations are taken to have been heard on a device even when none is named, since they are heard that way far more often than not. A bare direction of travel (*K pod northbound and audible on Sunset Bay hydrophone*) does not make a report seen-and-heard, because the hydrophones can give a direction. Examples: *Faint K calls on Sunset Bay* is `heard`; *SRKWs SB and surface active N of Lime Kiln Point, calls audible on Lime Kiln hydrophone* is `seen-and-heard`; *Orcas seen from the ferry, heading north* is `not-heard`.
+- `hydrophones`: the hydrophones the text names, in text order, each as the `slug` in [`data/reference/hydrophones.tsv`](../../../../data/reference/hydrophones.tsv) when it is one of Orcasound's, otherwise the name as written after `other:`. Reporters write them many ways, so *Sunset Bay hydrophones* is `sunset-bay`, *Orcasound Lab* is `orcasound-lab`, *PT hydrophone* is `port-townsend`, *Lime Kiln* and *LK hydro* are `other:Lime Kiln`, a *SIMRES hydrophone* is `other:SIMRES`. A webcam named as the place sound was heard is listed as the hydrophone there (*audible on Lime Kiln webcam*); a webcam named only as where animals were seen is not. Empty when none is named. Only a hydrophone is listed, never a place the animals were.
+- `own_position`: true when the text itself gives where the animals are or which way they are going, apart from the hydrophone that heard them: *trailers here, NB, leaders further W*, *just S of Lime Kiln*, *heading toward Possession Point*, *southbound*. False when the only place given is the hydrophone, or the place is where the observer stood: *Calls on Sunset Bay hydrophone, location approximate*. "Location approximate" alone is false. Milling, spread or surface activity without a direction or place is false. A hedged direction (*likely southbound*) is true.
 - `notes`: why a label is what it is, and anything odd about the text.
 
 ## How a reading is scored
