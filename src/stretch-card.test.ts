@@ -172,6 +172,26 @@ describe('a stretch\'s card', () => {
     expect(styles).toMatch(/\.listen \{[^}]*align-items: center;[^}]*min-height: 44px;/);
   });
 
+  test('the focus colours are for the attribute the card reflects', async () => {
+    const styles = (await import('./stretch-card.ts')).StretchCard.styles.toString();
+    expect(styles).toContain(':host([focused])');
+    expect(styles).not.toContain(':host(.focused)');
+    const card = await mount(killer);
+    card.focused = true;
+    await card.updateComplete;
+    expect(card.hasAttribute('focused')).toBe(true);
+  });
+
+  test('the timeline is a picture with its content in words: the taxa, their counts, the span, and what the other hydrophone heard', async () => {
+    const root = (await mount(killer)).shadowRoot!;
+    const strips = root.querySelectorAll('.strip');
+    expect([...strips].every(strip => strip.getAttribute('aria-hidden') === 'true')).toBe(true);
+    expect(root.querySelector('[role="img"]')).toBeNull();
+    const [own, other] = [...root.querySelectorAll('.visually-hidden')].map(p => p.textContent);
+    expect(own).toMatch(/^Timeline at Andrews Bay, 03:5\d to 05:2\d: Southern Resident, 3 detections, 1 confirmed; Whale, 1 detection, none confirmed\.$/);
+    expect(other).toMatch(/^Orcasound Lab heard, 03:5\d to 05:2\d: Southern Resident, 1 detection, none confirmed\.$/);
+  });
+
   test('links to the hydrophone on live.orcasound.net by its slug', async () => {
     const link = (await mount(killer)).shadowRoot!.querySelector<HTMLAnchorElement>('a.listen')!;
     expect(link.href).toBe('https://live.orcasound.net/listen/andrews-bay');

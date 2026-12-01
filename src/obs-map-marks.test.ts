@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 // A map and a marker that keep what they are given, as obs-map.test.ts's does: jsdom has no WebGL.
-const {FakeMap, FakeMarker, markers, maps} = vi.hoisted(() => {
+const {FakeMap, FakeMarker, markers, maps, sources} = vi.hoisted(() => {
+  const sources = new Map<string, unknown>();
   type Listener = (...args: unknown[]) => void;
   class FakeMap {
     touchZoomRotate = {disableRotation() {}};
@@ -13,7 +14,7 @@ const {FakeMap, FakeMarker, markers, maps} = vi.hoisted(() => {
     on(type: string, listener: Listener) { this.#listeners.set(type, [...this.#listeners.get(type) ?? [], listener]); }
     once(type: string, listener: Listener) { this.on(type, listener); }
     fire(type: string) { for (const listener of this.#listeners.get(type) ?? []) listener(); }
-    getSource() { return {setData() {}}; }
+    getSource(id: string) { return {setData: (data: unknown) => { sources.set(id, data); }}; }
     addControl() {}
     addImage() {}
     getLayer() { return {}; }
@@ -39,7 +40,7 @@ const {FakeMap, FakeMarker, markers, maps} = vi.hoisted(() => {
   }
   const maps: FakeMap[] = [];
   const markers: FakeMarker[] = [];
-  return {FakeMap, FakeMarker, markers, maps};
+  return {FakeMap, FakeMarker, markers, maps, sources};
 });
 vi.mock('maplibre-gl', async (importOriginal) => ({
   ...(await importOriginal<typeof import('maplibre-gl')>()),
@@ -62,7 +63,7 @@ const day: StretchDay = {
 const names = new Map([['SSA:0000901', {entity_id: 'SSA:0000901', common_name: 'Humpback whale', taxon_entity_id: null, taxon_common_name: null, inaturalist_scientific_name: 'Megaptera novaeangliae'}]]);
 
 beforeEach(() => { vi.useFakeTimers({toFake: ['setInterval', 'clearInterval', 'Date']}); });
-afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; markers.length = 0; });
+afterEach(() => { vi.useRealTimers(); document.body.innerHTML = ''; markers.length = 0; sources.clear(); });
 
 async function mountMap() {
   const el = document.createElement('obs-map') as ObsMap;
@@ -105,4 +106,19 @@ test('a marker kept across days is made again when its side changes, so its labe
     hydrophones: [{...day.hydrophones[0]!, overlaps: ['feed_B']}, neighbour]};
   el.setStretches(both, names, '2026-11-20');
   expect(markers.find(m => m.getElement().isConnected && m.getElement().textContent!.includes('Andrews Bay'))!.options.anchor).toBe('top-right');
+});
+
+test('a hydrophone\'s ring stands for the bouts there, but a sighting entered at its exact place keeps its own ring', async () => {
+  vi.setSystemTime(new Date('2026-11-19T22:00:00Z'));
+  const el = await mountMap();
+  el.setStretches(day, names, '2026-11-19');
+  const at = {lon: -123.17, lat: 48.55};
+  const occurrence = (id: string, provider_slug: string) => ({
+    id, provider_slug, accuracy: 700, location: at, observed_at: '2026-11-19T21:00:00Z', observed_at_ms: Date.parse('2026-11-19T21:00:00Z'),
+    taxon: {scientific_name: 'Orcinus orca', entity_id: 'SSA:0000900'}, identifiers: [], photos: [], confirmation: 'confirmed',
+  });
+  el.setOccurrences([occurrence('orcasound:bout_1', 'orcasound'), occurrence('own', 'direct')] as never);
+  const rings = (sources.get('uncertainty') as {features: unknown[]}).features;
+  // The hydrophone's own ring (5 km) and the sighting's (700 m); the bout's is not drawn.
+  expect(rings).toHaveLength(2);
 });

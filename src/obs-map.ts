@@ -568,7 +568,7 @@ user-location-control.inactive svg { color: var(--color-text); }
    */
   #drawRings() {
     const hydrophones = this.#stretchDay.hydrophones;
-    const rings = new Map(compactMap(this.#placed.filter(o => !hydrophones.some(h => atHydrophone(o, h))), uncertaintyRing)
+    const rings = new Map(compactMap(this.#placed.filter(o => !(o.provider_slug === 'orcasound' && hydrophones.some(h => atHydrophone(o, h)))), uncertaintyRing)
       .map(ring => [JSON.stringify([ring.geometry, ring.properties]), ring]));
     for (const {id, location, hearing_range_m} of hydrophones)
       rings.set(`hearing:${id}`, {...circle([location.lon, location.lat], hearing_range_m / 1000, {steps: 64, units: 'kilometers'}),
@@ -690,12 +690,8 @@ user-location-control.inactive svg { color: var(--color-text); }
       if (this.visibleLayers.has('haulouts'))
         this.loadHaulouts();
     }
-    if (changedProperties.has('focusedStretch')) {
+    if (changedProperties.has('focusedStretch'))
       this.#drawMarks();
-      // As for a focused sighting: Back to an entry whose view has the hydrophone off screen brings it in.
-      const hydrophone = this.focusedStretch && this.#stretchDay.hydrophones.find(h => h.id === this.focusedStretch!.hydrophone);
-      if (hydrophone) this.ensureInViewport([hydrophone.location.lon, hydrophone.location.lat]);
-    }
     if (changedProperties.has('maskExtent'))
       this.#setData('mask', this.maskExtent ? maskCollection(this.maskExtent) : emptyCollection());
     if (changedProperties.has('focusedOccurrenceId') && this.focusedOccurrenceId) {

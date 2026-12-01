@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { AnimalName } from './catalog.ts';
 import {
-  ago, animalsLabel, axisLabels, findStretch, latestStretch, markSide, insertStretches, markLines, parseStretchParam, stretchClock, stretchesWithin, stretchParam,
+  ago, animalsLabel, axisLabels, latestStretch, markSide, insertStretches, markLines, stretchClock, stretchesWithin,
   LABEL_GAP_PX, stripSpan, taxonLabel, taxonParts, type Names,
 } from './stretches.ts';
 import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
@@ -86,31 +86,6 @@ test('how long ago', () => {
   expect(ago(now - 2 * 60_000, now)).toBe('2 min ago');
   expect(ago(now - 65 * 60_000, now)).toBe('1 h 5 min ago');
   expect(ago(now - 120 * 60_000, now)).toBe('2 h ago');
-});
-
-describe('the address of a stretch', () => {
-  const s = stretch({started_at: '2026-11-19T12:00:00+00:00', ended_at: '2026-11-19T13:00:00+00:00'});
-  const day = dayOf([s, stretch({species: 'SSA:0000901', started_at: '2026-11-19T12:10:00+00:00', ended_at: '2026-11-19T12:20:00+00:00'})]);
-
-  test('names the hydrophone by its slug, the species by its number and a moment in whole seconds', () => {
-    expect(stretchParam(s, hydrophone())).toBe('andrews-bay.0000900.1795089600');
-    expect(parseStretchParam('andrews-bay.0000900.1795089600')).toEqual({hydrophone: 'andrews-bay', species: 'SSA:0000900', at: 1795089600});
-  });
-  test('refuses what is not one', () => {
-    for (const bad of [null, '', 'andrews-bay', 'andrews-bay.0000900', 'Andrews Bay.0000900.5', 'a.12.5']) expect(parseStretchParam(bad)).toBeNull();
-  });
-  test('opens the stretch of that species there that contains the moment, whichever way it has grown since', () => {
-    const link = parseStretchParam(stretchParam(s, hydrophone()))!;
-    expect(findStretch(day, link)).toBe(s);
-    const grown = dayOf([{...s, started_at: '2026-11-19T11:00:00+00:00', ended_at: '2026-11-19T15:00:00+00:00'}]);
-    expect(findStretch(grown, link)).toBe(grown.stretches[0]);
-  });
-  test('finds nothing when no stretch of that species contains it any more', () => {
-    const link = parseStretchParam(stretchParam(s, hydrophone()))!;
-    expect(findStretch(dayOf([{...s, started_at: '2026-11-19T13:30:00+00:00', ended_at: '2026-11-19T14:00:00+00:00'}]), link)).toBeUndefined();
-    expect(findStretch(dayOf([{...s, species: 'SSA:0000901'}]), link)).toBeUndefined();
-    expect(findStretch({...day, hydrophones: []}, link)).toBeUndefined();
-  });
 });
 
 describe('the list', () => {
@@ -217,19 +192,5 @@ describe('which side a hydrophone\'s label is on', () => {
   });
   test('changes when the neighbour is not in the day, so a kept marker has to be made again', () => {
     expect(markSide(dayOf([], [west]), west)).toBe('right');
-  });
-});
-
-describe('a link\'s hydrophone and the region', () => {
-  const near = hydrophone({id: 'feed_A', slug: 'andrews-bay', location: {lon: -123.17, lat: 48.55}});
-  const far = hydrophone({id: 'feed_B', slug: 'far', location: {lon: -122.3, lat: 47.3}});
-  const day = dayOf([stretch({}), stretch({hydrophone: 'feed_B'})], [near, far]);
-  test('is kept whatever the region, as a linked sighting is', () => {
-    const inside = stretchesWithin(day, [-124, 48, -122, 49], 'far');
-    expect(inside.hydrophones.map(h => h.id)).toEqual(['feed_A', 'feed_B']);
-    expect(inside.stretches).toHaveLength(2);
-  });
-  test('with no link, the region decides', () => {
-    expect(stretchesWithin(day, [-124, 48, -122, 49]).hydrophones.map(h => h.id)).toEqual(['feed_A']);
   });
 });

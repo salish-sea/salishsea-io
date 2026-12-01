@@ -119,9 +119,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 }));
 
 import SalishSea from './salish-sea.ts';
-import { fromLonLat } from './map-view.ts';
 import { regionBySlug } from './constants.ts';
-import { parseStretchParam } from './stretches.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
@@ -795,125 +793,60 @@ test('a stretches file that fails to load is reported, and the day still shows',
   expect(listOf(el)).toEqual(['obs-summary']);
 });
 
-test('opening a stretch from the map puts it in the address and focuses its card; a sighting takes the focus back', async () => {
+const pressMark = (el: SalishSea, stretch: StretchDay['stretches'][number]) =>
+  el.shadowRoot!.querySelector('obs-map')!.dispatchEvent(new CustomEvent('focus-stretch', {bubbles: true, composed: true, detail: stretch}));
+const focusedCard = (el: SalishSea) => el.shadowRoot!.querySelector('stretch-card[focused]');
+
+test('pressing a mark focuses the stretch\'s card in the page only: no address, no history entry', async () => {
   const day = stretchFixture();
   stretchQuery.day = day;
   const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
   await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
-  el.shadowRoot!.querySelector('obs-map')!.dispatchEvent(new CustomEvent('focus-stretch', {bubbles: true, composed: true, detail: day.stretches[0]}));
+  const before = [window.location.href, window.history.length];
+  pressMark(el, day.stretches[0]!);
   await el.updateComplete;
-  expect(new URLSearchParams(window.location.search).get('h')).toBe(`andrews-bay.0000901.${Date.parse('2024-07-15T18:40:00Z') / 1000}`);
-  expect(el.shadowRoot!.querySelector('stretch-card')!.classList.contains('focused')).toBe(true);
-
-  el.focusOccurrence(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
-  await el.updateComplete;
-  expect(new URLSearchParams(window.location.search).has('h')).toBe(false);
-  // The sighting's own day was loaded, which has no stretches here.
-  expect(el.shadowRoot!.querySelector('stretch-card.focused')).toBeNull();
+  expect(focusedCard(el)).not.toBeNull();
+  expect([window.location.href, window.history.length]).toEqual(before);
 });
 
-// A link to a stretch (`h=`) goes through the same paths as a link to a sighting (`o=`).
-const linkTo = (stretch: StretchDay['stretches'][number]) =>
-  `andrews-bay.0000901.${Math.ceil(Date.parse(stretch.started_at) / 1000)}`;
-const goTo = (search: string) => {
-  window.history.replaceState({}, '', `/?${search}`);
-  window.dispatchEvent(new PopStateEvent('popstate'));
-};
-/** The map's setView calls from now on, as [x, y, zoom]. */
-function watchView(el: SalishSea) {
-  const calls: number[][] = [];
-  const map = el.shadowRoot!.querySelector('obs-map') as unknown as {setView: (...args: number[]) => void};
-  const original = map.setView.bind(map);
-  map.setView = (...args: number[]) => { calls.push(args.slice(0, 3)); original(...args as [number, number, number]); };
-  return calls;
-}
-const hydrate = (el: SalishSea, link: string) => (el as unknown as {hydrateFromStretchLink(l: unknown): Promise<boolean>})
-  .hydrateFromStretchLink(parseStretchParam(link));
+test('a sighting, a change of day and a change of region each take the focus from a stretch\'s card', async () => {
+  const day = stretchFixture();
+  stretchQuery.day = day;
+  const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
+  await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+  pressMark(el, day.stretches[0]!);
+  await el.updateComplete;
+  el.focusOccurrence(occurrenceFixture('aaa', el.date + 'T18:23:00Z'));
+  await el.updateComplete;
+  expect(focusedCard(el)).toBeNull();
 
-test('Back to a stretch entry restores the entry\'s own view and does not centre, as for a sighting', async () => {
+  await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+  pressMark(el, day.stretches[0]!);
+  await el.updateComplete;
+  el.date = '2024-01-01';
+  await el.updateComplete;
+  expect(focusedCard(el)).toBeNull();
+  await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+  expect(focusedCard(el)).toBeNull();
+
+  pressMark(el, day.stretches[0]!);
+  await el.updateComplete;
+  el.region = regionBySlug('san-juans');
+  await el.updateComplete;
+  await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+  expect(focusedCard(el)).toBeNull();
+});
+
+test('a stretch stays focused when a new build reloads the day', async () => {
   const day = stretchFixture();
   stretchQuery.day = day;
   const el = await mountWithSightings();
   await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
-  const calls = watchView(el);
-  goTo(`d=${el.date}&x=-13700000&y=6200000&z=9&h=${linkTo(day.stretches[0]!)}`);
+  pressMark(el, day.stretches[0]!);
   await el.updateComplete;
-  expect(calls).toEqual([[-13700000, 6200000, 9]]);
-  expect(el.shadowRoot!.querySelector('stretch-card.focused')).not.toBeNull();
-});
-
-test('a linked stretch survives a change of region, as a linked sighting does', async () => {
-  const day = stretchFixture();
-  stretchQuery.day = day;
-  const el = await mountWithSightings();
-  await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
-  el.shadowRoot!.querySelector('obs-map')!.dispatchEvent(new CustomEvent('focus-stretch', {bubbles: true, composed: true, detail: day.stretches[0]}));
-  await el.updateComplete;
-  // Puget Sound does not reach the hydrophone at Andrews Bay, but the link names it.
-  el.region = regionBySlug('puget-sound');
-  await vi.waitFor(() => expect(el.shadowRoot!.querySelector('stretch-card.focused')).not.toBeNull());
-  expect(await toastText(el)).toBeNull();
-  expect(new URLSearchParams(window.location.search).get('h')).toBe(linkTo(day.stretches[0]!));
-  // Without the link the region leaves it out.
-  goTo(`d=${el.date}&r=puget-sound`);
-  await vi.waitFor(() => expect(listOf(el)).not.toContain('stretch-card'));
-});
-
-test('opening from a stretch link goes to the link\'s day and to its hydrophone, once', async () => {
-  const day = stretchFixture();
-  stretchQuery.day = day;
-  const el = await mountWithSightings();
-  const calls = watchView(el);
-  const link = linkTo(day.stretches[0]!);
-  (el as unknown as {stretchLink: unknown}).stretchLink = parseStretchParam(link);
-  expect(await hydrate(el, link)).toBe(true);
-  expect(el.date).toBe('2024-07-15');
-  const [x, y] = fromLonLat([-123.17, 48.55]);
-  expect(calls).toEqual([[x, y, 12]]);
-  await vi.waitFor(() => expect(el.shadowRoot!.querySelector('stretch-card.focused')).not.toBeNull());
-  // A later load (the manifest's poll) does not move the map again.
+  stretchQuery.day = structuredClone(day);   // a new file, as a poll fetches it
   await (el as unknown as {fetchOccurrences(d: string): Promise<boolean>}).fetchOccurrences(el.date);
-  expect(calls).toHaveLength(1);
-});
-
-test('a failed load of a stretch link says so and leaves nothing pending to move the map later', async () => {
-  const day = stretchFixture();
-  const el = await mountWithSightings();
-  const calls = watchView(el);
-  const link = linkTo(day.stretches[0]!);
-  (el as unknown as {stretchLink: unknown}).stretchLink = parseStretchParam(link);
-  stretchQuery.error = new Error('/read-path/stretches/2024-07-15.json: HTTP 503');
-  await expect(hydrate(el, link)).rejects.toThrow(/503/);
-  stretchQuery.error = null;
-  stretchQuery.day = day;
-  await (el as unknown as {fetchOccurrences(d: string): Promise<boolean>}).fetchOccurrences(el.date);
-  await new Promise(resolve => setTimeout(resolve));
-  expect(calls).toEqual([]);
-});
-
-test('a stretch that has changed shows the day at its hydrophone, says so, and drops the link', async () => {
-  const day = stretchFixture();
-  stretchQuery.day = day;
-  const el = await mountWithSightings();
-  const calls = watchView(el);
-  const link = `andrews-bay.0000901.${Math.ceil(Date.parse('2024-07-15T20:00:00Z') / 1000)}`;   // after the stretch ended
-  (el as unknown as {stretchLink: unknown}).stretchLink = parseStretchParam(link);
-  window.history.replaceState({}, '', `/?h=${link}`);
-  expect(await hydrate(el, link)).toBe(true);
-  expect(await toastText(el)).toBe('That stretch of detections at Andrews Bay has changed since the link was made. Here is the day there.');
-  expect(new URLSearchParams(window.location.search).has('h')).toBe(false);
-  expect(calls).toHaveLength(1);
-});
-
-test('a link to a hydrophone the day does not have says so and goes nowhere', async () => {
-  stretchQuery.day = stretchFixture();
-  const el = await mountWithSightings();
-  const calls = watchView(el);
-  const link = `elsewhere.0000901.${Math.ceil(Date.parse('2024-07-15T18:40:00Z') / 1000)}`;
-  (el as unknown as {stretchLink: unknown}).stretchLink = parseStretchParam(link);
-  expect(await hydrate(el, link)).toBe(false);
-  expect(await toastText(el)).toBe('Nothing was heard there on that day any more.');
-  expect(calls).toEqual([]);
+  await vi.waitFor(() => expect(focusedCard(el)).not.toBeNull());
 });
 
 test('a change of region takes the old region\'s stretches off the list at once, so a failed load leaves none under the new one', async () => {
@@ -944,4 +877,49 @@ test('names loaded for one day are kept when another day\'s names fail to load',
   stretchQuery.names = {'SSA:0000901': 'Humpback whale', 'SSA:0000900': 'Killer whale'};
   await (el as unknown as {fetchOccurrences(d: string): Promise<boolean>}).fetchOccurrences(el.date);
   await vi.waitFor(() => expect(names().size).toBeGreaterThanOrEqual(2));
+});
+
+test('a build whose stretches failed to load is tried again at the next poll, not counted as seen', async () => {
+  occurrenceQuery.files = true;
+  vi.useFakeTimers({toFake: ['setInterval', 'clearInterval']});
+  let takenAt = '2025-03-09T20:00:00.000Z';
+  let stretchesFail = false;
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+    const u = String(url);
+    if (u.endsWith('manifest.json')) return new Response(JSON.stringify({version: 1, snapshot_taken_at: takenAt, covered_through: '2099-01-01'}));
+    if (u.includes('/read-path/stretches/')) return stretchesFail ? new Response(null, {status: 503}) : new Response(JSON.stringify(stretchFixture()));
+    return new Response(JSON.stringify([occurrenceFixture('from-file', '2025-03-09T20:00:00Z')]));
+  });
+  const el = document.createElement('salish-sea') as SalishSea;
+  const stretchFetches = () => fetchSpy.mock.calls.filter(([url]) => String(url).includes('/read-path/stretches/')).length;
+  const poll = () => vi.advanceTimersByTimeAsync(60_000);
+  try {
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
+    await vi.waitFor(() => expect(stretchFetches()).toBeGreaterThan(0));
+
+    // A new build lands, and its stretches fail to load.
+    stretchesFail = true;
+    takenAt = '2025-03-09T21:00:00.000Z';
+    let n = stretchFetches();
+    await poll();
+    await vi.waitFor(() => expect(stretchFetches()).toBe(n + 1));
+    // The same build is still pending: the next poll loads the day again.
+    n = stretchFetches();
+    await poll();
+    await vi.waitFor(() => expect(stretchFetches()).toBe(n + 1));
+    // Once they load, the build counts as seen, and the poll after that has nothing to do.
+    stretchesFail = false;
+    n = stretchFetches();
+    await poll();
+    await vi.waitFor(() => expect(stretchFetches()).toBe(n + 1));
+    await poll();
+    await poll();
+    expect(stretchFetches()).toBe(n + 1);
+  } finally {
+    el.remove();
+    vi.useRealTimers();
+    fetchSpy.mockRestore();
+  }
 });

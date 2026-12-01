@@ -5,6 +5,7 @@ import {
   axisLabels, DEFAULT_TRACK_PX, speciesColour, speciesName, stripSpan, stretchClock, taxonLabel, taxonParts,
   type Names,
 } from './stretches.ts';
+import { observedClock } from './constants.ts';
 import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './types.ts';
 
 /**
@@ -27,7 +28,7 @@ export class StretchCard extends LitElement {
       line-height: 1.5;
       padding: 0.625rem 0.75rem;
     }
-    :host(.focused) {
+    :host([focused]) {
       background-color: var(--color-primary-tint);
       border-color: var(--color-primary);
     }
@@ -220,6 +221,14 @@ export class StretchCard extends LitElement {
       height: 12px;
       width: 16px;
     }
+    .visually-hidden {
+      clip-path: inset(50%);
+      height: 1px;
+      overflow: hidden;
+      position: absolute;
+      white-space: nowrap;
+      width: 1px;
+    }
     /* A touch target of 44px (rule 12), the text centred in it. */
     .listen {
       align-items: center;
@@ -308,7 +317,13 @@ export class StretchCard extends LitElement {
     for (const tick of ticks) perTaxon.set(tick[1], [...(perTaxon.get(tick[1]) ?? []), tick]);
     const rows = [...perTaxon].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]));
     const labels = axisLabels(startMs, endMs, this.trackPx);
-    return html`<div class="strip" role="img" aria-label=${`${hydrophone.name}: ${ticks.length} detections`}>
+    // The timeline is a picture; what it shows is said in words beside it, for a screen reader.
+    const counted = rows.map(([taxon, mine]) => {
+      const confirmed = mine.filter(t => t[2]).length;
+      return `${taxonLabel(this.names, this.day.species, taxon)}, ${mine.length} detection${mine.length === 1 ? '' : 's'}, ${confirmed ? `${confirmed} confirmed` : 'none confirmed'}`;
+    }).join('; ');
+    const summary = `${axis ? `Timeline at ${hydrophone.name}` : `${hydrophone.name} heard`}, ${observedClock(new Date(startMs).toISOString())} to ${observedClock(new Date(endMs).toISOString())}: ${counted}.`;
+    return html`<p class="visually-hidden">${summary}</p><div class="strip" aria-hidden="true">
       ${axis ? html`<span></span><div class="axis">${labels.map(({ms, label, align}) => html`<span class=${align === 'middle' ? '' : align} style="left: ${at(ms)}">${label}</span>`)}</div>` : nothing}
       <div class="band" style="grid-row: ${axis ? 2 : 1} / span ${rows.length}">
         ${labels.map(({ms}) => html`<div class="grid" style="left: ${at(ms)}"></div>`)}

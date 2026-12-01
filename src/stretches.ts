@@ -157,62 +157,18 @@ export function ago(thenMs: number, nowMs: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// The address of a stretch
-// ---------------------------------------------------------------------------
-
-/** The query parameter a link to a stretch uses (`h`, for the hydrophone it names). */
-export const STRETCH_PARAM = 'h';
-
-/** What a link to a stretch names: a hydrophone's slug, a species, and a moment in epoch seconds. */
-export type StretchLink = {hydrophone: string, species: string, at: number};
-
-/**
- * The link's value: `<hydrophone's slug>.<register number of the species>.<epoch seconds>`,
- * as in `andrews-bay.0000901.1795111360`, beside the page's `d=` day.
- *
- * Why this form: a stretch has no lasting identity, since it grows, merges and splits
- * (decision 125), so the link names only things that last, a hydrophone, a species and a
- * moment. The hydrophone is its slug, the name its page on live.orcasound.net has, which a
- * person can read and which the file gives. The moment is the stretch's first detection:
- * later detections extend a stretch at either end without moving that moment out of it,
- * which is the commonest way a stretch changes. The species is the register's seven-digit
- * number as `s=` has them (`SSA:0000901` is `0000901`), because `:` would be written `%3A`.
- * The separator is `.`, which neither a slug nor a number contains. It is not `o=`, which
- * names an occurrence in the id index, nor `s=`, the subject in the sidebar: a stretch is
- * neither.
- */
-export function stretchParam(stretch: Pick<Stretch, 'species' | 'started_at'>, hydrophone: Pick<StretchHydrophone, 'slug'>): string {
-  const at = Math.ceil(Date.parse(stretch.started_at) / 1000);
-  return `${hydrophone.slug}.${stretch.species.replace(/^SSA:/, '')}.${at}`;
-}
-
-export function parseStretchParam(value: string | null): StretchLink | null {
-  const match = value?.match(/^([a-z0-9][a-z0-9-]*)\.(\d{7})\.(\d+)$/);
-  return match ? {hydrophone: match[1]!, species: `SSA:${match[2]}`, at: Number(match[3])} : null;
-}
-
-/** The stretch a link names: the species' stretch at that hydrophone that contains the moment, or undefined. */
-export function findStretch(day: StretchDay, {hydrophone, species, at}: StretchLink): Stretch | undefined {
-  const id = day.hydrophones.find(h => h.slug === hydrophone)?.id;
-  const ms = at * 1000;
-  return id === undefined ? undefined : day.stretches.find(s => s.hydrophone === id && s.species === species
-    && Date.parse(s.started_at) <= ms && ms <= Date.parse(s.ended_at));
-}
-
-// ---------------------------------------------------------------------------
 // In the day
 // ---------------------------------------------------------------------------
 
 /**
  * The day's stretches inside the region, as the day's occurrences are: by their hydrophone's
- * position, and a link's hydrophone whatever its position (as `?o=`'s sighting is kept). A tick names its stretch by its place in the list, so the ticks are renumbered
+ * position. A tick names its stretch by its place in the list, so the ticks are renumbered
  * for the shorter list; a tick's stretch is always at its own hydrophone, so it is kept.
  */
-export function stretchesWithin(day: StretchDay, extent: Extent | null, keep?: string): StretchDay {
+export function stretchesWithin(day: StretchDay, extent: Extent | null): StretchDay {
   if (!extent) return day;
   const [minx, miny, maxx, maxy] = extent;
-  // `keep` is the slug of a hydrophone that stays whatever the region: the one a link to a stretch names.
-  const hydrophones = day.hydrophones.filter(({slug, location: {lon, lat}}) => slug === keep || (lon >= minx && lon <= maxx && lat >= miny && lat <= maxy));
+  const hydrophones = day.hydrophones.filter(({location: {lon, lat}}) => lon >= minx && lon <= maxx && lat >= miny && lat <= maxy);
   const kept = new Set(hydrophones.map(h => h.id));
   const renumbered = new Map<number, number>();
   const stretches = day.stretches.filter((s, i) => kept.has(s.hydrophone) && renumbered.set(i, renumbered.size));
