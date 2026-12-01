@@ -34,6 +34,11 @@
  * its distance from land (salish-quqf.10). Without the mask that is the wide value, since
  * we cannot tell. The column `accuracy_basis` says which case applied, for the archive.
  *
+ * For either source, a point on land or within 500 m of it is most likely the observer's: the
+ * occurrence's `observed_from` becomes the reported point and its `location` (the animals')
+ * a water position about 900 m seaward of it, with an `accuracy` of 3,000 m (seaward.ts,
+ * decision 124, salish-quqf.12). Its `place` and `landmark` are those of the placed position.
+ *
  * One source at a time, and only the sources whose inputs changed when the build says
  * which (STELIS_CHANGED_INPUTS, Stelis ADR 0015; salish-9uu.8.1): a sighting saved here
  * changes the store's tables and nothing else, so its build re-derives the native arm's
@@ -54,8 +59,8 @@ import { attachRegister, registerFile } from './register-file.ts';
 import { landmarks as landmarksNear, parseLandmarks, resolveLandmarks, type Landmarks, type PlaceList } from './landmarks.ts';
 import { waterRegions, type WaterRegions } from './water-regions.ts';
 import { loadWaterGrid } from './water-mask.ts';
-import { inaturalistCetaceanFloorM, maplifyUncertainty, type AccuracyBasis, type Placement } from './uncertainty-floor.ts';
-import type { WaterGrid } from '../../src/sea-distance.ts';
+import { inaturalistCetaceanFloor, maplifyUncertainty, type AccuracyBasis, type Placement } from './uncertainty-floor.ts';
+import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
 
 export const SOURCES = ['maplify', 'inaturalist', 'native', 'orcasound'] as const;
 export type Source = typeof SOURCES[number];
@@ -140,16 +145,20 @@ export function changedInputs(env: NodeJS.ProcessEnv = process.env): string[] | 
  * The table's columns, each with its type and the expression an arm's view supplies it
  * from — one list, so the CREATE TABLE and the INSERTs cannot disagree.
  */
+// Where the animals are placed and where the observer's point is, when the rule moves them
+// (writePlaces): null for an occurrence it leaves where it is.
+const PLACED = `CASE WHEN p.placed_lon IS NOT NULL THEN {'lat': p.placed_lat, 'lon': p.placed_lon} END`;
+const OBSERVED_FROM = `coalesce(o.observed_from, CASE WHEN p.placed_lon IS NOT NULL THEN {'lat': p.from_lat, 'lon': p.from_lon} END)`;
 const COLUMNS: readonly {name: string, type: string, from: (source: Source) => string}[] = [
     {name: 'id', type: 'VARCHAR', from: () => 'o.id'},
     {name: 'observed_at', type: 'TIMESTAMPTZ', from: () => 'o.observed_at'},
-    {name: 'doc', type: 'VARCHAR', from: () => 'occurrence_doc(o, p.place, p.landmark, p.accuracy_floor)'},
+    {name: 'doc', type: 'VARCHAR', from: () => 'occurrence_doc(o, p.place, p.landmark, p.accuracy_floor, ' + PLACED + ', ' + OBSERVED_FROM + ')'},
     {name: 'source', type: 'VARCHAR', from: source => `'${source}'`},
     // Which case of the rule gave a Maplify occurrence its accuracy (uncertainty-floor.ts's
     // AccuracyBasis); null for every other source. The archive reads it to explain the value.
     {name: 'accuracy_basis', type: 'VARCHAR', from: () => 'p.accuracy_basis'},
     {name: 'identifiers', type: 'VARCHAR[]', from: () => 'o.identifiers'},
-    {name: 'location', type: 'STRUCT(lat DOUBLE, lon DOUBLE)', from: () => 'o.location'},
+    {name: 'location', type: 'STRUCT(lat DOUBLE, lon DOUBLE)', from: () => `coalesce(${PLACED}, o.location)`},
     // Every name the occurrence's text gives, a code, a pod or a population (its `kind`,
     // decisions 109 and 121): whether it says the animal was
     // present or absent, how sure the writer was, and where it was read: the occurrence's
@@ -166,12 +175,15 @@ const insertArm = (source: Source) =>
      FROM ${source}_occurrences o LEFT JOIN memory.main.occurrence_place p ON p.id = o.id`;
 
 /**
- * Write `occurrence_place(id, place, landmark, accuracy_floor, accuracy_basis)` into the
+ * Write `occurrence_place(id, place, landmark, accuracy_floor, accuracy_basis, placed_lon,
+ * placed_lat, from_lon, from_lat)` into the
  * connection's in-memory catalog: the water region of each of the arm's occurrences, by its
  * point (not where it was seen from), and the landmark near it in that region; for an
  * iNaturalist cetacean inside the water mask, the floor on its accuracy; and for a Maplify
  * occurrence filed under a collection, its accuracy and the case that gave it
- * (uncertainty-floor.ts). A row is written only where one of them exists.
+ * (uncertainty-floor.ts); and, where the rule places the animals seaward of a point on
+ * shore, where (placed_*) and the reported point (from_*). The place and the landmark are
+ * those of the animals' position. A row is written only where one of them exists.
  */
 async function writePlaces(conn: DuckDBConnection, source: Source, regions: WaterRegions | null,
     landmarks: Landmarks | null, waterGrid: WaterGrid | null): Promise<void> {
@@ -184,21 +196,26 @@ async function writePlaces(conn: DuckDBConnection, source: Source, regions: Wate
             const rows = (await conn.runAndReadAll(
                 `SELECT id, location.lon, location.lat, ${kind ?? 'false'} FROM ${source}_occurrences`)).getRows() as [string, number, number, boolean | string | null][];
             for (const [id, lon, lat, value] of rows) {
-                const place = regions?.regionAt(lon, lat) ?? null;
-                const landmark = place === null ? null : landmarks?.landmarkAt(lon, lat, place) ?? null;
-                let accuracy: {metres: number, basis: AccuracyBasis | null} | null = null;
+                let accuracy: {metres: number, basis: AccuracyBasis | null, placedAt?: LonLat} | null = null;
                 if (source === 'inaturalist' && waterGrid !== null && value === true) {
-                    const metres = inaturalistCetaceanFloorM(waterGrid, lon, lat);
-                    if (metres !== null) accuracy = {metres, basis: null};
+                    const floor = inaturalistCetaceanFloor(waterGrid, lon, lat);
+                    if (floor !== null) accuracy = {metres: floor.metres, basis: null, ...(floor.placedAt && {placedAt: floor.placedAt})};
                 } else if (source === 'maplify') {
                     accuracy = maplifyUncertainty(value as Placement | null, waterGrid, lon, lat);
                 }
+                // the place is the animals': where the rule put them, else the reported point
+                const [animalsLon, animalsLat] = accuracy?.placedAt ?? [lon, lat];
+                const place = regions?.regionAt(animalsLon, animalsLat) ?? null;
+                const landmark = place === null ? null : landmarks?.landmarkAt(animalsLon, animalsLat, place) ?? null;
                 if (place === null && accuracy === null) continue;
                 appender.appendVarchar(id);
                 if (place === null) appender.appendNull(); else appender.appendVarchar(place);
                 if (landmark === null) appender.appendNull(); else appender.appendVarchar(landmark);
                 if (accuracy === null) appender.appendNull(); else appender.appendInteger(accuracy.metres);
                 if (accuracy?.basis == null) appender.appendNull(); else appender.appendVarchar(accuracy.basis);
+                const placed = accuracy?.placedAt;
+                for (const value of placed ? [placed[0], placed[1], lon, lat] : [null, null, null, null])
+                    if (value === null) appender.appendNull(); else appender.appendDouble(value);
                 appender.endRow();
             }
         }
@@ -281,7 +298,7 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
         // writeInaturalistOutOfScope), and all of it BEFORE any transaction below: a DuckDB
         // transaction may write one attached database, and these write `memory`, while
         // the rows go to the store.
-        await conn.run('CREATE OR REPLACE TABLE memory.main.occurrence_place (id VARCHAR, place VARCHAR, landmark VARCHAR, accuracy_floor INTEGER, accuracy_basis VARCHAR)');
+        await conn.run('CREATE OR REPLACE TABLE memory.main.occurrence_place (id VARCHAR, place VARCHAR, landmark VARCHAR, accuracy_floor INTEGER, accuracy_basis VARCHAR, placed_lon DOUBLE, placed_lat DOUBLE, from_lon DOUBLE, from_lat DOUBLE)');
         await conn.run(CREATE_READING);
         await conn.run(CREATE_REMARK_CLAIMS);
         for (const source of arms) {

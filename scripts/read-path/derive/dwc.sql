@@ -105,7 +105,15 @@ CREATE OR REPLACE TEMP VIEW occurrence_locality AS
          -- A Maplify record's uncertainty is the occurrence's, as the occurrences step derived
          -- it from who placed the point and where it is, with the case that gave it
          -- (uncertainty-floor.ts, decision 124): the archive does not apply the rule again.
-         CAST(json_extract(doc, '$.accuracy') AS INTEGER) AS accuracy, accuracy_basis
+         --
+         -- Where the occurrences step placed the animals seaward of a point on shore (salish-quqf.12),
+         -- the archive still publishes the reported point, so it keeps the value and the words
+         -- for that point: 6,000 m at it, as before the placement.
+         CASE WHEN accuracy_basis IN ('near-shore-seaward', 'no-collection-seaward') THEN 6000
+              ELSE CAST(json_extract(doc, '$.accuracy') AS INTEGER) END AS accuracy,
+         CASE accuracy_basis WHEN 'near-shore-seaward' THEN 'near-shore'
+                             WHEN 'no-collection-seaward' THEN 'no-collection'
+                             ELSE accuracy_basis END AS accuracy_basis
   FROM build.occurrences;
 
 -- --- dwc._native_occurrences --------------------------------------------------------------

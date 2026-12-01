@@ -17,16 +17,29 @@
  * iNaturalist's own taxonomy (derive/inaturalist-scope.ts, writeCetaceanTaxa), so a taxon
  * the register has no entity for, such as a family, counts.
  */
-import type { WaterGrid } from '../../src/sea-distance.ts';
+import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
 import { onLandOrWithin } from '../../src/sea-distance.ts';
+import { seawardOf } from './seaward.ts';
 
 /**
- * For a point on land, or in water within NEAR_LAND_M of land: the point is most likely
- * the observer's, on shore. Nine in ten of our own sightings that record both positions
- * have the animals within 6.3 km of the observer (measured on 2026-11-30: 126 of 717
- * saved sightings). Rounded to 6 km.
+ * For a point on land, or in water within NEAR_LAND_M of land, that we cannot place the
+ * animals from: the point is most likely the observer's, on shore. Nine in ten of our own
+ * sightings that record both positions have the animals within 6.3 km of the observer
+ * (measured on 2026-11-30: 126 of 717 saved sightings). Rounded to 6 km, at the point.
+ * The point is outside the water mask, or on land with no water within 2 km, or there is
+ * no mask.
  */
 export const NEAR_SHORE_FLOOR_M = 6000;
+
+/**
+ * For such a point that we can place the animals from (seaward.ts): the radius round the
+ * place they are put, about 900 m seaward of the point. Measured against the same track's
+ * sightings within ten minutes (183 pairs; research note "Joining and drawing tracks when
+ * reports are areas", "Reports differ in kind"): the animals were a median 1.34 km from the
+ * point and nine in ten within 3.0 km. Peter's decision of 2026-11-30. The pairs are mostly
+ * where people watch, so it is our estimate.
+ */
+export const NEAR_SHORE_PLACED_M = 3000;
 
 /**
  * For a point in water farther than NEAR_LAND_M from land: a boat near the animals, or a
@@ -57,19 +70,28 @@ export const NEAR_LAND_M = 500;
 
 /**
  * The rule by position, which an iNaturalist cetacean and a Maplify point from the public's
- * phones share: 6,000 m on land or within NEAR_LAND_M of it, 1,500 m farther out, and null
- * outside the mask's range, where we cannot tell.
+ * phones share. On land or within NEAR_LAND_M of it the point is most likely the observer's:
+ * the animals are placed about 900 m seaward of it (`placedAt`, seaward.ts) with
+ * NEAR_SHORE_PLACED_M; where they cannot be, 6,000 m at the point. Farther out, 1,500 m at the
+ * point. Null outside the mask's range, where we cannot tell.
  */
 export function uncertaintyByPosition(grid: WaterGrid, lon: number, lat: number):
-    {metres: number, basis: 'near-shore' | 'open-water'} | null {
+    {metres: number, basis: 'near-shore-seaward', placedAt: LonLat} | {metres: number, basis: 'near-shore' | 'open-water', placedAt?: undefined} | null {
     const nearLand = onLandOrWithin(grid, lon, lat, NEAR_LAND_M);
     if (nearLand === null) return null;
-    return nearLand ? {metres: NEAR_SHORE_FLOOR_M, basis: 'near-shore'} : {metres: OPEN_WATER_FLOOR_M, basis: 'open-water'};
+    if (!nearLand) return {metres: OPEN_WATER_FLOOR_M, basis: 'open-water'};
+    const seaward = seawardOf(grid, lon, lat);
+    return seaward ? {metres: NEAR_SHORE_PLACED_M, basis: 'near-shore-seaward', placedAt: seaward.at}
+                   : {metres: NEAR_SHORE_FLOOR_M, basis: 'near-shore'};
 }
 
-/** The floor for an iNaturalist cetacean's point, or null for one outside the mask's range, which has none. */
-export function inaturalistCetaceanFloorM(grid: WaterGrid, lon: number, lat: number): number | null {
-    return uncertaintyByPosition(grid, lon, lat)?.metres ?? null;
+/**
+ * The floor for an iNaturalist cetacean's point, and where the animals are placed when the
+ * rule moves them; null for one outside the mask's range, which has none.
+ */
+export function inaturalistCetaceanFloor(grid: WaterGrid, lon: number, lat: number): {metres: number, placedAt?: LonLat} | null {
+    const found = uncertaintyByPosition(grid, lon, lat);
+    return found && (found.placedAt ? {metres: found.metres, placedAt: found.placedAt} : {metres: found.metres});
 }
 
 /** Who placed a Maplify point, as `maplify_placement` in collections.tsv says. */
@@ -81,24 +103,36 @@ export type Placement = 'staff' | 'public';
  * case applied without applying the rule a second time.
  *
  * - `staff`: placed by the reporting organization's staff.
- * - `near-shore`: from the public's phones, on land or in water within NEAR_LAND_M of land.
+ * - `near-shore-seaward`: from the public's phones, on land or in water within NEAR_LAND_M of
+ *   land, and the animals are placed about 900 m seaward of the point (seaward.ts), which
+ *   becomes the observer's.
+ * - `near-shore`: the same, where they cannot be placed: the point is outside the mask, or on
+ *   land with no water within 2 km, or the build has no mask (that last is `position-unknown`).
  * - `open-water`: from the public's phones, in water farther out.
  * - `no-collection`: a report filed under no collection, whose point we read by position as for
  *   the public's phones, since we don't know who placed it. Recorded whatever the position.
+ * - `no-collection-seaward`: the same, where the point is near shore and the animals are placed
+ *   seaward of it, as for `near-shore-seaward`.
  * - `position-unknown`: from the public's phones, where we cannot tell how far from land
  *   the point is: outside the water mask's range, or the build has no water mask.
  */
-export type AccuracyBasis = 'staff' | 'near-shore' | 'open-water' | 'position-unknown' | 'no-collection';
+export type AccuracyBasis = 'staff' | 'near-shore-seaward' | 'near-shore' | 'open-water' | 'position-unknown' | 'no-collection' | 'no-collection-seaward';
 
-/** The uncertainty of a Maplify point and why, for a report filed under no collection too: we don't know who placed its point, so it is read as a public's phone's is. */
+/**
+ * The uncertainty of a Maplify point and why, for a report filed under no collection too: we
+ * don't know who placed its point, so it is read as a public's phone's is. When the animals are
+ * placed seaward of the point, where.
+ */
 export function maplifyUncertainty(placement: Placement | null, grid: WaterGrid | null,
-    lon: number, lat: number): {metres: number, basis: AccuracyBasis} {
+    lon: number, lat: number): {metres: number, basis: AccuracyBasis, placedAt?: LonLat} {
     if (placement === 'staff') return {metres: STAFF_PLACED_M, basis: 'staff'};
     // The public's phones. Where we cannot tell the point's distance from land, the wide value:
     // the point is most likely the observer's, and claiming less would be unearned.
     const byPosition = grid === null ? null : uncertaintyByPosition(grid, lon, lat);
-    const found = byPosition ?? {metres: NEAR_SHORE_FLOOR_M, basis: 'position-unknown' as const};
+    const found: {metres: number, basis: AccuracyBasis, placedAt?: LonLat} = byPosition ?? {metres: NEAR_SHORE_FLOOR_M, basis: 'position-unknown'};
     // We don't know who placed a point filed under no collection (about a third are on land, and
     // the archive already labels them Whale Alert (Global)), so the cautious rule applies.
-    return placement === null ? {metres: found.metres, basis: 'no-collection'} : found;
+    if (placement !== null) return found;
+    const basis = found.placedAt ? 'no-collection-seaward' : 'no-collection';
+    return found.placedAt ? {metres: found.metres, basis, placedAt: found.placedAt} : {metres: found.metres, basis};
 }
