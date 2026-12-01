@@ -194,8 +194,8 @@ const STAFF_TODAY = {
     farOver20Km: 104,
     byKind: [
         {kind: 'water', reports: 562, medianKm: 0.4, within1: 0.58, within5: 0.88},
-        {kind: 'island', reports: 405, medianKm: 1.3, within1: 0.4, within5: 0.9},
-        {kind: 'point', reports: 346, medianKm: 2, within1: 0.24, within5: 0.82},
+        {kind: 'island', reports: 404, medianKm: 1.3, within1: 0.41, within5: 0.9},
+        {kind: 'point', reports: 347, medianKm: 2, within1: 0.24, within5: 0.82},
         {kind: 'community', reports: 116, medianKm: 2.1, within1: 0.25, within5: 0.81},
         {kind: 'town', reports: 115, medianKm: 4.1, within1: 0.09, within5: 0.65},
         {kind: 'park', reports: 73, medianKm: 1.6, within1: 0.3, within5: 0.86},
@@ -209,8 +209,8 @@ const STAFF_TODAY = {
         {role: 'animals', reports: 976, medianKm: 1.1, within2_5: 0.74, within5: 0.86},
         {role: 'destination', reports: 461, medianKm: 2.3, within2_5: 0.54, within5: 0.79},
         {role: 'offset', reports: 129, medianKm: 2, within2_5: 0.62, within5: 0.84},
-        {role: 'origin', reports: 88, medianKm: 0.8, within2_5: 0.73, within5: 0.82},
-        {role: 'observer', reports: 69, medianKm: 3.6, within2_5: 0.36, within5: 0.71},
+        {role: 'origin', reports: 89, medianKm: 0.7, within2_5: 0.73, within5: 0.82},
+        {role: 'observer', reports: 68, medianKm: 3.7, within2_5: 0.35, within5: 0.71},
         {role: 'extent', reports: 61, medianKm: 2.8, within2_5: 0.44, within5: 0.72},
     ],
 };
@@ -221,7 +221,7 @@ const STAFF_TODAY = {
  * within it, then the share of the odd years' that do (`within`), the share within 2.5 km, the
  * margin salish-i1a.3.18 assumed (`within2_5`), and how many of the odd years' are more than 20 km
  * off, mostly misreadings. An island counts when it is measured to its outline, and only readings
- * of where the animals were count (salish-i1a.3.13). Nine in ten needs 4.5 km for an island, 5.5 km
+ * of where the animals were count (salish-i1a.3.13). Nine in ten needs 4 km for an island, 5.5 km
  * for a water and 6.5 km for a town; 2.5 km holds 84% of islands and headlands, 79% of waters and
  * 32% of towns (before roles were read: 81%, 62%, 72% and 38%). A headland's margin of 105.5 km is
  * the misreadings among the even years' 102 (Prospect Point, Carlson Point): with destinations
@@ -230,8 +230,8 @@ const STAFF_TODAY = {
  */
 const MARGINS_TODAY = [
     {kind: 'water', chosenOn: 197, marginKm: 5.5, testedOn: 111, within: 0.88, within2_5: 0.79, over20: 10},
-    {kind: 'island', chosenOn: 196, marginKm: 4.5, testedOn: 89, within: 0.91, within2_5: 0.84, over20: 1},
-    {kind: 'point', chosenOn: 102, marginKm: 105.5, testedOn: 58, within: 0.97, within2_5: 0.84, over20: 4},
+    {kind: 'island', chosenOn: 195, marginKm: 4, testedOn: 89, within: 0.9, within2_5: 0.84, over20: 1},
+    {kind: 'point', chosenOn: 103, marginKm: 105.5, testedOn: 58, within: 0.97, within2_5: 0.84, over20: 4},
     {kind: 'town', chosenOn: 39, marginKm: 6.5, testedOn: 19, within: 0.89, within2_5: 0.32, over20: 0},
     {kind: 'community', chosenOn: 36, marginKm: 5, testedOn: 13, within: 1, within2_5: 0.69, over20: 0},
     {kind: 'park', chosenOn: 23, marginKm: 3.5, testedOn: 13, within: 0.77, within2_5: 0.77, over20: 0},
@@ -360,14 +360,15 @@ describe('where the finder says each place is mentioned', () => {
  * webcam or a hydrophone was, a place a direction or distance is measured from, or one end of a
  * spread group. Mentions labelled as no place or as a place in another role (the ferry the observer
  * rode) are left out. The rule was written from the first 200 and tested on 100 drawn after it, by
- * the `set` of each mention; it gets 191 of 197 and 93 of 99. Each mention it gets wrong, as
+ * the `set` of each mention; it gets 191 of 197 and 94 of 99 (93 before a fix a review found, for a
+ * spread's place the animals were passing, which also corrected one tested on). Each mention it gets wrong, as
  * "row: label→rule".
  */
 const ROLES_TODAY = {
     'written from': {right: 191, of: 197},
-    'tested on': {right: 93, of: 99},
+    'tested on': {right: 94, of: 99},
     wrong: [
-        '0: observer→animals', '10: destination→animals', '11: extent→destination', '108: observer→animals', '115: animals→destination', '160: destination→animals', '226: animals→extent', '244: observer→origin', '264: animals→destination', '278: destination→animals', '286: destination→animals', '294: animals→destination',
+        '0: observer→animals', '10: destination→animals', '11: extent→destination', '108: observer→animals', '115: animals→destination', '160: destination→animals', '244: observer→origin', '264: animals→destination', '278: destination→animals', '286: destination→animals', '294: animals→destination',
     ],
 };
 

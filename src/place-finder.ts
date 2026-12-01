@@ -403,20 +403,25 @@ const ROLE_CUES: [Role, RegExp][] = [
 
 /** The role of the place named at `start` in `text`, from the words before it in its clause and the word after it. */
 export function roleAt(text: string, start: number, end: number): Role {
-  const after = text.slice(end, end + 20);
-  if (/^\s*(?:hydrophones?|webcams?|cams?|cameras?)\b/i.test(after)) return 'observer';
+  const after = text.slice(end, end + 40);
+  if (/^[ \t]*(?:hydrophones?|webcams?|cams?|cameras?)\b/i.test(after)) return 'observer';
   // the clause the mention is in: from the last sentence break, comma, bracket or dash, though not
-  // a bracket just before the place ("seen from (Carkeek)") or the full stop of an abbreviation ("N. of")
+  // a bracket just before the place ("seen from (Carkeek)") or the full stop of a direction ("N. of")
   const before = text.slice(0, start).replace(/[([]\s*$/, '');
-  const clauseStart = Math.max(...[...before.matchAll(/(?<!\b(?:[NSEW]|NE|NW|SE|SW|Pt|St|Mt|Ft))\.|[;!?\n,()[\]]|\s[-–—]\s/g)]
+  const clauseStart = Math.max(...[...before.matchAll(/\.(?<!\b(?:[NSEW]|NE|NW|SE|SW)\.(?=\s*of\b))|[;!?\n,()[\]]|\s[-–—]\s/g)]
     .map((m) => m.index! + m[0].length), 0);
   const clause = before.slice(clauseStart);
   // a spread names its ends: "spread from Clinton to Hat Island", "spread S Bainbridge to south of Blake"
+  // but not a place after the spread's ends that the clause says the animals were passing or at
   const spread = /\bspread\b(?<rest>.*)$/i.exec(clause)?.groups!.rest;
+  const ends = spread === undefined ? -1 : Math.max(...[...spread.matchAll(/\b(?:from|to|between|back)\b/gi)].map((m) => m.index!), -1);
   if (spread !== undefined && !/\b(?:towards?|heading|headed)\b/i.test(spread)
-    && (/\b(?:from|to|between|back)\b/i.test(spread) || /^\s*(?:to|and)\b/i.test(after))) return 'extent';
-  // a clause that starts "From X" gives where the observer stood: "From Green Point, beyond midchannel"
-  if (/^\s*f[re]om\s+(?:the\s+)?(?:\S+\s+){0,3}$/i.test(clause)) return 'observer';
+    && (ends >= 0 || /^\s*(?:to|and)\b/i.test(after))
+    && !/\b(?:passing|past|passed|at|off|near)\b/i.test(spread.slice(Math.max(ends, 0)))) return 'extent';
+  // a clause that starts "From X," gives where the observer stood: "From Green Point, beyond
+  // midchannel"; "From Kingston heading south" is where the animals came from
+  if (/^\s*f[re]om\s+(?:the\s+)?(?:\S+\s+){0,3}$/i.test(clause) && /^[^,.;\n]{0,30}(?:[,.;]|$)/.test(after)
+    && !/\b(?:heading|headed|moving|travell?ing|swimming|going)\b/i.test(after.split(/[,.;]/)[0]!)) return 'observer';
   let last: {role: Role, at: number} = {role: 'animals', at: -1};
   for (const [role, re] of ROLE_CUES) for (const m of clause.matchAll(re)) {
     const at = m.index! + m[0].length;

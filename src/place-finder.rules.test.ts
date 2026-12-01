@@ -323,9 +323,12 @@ describe('roleAt', () => {
     test('a place measured from, and the ends of a spread', () => {
         expect(['N of [Clinton]', 'N. of [Clinton]', '3-4 miles north of [Langley]', '1/2 mile SE [Yeomalt Pt]'].map(role)).toEqual(['offset', 'offset', 'offset', 'offset']);
         expect(role('seen from ([Carkeek])')).toBe('observer');
+        expect(role('From [Kingston] heading south, mid channel')).toBe('origin');
+        expect(role('off [Bush Point]\nhydrophones are quiet')).toBe('animals');
         expect(['spread from Clinton to [Hat Island]', 'spread S [Bainbridge] to south of Blake'].map(role)).toEqual(['extent', 'extent']);
         // a spread with no ends named leaves the place where the animals were
         expect(role('slightly spread NB past [Maxwelton]')).toBe('animals');
+        expect(role('spread from Clinton to Hat Island passing [Sandy Point]')).toBe('animals');
     });
     test('the last cue before the place wins: towards one place, then in another', () => {
         expect(role('heading towards Possession, now in [Port Susan]')).toBe('animals');
