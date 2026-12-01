@@ -42,8 +42,8 @@ import * as path from 'node:path';
 import { access, readdir, rename, rm, writeFile } from 'node:fs/promises';
 
 import type { Occurrence } from '../../src/types.ts';
-import { occurrences2segments, type DistanceM } from '../../src/segments.ts';
-import type { LegOf } from '../../src/sea-distance.ts';
+import { areaRadiusM, occurrences2segments, type DistanceM } from '../../src/segments.ts';
+import { nearestEdgePoint, type LegOf, type TieOf } from '../../src/sea-distance.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { dayOf } from './pacific-day.ts';
 import { recoverDir, replaceDir } from './replace-dir.ts';
@@ -89,13 +89,14 @@ export async function writeDays(
     keys: readonly string[] | null,
     distanceM?: DistanceM,
     legOf?: LegOf,
+    tieOf?: TieOf,
 ): Promise<{files: number, occurrences: number, mode: 'all' | 'some'}> {
     const outDir = path.join(exportDir, 'days');
     await recoverDir(outDir);
     // a partial run rewrites files in a directory the last run left; with none to
     // rewrite into (a fresh export dir, a hand run), it is a full run
     if (keys !== null && keys.length <= PARTIAL_LIMIT && await exists(outDir))
-        return {...await writeSomeDays(snapshot, outDir, keys, distanceM, legOf), mode: 'some'};
+        return {...await writeSomeDays(snapshot, outDir, keys, distanceM, legOf, tieOf), mode: 'some'};
 
     const counts = {files: 0, occurrences: 0};
     // Measured on 63,762 occurrences: runs out at 64 MB; at 128 the process peaks at
@@ -113,7 +114,7 @@ export async function writeDays(
             FROM store.build.occurrences
             ORDER BY day, observed_at DESC, id
         `);
-        await replaceDir(outDir, dayFiles(result.yieldRows() as AsyncIterable<[string, string][]>, counts, distanceM, legOf));
+        await replaceDir(outDir, dayFiles(result.yieldRows() as AsyncIterable<[string, string][]>, counts, distanceM, legOf, tieOf));
     });
     return {...counts, mode: 'all'};
 }
@@ -126,6 +127,7 @@ export async function writeDays(
  */
 async function writeSomeDays(
     snapshot: string, outDir: string, keys: readonly string[], distanceM?: DistanceM, legOf?: LegOf,
+    tieOf?: TieOf,
 ): Promise<{files: number, occurrences: number}> {
     const counts = {files: 0, occurrences: 0};
     // a run killed between writing a file beside itself and renaming it leaves the
@@ -148,7 +150,7 @@ async function writeSomeDays(
                 ORDER BY day, observed_at DESC, id
             `);
             const written = new Set<string>();
-            for await (const [name, body] of dayFiles(result.yieldRows() as AsyncIterable<[string, string][]>, counts, distanceM, legOf)) {
+            for await (const [name, body] of dayFiles(result.yieldRows() as AsyncIterable<[string, string][]>, counts, distanceM, legOf, tieOf)) {
                 const final = path.join(outDir, name);
                 const partial = `${final}.partial`;
                 await writeFile(partial, body);
@@ -175,6 +177,7 @@ export async function* dayFiles(
     counts = {files: 0, occurrences: 0},
     distanceM?: DistanceM,
     legOf?: LegOf,
+    tieOf?: TieOf,
 ): AsyncGenerator<[string, string]> {
     let day: string | null = null;
     let list: Record<string, unknown>[] = [];
@@ -184,7 +187,7 @@ export async function* dayFiles(
             if (rowDay !== day) {
                 if (day !== null) {
                     counts.files++;
-                    yield [`${day}.json`, JSON.stringify(withSegments(list, distanceM, legOf))];
+                    yield [`${day}.json`, JSON.stringify(withSegments(list, distanceM, legOf, tieOf))];
                 }
                 day = rowDay;
                 list = [];
@@ -195,46 +198,88 @@ export async function* dayFiles(
     }
     if (day !== null) {
         counts.files++;
-        yield [`${day}.json`, JSON.stringify(withSegments(list, distanceM, legOf))];
+        yield [`${day}.json`, JSON.stringify(withSegments(list, distanceM, legOf, tieOf))];
     }
 }
 
 /**
  * A day's documents, in the order the file lists them, each with its `segment` last, and
- * after it, on a report that the straight line from the segment's previous report does not
- * reach across water, its `leg`: the route by sea between the two (decision 113; `legOf`,
- * given only when the build has the water mask). The join reads `observed_at_ms`, which the
- * browser adds on reading a file; it is added here for the join only and not written.
+ * after it the fields the map draws a track from (decisions 113 and 126):
+ *
+ *  - `area_m` on a report that is an area, not a point (`areaRadiusM`, src/segments.ts), the
+ *    radius of where the animals may have been;
+ *  - `leg` on a sighting that the straight line from the segment's previous *sighting* does
+ *    not reach across water, the route by sea between the two (`legOf`, given only when the
+ *    build has the water mask). A bout between two sightings is skipped: the line runs
+ *    through sightings only;
+ *  - `tie` on an area that ends a segment, or begins it, when the segment's last (or first)
+ *    sighting is outside its range: the route by sea from that sighting to the nearest point
+ *    of the range's edge, or from it to the sighting. `tieOf` routes it with the mask; without
+ *    one it is the straight line, which a hand run or a test may draw across land.
+ *
+ * The join reads `observed_at_ms`, which the browser adds on reading a file; it is added
+ * here for the join only and not written. Which reports join is the join's alone: none of
+ * this changes a segment.
  */
-export function withSegments(list: Record<string, unknown>[], distanceM?: DistanceM, legOf?: LegOf): Record<string, unknown>[] {
+export function withSegments(list: Record<string, unknown>[], distanceM?: DistanceM, legOf?: LegOf, tieOf?: TieOf): Record<string, unknown>[] {
     const segments = occurrences2segments(list.map(doc => ({...doc, observed_at_ms: Date.parse(doc['observed_at'] as string)}) as unknown as Occurrence), distanceM);
     const ids = new Map<string, string>();
+    const areas = new Map<string, number>();
     const legs = new Map<string, [number, number][]>();
+    const ties = new Map<string, [number, number][]>();
     for (const {occurrences} of segments) {
-        occurrences.forEach((report, i) => {
+        const radius = (report: Occurrence) => areaRadiusM(report as unknown as Record<string, unknown>);
+        let before: Occurrence | undefined;
+        // the segment's reports are already in time order, the order the join took them
+        for (const report of occurrences) {
             ids.set(report.id, occurrences[0]!.id);
-            // the segment's reports are already in time order, the order the join took them
-            const leg = i > 0 && legOf ? legOf(coord(occurrences[i - 1]!), coord(report)) : null;
+            const area = radius(report);
+            if (area !== null) { areas.set(report.id, area); continue; }
+            const leg = before && legOf ? legOf(coord(before), coord(report)) : null;
             if (leg) legs.set(report.id, leg);
-        });
+            before = report;
+        }
+        const sightings = occurrences.filter(report => !areas.has(report.id));
+        if (sightings.length < 2) continue;
+        const first = occurrences[0]!, last = occurrences[occurrences.length - 1]!;
+        if (areas.has(last.id)) {
+            const tie = tieFor(coord(sightings[sightings.length - 1]!), coord(last), areas.get(last.id)!, tieOf);
+            if (tie) ties.set(last.id, tie);
+        }
+        if (areas.has(first.id)) {
+            const tie = tieFor(coord(sightings[0]!), coord(first), areas.get(first.id)!, tieOf);
+            if (tie) ties.set(first.id, tie.reverse());
+        }
     }
     return list.map(doc => {
         const id = doc['id'] as string;
-        return legs.has(id) ? {...doc, segment: ids.get(id), leg: legs.get(id)} : {...doc, segment: ids.get(id)};
+        return {
+            ...doc, segment: ids.get(id),
+            ...(areas.has(id) && {area_m: areas.get(id)}),
+            ...(legs.has(id) && {leg: legs.get(id)}),
+            ...(ties.has(id) && {tie: ties.get(id)}),
+        };
     });
+}
+
+/** The route from a sighting to the edge of a range, by sea if there is a mask, else straight; null inside the range. */
+function tieFor(sighting: [number, number], centre: [number, number], radiusM: number, tieOf?: TieOf): [number, number][] | null {
+    if (tieOf) return tieOf(sighting, centre, radiusM);
+    const edge = nearestEdgePoint(sighting, centre, radiusM);
+    return edge && [sighting, edge.map(v => Math.round(v * 1e5) / 1e5) as [number, number]];
 }
 
 const coord = ({location: {lon, lat}}: Occurrence): [number, number] => [lon!, lat!];
 
 export async function main(): Promise<void> {
-    const {rest: [snapshot, ...extra], distanceM, legOf} = waterMaskArgs(process.argv.slice(2));
+    const {rest: [snapshot, ...extra], distanceM, legOf, tieOf} = waterMaskArgs(process.argv.slice(2));
     const exportDir = process.env['EXPORT_DIR'];
     if (!snapshot || extra.length || !exportDir) {
         console.error('usage: EXPORT_DIR=… occurrence-days.ts <snapshot.duckdb> [--water-mask <png> <json>]');
         process.exit(2);
     }
     const keys = rebuildKeys(process.env);
-    const {files, occurrences, mode} = await writeDays(snapshot, exportDir, keys, distanceM, legOf);
+    const {files, occurrences, mode} = await writeDays(snapshot, exportDir, keys, distanceM, legOf, tieOf);
     console.log(mode === 'all'
         ? `days/: ${files} files, ${occurrences} occurrences${keys === null ? '' : ` (told ${keys.length} days, past the partial limit: replaced whole)`}`
         : `days/: ${files} of ${keys!.length} named day(s) rewritten in place, ${occurrences} occurrences; the rest as they were`);
