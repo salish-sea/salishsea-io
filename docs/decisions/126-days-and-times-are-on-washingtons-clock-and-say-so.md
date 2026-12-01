@@ -24,6 +24,8 @@ Whale Alert's Alaska reports have always been shown on the Pacific clock, an hou
 
 **The sighting form reads the time on the clock of the person's device, and says which clock that is beside the field.** That is the time they read off their phone. The form has no date field: a sighting is entered on the day the site has selected, which is a Washington day. So the time typed means the moment within that day when the device's clock read that time. For a device on BC's clock in winter, 00:30 on the selected day is 23:30 PST of that day, and 23:30 is 22:30 PST. When the device's clock agrees with Washington's, the field names `PST` or `PDT`. When it doesn't, the field says so and by how much ("this device's clock, 1 hour ahead of PST"). Opening a saved sighting to edit it shows its time on the device's clock too, so saving it unchanged doesn't move it. The check that a time is in the past compares instants, as it does now.
 
+**On the two days a year when a clock changes, the form follows three rules.** A time the device's clock skipped (02:30 on the March day) is refused, as is a time that falls at no moment of the selected day. A time the day holds twice (an hour the device's clock repeats in November, or either end of Washington's 25-hour day on a device an hour ahead) means the earlier moment when it is newly typed. And a saved sighting whose time field is left alone keeps the moment it had. A range that crosses a change names the clock at each end: "01:30 PDT–01:30 PST".
+
 **A saved sighting is shown as every other is:** on Washington's clock, named. A person in Victoria who enters 14:30 sees their card say "13:30 PST".
 
 ## Consequences
