@@ -13,7 +13,7 @@ import { sightingText } from './obs-summary.ts';
 import { openAnimalLinkInSidebar } from './subject.ts';
 import './obs-summary.ts';
 import { placeSpan } from './place.ts';
-import { observedClock } from './constants.ts';
+import { observedClock, observedClockRange } from './constants.ts';
 import { bare, inSentence, isPossible } from './behaviour.ts';
 
 /** A segment becomes one card from this many reports up; fewer stay cards of their own (Peter, 2026-10-28). */
@@ -271,7 +271,7 @@ export class SegmentSummary extends LitElement {
            aria-label="Focus this ${group.label.toLowerCase()} on the map" title="Focus on map"
            style="background-color: ${unconfirmed ? '#ffffff' : group.color}; --taxon-color: ${group.color}"></a>
         <span class="title"><b>${namePage ? html`<a href=${namePage}>${name}</a>` : name}</b>${count ? html` <span class="count">×${count}</span>` : nothing}</span>
-        <time>${clock(first)}–${clock(head)}</time>
+        <time>${clockRange(first, head)}</time>
       </header>
       ${where ? html`<p class="place">${where}</p>` : nothing}
       ${animals.length || missing.length ? html`<ul class="animals">${animals.map(({label, href, possibly, support}) => {
@@ -285,7 +285,7 @@ export class SegmentSummary extends LitElement {
       })}</ul>` : nothing}
       <p class="movement">${movementLine(segmentMovement(reports))}</p>
       ${spells.length ? html`<p class="behaviour">${spells.map(({tags, from, to}, i) => html`${
-        i ? ', then ' : ''}${i ? listed(tags.map(inSentence)) : capitalised(listed(tags.map(inSentence)))} <time>${clock(from)}${to === from ? '' : `–${clock(to)}`}</time>`)}.</p>` : nothing}
+        i ? ', then ' : ''}${i ? listed(tags.map(inSentence)) : capitalised(listed(tags.map(inSentence)))} <time>${clockRange(from, to)}</time>`)}.</p>` : nothing}
       ${latest ? html`<p class="latest"><span class="label">Latest, ${clock(latest)}${latest.group_part ? `, the ${latest.group_part}` : ''}:</span>
         <span class="text">${sightingText(latest.body, latest.provider_slug)}</span></p>` : nothing}
       ${photos.length ? html`<ul class="photos">${repeat(photos.slice(0, 4), ({photo}) => photo.src, ({photo, sighting}) => html`
@@ -356,8 +356,10 @@ const listed = (words: readonly string[]) =>
   words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
 const capitalised = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** A report's time on the Pacific clock the day's list keeps, as a card shows it. */
+/** A report's time on Washington's clock, which the day's list keeps, named as a card shows it: "14:05 PST". */
 const clock = ({observed_at}: Occurrence): string => observedClock(observed_at);
+/** Two reports' times, naming the clock once, after the later: "14:05–14:40 PST". */
+const clockRange = (from: Occurrence, to: Occurrence): string => observedClockRange(from.observed_at, to.observed_at);
 
 const km = (n: number) => n < 10 ? `${n.toFixed(1)} km` : `${Math.round(n)} km`;
 

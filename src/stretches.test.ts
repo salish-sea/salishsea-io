@@ -39,8 +39,8 @@ describe('what a stretch is called', () => {
     expect(animalsLabel(stretch({species: 'SSA:0000934', taxa: {'SSA:0000934': {detections: 3, confirmed: 0}}}), names)).toBe('Whale');
   });
   test('times are on the Pacific clock', () => {
-    expect(stretchClock(stretch({}))).toBe('04:00–05:00');
-    expect(stretchClock(stretch({ended_at: '2026-11-19T12:00:00+00:00'}))).toBe('04:00');
+    expect(stretchClock(stretch({}))).toBe('04:00–05:00 PST');
+    expect(stretchClock(stretch({ended_at: '2026-11-19T12:00:00+00:00'}))).toBe('04:00 PST');
   });
 });
 

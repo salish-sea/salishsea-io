@@ -5,7 +5,7 @@
  * words, lines and an address. Nothing here sorts a detection into a stretch again.
  */
 
-import { inObservationZone, observedClock, type Extent } from './constants.ts';
+import { inObservationZone, observedClockBare, observedClockRange, observedZoneName, type Extent } from './constants.ts';
 import type { AnimalName } from './catalog.ts';
 import { GROUPS, taxonGroup } from './symbology.ts';
 import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
@@ -76,11 +76,9 @@ export function animalsLabel(stretch: Pick<Stretch, 'taxa' | 'species'>, names: 
     : speciesName(names, stretch.species);
 }
 
-/** The Pacific clock times of a stretch: "04:17–07:48", or one time for a single detection. */
+/** The times of a stretch on Washington's clock, which it names once: "04:17–07:48 PST", or one time for a single detection. */
 export function stretchClock({started_at, ended_at}: Pick<Stretch, 'started_at' | 'ended_at'>): string {
-  const from = observedClock(started_at);
-  const to = observedClock(ended_at);
-  return from === to ? from : `${from}–${to}`;
+  return observedClockRange(started_at, ended_at);
 }
 
 /** One line of a hydrophone's mark: a species, with its latest stretch. */
@@ -249,8 +247,14 @@ export const DEFAULT_TRACK_PX = 206;
 /** A label on a strip's axis, and where it lies on a track `trackPx` wide: left-aligned at its tick near the start, right-aligned near the end, centred between, so none leaves the card. */
 export type AxisLabel = {ms: number, label: string, align: 'start' | 'middle' | 'end', x0: number, x1: number};
 
+/** The name of Washington's clock that an axis' labels are on, said once for the axis: the clock at its end. */
+export function axisZoneName(endMs: number): 'PST' | 'PDT' {
+  return observedZoneName(new Date(endMs).toISOString());
+}
+
 /**
- * Labels for a time axis from `startMs` to `endMs` on a track `trackPx` wide: the Pacific clock
+ * Labels for a time axis from `startMs` to `endMs` on a track `trackPx` wide: Washington's clock (its name,
+ * `axisZoneName`, is said once beside the axis, not on each label)
  * at whole multiples of a step, the smallest step (a minute up to a day) whose labels fit, that is,
  * are no more than four, counted (both ends included), and leave LABEL_GAP_PX between each and the
  * next, where each lies as the card sets it (`align`). So on a narrow card the step is longer: a
@@ -265,7 +269,7 @@ export function axisLabels(startMs: number, endMs: number, trackPx = DEFAULT_TRA
       // Where a centred label would leave the track, it is set against that edge instead.
       const align = x < LABEL_PX / 2 ? 'start' : x > trackPx - LABEL_PX / 2 ? 'end' : 'middle';
       const x0 = align === 'start' ? x : align === 'end' ? x - LABEL_PX : x - LABEL_PX / 2;
-      labels.push({ms, label: observedClock(new Date(ms).toISOString()), align, x0, x1: x0 + LABEL_PX});
+      labels.push({ms, label: observedClockBare(new Date(ms).toISOString()), align, x0, x1: x0 + LABEL_PX});
     }
     return labels;
   };

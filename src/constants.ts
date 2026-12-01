@@ -30,9 +30,28 @@ export function observedDate(instant: string): Temporal.PlainDate {
   return inObservationZone(instant).toPlainDate();
 }
 
-/** An instant's local clock time to the minute, as a card shows it: "14:05". */
-export function observedClock(instant: string): string {
+/** The name of Washington's clock at an instant: "PST" in winter, "PDT" in summer. */
+export function observedZoneName(instant: string): 'PST' | 'PDT' {
+  return inObservationZone(instant).offsetNanoseconds === -7 * 3600e9 ? 'PDT' : 'PST';
+}
+
+/** An instant's time on Washington's clock to the minute, with no zone named: "14:05". For a time whose zone is named elsewhere. */
+export function observedClockBare(instant: string): string {
   return inObservationZone(instant).toPlainTime().toString({smallestUnit: 'minute', roundingMode: 'halfCeil'});
+}
+
+/** An instant's time on Washington's clock to the minute, as a card shows it, naming the clock: "14:05 PST" (decision 126). */
+export function observedClock(instant: string): string {
+  return `${observedClockBare(instant)} ${observedZoneName(instant)}`;
+}
+
+/**
+ * Two instants' times on Washington's clock, naming the clock once, after the end: "04:17–07:48 PST".
+ * The times are one when they read the same minute: "04:17 PST".
+ */
+export function observedClockRange(from: string, to: string): string {
+  const start = observedClockBare(from);
+  return start === observedClockBare(to) ? observedClock(to) : `${start}–${observedClock(to)}`;
 }
 
 /**

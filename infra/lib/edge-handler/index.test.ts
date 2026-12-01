@@ -128,7 +128,7 @@ describe('Lambda@Edge OG meta handler', () => {
     const event = makeEvent('facebookexternalhit/1.1', 'o=abc123');
     const result = await handler(event) as { status: string; body: string };
     expect(result.body).toContain('Orca · August 29, 2026');
-    expect(result.body).toContain('6:38 PM');
+    expect(result.body).toContain('6:38 PM PDT');
     expect(result.body).not.toContain('August 30, 2026');
     expect(result.body).not.toContain('1:38 AM');
   });
@@ -179,7 +179,7 @@ describe('Lambda@Edge OG meta handler', () => {
     const event = makeEvent('Slackbot-LinkExpanding 1.0', `o=${encodeURIComponent(bout.id)}`);
     const result = await handler(event) as { status: string; body: string };
     expect(result.body).toContain('Killer whale heard · November 9, 2025');
-    expect(result.body).toContain('J pod, K pod, Southern Resident · 8:00 PM–8:30 PM · Port Townsend hydrophone');
+    expect(result.body).toContain('J pod, K pod, Southern Resident · 8:00 PM–8:30 PM PST · Port Townsend hydrophone');
     expect(result.body).not.toContain('1 Killer whales');
     expect(result.body).toContain(`https://salishsea.io/cards/o/${encodeURIComponent(bout.id)}.jpg`);
   });
@@ -683,9 +683,9 @@ describe('map cards', () => {
 
   it('says where a sighting was, as its card on the site does', async () => {
     const body = await bodyFor('o=abc123', { ...sampleOccurrence, place: 'Admiralty Inlet', landmark: 'Olele Point' });
-    expect(body).toContain('<meta property="og:description" content="3 Orcas · 7:32 AM · Admiralty Inlet, off Olele Point">');
+    expect(body).toContain('<meta property="og:description" content="3 Orcas · 7:32 AM PDT · Admiralty Inlet, off Olele Point">');
     expect(await bodyFor('o=abc123', { ...sampleOccurrence, place: 'Admiralty Inlet', landmark: null }))
-      .toContain('content="3 Orcas · 7:32 AM · Admiralty Inlet"');
+      .toContain('content="3 Orcas · 7:32 AM PDT · Admiralty Inlet"');
   });
 
   it('prefers the occurrence card when both o and d are present', async () => {

@@ -460,9 +460,12 @@ export const handler = async (event: any): Promise<any> => {
     const date = new Intl.DateTimeFormat('en-US', {
       month: 'long', day: 'numeric', year: 'numeric', timeZone: PACIFIC,
     }).format(observedAt);
-    const time = new Intl.DateTimeFormat('en-US', {
-      hour: 'numeric', minute: '2-digit', timeZone: PACIFIC,
-    }).format(observedAt);
+    // Every time names Washington's clock, "6:38 PM PST" (decision 126); a range names it once, after its end.
+    const clockOf = (at: Date, zone: boolean) => new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric', minute: '2-digit', timeZone: PACIFIC, ...(zone ? { timeZoneName: 'short' as const } : {}),
+    }).format(at);
+    const observedUntil = occ.observed_until ? new Date(normalizeInstant(occ.observed_until)) : null;
+    const time = observedUntil ? clockOf(observedAt, false) : clockOf(observedAt, true);
 
     let title: string;
     let description: string;
@@ -471,10 +474,7 @@ export const handler = async (event: any): Promise<any> => {
       // whales in its identifiers ("J pod, K pod, Southern Resident"). The hydrophone
       // is in the attribution ("Orcasound moderators at Port Townsend").
       title = `${species} heard · ${date}`;
-      const until = occ.observed_until
-        ? `–${new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: PACIFIC })
-          .format(new Date(normalizeInstant(occ.observed_until)))}`
-        : '';
+      const until = observedUntil ? `–${clockOf(observedUntil, true)}` : '';
       const who = occ.identifiers?.length ? occ.identifiers.join(', ') : species;
       const where = occ.attribution?.replace(/^Orcasound moderators at /, '') ?? 'Orcasound';
       description = `${who} · ${time}${until} · ${where} hydrophone`;
