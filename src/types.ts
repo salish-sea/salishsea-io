@@ -110,6 +110,15 @@ export type Occurrence = {
    */
   area_m?: number;
   /**
+   * The slug of the Orcasound hydrophone this report only relays (decision 128): its text says
+   * the animals were heard on that hydrophone and not seen, and gives no position or direction
+   * of its own, so its point is where a person guessed they were. It stays in its track, which
+   * counts it, but the track's line runs through the other sightings as if it were not there.
+   * Written by the build (src/relayed.ts, `relaysHydrophone`); absent for any other report,
+   * and from a day file written before this.
+   */
+  relays?: string;
+  /**
    * A track's tie at its end, on the area report that ends it (decision 126, `tieAreas` in
    * src/segments.ts says which): the route by sea, `[lon, lat]`, from the track's last
    * sighting to the nearest point of the edge of this report's range. Both ends included; the

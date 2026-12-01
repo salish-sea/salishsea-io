@@ -117,7 +117,8 @@ const plural = (name: string) => (name.endsWith('s') ? name : `${name}s`);
 /**
  * What the map draws for each travel segment (src/segments.ts, decision 126), worked out the
  * same way, since this bundle cannot import it (it needs turf and the map's modules): the line
- * through the segment's sightings, a report that is an area (`areaM`) left out; the build's
+ * through the segment's sightings, a report that is an area (`areaM`) or only relays a hydrophone
+ * (`relays`, decision 128) left out; the build's
  * legs by sea between consecutive sightings; a tie from the last sighting to the edge of the
  * range of the bout at the track's end, and one at its start, where the build published them
  * and they still join the sightings; and the head, which is the bout at the end of a tie,
@@ -136,12 +137,13 @@ const endsAt = (o: Occurrence) => Date.parse(o.observedUntil ?? o.observedAt);
 const ms = (o: Occurrence) => Date.parse(o.observedAt);
 const oldestFirst = (a: Occurrence, b: Occurrence) => ms(a) - ms(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const isArea = (o: Occurrence) => (o.areaM ?? 0) > 0;
+const isRelayed = (o: Occurrence) => !!o.relays;
 const at = (p: [number, number]): LonLat => ({ lon: p[0], lat: p[1] });
 
 /** One segment's drawing; `reports` are all its reports, in any order. */
 export function drawSegment(reports: readonly Occurrence[]): SegmentDrawing {
   const sorted = reports.filter(o => o.location).sort(oldestFirst);
-  const sightings = sorted.filter(o => !isArea(o));
+  const sightings = sorted.filter(o => !isArea(o) && !isRelayed(o));
   const lines: LonLat[][] = [];
   const ties: LonLat[][] = [];
   let tieEnd: LonLat | undefined;
@@ -172,7 +174,9 @@ export function drawSegment(reports: readonly Occurrence[]): SegmentDrawing {
     }
   }
   const lastSighting = sightings.at(-1);
-  const head = tieEnd && endArea ? { id: endArea.id, at: tieEnd } : { id: (lastSighting ?? sorted.at(-1)!).id };
+  // With no sighting: the latest report that is not relayed (a bout), and the last only when every report is relayed.
+  const fallback = [...sorted].reverse().find(o => !isRelayed(o)) ?? sorted.at(-1)!;
+  const head = tieEnd && endArea ? { id: endArea.id, at: tieEnd } : { id: (lastSighting ?? fallback).id };
   return { lines, ties, head };
 }
 

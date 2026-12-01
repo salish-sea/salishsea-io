@@ -37,7 +37,9 @@
  * "1/2 mile southeast of"), a place name ("West Point"), a spread ("north to south", "N to
  * S") and "facing"; after "now", "then" or "turned", the direction after the cue wins,
  * and "stalled" or "milling" there means milling. Its behaviour tags and the part of a
- * spread group its position is come from src/behaviour.ts (decision 116).
+ * spread group its position is come from src/behaviour.ts (decision 116). How the animals
+ * were known (heard on a hydrophone, seen, or both), the hydrophones the text names and whether
+ * it gives a position of its own are read by src/heard.ts (decision 128).
  *
  * Measured against the hand-read gold set (scripts/read-path/fixtures/gold/, decision
  * 102), whose hard strata and the first half of its random strata it was developed
@@ -48,6 +50,7 @@
 import { readBehaviour, readGroupPart, ownMarks, type GroupPart } from './behaviour.ts';
 import { namedCodes, groupTokens, markAfter, LIST_DETERMINER, shortFormAt, POD_JOIN, NEGATION, ASKS, negatedQuestions, orListFrom, SENTENCE_END, type Code, type Group, type NameKind } from './mentions.ts';
 import { reaches, rank, type Certainty } from './hedge.ts';
+import { hydrophonesNamed, givesOwnPosition, readKnownBy, type KnownBy } from './heard.ts';
 
 export type { Certainty };
 export type Presence = 'present' | 'absent';
@@ -71,6 +74,12 @@ export type Reading = {
     behaviour: string[];
     /** The part of a spread group the text puts at the reported position, if it says. */
     groupPart: GroupPart | null;
+    /** How the text says the animals were known: heard on a listening device, seen, or both (decision 128). */
+    knownBy: KnownBy;
+    /** The hydrophones the text names, in text order: an Orcasound one by its slug in data/reference/hydrophones.tsv, another as `other:` and its name. */
+    hydrophones: string[];
+    /** Whether the text gives where the animals are or which way they are going, apart from the hydrophone that heard them. */
+    ownPosition: boolean;
 };
 
 /** The catalogue codes alone: these three don't take pods or populations (decision 121). */
@@ -90,6 +99,12 @@ export const podLetters = (r: Pick<Reading, 'claims'>) =>
 export const identifierLabels = (r: Pick<Reading, 'claims'>) =>
     r.claims.filter(c => c.presence === 'present').map(c => c.certainty === 'possible' ? `${c.code}?` : c.code);
 
+/** A body as plain text: the "Submitted by" attribution and any HTML removed, whitespace collapsed; its collection tag still in place. */
+export function plainBody(body: string): string {
+    return body.replace(/<br><br>Submitted by .*$/s, '').replace(/<[^>]+>/g, ' ')
+        .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+}
+
 /**
  * The part of a sighting's body a reader should read: the collection tag at the front
  * ("[Orca Network] "), Maplify's trailing "Submitted by …" attribution and any HTML
@@ -98,8 +113,7 @@ export const identifierLabels = (r: Pick<Reading, 'claims'>) =>
  * ("[Orca Network: T65As northbound]"), and then the report is what follows the colon.
  */
 export function reportText(body: string): string {
-    let text = body.replace(/<br><br>Submitted by .*$/s, '').replace(/<[^>]+>/g, ' ')
-        .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    let text = plainBody(body);
     const tag = /^\[([^\]:]+)(?::([^\]]*))?\]+/.exec(text);
     // A collection's name has no digits; "[T65A5] heading north" is a note, and is read.
     if (tag && !/\d/.test(tag[1]!)) text = ((tag[2] ?? '') + ' ' + text.slice(tag[0].length)).trim();
@@ -285,7 +299,11 @@ export function readText(text: string): Reading {
         ...[...absent].map(code => ({code, presence: 'absent' as const, certainty: 'certain' as const, kind: 'code' as const})),
     ];
 
-    return {claims, direction: readDirection(text), behaviour: readBehaviour(text, marks), groupPart: readGroupPart(text)};
+    const direction = readDirection(text);
+    return {
+        claims, direction, behaviour: readBehaviour(text, marks), groupPart: readGroupPart(text),
+        knownBy: readKnownBy(text, direction), hydrophones: hydrophonesNamed(text), ownPosition: givesOwnPosition(text, direction),
+    };
 }
 
 const FULL: Record<string, string> = {

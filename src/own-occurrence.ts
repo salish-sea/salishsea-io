@@ -9,6 +9,7 @@
  */
 
 import { detectAbsent, detectIndividuals } from './identifiers.ts';
+import { relaysHydrophone } from './relayed.ts';
 import type { Contributor, Occurrence } from './types.ts';
 
 /** A sighting as the store holds it (api/sightings.ts's OwnSighting). */
@@ -33,6 +34,8 @@ export type SpeciesNames = {common_name: string | null, taxon_common_name: strin
 export function ownOccurrence(sighting: OwnSighting, contributor: Pick<Contributor, 'name'>,
   names: ReadonlyMap<string, SpeciesNames> | undefined): Occurrence {
   const species = names?.get(sighting.entity_id);
+  // As the build will mark it once it reads the sighting (decision 128): a report that only relays a hydrophone.
+  const relays = relaysHydrophone({provider_slug: 'direct', accuracy: sighting.accuracy, body: sighting.body, direction: sighting.direction, location: sighting.location});
   return {
     id: sighting.id,
     url: sighting.url,
@@ -71,5 +74,6 @@ export function ownOccurrence(sighting: OwnSighting, contributor: Pick<Contribut
     confirmation: 'confirmed',
     disagreements: null,
     vitality: null,
+    ...(relays !== null && {relays}),
   };
 }

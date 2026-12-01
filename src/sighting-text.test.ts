@@ -4,10 +4,15 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { loadGold } from '../scripts/gold/gold.ts';
+import { readFileSync } from 'node:fs';
+import { loadGold, loadHeard } from '../scripts/gold/gold.ts';
+import hydrophoneNames from '../data/reference/hydrophone-names.json' with { type: 'json' };
+import relayedWords from '../data/reference/relayed-words.json' with { type: 'json' };
 import { FIELDS, scoreRow, type Field } from '../scripts/gold/score.ts';
 import { readBehaviour } from './behaviour.ts';
 import { absent, hedged, identifierLabels, podLetters, present, readDirection, readSighting, readText, reportText } from './sighting-text.ts';
+import { hydrophonePosition, isOrcasoundHydrophone, relayedHydrophone } from './heard.ts';
+import { relaysHydrophone } from './relayed.ts';
 
 /**
  * Row 143 excludes an animal it fails to name ("T46s minus T46s"); row 136 names a calf's mother as context, which costs it
@@ -425,5 +430,269 @@ describe('reading sighting text', () => {
         expect(readText('Biggs. Off East Sooke Park near shore').direction).toBe(null);
         expect(readText('Heading South between Long Point and Snake').direction).toBe('south');
         expect(readText('Biggs Southbound (Randy Witter)').direction).toBe('south');
+    });
+});
+
+/**
+ * How the animals were known (decision 128): the rows each of the three labels `known_by`, `hydrophones`
+ * and `own_position` is wrong on today, from the text as `readSighting` reads it. A row labelled `unclear`
+ * is not scored, and `own_position` is scored on the rows labelled heard or seen-and-heard, the ones
+ * where it can decide anything.
+ *
+ * What is true of the fit. The first version of the rule was written from the even-numbered rows (of both
+ * files) alone, and the second list of each field is the rows it was not fitted to. It is not a clean split,
+ * and later changes did not keep it. These words and forms are in the rule, and the only gold rows that
+ * contain them are odd-numbered: the sound word *vocals* (237, 349); the seen words *visual* (325), *watching*
+ * (353), *camera* (333) and *flukes* (231); the placing words *passing*, *towards*, *along* and *in front of*; the
+ * heading word *swimming* (353); the hedges *possibly*, *maybe* and *seems*; the pattern "last heard on … webcam"
+ * (215), and the form "PT hydrophones" (313, 315). The forms "OS Lab", "Orcasound hydrophone", "Sunset Bay
+ * hydrophones" and "PT hydrophone" are from the plan's brief, not from the labels. The rules for a device word, a
+ * negation, the past, a distance, coordinates and "placed on purpose", and the texts in the tests of a relayed
+ * report, are from a review of 117 real marks and its invented examples, not from the labels at all. A change to
+ * the rule changes a list, as a reviewed edit.
+ */
+const labelled = () => [...loadGold(), ...loadHeard()].filter(r => r.known_by !== 'unclear');
+const halves = (rows: ReturnType<typeof labelled>) => ({even: rows.filter(r => r.row % 2 === 0), odd: rows.filter(r => r.row % 2 === 1)});
+
+const WRONG_KNOWN_BY = {even: [212, 312], odd: [231, 237, 349]};
+const WRONG_HYDROPHONES = {even: [], odd: [231, 325, 347]};
+const WRONG_OWN_POSITION = {even: [300, 302, 322, 336, 342], odd: [315]};
+
+describe('the hydrophone names (data/reference/hydrophone-names.json)', () => {
+    const tsv = readFileSync(new URL('../data/reference/hydrophones.tsv', import.meta.url), 'utf8');
+    const slugs = tsv.trim().split('\n').slice(1).map(l => l.split('\t')[1]!);
+    test('every Orcasound hydrophone has its forms, and every slug that is not "other:" is a hydrophone of Orcasound\'s', () => {
+        const named = hydrophoneNames.hydrophones.map(h => h.slug);
+        for (const slug of slugs) expect(named, slug).toContain(slug);
+        for (const slug of named.filter(isOrcasoundHydrophone)) expect(slugs, slug).toContain(slug);
+    });
+    test('each hydrophone\'s name in the reference table is one of its forms', () => {
+        for (const line of tsv.trim().split('\n').slice(1)) {
+            const [, slug, name] = line.split('\t');
+            const mine = hydrophoneNames.hydrophones.find(h => h.slug === slug)!;
+            const bare = name!.replace(/^(DAS - |Beach Camp at )/, '');
+            expect(readSighting(`calls on ${bare} hydrophone`).hydrophones.includes(slug!) || mine.forms.some(f => name!.includes(f))).toBe(true);
+        }
+    });
+});
+
+describe('reading how the animals were known', () => {
+    const wrongOn = (rows: ReturnType<typeof labelled>, wrong: (r: ReturnType<typeof labelled>[number], got: ReturnType<typeof readSighting>) => boolean) =>
+        rows.filter(r => wrong(r, readSighting(r.comment))).map(r => r.row);
+
+    test.each(['even', 'odd'] as const)('which %s-numbered rows it gets wrong, by label', half => {
+        const rows = halves(labelled())[half];
+        expect(wrongOn(rows, (r, got) => got.knownBy !== r.known_by)).toEqual(WRONG_KNOWN_BY[half]);
+        expect(wrongOn(rows, (r, got) => JSON.stringify(got.hydrophones) !== JSON.stringify(r.hydrophones))).toEqual(WRONG_HYDROPHONES[half]);
+        expect(wrongOn(rows.filter(r => r.known_by !== 'not-heard'), (r, got) => got.ownPosition !== r.own_position)).toEqual(WRONG_OWN_POSITION[half]);
+    });
+
+    test.each([
+        ['Faint calls on Sunset Bay hydrophone, location approximate', 'heard', ['sunset-bay'], false],
+        ['Calls on Sunset Bay hydrophones', 'heard', ['sunset-bay'], false],
+        ['Orcas audible on OS Lab hydrophone', 'heard', ['orcasound-lab'], false],
+        ['J pod calls on the PT hydrophone', 'heard', ['port-townsend'], false],
+        ['SRKWs on Lime Kiln and Orcasound hydrophones', 'heard', ['other:Lime Kiln', 'orcasound-lab'], false],
+        ['Faint calls on Bush Point hydrophone and Andrews Bay hydrophone', 'heard', ['bush-point', 'andrews-bay'], false],
+        ['J pod northbound and audible on Sunset Bay hydrophone', 'seen-and-heard', ['sunset-bay'], true],
+        ['J pod calls on Sunset Bay hydrophone, likely northbound', 'heard', ['sunset-bay'], true],
+        ['Humpback blows visible on Lime Kiln webcam and calls on Lime Kiln hydrophone', 'seen-and-heard', ['other:Lime Kiln'], false],
+        ['We heard them from the beach, heading north', 'not-heard', [], true],
+        ['J pod near Bush Point, heading north', 'not-heard', [], true],
+    ] as const)('%j', (text, knownBy, hydrophones, ownPosition) => {
+        const got = readSighting(text);
+        expect({knownBy: got.knownBy, hydrophones: got.hydrophones, ownPosition: got.ownPosition}).toEqual({knownBy, hydrophones: [...hydrophones], ownPosition});
+    });
+});
+
+/**
+ * The reading that matters (decision 128): a report that only relays what one of Orcasound's hydrophones
+ * heard (`relayedHydrophone`) leaves its track's line. Scored against the labels `known_by` is `heard`, a
+ * hydrophone of Orcasound's is named, and `own_position` is false. A report the rule takes for one that
+ * is not (a placed sighting leaving its line) is the costly mistake; one it misses stays as it is.
+ */
+describe('a report that relays a hydrophone', () => {
+    const labelledRelayed = (r: ReturnType<typeof labelled>[number]) =>
+        r.known_by === 'heard' && r.hydrophones.some(isOrcasoundHydrophone) && !r.own_position;
+    const relayedOf = (r: ReturnType<typeof labelled>[number]) => relayedHydrophone(reportText(r.comment)) !== null;
+
+    test('which rows it takes for a relayed report that is not one, and which it misses', () => {
+        const rows = labelled();
+        expect(rows.filter(labelledRelayed)).toHaveLength(48);
+        expect(rows.filter(r => relayedOf(r) && !labelledRelayed(r)).map(r => r.row)).toEqual([]);
+        // 211, 251 and 287 name no word for a device ("calls on Sunset Bay")
+        expect(rows.filter(r => !relayedOf(r) && labelledRelayed(r)).map(r => r.row)).toEqual([211, 251, 287]);
+    });
+
+    test('placed reports at Sunset Bay that mention audibility are not relayed reports', () => {
+        for (const row of [260, 262, 264, 265]) {
+            const r = labelled().find(x => x.row === row)!;
+            expect(relayedOf(r), `row ${row}`).toBe(false);
+        }
+    });
+
+    test('the ten rows of that group Peter did not review (288 he confirmed) give a direction, so none is a relayed report either way', () => {
+        for (const row of [206, 207, 224, 242, 309, 329, 337, 346, 348, 350]) {
+            const r = labelled().find(x => x.row === row)!;
+            expect(readSighting(r.comment).ownPosition, `row ${row}`).toBe(true);
+            expect(relayedOf(r), `row ${row}`).toBe(false);
+        }
+    });
+
+    test('names the Orcasound hydrophone nearest the point, the first when there is none, and none for one that names only another', () => {
+        const text = 'Calls on Lime Kiln hydrophone and Andrews Bay hydrophone';
+        expect(relayedHydrophone(text)).toBe('andrews-bay');
+        expect(relayedHydrophone('Calls on Orcasound Lab hydrophone and Andrews Bay hydrophone', {at: {lat: 48.5467, lon: -123.17}})).toBe('andrews-bay');
+        expect(relayedHydrophone('Calls on Lime Kiln hydrophone')).toBe(null);
+        expect(relayedHydrophone('Calls on hydrophone')).toBe(null);
+        expect(relayedHydrophone('J pod seen, calls on Sunset Bay hydrophone')).toBe(null);
+    });
+
+    // Texts that four reviews invented or found, which an earlier version of the rule marked or might have. Each is
+    // not relayed for one reason: it holds something the closed list of words (data/reference/relayed-words.json) does not know.
+    test.each([
+        // no word for a device, or a place's name where a hydrophone's should be
+        'Js at Point Robinson. Heard them before we found them',
+        'T-party just made a kill at Point Robinson, vocals galore',
+        'Detected 4 orcas at Point Robinson',
+        'Got several calls about orcas in Sunset Bay',
+        'Passing Orcasound Lab',
+        // a position of its own
+        'J pod at Point No Point, calls on Sunset Bay hydrophone',
+        'J pod between the ferries, audible on Bush Point hydrophone',
+        'J pod mid Haro, calls on Orcasound Lab hydrophone',
+        'J pod abeam of the lighthouse, calls on Orcasound Lab hydrophone',
+        'Calls on Orcasound Lab hydrophone, group is at County Park',
+        'Humpback, no calls on Bush Point hydrophone, 1 mile out from shore',
+        'J pod at 48.55 N, 123.15 W; calls on Orcasound Lab hydrophone',
+        'Calls on Orcasound Lab hydrophone, so estimating this half-way location',
+        'Calls on Orcasound Lab hydrophone, position interpolated between sightings',
+        'Calls on Andrews Bay hydrophone, about 3 km west',
+        'calls on bush point hydrophone, orcas in mutiny bay',
+        'j pod in haro strait, calls on orcasound lab hydrophone',
+        'Calls on Bush Point hydrophone, 6 orcas under the ferry',
+        'Calls on Sunset Bay hydrophone. Kingston side',
+        'Orcas under the hydro lines in Port Townsend, calls loud',
+        'Calls on Bush Point hydrophone, close to shore',
+        'Calls on Sunset Bay hydrophone, then turned south',
+        'Calls on Bush Point hydrophone (2 miles offshore)',
+        'Whales in Andrews Bay; calls on Orcasound Lab hydrophone.',
+        'J pod around Kingston, calls on Bush Point hydrophone',
+        'J pod inside Admiralty Inlet, calls on Bush Point hydrophone',
+        'J pod outside Active Pass, calls on Orcasound Lab hydrophone',
+        'J pod beyond Point Wilson, calls on Bush Point hydrophone',
+        'J pod nearby, calls on Sunset Bay hydrophone',
+        'J pod entering the pass, calls on Orcasound Lab hydrophone',
+        'J pod leaving the bay, calls on Andrews Bay hydrophone',
+        'J pod crossing the strait, calls on Orcasound Lab hydrophone',
+        'Lime Kiln and Orcasound hydrophones, now off Lime Kiln',
+        // seen
+        'Calls on Bush Point hydrophone, I can make out fins through binoculars',
+        'Calls on Bush Point hydrophone, pec slaps and tail lobs',
+        'Calls on Bush Point hydrophone, we are with them',
+        'Calls on Bush Point hydrophone, no photos but whales visible.',
+        'J pod seen from Bush Point, also on the hydrophone earlier',
+        // a negation, and the past
+        'J pod heard with our own ears from the beach, not on Orcasound Lab hydrophone',
+        'No calls on Bush Point hydrophone',
+        'Were heard on OS Lab hydrophone this morning, now at Lime Kiln',
+        'Calls on Andrews Bay hydrophone yesterday',
+        'Calls on Andrews Bay hydrophone last night',
+        'Calls on Andrews Bay hydrophone an hour ago',
+        'Calls on Andrews Bay hydrophone, previously on Orcasound Lab',
+        // a bracket that is not a collection's tag is checked with the body, below
+    ])('is not a relayed report: %s', text => {
+        expect(relayedHydrophone(text)).toBe(null);
+    });
+
+    test.each([
+        'Faint calls on Sunset Bay hydrophone, location approximate, likely K pod but IDs unconfirmed',
+        'Humpback calls audible on Orcasound Lab hydrophone, location approximate',
+        'Orcas audible on OS Lab hydrophone, location and numbers approximate, direction of travel and ecotype unknown',
+        'Calls on Statsraad Lehmkuhl hydrophone',
+        'SRKW faint calls on Lime Kiln and Orcasound hydrophones, location approximate (Justine Buckmaster)',
+        'J pod calls heard on Sunset Bay hydrophone 07:16-07:54 (Alisa Lemire Brooks, ID Monika Wieland Shields)',
+        'Biggs KW calls on Orcasound Lab hydrophone, S01 and S10 calls — https://live.orcasound.net/reports/cand_034IRek7iBlbA14WIBhv4V',
+    ])('is a relayed report: %s', text => {
+        expect(relayedHydrophone(text)).not.toBe(null);
+    });
+
+    test('any one unknown word, put anywhere in a relayed text, makes it not relayed', () => {
+        const texts = [
+            'Faint calls on Sunset Bay hydrophone, location approximate, likely K pod but IDs unconfirmed',
+            'Orcas audible on OS Lab hydrophone, location and numbers approximate, direction of travel and ecotype unknown',
+            'J pod calls heard on Sunset Bay hydrophone 07:16-07:54, faint and still audible',
+        ];
+        // (a word put inside a reporter's credit is another name in it, which is the credit's business, tested above)
+        for (const text of texts) {
+            expect(relayedHydrophone(text), text).not.toBe(null);
+            const words = text.split(' ');
+            for (let i = 0; i <= words.length; i++)
+                for (const odd of ['zzyzx', 'Kingston', 'seen', 'north']) {
+                    const changed = [...words.slice(0, i), odd, ...words.slice(i)].join(' ');
+                    expect(relayedHydrophone(changed), changed).toBe(null);
+                }
+        }
+    });
+
+    test('a body that begins with a bracket that is not a collection\'s tag is not read, and one that does is', () => {
+        const report = (body: string) => relaysHydrophone({provider_slug: 'maplify', accuracy: 1500, body, location: {lat: 48.55, lon: -123.17}});
+        expect(report('[Orca Network] Calls on Andrews Bay hydrophone')).toBe('andrews-bay');
+        expect(report('Calls on Andrews Bay hydrophone')).toBe('andrews-bay');
+        expect(report('[J pod seen] Calls on Andrews Bay hydrophone')).toBe(null);
+        expect(report('[OBI] Calls on Andrews Bay hydrophone')).toBe(null);
+        // the prefix is checked after the HTML is removed, as reportText removes it
+        expect(report('<p>[J pod seen] Calls on Andrews Bay hydrophone</p>')).toBe(null);
+        expect(report('<p>[Orca Network] Calls on Andrews Bay hydrophone</p>')).toBe('andrews-bay');
+        expect(report('[Orca Network] Calls on Andrews Bay hydrophone<br><br>Submitted by a Trusted Observer Via Webmap')).toBe('andrews-bay');
+        expect(report('[T65A5] Calls on Andrews Bay hydrophone')).toBe(null);
+    });
+
+    test('a parenthesis that is not a reporter\'s credit reaches the position reader; a negation ends at "but"', () => {
+        expect(readSighting('Calls on Bush Point hydrophone (2 miles offshore)').ownPosition).toBe(true);
+        expect(readSighting('Calls on Bush Point hydrophone (Rachel Haight)').ownPosition).toBe(false);
+        const both = readSighting('No calls on Bush Point hydrophone but calls on Andrews Bay hydrophone');
+        expect(both.hydrophones).toEqual(['andrews-bay']);
+        expect(both.knownBy).toBe('heard');
+        const alone = readSighting('No calls on Bush Point hydrophone');
+        expect(alone.hydrophones).toEqual([]);
+        expect(alone.knownBy).toBe('not-heard');
+    });
+
+    test('the collection tags it allows are the bracket rows of maplify-collection-rules.tsv', () => {
+        const rows = readFileSync(new URL('../data/reference/maplify-collection-rules.tsv', import.meta.url), 'utf8').trim().split('\n').slice(1).map(l => l.split('\t'));
+        const brackets = [...new Set(rows.filter(r => r[1] === 'bracket').map(r => r[2]!.replace(/^"|"$/g, '').trim()))].sort();
+        expect(relayedWords.collectionTags).toEqual(brackets);
+    });
+
+    test('a report with a direction of its own, a far point, or a Orcasound hydrophone without a position is not the hydrophone\'s', () => {
+        const base = {provider_slug: 'direct', accuracy: null, body: 'Calls on Andrews Bay hydrophone', location: {lat: 48.55, lon: -123.17}};
+        expect(relaysHydrophone(base)).toBe('andrews-bay');
+        // the direction its author chose in the form is a position of its own
+        expect(relaysHydrophone({...base, direction: 'north'})).toBe(null);
+        expect(relaysHydrophone({...base, accuracy: 290})).toBe(null);
+        // 12 km is twice the hearing range
+        expect(relaysHydrophone({...base, location: {lat: 48.55, lon: -123.17 + 11_000 / 73_000}})).toBe('andrews-bay');
+        expect(relaysHydrophone({...base, location: {lat: 48.55, lon: -123.17 + 13_000 / 73_000}})).toBe(null);
+        expect(relaysHydrophone({...base, location: null})).toBe(null);
+    });
+});
+
+describe('the hydrophones\' positions', () => {
+    test('are Orcasound\'s, as the map\'s hydrophone layer has them, where both have one', async () => {
+        const layer = JSON.parse(readFileSync(new URL('./assets/orcasound-hydrophones.geojson', import.meta.url), 'utf8')) as
+            {features: {geometry: {coordinates: [number, number]}, properties: {url: string}}[]};
+        let compared = 0;
+        for (const f of layer.features) {
+            const slug = /orcasound\.net\/listen\/([^/]+)$/.exec(f.properties.url)?.[1];
+            const at = slug && hydrophonePosition(slug);
+            if (!at) continue;
+            compared++;
+            expect(at.lon, slug).toBeCloseTo(f.geometry.coordinates[0], 6);
+            expect(at.lat, slug).toBeCloseTo(f.geometry.coordinates[1], 6);
+        }
+        expect(compared).toBe(7);
+        // every Orcasound hydrophone of the table has a position of its own to be relayed
+        for (const h of hydrophoneNames.hydrophones.filter(h => isOrcasoundHydrophone(h.slug))) expect(hydrophonePosition(h.slug), h.slug).toBeDefined();
     });
 });

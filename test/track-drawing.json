@@ -1,5 +1,5 @@
 {
- "about": "How a track is drawn from a day's reports, shared by src/areas.test.ts (the map, src/segments.ts) and infra/lib/card-renderer/caption.test.ts (the preview card, caption.ts), which cannot import the map's code, so that the two stay in step (decision 126). Reports are oldest first; `at` and `until` are minutes after 18:00 UTC; a report with `area_m` is a bout. `lines` is the line through the sightings, in pieces where a gap cuts it (a piece of one point is not a line) (none with fewer than two sightings), and `gap: true` on a sighting means no line from the one before (decision 126); `ties` the dotted ties (start first), `head` the report the label is on and `headAt` where its mark is drawn when that is not its own point. `arrows` is how many arrows the track draws: one for each hop that has a line.",
+ "about": "How a track is drawn from a day's reports, shared by src/areas.test.ts (the map, src/segments.ts) and infra/lib/card-renderer/caption.test.ts (the preview card, caption.ts), which cannot import the map's code, so that the two stay in step (decision 126). Reports are oldest first; `at` and `until` are minutes after 18:00 UTC; a report with `area_m` is a bout, and one with `relays` only relays what a hydrophone heard (decision 128): it stays in the track and is neither a vertex of the line nor an area. `lines` is the line through the sightings, in pieces where a gap cuts it (a piece of one point is not a line) (none with fewer than two sightings), and `gap: true` on a sighting means no line from the one before (decision 126); `ties` the dotted ties (start first), `head` the report the label is on and `headAt` where its mark is drawn when that is not its own point. `arrows` is how many arrows the track draws: one for each hop that has a line.",
  "cases": [
   {
    "name": "a bout in the middle is not a vertex; a leg from the sighting before it is used",
@@ -976,6 +976,298 @@
    "ties": [],
    "head": "c",
    "arrows": 0
+  },
+  {
+   "name": "a relayed report is not a vertex of the line, and the head is the last remaining report",
+   "reports": [
+    {
+     "id": "s1",
+     "at": 0,
+     "lon": -123.2,
+     "lat": 48.5
+    },
+    {
+     "id": "r",
+     "at": 20,
+     "lon": -123.17,
+     "lat": 48.56,
+     "relays": "sunset-bay"
+    },
+    {
+     "id": "s2",
+     "at": 40,
+     "lon": -123.14,
+     "lat": 48.5
+    },
+    {
+     "id": "s3",
+     "at": 70,
+     "lon": -123.1,
+     "lat": 48.5
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.2,
+      48.5
+     ],
+     [
+      -123.14,
+      48.5
+     ],
+     [
+      -123.1,
+      48.5
+     ]
+    ]
+   ],
+   "arrows": 2,
+   "ties": [],
+   "head": "s3"
+  },
+  {
+   "name": "a leg from the sighting before a relayed report is used for the sighting after it",
+   "reports": [
+    {
+     "id": "s1",
+     "at": 0,
+     "lon": -123.2,
+     "lat": 48.5
+    },
+    {
+     "id": "r",
+     "at": 20,
+     "lon": -123.17,
+     "lat": 48.56,
+     "relays": "sunset-bay"
+    },
+    {
+     "id": "s2",
+     "at": 40,
+     "lon": -123.14,
+     "lat": 48.5,
+     "leg": [
+      [
+       -123.2,
+       48.5
+      ],
+      [
+       -123.17,
+       48.45
+      ],
+      [
+       -123.14,
+       48.5
+      ]
+     ]
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.2,
+      48.5
+     ],
+     [
+      -123.17,
+      48.45
+     ],
+     [
+      -123.14,
+      48.5
+     ]
+    ]
+   ],
+   "arrows": 1,
+   "ties": [],
+   "head": "s2"
+  },
+  {
+   "name": "a relayed report after the last sighting does not take the label",
+   "reports": [
+    {
+     "id": "s1",
+     "at": 0,
+     "lon": -123.2,
+     "lat": 48.5
+    },
+    {
+     "id": "s2",
+     "at": 30,
+     "lon": -123.14,
+     "lat": 48.5
+    },
+    {
+     "id": "r",
+     "at": 60,
+     "lon": -123.1,
+     "lat": 48.56,
+     "relays": "sunset-bay"
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.2,
+      48.5
+     ],
+     [
+      -123.14,
+      48.5
+     ]
+    ]
+   ],
+   "arrows": 1,
+   "ties": [],
+   "head": "s2"
+  },
+  {
+   "name": "a relayed report between the last sighting and a bout does not move the bout's tie",
+   "reports": [
+    {
+     "id": "s1",
+     "at": 0,
+     "lon": -123.3,
+     "lat": 48.5
+    },
+    {
+     "id": "s2",
+     "at": 30,
+     "lon": -123.25,
+     "lat": 48.5
+    },
+    {
+     "id": "r",
+     "at": 45,
+     "lon": -123.2,
+     "lat": 48.56,
+     "relays": "sunset-bay"
+    },
+    {
+     "id": "b",
+     "at": 60,
+     "lon": -123.1,
+     "lat": 48.5,
+     "area_m": 6000,
+     "tie": [
+      [
+       -123.25,
+       48.5
+      ],
+      [
+       -123.22,
+       48.51
+      ],
+      [
+       -123.19,
+       48.5
+      ]
+     ]
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.25,
+      48.5
+     ]
+    ]
+   ],
+   "arrows": 1,
+   "ties": [
+    [
+     [
+      -123.25,
+      48.5
+     ],
+     [
+      -123.22,
+      48.51
+     ],
+     [
+      -123.19,
+      48.5
+     ]
+    ]
+   ],
+   "head": "b",
+   "headAt": [
+    -123.19,
+    48.5
+   ]
+  },
+  {
+   "name": "one sighting and a relayed report make no line, and the label stays on the sighting",
+   "reports": [
+    {
+     "id": "s1",
+     "at": 0,
+     "lon": -123.2,
+     "lat": 48.5
+    },
+    {
+     "id": "r",
+     "at": 20,
+     "lon": -123.17,
+     "lat": 48.56,
+     "relays": "sunset-bay"
+    }
+   ],
+   "lines": [],
+   "arrows": 0,
+   "ties": [],
+   "head": "s1"
+  },
+  {
+   "name": "a track of relayed reports only has no line, and the label is on the latest",
+   "reports": [
+    {
+     "id": "r1",
+     "at": 0,
+     "lon": -123.2,
+     "lat": 48.56,
+     "relays": "sunset-bay"
+    },
+    {
+     "id": "r2",
+     "at": 20,
+     "lon": -123.17,
+     "lat": 48.56,
+     "relays": "sunset-bay"
+    }
+   ],
+   "lines": [],
+   "arrows": 0,
+   "ties": [],
+   "head": "r2"
+  },
+  {
+   "name": "a bout followed by a relayed report and no sighting: the label is on the bout",
+   "reports": [
+    {
+     "id": "b",
+     "at": 0,
+     "lon": -123.26,
+     "lat": 48.5,
+     "area_m": 6000
+    },
+    {
+     "id": "r",
+     "at": 30,
+     "lon": -123.2,
+     "lat": 48.56,
+     "relays": "sunset-bay"
+    }
+   ],
+   "lines": [],
+   "arrows": 0,
+   "ties": [],
+   "head": "b"
   }
  ]
 }

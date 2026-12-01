@@ -42,6 +42,7 @@ import * as path from 'node:path';
 import { access, readdir, rename, rm, writeFile } from 'node:fs/promises';
 
 import type { Occurrence } from '../../src/types.ts';
+import { relaysHydrophone } from '../../src/relayed.ts';
 import { areaRadiusM, occurrences2segments, tieAreas, type DistanceM } from '../../src/segments.ts';
 import { nearestEdgePoint, reachesRange, type LegOf, type TieOf } from '../../src/sea-distance.ts';
 import { withSnapshot } from './duckdb-budget.ts';
@@ -208,6 +209,9 @@ export async function* dayFiles(
  *
  *  - `area_m` on a report that is an area, not a point (`areaRadiusM`, src/segments.ts), the
  *    radius of where the animals may have been;
+ *  - `relays` on a report that only relays what one of Orcasound's hydrophones heard (`relaysHydrophone`,
+ *    src/relayed.ts, decision 128): the hydrophone's slug. It stays in its segment, which joins and counts
+ *    it, but is skipped as a bout is, and is not an area: no tie, no gap, no range of its own;
  *  - `leg` on a sighting that the straight line from the segment's previous *sighting* does
  *    not reach across water, the route by sea between the two (`legOf`, given only when the
  *    build has the water mask). A bout between two sightings is skipped: the line runs
@@ -229,6 +233,7 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
     const segments = occurrences2segments(list.map(doc => ({...doc, observed_at_ms: Date.parse(doc['observed_at'] as string)}) as unknown as Occurrence), distanceM);
     const ids = new Map<string, string>();
     const areas = new Map<string, number>();
+    const relayed = new Map<string, string>();
     const legs = new Map<string, [number, number][]>();
     const ties = new Map<string, [number, number][]>();
     const startTies = new Map<string, [number, number][]>();
@@ -238,15 +243,23 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
             ids.set(report.id, occurrences[0]!.id);
             const area = areaRadiusM(report as unknown as Record<string, unknown>);
             if (area !== null) areas.set(report.id, area);
+            else {
+                const relays = relaysHydrophone(report as unknown as Record<string, unknown>);
+                if (relays !== null) relayed.set(report.id, relays);
+            }
         }
         // the segment's reports are already in time order, the order the join took them
         let before: Occurrence | undefined;
         let skipped: Occurrence[] = [];
+        let skippedRelayed = 0;
         for (const report of occurrences) {
+            // a relayed report is skipped as if absent: it makes no gap and is no area the line must pass through,
+            // but the join took a hop to it, so a line that skips it is searched out to that hop's limit too
+            if (relayed.has(report.id)) { skippedRelayed++; continue; }
             if (areas.has(report.id)) { skipped.push(report); continue; }
             if (before) {
                 // A line that skips areas stands for the hops it replaces: searched out to their limits together.
-                const leg = legOf ? legOf(coord(before), coord(report), skipped.length + 1) : null;
+                const leg = legOf ? legOf(coord(before), coord(report), skipped.length + skippedRelayed + 1) : null;
                 // ...and is drawn only where it passes through the range of each area it skips. Otherwise it
                 // contradicts the area (the animals were in its range), and the line has a gap there.
                 const path = leg ?? [coord(before), coord(report)];
@@ -255,8 +268,9 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
             }
             before = report;
             skipped = [];
+            skippedRelayed = 0;
         }
-        const {first, last, end, start} = tieAreas(occurrences.map(report => areas.has(report.id) ? {...report, area_m: areas.get(report.id)} : report));
+        const {first, last, end, start} = tieAreas(occurrences.map(report => areas.has(report.id) ? {...report, area_m: areas.get(report.id)} : relayed.has(report.id) ? {...report, relays: relayed.get(report.id)} : report));
         if (end) {
             const tie = tieFor(coord(last!), coord(end), areas.get(end.id)!, tieOf);
             if (tie) ties.set(end.id, tie);
@@ -271,6 +285,7 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
         return {
             ...doc, segment: ids.get(id),
             ...(areas.has(id) && {area_m: areas.get(id)}),
+            ...(relayed.has(id) && {relays: relayed.get(id)}),
             ...(legs.has(id) && {leg: legs.get(id)}),
             ...(gaps.has(id) && {gap: true}),
             ...(ties.has(id) && {tie: ties.get(id)}),
