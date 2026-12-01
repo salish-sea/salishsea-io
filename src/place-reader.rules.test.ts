@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { placeFinder, withinOneEdit, type FinderPlace } from './place-reader.ts';
+import { isCredit, placeFinder, withinOneEdit, type FinderPlace } from './place-reader.ts';
 
 const at = (lon: number, lat: number, zoom = 11) => (name: string, kind: string): FinderPlace => ({name, kind, lon, lat, zoom, otherNames: []});
 
@@ -112,6 +112,22 @@ describe('placeFinder', () => {
             ['Richmond Beach', ['Richmond Beach']], ['Alki Point', ['AP', 'Alki Point']], ['Stuart Island', ['Stuart Island']]]);
         // every listed place of a name, not only the first
         expect(got[2]!.places!.map(p => p.lon)).toEqual([-123.1, -125]);
+    });
+
+    test('an observer\'s name in the credits is not a place, but a place in parentheses is', () => {
+        const place = at(-122.6, 47.9);
+        const find = placeFinder([place('Smith Island', 'island'), place('John Passage', 'water'), place('Detwiller Point', 'point'), place('Boston Harbor', 'water'), place('Camano Island', 'island')]);
+        const names = (t: string) => find(t).map(p => p.name + (p.unknown ? '?' : ''));
+        expect(names('J pod very spread out southbound (Marla Smith)')).toEqual([]);
+        expect(names('Northbound inside buoys (relayed by John Storbeck)')).toEqual([]);
+        expect(names('T65As northbound (ID Marla Smith, Susan John)')).toEqual([]);
+        expect(names('Southbound off Smith Island (Marla Smith)')).toEqual(['Smith Island']);
+        expect(names('Biggs milling (Detwiller Point)')).toEqual(['Detwiller Point']);
+        expect(names('Orcas (north of Boston Harbor Marina but on that shore)')).toEqual(['Boston Harbor Marina?']);
+        // square brackets are a place staff gloss, not a credit
+        expect(names('Tillicum Beach [Camano] heading south')).toEqual(['Tillicum Beach?', 'Camano Island']);
+        expect(isCredit('Marla Smith, Yvonne Welty')).toBe(true);
+        expect(isCredit('viewing from southside')).toBe(false);
     });
 
     test('a mention elsewhere in the text, and names across a full stop, are each their own', () => {

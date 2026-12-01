@@ -67,9 +67,9 @@ function scoreLabels(find: (text: string) => Found[], rows: readonly {id: number
  * and 45 named places, of which it finds 29 as a listed place, 8 only as a name it can't place,
  * and misses 8 (Lime Kiln twice; Sitka and Humboldt are outside the lists' area). The match is
  * loose: Hood Canal Bridge counts as found because the finder found Hood Canal, the water.
- * Its finds that no label names are mostly observers' names in the credits (Smith Island for
- * "Joe Smith", Blake Island for "Blake-Linda"), and "Point Blue Lighthouse" in "From Point Blue
- * Lighthouse Observer", which the labels don't count as a place.
+ * Its only finds that no label names are "Point Blue Lighthouse" in "From Point Blue Lighthouse
+ * Observer", which the labels don't count as a place; observers' names in the credits, which it
+ * once read as places (Smith Island for "(Joe Smith)"), are no longer read.
  */
 const TODAY = {
     listed: [
@@ -141,8 +141,6 @@ const TODAY = {
         '200: W of mid',
     ],
     extra: [
-        '3: Smith Island',
-        '59: Smith Island',
         '102: ?Point Blue Lighthouse',
         '103: ?Point Blue Lighthouse',
         '107: ?Point Blue Lighthouse',
@@ -154,8 +152,6 @@ const TODAY = {
         '133: ?Point Blue Lighthouse',
         '134: ?Point Blue Lighthouse',
         '135: ?Point Blue Lighthouse',
-        '144: Blake Island',
-        '162: Smith Island',
     ],
 };
 
@@ -170,24 +166,24 @@ describe('finding places in sighting text', () => {
  * (scripts/read-path/fixtures/staff-points/README.md): by the kind of the first place it reads,
  * how many reports, the median distance from the staff's point in km, and the share within 1 km
  * and 5 km, the first place being the first the text mentions. A water is measured to its
- * outline's edge, anything else to its listed point. Of the 1,159 reports more than 20 km off, most
- * are an observer's name in the credits read as a place
- * (Smith Island, John Passage); most of the rest are a namesake far away (Sandy Point) or an
- * ordinary word read as a place ("Young humpback", "Current direction").
+ * outline's edge, anything else to its listed point. Observers' names in parentheses are not
+ * read as places; before they were, 1,159 reports were more than 20 km off, 991 of them for that.
+ * Most of the 145 left are a namesake far away (Sandy Point) or an ordinary word read as a place
+ * ("Young humpback", "Current direction").
  */
 const STAFF_TODAY = {
-    placed: 2822,
-    farOver20Km: 1159,
+    placed: 1778,
+    farOver20Km: 145,
     byKind: [
-        {kind: 'island', reports: 1028, medianKm: 62.5, within1: 0.01, within5: 0.12},
-        {kind: 'water', reports: 757, medianKm: 1.9, within1: 0.43, within5: 0.63},
+        {kind: 'water', reports: 542, medianKm: 0.3, within1: 0.61, within5: 0.88},
         {kind: 'point', reports: 342, medianKm: 1.9, within1: 0.24, within5: 0.81},
-        {kind: 'ferry_terminal', reports: 160, medianKm: 4.5, within1: 0.13, within5: 0.53},
-        {kind: 'town', reports: 154, medianKm: 8, within1: 0.05, within5: 0.31},
+        {kind: 'island', reports: 292, medianKm: 6.4, within1: 0.02, within5: 0.42},
+        {kind: 'ferry_terminal', reports: 139, medianKm: 4.2, within1: 0.15, within5: 0.6},
+        {kind: 'town', reports: 128, medianKm: 6.7, within1: 0.06, within5: 0.38},
         {kind: 'community', reports: 120, medianKm: 2.1, within1: 0.23, within5: 0.82},
         {kind: 'park', reports: 93, medianKm: 2.5, within1: 0.25, within5: 0.74},
-        {kind: 'village', reports: 67, medianKm: 20.6, within1: 0.09, within5: 0.34},
-        {kind: 'city', reports: 56, medianKm: 10.1, within1: 0.02, within5: 0.2},
+        {kind: 'village', reports: 39, medianKm: 3.2, within1: 0.15, within5: 0.59},
+        {kind: 'city', reports: 38, medianKm: 7.3, within1: 0.03, within5: 0.29},
         {kind: 'nature_reserve', reports: 28, medianKm: 2.6, within1: 0.04, within5: 0.82},
         {kind: 'ferry route', reports: 17, medianKm: 3.8, within1: 0.06, within5: 0.65},
     ],
@@ -204,8 +200,9 @@ describe('placing Orca Network reports', () => {
  * The finder against the places a person read in the 200 drawn Orca Network reports, by Maplify
  * id, scored as the gold set's labels are above. 41 reports hold 49 labels: 19 position phrases
  * and 30 named places, of which it finds 16 as a listed place, 6 only as a name it can't place
- * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 8. Of its 13 finds that no
- * label names, 12 are observers' names in the credits; Camano Island is its reading of "Camano
+ * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 8. Its two finds that no
+ * label names are Smith Island for "[Marla Smith]", a credit in square brackets, which are not
+ * taken as credits because staff put places in them, and Camano Island, its reading of "Camano
  * state park", which it misses.
  */
 const DRAWN_TODAY = {
@@ -267,19 +264,8 @@ const DRAWN_TODAY = {
         '263703: midchannel to east of channel',
     ],
     extra: [
-        '149652: John Passage',
         '152663: Camano Island',
-        '153729: Smith Island',
         '154643: Smith Island',
-        '171806: Smith Island',
-        '172129: Smith Island',
-        '178578: Smith Island',
-        '208827: Mitchell Island',
-        '212948: Smith Island',
-        '213152: Smith Island',
-        '228496: Spencer Island',
-        '238679: Smith Island',
-        '240584: Diana Island',
     ],
 };
 

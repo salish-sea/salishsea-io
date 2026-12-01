@@ -142,6 +142,8 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     // An organisation's name is not a place; hide it first.
     for (const o of ORGANISATIONS)
       for (const m of text.matchAll(new RegExp(`(?<![\\p{L}])${escape(o)}(?![\\p{L}])`, 'giu'))) taken.push(span(m));
+    // Nor is an observer's name in the credits: "(Marla Smith)" is not Smith Island.
+    for (const m of text.matchAll(/\(([^()]*)\)/g)) if (isCredit(m[1]!)) taken.push(span(m));
     const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Found =>
       ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra, spans: [...spans], places: where });
     // "Kingston ferry" is the boat on the Edmonds–Kingston route, so somewhere along that
@@ -300,6 +302,16 @@ export function withinOneEdit(a: string, b: string): boolean {
   if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
 }
+
+// Whether what a report has in parentheses is its credits: who saw, relayed or identified the
+// animals ("Marla Smith, Yvonne Welty", "ID Bart Rulon", "relayed by John Storbeck"). Nearly all
+// of Orca Network's reports end so. A place is sometimes in parentheses too, but then with a word
+// that places it or a word for a kind of place: "(Detwiller Point)", "(north of Boston Harbor
+// Marina but on that shore)". Square brackets are not credits: staff gloss a place in them,
+// "Tillicum Beach [Camano]".
+const PLACING_INSIDE = /(?:^|[^\p{L}])(?:off|near|at|from|past|toward|towards|between|across|around|north|south|east|west|inside|outside)(?![\p{L}])/iu;
+const KIND_INSIDE = new RegExp(`(?<![\\p{L}])(?:${KINDS})(?![\\p{L}])`, 'iu');
+export const isCredit = (inner: string) => /\p{L}/u.test(inner) && !PLACING_INSIDE.test(inner) && !KIND_INSIDE.test(inner);
 
 // Where a match starts and ends in the text it was found in.
 const span = (m: RegExpMatchArray): [number, number] => [m.index!, m.index! + m[0].length];
