@@ -34,7 +34,7 @@ Whale Alert's Alaska reports have always been shown on the Pacific clock, an hou
 - The device's zone and its rules come from the browser (`temporal-polyfill` reads the browser's `Intl` data). A browser whose time zone data predates BC's change will still treat a BC device as on Washington's clock, and the field will say `PST`, which shows the person what the form assumed.
 - Nothing asks Node for a BC zone, so the build and the Lambdas are right although Node 24.13 carries time zone data from 2025. Moving to Node 26 is bd `salish-41vs`.
 - **Not checked: a time that a person in BC edits by hand in a Whale Alert app.** We assume the app reads it on the phone's clock, as it does the default. If a collection whose staff transcribe reports begins to cover BC waters, ask which clock they type.
-- `docs/data-provenance.md` and the rights policy still call a Maplify time the time of receipt. Correcting them is bd `salish-8g4w`.
+- `docs/data-provenance.md` and the rights policy called a Maplify time the time of receipt; that was wrong and is corrected (bd `salish-8g4w`, 2026-12-01).
 
 ## Rejected
 

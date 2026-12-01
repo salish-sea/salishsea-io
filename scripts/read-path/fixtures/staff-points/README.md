@@ -15,7 +15,7 @@ The rows are never redrawn. Every comment is public Maplify data as the mirror h
 
 ## The columns
 
-`maplify_source` and `maplify_id` identify the report in Maplify. `created_at` is when Maplify received it, not when the animals were seen. `lon` and `lat` are the staff's point. `comment` is the comment as Maplify sent it; `text` is that comment as the reader of sighting text reads it (`reportText` in [`src/sighting-text.ts`](../../../../src/sighting-text.ts): the tag, the *Submitted by* line and HTML removed). `matched` says the finder found something; `drawn` says the report is in the draw of 200.
+`maplify_source` and `maplify_id` identify the report in Maplify. `created_at` is the time the report's entry form held: the staff's stated time of the sighting, often rounded to five minutes. `lon` and `lat` are the staff's point. `comment` is the comment as Maplify sent it; `text` is that comment as the reader of sighting text reads it (`reportText` in [`src/sighting-text.ts`](../../../../src/sighting-text.ts): the tag, the *Submitted by* line and HTML removed). `matched` says the finder found something; `drawn` says the report is in the draw of 200.
 
 ## How a reading is scored
 

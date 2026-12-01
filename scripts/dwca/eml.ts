@@ -200,7 +200,7 @@ export function buildEml(input: EmlInput): string {
         'Maplify/Whale Alert records are ingested from the WASEAK API operated by ' +
         'Conserve.IO on the Acartia data cooperative (acartia.io) platform. Records ' +
         'include species identification, geographic location, a time (full UTC precision — ' +
-        'the time Maplify received the report, not the time the animals were seen), ' +
+        'the time the reporter or transcriber gave for the sighting, which can be approximate), ' +
         'individual count, source attribution, and optional comments. Sub-source ' +
         'organizations feeding into the Acartia cooperative include Orca Network and ' +
         'Cascadia Research Collective. Records are published under CC-BY 4.0 as asserted ' +
