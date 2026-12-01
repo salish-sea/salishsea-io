@@ -79,7 +79,7 @@ export type OccurrenceProperties = {
  * labels.
  */
 export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperties {
-  const {direction, drawsLine, headAt, isLast, segmentIdentifiers, segmentIdentity, segmentLength, segmentSpanHours} = occurrence;
+  const {direction, headAt, isLast, segmentIdentifiers, segmentIdentity, segmentLength, segmentSpanHours} = occurrence;
   const {color} = GROUPS[taxonGroup(occurrence.taxon.scientific_name)];
   // A report whose track ends in a tie stays an ordinary dot at its own point; its head is
   // drawn apart, at the tie's end (decision 126, `headFeature` in obs-map.ts).
@@ -97,7 +97,8 @@ export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperti
     unconfirmed,
     dead: occurrence.vitality === 'dead',
     // A segment of one report draws no line, so its dot is neither a start nor an end.
-    sort: head ? ((drawsLine ?? (segmentLength ?? 1) > 1) ? 2 : 0) : occurrence.isFirst ? 1 : 0,
+    // (A track of areas and one sighting draws no line, but its head still has the label, so it ranks as a head.)
+    sort: head ? ((segmentLength ?? 1) > 1 ? 2 : 0) : occurrence.isFirst ? 1 : 0,
   };
 
   if (head) {

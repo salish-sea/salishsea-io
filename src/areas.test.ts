@@ -155,7 +155,6 @@ describe('3. the label sits at the end of what is drawn', () => {
     expect(h.id).toBe('b');
     expect(h.headAt).toEqual([-123.19, 48.5]);
     expect(h.segmentLength).toBe(3);
-    expect(h.drawsLine).toBe(true);
   });
 
   test('without a tie, the head is the last sighting, though the latest report is a bout', () => {
@@ -176,7 +175,6 @@ describe('4. fewer than two sightings: no line and no tie', () => {
     expect(segment2ties(segment)).toEqual([]);
     const placed = placeInSegment(segment);
     expect(placed.find(o => o.isLast)!.id).toBe('s');
-    expect(placed.find(o => o.isLast)!.drawsLine).toBe(false);
     expect(placed.find(o => o.isLast)!.headAt).toBeUndefined();
   });
 

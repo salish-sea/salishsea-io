@@ -288,7 +288,6 @@ export function placeInSegment(segment: Segment): Occurrence[] {
   const identifiers = [...named].filter(id => !(id.endsWith('?') && named.has(id.slice(0, -1))));
   Object.assign(head, {
     isLast: true,
-    drawsLine,
     ...(end && {headAt: end[end.length - 1]!}),
     // Pooled, not read off the head: the pod is usually named in one sighting's
     // prose, and it is rarely the last one.

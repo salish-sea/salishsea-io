@@ -45,10 +45,8 @@ describe('occurrenceProperties', () => {
       expect(sort({isLast: true})).toBe(0);
     });
 
-    it('goes by whether the track draws a line, not by how many reports it has (decision 126)', () => {
-      // one sighting and two bouts: three reports, no line
-      expect(sort({isLast: true, segmentLength: 3, drawsLine: false})).toBe(0);
-      expect(sort({isLast: true, segmentLength: 3, drawsLine: true})).toBe(2);
+    it('ranks the head of a track of several reports as an end even where no line is drawn, so the label\'s dot is not covered by another (decision 126)', () => {
+      expect(sort({isLast: true, segmentLength: 4})).toBe(2);
     });
   });
 

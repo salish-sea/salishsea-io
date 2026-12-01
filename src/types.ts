@@ -154,8 +154,6 @@ export type Occurrence = {
 export type SegmentPlacement = {
   isFirst?: true;
   isLast?: true;
-  /** On a head: whether its track draws a line, which needs two sightings (decision 126). */
-  drawsLine?: boolean;
   /** On a head whose track's tie ends elsewhere than at the report: where the head is drawn, the tie's end. */
   headAt?: [number, number];
   /** Occurrences in the segment. 1 for a singleton, which is a segment of one. */
