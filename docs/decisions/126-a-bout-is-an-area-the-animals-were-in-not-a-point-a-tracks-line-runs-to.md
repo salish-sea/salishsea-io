@@ -40,7 +40,7 @@ Each pair is the live page (before) and this branch's build on the same day's re
 |---|---|
 | ![](images/126-1120-bout-mid-track-before.png) | ![](images/126-1120-bout-mid-track-after.png) |
 
-**A tie at the end, 2026-11-08** (J pod, Possession Sound). The last sighting is 1.9 km outside the hydrophone's 6 km range; a dotted tie runs to the range's edge and the label sits at its end. Before, the line ran on 6 km to the hydrophone.
+**A tie at the end, 2026-11-08** (J pod, Possession Sound). The last sighting is 7.5 km from the hydrophone, 1.5 km outside its 6 km range; a dotted tie of 1.5 km runs to the range's edge and the label sits at its end. Before, the line ran the whole 7.5 km on to the hydrophone.
 
 | before | after |
 |---|---|
@@ -60,7 +60,7 @@ Each pair is the live page (before) and this branch's build on the same day's re
 
 ![the ring on the same track at 22:50](images/126-1119-ring-after.png)
 
-**Overlapping bouts, and a humpback seen once, 2026-11-27.** The four bouts at Orcasound Lab and Andrews Bay are four dots and their rings, with no arrow between them; the single sighting off Victoria, which had a line to the bouts 90 km north, has none.
+**Overlapping bouts, and a humpback seen once, 2026-11-27.** The four bouts at Orcasound Lab and Andrews Bay are four dots and their rings, with no arrow between them; the single sighting off Oak Bay, which had a line to the bout 16 km north, has none.
 
 | before | after |
 |---|---|
@@ -78,7 +78,7 @@ Each pair is the live page (before) and this branch's build on the same day's re
 
 - Segments' ids and which reports join do not change. The labelled days (`src/track-labels.test.ts`) score exactly as before, and a build's segments on 2026-11-08, 2026-11-19, 2026-11-20 and 2026-11-27, re-derived from production's rows, are the same ids as production's. The twins fixtures hold no `segment`, `area_m` or `tie`, since the day writer adds them, so they are unchanged.
 - The day file grows by `area_m` on each bout (about 14 bytes) and `tie` on a bout that ends or begins a track with a sighting outside its range (about 100 bytes), and shrinks where a `leg` to or from a bout is no longer written.
-- Measured on the 60 days from 2 October to 29 November 2026 (production's day files, with each day's `segment`, `leg` and the new fields rewritten by this branch's build step on the fixture water mask): 30 of the days have a bout, 76 bouts in all, and 8 ties. Against the same days drawn as before (every bout a point) the files are 0.35% smaller in all, 3,301,631 bytes against 3,313,120, because a bout's own `leg` is no longer written. A day with a bout and no tie grows by about 25 to 35 bytes (`area_m`, 14 bytes a bout, less the legs not written), a day with a tie by about 75 (2026-11-17 by 77, 2026-11-10 by 72); the largest change is a shrinking, 4,309 bytes on 2026-11-04, where bouts sat between sightings across Possession Sound. The heaviest day for bouts, 2026-11-27 (eight, in four tracks), shrinks by 1,166.
+- Measured on the 60 days from 2 October to 29 November 2026 (production's day files, with each day's `segment`, `leg` and the new fields rewritten by this branch's build step on the fixture water mask): 30 of the days have a bout, 76 bouts in all, and 8 ties. Against the same days drawn as before (every bout a point) the files are 0.35% smaller in all, 3,301,631 bytes against 3,313,120, because a bout's own `leg` is no longer written. A day with a bout and no tie grows by about 25 to 35 bytes (`area_m`, 14 bytes a bout, less the legs not written), a day with a tie by about 75 (2026-11-17 by 77, 2026-11-10 by 72); the largest change is a shrinking, 4,309 bytes on 2026-11-04, where hops to and from bouts each carried a routed leg of a few kilometres. The heaviest day for bouts, 2026-11-27 (eight, in four tracks), shrinks by 1,166.
 - An old tab reading a new file draws the old line through bouts; a hop from a bout to the sighting that followed it, whose `leg` now starts at the sighting before the bout, is straight, and a bout's own leg is gone, so those hops may cross land until the tab reloads. A new tab reading an old file finds no `area_m`, so draws every report as a point, as before.
 - A kind of report that is heard, not seen, joins by adding to `areaRadiusM`.
 - Every day file is rewritten once when this ships, as when 111 and 113 shipped.
