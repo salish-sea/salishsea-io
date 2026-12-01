@@ -1,6 +1,6 @@
 import { distance } from '@turf/distance';
 import { circle } from '@turf/circle';
-import type { Feature, LineString, Point, Polygon } from 'geojson';
+import type { Feature, LineString, MultiLineString, Point, Polygon } from 'geojson';
 import type { Occurrence } from './types.ts';
 import { travelSpeedFor } from './constants.ts';
 import { labelForSegment } from './symbology.ts';
@@ -326,12 +326,8 @@ export type TravelLineProperties = {
    * route between them (decision 113); absent when every coordinate is a report.
    */
   reportAt?: number[];
-  /**
-   * Where the segment's drawing ends when that is not the line's last coordinate: the
-   * end of the tie that runs on from the last sighting to the edge of a bout's range
-   * (decision 126). The imputed position is centred there.
-   */
-  headAt?: [number, number];
+  /** The hops (the 0-based index of the report before) that have no line, where a bout between two sightings contradicts the route (decision 126). */
+  gapHops?: number[];
 };
 
 /** Which end of a track a tie is at. */
@@ -360,29 +356,42 @@ const sightingsOf = (occurrences: readonly Occurrence[]) => occurrences.filter(o
  * sighting, is joined to the one before by a straight line. A track with fewer than two
  * sightings has no line.
  */
-export function segment2travelLine(segment: Segment): Feature<LineString, TravelLineProperties> | null {
+export function segment2travelLine(segment: Segment): Feature<LineString | MultiLineString, TravelLineProperties> | null {
   const {occurrences, expectedTravelSpeedKmph, lastOccurrenceAt} = segment;
   const sightings = sightingsOf(occurrences);
   if (sightings.length < 2)
     return null;
   const coordinates: [number, number][] = [];
   const reportAt: number[] = [];
+  const gapHops: number[] = [];
   sightings.forEach((occurrence, i) => {
+    // The build says there is no line from the sighting before: a bout between the two says the
+    // animals were elsewhere than the route, so the line is in two pieces here (decision 126).
+    if (i > 0 && occurrence.gap) gapHops.push(i - 1);
     // A leg is the route from the sighting the build drew before this one. If the one
     // drawn before it here is another (a region filter dropped the build's, or a tab's
     // own sighting came between), the leg would start somewhere else: draw the hop straight.
-    if (i > 0 && occurrence.leg && startsAt(occurrence.leg, coord(sightings[i - 1]!)))
+    else if (i > 0 && occurrence.leg && startsAt(occurrence.leg, coord(sightings[i - 1]!)))
       coordinates.push(...occurrence.leg.slice(1, -1));
     reportAt.push(coordinates.length);
     coordinates.push(coord(occurrence));
   });
   const bent = coordinates.length > sightings.length;
-  const headAt = ties(segment).end?.at(-1);
+  // The line in pieces, cut at each gap; one piece is the plain line.
+  const pieces: [number, number][][] = [];
+  let from = 0;
+  for (const hop of gapHops) {
+    pieces.push(coordinates.slice(from, reportAt[hop]! + 1));
+    from = reportAt[hop + 1]!;
+  }
+  pieces.push(coordinates.slice(from));
+  // a sighting alone between two gaps is a dot, not a piece of line
+  const drawn = pieces.filter(piece => piece.length >= 2);
   return {
     type: 'Feature',
     id: `line-from-${sightings[0]!.id}`,
-    geometry: {type: 'LineString', coordinates},
-    properties: {expectedTravelSpeedKmph, lastOccurrenceAt: lastOccurrenceAt.valueOf(), ...(bent && {reportAt}), ...(headAt && {headAt})},
+    geometry: gapHops.length ? {type: 'MultiLineString', coordinates: drawn} : {type: 'LineString', coordinates},
+    properties: {expectedTravelSpeedKmph, lastOccurrenceAt: lastOccurrenceAt.valueOf(), ...((bent || gapHops.length > 0) && {reportAt}), ...(gapHops.length > 0 && {gapHops})},
   };
 }
 
@@ -403,12 +412,22 @@ export function tieAreas(occurrences: readonly Occurrence[]): {first?: Occurrenc
   if (sightings.length === 0) return {};
   const first = sightings[0]!, last = sightings[sightings.length - 1]!;
   if (sightings.length < 2) return {first, last};
-  const areas = occurrences.filter(isArea);
-  const end = areas.filter(o => endsAt(o) > last.observed_at_ms)
-    .reduce<Occurrence | undefined>((best, o) => !best || endsAt(o) > endsAt(best) || (endsAt(o) === endsAt(best) && o.id > best.id) ? o : best, undefined);
-  const start = areas.filter(o => o.observed_at_ms < first.observed_at_ms)
+  const end = endAreaOf(occurrences);
+  const start = occurrences.filter(isArea).filter(o => o.observed_at_ms < first.observed_at_ms)
     .reduce<Occurrence | undefined>((best, o) => !best || o.observed_at_ms < best.observed_at_ms || (o.observed_at_ms === best.observed_at_ms && o.id < best.id) ? o : best, undefined);
   return {first, last, ...(end && {end}), ...(start && {start})};
+}
+
+/**
+ * The area at a track's end: of those that end after the last sighting starts (all of them,
+ * where the track has no sighting), the one that ends latest, the later id deciding a tie. A
+ * track needs no second sighting for this, so the half-hour ring can use it too (decision 126).
+ */
+export function endAreaOf(occurrences: readonly Occurrence[]): Occurrence | undefined {
+  const sightings = sightingsOf(occurrences);
+  const lastStart = sightings.length ? sightings[sightings.length - 1]!.observed_at_ms : -Infinity;
+  return occurrences.filter(isArea).filter(o => endsAt(o) > lastStart)
+    .reduce<Occurrence | undefined>((best, o) => !best || endsAt(o) > endsAt(best) || (endsAt(o) === endsAt(best) && o.id > best.id) ? o : best, undefined);
 }
 
 /**
@@ -443,10 +462,11 @@ export function segment2ties(segment: Segment): Feature<LineString, TiePropertie
  * the two reports. The angle is that of the piece of the line the arrow sits on,
  * measured on the Mercator map, clockwise from east, since that is the way it is drawn.
  */
-export function travelArrows(line: Feature<LineString, Partial<TravelLineProperties>>): Feature<Point, {rotation: number}>[] {
-  const points = line.geometry.coordinates as [number, number][];
+export function travelArrows(line: Feature<LineString | MultiLineString, Partial<TravelLineProperties>>): Feature<Point, {rotation: number}>[] {
+  const points = (line.geometry.type === 'MultiLineString' ? line.geometry.coordinates.flat() : line.geometry.coordinates) as [number, number][];
+  const gaps = new Set(line.properties?.gapHops);
   const reportAt = line.properties?.reportAt ?? points.map((_, i) => i);
-  return reportAt.slice(1).map((end, h) => {
+  return reportAt.slice(1).flatMap((end, h) => gaps.has(h) ? [] : [(() => {
     const hop = points.slice(reportAt[h]!, end + 1);
     const xy = hop.map(p => fromLonLat(p));
     const lengths = xy.slice(1).map(([x, y], i) => Math.hypot(x - xy[i]![0], y - xy[i]![1]));
@@ -461,31 +481,39 @@ export function travelArrows(line: Feature<LineString, Partial<TravelLinePropert
       geometry: {type: 'Point', coordinates: [start[0] + (finish[0] - start[0]) * along, start[1] + (finish[1] - start[1]) * along]},
       properties: {rotation: -Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI},
     };
-  });
+  })()]);
 }
 
 /**
- * Where a track's animals might be now, and in half an hour, if they kept to
- * their species' usual speed: two rings around where the track's drawing ends, fainter the
- * older the guess, each labelled at its top. Nothing for a track whose last
- * sighting is six hours old or more.
+ * Where a track's animals might be now, and in half an hour, if they kept to their species'
+ * usual speed: two rings, fainter the older the guess, each labelled at its top. Nothing for a
+ * track whose latest report ended six hours ago or more.
+ *
+ * Where the track's latest report is an area (the area at its end, `endAreaOf`), the animals
+ * were somewhere in its range when it ended, so each ring is the range grown by how far they
+ * could have swum since: centred on the area's centre, its radius the area's radius plus the
+ * speed times the time since the area ended, and since then plus half an hour. That holds with a
+ * tie, without one, and for a track of fewer than two sightings (decision 126). Where the latest
+ * report is a sighting, the rings are centred on the last sighting, as before, and a track needs
+ * two sightings to have one.
  */
-export function imputedPositions(line: Feature<LineString, TravelLineProperties>, now: number): Feature<LineString | Point, {opacity: number} | {label: string}>[] {
-  const speed = line.properties.expectedTravelSpeedKmph;
+export function imputedPositions(segment: Segment, now: number): Feature<LineString | Point, {opacity: number} | {label: string}>[] {
+  const speed = segment.expectedTravelSpeedKmph;
   if (!speed)
     return [];
-  const ageHours = (now - line.properties.lastOccurrenceAt) / hour_in_ms;
+  const area = endAreaOf(segment.occurrences);
+  const sightings = sightingsOf(segment.occurrences);
+  if (!area && sightings.length < 2)
+    return [];
+  const centre = area ? coord(area) : coord(sightings[sightings.length - 1]!);
+  const baseKm = area ? (area.area_m ?? 0) / 1000 : 0;
+  const ageHours = (now - (area ? endsAt(area) : segment.lastOccurrenceAt.valueOf())) / hour_in_ms;
   if (ageHours >= 6)
     return [];
-  // Where the drawing ends: the tie's end if the track has one, else the last sighting. The age
-  // is the latest report's, which may be a bout, so the ring is sized by the bout's age and
-  // centred on a sighting that may be older: smaller than what is known where there is no tie.
-  // How it should look for a track ending in a bout is undecided (decision 126).
-  const last = line.properties.headAt ?? line.geometry.coordinates[line.geometry.coordinates.length - 1] as [number, number];
   return [ageHours, ageHours + 0.5].flatMap(delayHours => {
-    const radiusKm = delayHours * speed;
+    const radiusKm = baseKm + Math.max(delayHours, 0) * speed;
     const opacity = 3 / (3 + 4 * delayHours * ageHours);
-    const ring = circle(last, Math.max(radiusKm, 0.001), {steps: 64, units: 'kilometers'}) as Feature<Polygon>;
+    const ring = circle(centre, Math.max(radiusKm, 0.001), {steps: 64, units: 'kilometers'}) as Feature<Polygon>;
     const outline = ring.geometry.coordinates[0]!;
     return [
       {type: 'Feature', geometry: {type: 'LineString', coordinates: outline}, properties: {opacity}},

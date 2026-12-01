@@ -226,28 +226,59 @@ describe('a tab\'s own sighting joining a track (decision 111)', () => {
   });
 });
 
-describe('the half-hour ring of a track that ends in a bout (decision 126)', () => {
+describe('the half-hour ring of a track whose latest report is an area (decision 126)', () => {
   const s1 = sighting('s1', 0, -123.30), s2 = sighting('s2', 30, -123.25);
   const tie: [number, number][] = [[-123.25, 48.5], [-123.19, 48.5]];
-  // 20 minutes after the bout, which is at +60 minutes
+  const minutes = (m: number) => new Date(T0 + m * 60_000).toISOString();
+  // 20 minutes after the bout ended, which is at +60 minutes; the species goes 6 km/h
   const nowMs = T0 + 80 * 60_000;
+  const north = (ring: ReturnType<typeof imputedPositions>[number]) => (ring.geometry.coordinates as [number, number][])[0]!;
+  const radiusKm = (ring: ReturnType<typeof imputedPositions>[number]) => (north(ring)[1] - 48.5) * 111.195;
 
-  test('centred on the end of the tie, aged from the latest report', () => {
-    const segment = segmentOf(s1, s2, bout('b', 60, -123.10, 48.5, {tie}));
-    const rings = imputedPositions(segment2travelLine(segment)!, nowMs);
-    const outline = rings[0]!.geometry.coordinates as [number, number][];
-    // the ring's northernmost point is due north of its centre, at the tie's end; its age is 20 minutes
-    expect(outline[0]![0]).toBeCloseTo(-123.19, 4);
+  test('the hearing range grown by the swim since it ended, centred on the hydrophone, with a tie', () => {
+    const rings = imputedPositions(segmentOf(s1, s2, bout('b', 60, -123.10, 48.5, {tie})), nowMs);
+    expect(rings).toHaveLength(4);
+    expect(north(rings[0]!)[0]).toBeCloseTo(-123.10, 4);
+    expect(radiusKm(rings[0]!)).toBeCloseTo(6 + 6 / 3, 1);          // 6 km range + 20 minutes at 6 km/h
+    expect(radiusKm(rings[2]!)).toBeCloseTo(6 + 6 * (1 / 3 + 0.5), 1); // and half an hour on
     expect(rings[1]!.properties).toEqual({label: 'now at 6km/h'});
+    expect(rings[3]!.properties).toEqual({label: 'in 30min'});
   });
 
-  test('without a tie, centred on the last sighting, still aged from the bout', () => {
-    const segment = segmentOf(s1, s2, bout('b', 60, -123.26));
-    const rings = imputedPositions(segment2travelLine(segment)!, nowMs);
-    expect((rings[0]!.geometry.coordinates as [number, number][])[0]![0]).toBeCloseTo(-123.25, 4);
-    // 20 minutes at 6 km/h: a ring 2 km across the radius, though the sighting itself is 50 minutes old
-    const outline = rings[0]!.geometry.coordinates as [number, number][];
-    expect(outline[0]![1] - 48.5).toBeCloseTo(2 / 111.19, 3);
+  test('the same without a tie (the last sighting inside the range), still centred on the hydrophone', () => {
+    const rings = imputedPositions(segmentOf(s1, s2, bout('b', 60, -123.26)), nowMs);
+    expect(north(rings[0]!)[0]).toBeCloseTo(-123.26, 4);
+    expect(radiusKm(rings[0]!)).toBeCloseTo(8, 1);
+  });
+
+  test('a track of one sighting and a bout, or of bouts only, has the ring too', () => {
+    expect(radiusKm(imputedPositions(segmentOf(s1, bout('b', 60, -123.26)), nowMs)[0]!)).toBeCloseTo(8, 1);
+    expect(radiusKm(imputedPositions(segmentOf(bout('b0', 0, -123.35), bout('b1', 60, -123.26)), nowMs)[0]!)).toBeCloseTo(8, 1);
+  });
+
+  test('the time is from the end of the bout, not its start', () => {
+    const long = bout('long', 40, -123.26, 48.5, {observed_until: minutes(70)});
+    expect(radiusKm(imputedPositions(segmentOf(s1, s2, long), nowMs)[0]!)).toBeCloseTo(6 + 6 * (10 / 60), 1);
+  });
+
+  test('of several areas, the one at the track\'s end: the one that ends latest', () => {
+    const early = bout('early', 40, -123.0, 48.5, {observed_until: minutes(200)});
+    const late = bout('late', 60, -123.26, 48.5, {observed_until: minutes(70)});
+    // the earlier-starting one ends later, so it is the end area: its centre, and 20 minutes on its own end
+    const rings = imputedPositions(segmentOf(s1, s2, early, late), T0 + 210 * 60_000);
+    expect(north(rings[0]!)[0]).toBeCloseTo(-123.0, 4);
+  });
+
+  test('a track whose latest report is a sighting is as before: centred on it, aged from it, no range', () => {
+    const rings = imputedPositions(segmentOf(s1, s2), T0 + 50 * 60_000);
+    expect(north(rings[0]!)[0]).toBeCloseTo(-123.25, 4);
+    expect(radiusKm(rings[0]!)).toBeCloseTo(2, 1);
+    // a bout that ended before the last sighting started is not at the track's end
+    expect(radiusKm(imputedPositions(segmentOf(s1, bout('early', 10, -123.0, 48.5, {observed_until: minutes(20)}), s2), T0 + 50 * 60_000)[0]!)).toBeCloseTo(2, 1);
+  });
+
+  test('six hours after the bout ended there is no ring, as for a sighting', () => {
+    expect(imputedPositions(segmentOf(s1, s2, bout('b', 60, -123.26)), T0 + 60 * 60_000 + 6 * 3_600_000)).toEqual([]);
   });
 });
 
@@ -305,8 +336,8 @@ describe('which bout is at which end of a track (decision 126)', () => {
 import shared from '../test/track-drawing.json' with { type: 'json' };
 
 type SharedCase = {
-  name: string; line: number[][] | null; ties: number[][][]; head: string; headAt?: number[];
-  reports: {id: string, at: number, until?: number, lon: number, lat: number, area_m?: number, leg?: number[][], tie?: number[][], tie_start?: number[][]}[];
+  name: string; lines: number[][][]; ties: number[][][]; head: string; headAt?: number[];
+  reports: {id: string, at: number, until?: number, lon: number, lat: number, area_m?: number, leg?: number[][], tie?: number[][], tie_start?: number[][], gap?: boolean}[];
 };
 const cases = shared as unknown as {cases: SharedCase[]};
 
@@ -316,12 +347,15 @@ describe('the shared drawing cases (test/track-drawing.json)', () => {
       const reports = c.reports.map(r => report(r.id, r.at, r.lon, r.lat, {
         ...(r.until !== undefined && {observed_until: new Date(T0 + r.until * 60_000).toISOString()}),
         ...(r.area_m && {area_m: r.area_m, provider_slug: 'orcasound'}),
+        ...('gap' in r && {gap: true as const}),
         ...('leg' in r && {leg: r.leg as [number, number][]}),
         ...('tie' in r && {tie: r.tie as [number, number][]}),
         ...('tie_start' in r && {tie_start: r.tie_start as [number, number][]}),
       }));
       const segment = segmentOf(...reports);
-      expect(segment2travelLine(segment)?.geometry.coordinates ?? null).toEqual(c.line);
+      const line = segment2travelLine(segment);
+      const pieces = !line ? [] : line.geometry.type === 'MultiLineString' ? line.geometry.coordinates : [line.geometry.coordinates];
+      expect(pieces).toEqual(c.lines);
       expect(segment2ties(segment).map(f => f.geometry.coordinates)).toEqual(c.ties);
       const placed = placeInSegment(segment).find(o => o.isLast)!;
       expect(placed.id).toBe(c.head);
