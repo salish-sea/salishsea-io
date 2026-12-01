@@ -69,10 +69,36 @@ export function summarise(scored: readonly Scored[]) {
     }).sort((a, b) => b.reports - a.reports);
 }
 
+/**
+ * The margin a reading of each kind of place claims around it (salish-quqf.8, step 4): the
+ * distance from the place within which nine in ten of the staff's points of that kind fall,
+ * chosen on the reports of even years and reported on those of odd years, so that the nine in
+ * ten is not met by construction. Rounded up to the next half kilometre. Islands are left out:
+ * an island is measured to its listed point until the basemap publishes its outline, and a
+ * margin around that point would mostly measure the island's size.
+ */
+export function margins(scored: readonly Scored[]) {
+    const training = (s: Scored) => Number(s.row.created_at.slice(0, 4)) % 2 === 0;
+    const byKind = new Map<string, Scored[]>();
+    for (const s of scored) {
+        const k = s.place.kind ?? 'none';
+        if (k !== 'island') (byKind.get(k) ?? byKind.set(k, []).get(k)!).push(s);
+    }
+    return [...byKind].map(([kind, ss]) => {
+        const train = ss.filter(training).map(s => s.km).sort((a, b) => a - b);
+        const test = ss.filter(s => !training(s)).map(s => s.km);
+        const ninth = train[Math.ceil(train.length * 0.9) - 1] ?? NaN;
+        const marginKm = Math.ceil(ninth * 2) / 2;
+        return {kind, chosenOn: train.length, marginKm, testedOn: test.length, within: test.length && train.length ? +share(test, marginKm).toFixed(2) : NaN,
+            within2_5: test.length ? +share(test, 2.5).toFixed(2) : NaN, over20: test.filter(d => d > 20).length};
+    }).sort((a, b) => b.chosenOn + b.testedOn - a.chosenOn - a.testedOn);
+}
+
 if (import.meta.main) {
     const {loadFinder, loadRegions} = await import('./place-lists.ts');
     const scored = scoreRows(await loadFinder(), await loadRegions(), loadStaffPoints());
     console.table(summarise(scored));
+    console.table(margins(scored));
     const far = scored.filter(s => s.km > 20).sort((a, b) => b.km - a.km);
     console.log(`${scored.length} reports placed; ${far.length} more than 20 km off`);
     for (const s of far) console.log(`${s.row.maplify_id}\t${s.km.toFixed(0)} km\t${s.place.name} <${s.place.kind}>\tnearest ${s.nearestKm.toFixed(0)}\t${s.row.text.slice(0, 120)}`);

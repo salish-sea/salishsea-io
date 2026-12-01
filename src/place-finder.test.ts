@@ -16,7 +16,7 @@
 import { describe, expect, test } from 'vitest';
 import { loadGold } from '../scripts/gold/gold.ts';
 import { loadFinder, loadRegions } from '../scripts/gold/place-lists.ts';
-import { loadStaffPoints, scoreRows, summarise } from '../scripts/gold/staff-points-score.ts';
+import { loadStaffPoints, margins, scoreRows, summarise } from '../scripts/gold/staff-points-score.ts';
 
 type Found = {name: string, kind?: string, unknown?: boolean};
 
@@ -193,10 +193,32 @@ const STAFF_TODAY = {
     ],
 };
 
+/**
+ * The margin each kind of place would need (salish-quqf.8, step 4; margins() in
+ * scripts/gold/staff-points-score.ts): chosen so nine in ten of the even years' staff points fall
+ * within it, then the share of the odd years' that do (`within`), the share within 2.5 km, the
+ * margin salish-i1a.3.18 assumed (`within2_5`), and how many of the odd years' are more than 20 km
+ * off, mostly misreadings. Islands wait for their outlines. Nine in ten needs 6 km for a water and
+ * 12 to 14 km for a headland or a town; 2.5 km holds 73% of waters, 62% of headlands, 22% of towns.
+ */
+const MARGINS_TODAY = [
+    {kind: 'water', chosenOn: 341, marginKm: 6, testedOn: 202, within: 0.88, within2_5: 0.73, over20: 15},
+    {kind: 'point', chosenOn: 226, marginKm: 12, testedOn: 125, within: 0.92, within2_5: 0.62, over20: 9},
+    {kind: 'town', chosenOn: 104, marginKm: 14, testedOn: 74, within: 0.89, within2_5: 0.22, over20: 0},
+    {kind: 'community', chosenOn: 79, marginKm: 6.5, testedOn: 41, within: 0.83, within2_5: 0.56, over20: 1},
+    {kind: 'park', chosenOn: 61, marginKm: 7, testedOn: 32, within: 0.88, within2_5: 0.56, over20: 1},
+    {kind: 'village', chosenOn: 43, marginKm: 111.5, testedOn: 12, within: 1, within2_5: 0.42, over20: 0},
+    {kind: 'city', chosenOn: 27, marginKm: 11.5, testedOn: 10, within: 0.6, within2_5: 0.1, over20: 1},
+    {kind: 'ferry_terminal', chosenOn: 21, marginKm: 6.5, testedOn: 11, within: 1, within2_5: 0.82, over20: 0},
+    {kind: 'nature_reserve', chosenOn: 21, marginKm: 10.5, testedOn: 7, within: 1, within2_5: 0.71, over20: 0},
+    {kind: 'ferry route', chosenOn: 11, marginKm: 10, testedOn: 6, within: 0.83, within2_5: 0.33, over20: 1},
+];
+
 describe('placing Orca Network reports', () => {
     test('how far the places it reads are from the staff\'s points', async () => {
         const scored = scoreRows(await loadFinder(), await loadRegions(), loadStaffPoints());
         expect({placed: scored.length, farOver20Km: scored.filter(s => s.km > 20).length, byKind: summarise(scored)}).toEqual(STAFF_TODAY);
+        expect(margins(scored)).toEqual(MARGINS_TODAY);
     }, 120_000);
 });
 
