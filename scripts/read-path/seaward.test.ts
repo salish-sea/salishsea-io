@@ -193,7 +193,7 @@ describe('on the fixture\'s mask (the real coast)', () => {
     });
 
     test('Port Townsend\'s waterfront, in the water and one cell inland, is placed in Admiralty Inlet; False Creek\'s south shore is not placed', () => {
-        for (const point of [[-122.75187, 48.1176], [-122.7531, 48.1176]] as const) {
+        for (const point of [[-122.75187, 48.1176], [-122.7531, 48.1176]] as [number, number][]) {
             const found = seawardOf(grid, ...point)!;
             expect(found, String(point)).not.toBeNull();
             expect(found.distanceM).toBeGreaterThanOrEqual(BAND_M[0]);
