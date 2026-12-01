@@ -95,7 +95,14 @@ export async function renderDayCard(
   const v = viewport(frame.center, frame.z, CARD_WIDTH, CARD_HEIGHT);
   const inFrame = occurrences.filter(o => o.location && isVisible(o.location, v));
   const heads = segmentHeads(occurrences);
-  const markers: Marker[] = inFrame.map(o => ({ at: o.location!, primary: false, head: heads.has(o.id) }));
+  const lines = travelLines(occurrences);
+  // A head drawn at the end of a tie is a mark of its own there; the report's own dot stays ordinary (decision 126).
+  const markers: Marker[] = inFrame.flatMap((o): Marker[] => {
+    const headAt = heads.get(o.id);
+    return headAt
+      ? [{ at: o.location!, primary: false, head: false }, ...(isVisible(headAt, v) ? [{ at: headAt, primary: false, head: true }] : [])]
+      : [{ at: o.location!, primary: false, head: heads.has(o.id) }];
+  });
 
   // The caption names where the sightings in frame were and which animals, when the build
   // says; the count moves down beside the date when a place takes the title.
@@ -109,6 +116,7 @@ export async function renderDayCard(
     attribution: BASEMAP_ATTRIBUTION,
     markers,
     // A track whose reports are all out of frame can still cross it, so every one is drawn; the card clips them.
-    tracks: travelLines(occurrences),
+    tracks: lines.lines,
+    ties: lines.ties,
   });
 }

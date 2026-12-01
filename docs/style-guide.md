@@ -104,7 +104,7 @@ A **matriline's reports** are drawn in three data colours by how each reached it
 
 ## A track's tie (decision 126)
 
-A track's line is slate at 85%, 2px, with a white casing, and runs through the sightings. Where the animals were last heard, not seen, a **tie** runs on from the last sighting to the edge of the bout's ring: round dots, 1.75px, the same slate at 60%, no casing and no arrowhead. A hedge must look quieter than a plain mark, and the tie is the line's hedge: it says the animals went somewhere out that way, not that they went there. Round dots, not a dash, because a dash is the edge of a ring on this map (decision 077), and the ring the tie ends at would then seem to continue into it. The tie's colour is the line's, since it belongs to the track, and its strength is lower, since it says less.
+A track's line is slate at 85%, 2px, with a white casing, and runs through the sightings. Where the animals were last heard, not seen, and the last sighting is outside the range of the latest bout (no tie when it is inside), a **tie** runs on from the last sighting to the edge of the bout's ring: round dots, 1.75px, the same slate at 60%, no casing and no arrowhead. A hedge must look quieter than a plain mark, and the tie is the line's hedge: it says the animals went somewhere out that way, not that they went there. Round dots, not a dash, because a dash is the edge of a ring on this map (decision 077), and the ring the tie ends at would then seem to continue into it. The tie's colour is the line's, since it belongs to the track, and its strength is lower, since it says less.
 
 ## Space and corners (rules 11 and 12)
 

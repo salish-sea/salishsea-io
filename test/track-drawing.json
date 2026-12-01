@@ -1,0 +1,108 @@
+{
+  "about": "How a track is drawn from a day's reports, shared by src/areas.test.ts (the map, src/segments.ts) and infra/lib/card-renderer/caption.test.ts (the preview card, caption.ts), which cannot import the map's code, so that the two stay in step (decision 126). Reports are oldest first; `at` and `until` are minutes after 18:00 UTC; a report with `area_m` is a bout. `line` is the line through the sightings, `ties` the dotted ties (start first), `head` the report the label is on and `headAt` where its mark is drawn when that is not its own point.",
+  "cases": [
+    {
+      "name": "a bout in the middle is not a vertex; a leg from the sighting before it is used",
+      "reports": [
+        {"id": "s1", "at": 0, "lon": -123.20, "lat": 48.5},
+        {"id": "b", "at": 20, "until": 40, "lon": -123.17, "lat": 48.55, "area_m": 6000},
+        {"id": "s2", "at": 40, "lon": -123.14, "lat": 48.5, "leg": [[-123.20, 48.5], [-123.17, 48.45], [-123.14, 48.5]]},
+        {"id": "s3", "at": 70, "lon": -123.10, "lat": 48.5}
+      ],
+      "line": [[-123.20, 48.5], [-123.17, 48.45], [-123.14, 48.5], [-123.10, 48.5]],
+      "ties": [],
+      "head": "s3"
+    },
+    {
+      "name": "a leg that starts at the bout, as an older file wrote it, is drawn straight",
+      "reports": [
+        {"id": "s1", "at": 0, "lon": -123.20, "lat": 48.5},
+        {"id": "b", "at": 20, "lon": -123.17, "lat": 48.55, "area_m": 6000},
+        {"id": "s2", "at": 40, "lon": -123.14, "lat": 48.5, "leg": [[-123.17, 48.55], [-123.16, 48.5], [-123.14, 48.5]]}
+      ],
+      "line": [[-123.20, 48.5], [-123.14, 48.5]],
+      "ties": [],
+      "head": "s2"
+    },
+    {
+      "name": "a track ending in a bout with a tie: the head is the bout, drawn at the tie's end",
+      "reports": [
+        {"id": "s1", "at": 0, "lon": -123.30, "lat": 48.5},
+        {"id": "s2", "at": 30, "lon": -123.25, "lat": 48.5},
+        {"id": "b", "at": 60, "lon": -123.10, "lat": 48.5, "area_m": 6000, "tie": [[-123.25, 48.5], [-123.22, 48.51], [-123.19, 48.5]]}
+      ],
+      "line": [[-123.30, 48.5], [-123.25, 48.5]],
+      "ties": [[[-123.25, 48.5], [-123.22, 48.51], [-123.19, 48.5]]],
+      "head": "b",
+      "headAt": [-123.19, 48.5]
+    },
+    {
+      "name": "a track beginning with a bout with a tie: the tie ends at the first sighting",
+      "reports": [
+        {"id": "b", "at": 0, "lon": -123.35, "lat": 48.5, "area_m": 6000, "tie_start": [[-123.27, 48.5], [-123.20, 48.5]]},
+        {"id": "s1", "at": 60, "lon": -123.20, "lat": 48.5},
+        {"id": "s2", "at": 90, "lon": -123.15, "lat": 48.5}
+      ],
+      "line": [[-123.20, 48.5], [-123.15, 48.5]],
+      "ties": [[[-123.27, 48.5], [-123.20, 48.5]]],
+      "head": "s2"
+    },
+    {
+      "name": "the last sighting inside the range: no tie, and the head is the last sighting though a bout follows",
+      "reports": [
+        {"id": "s1", "at": 0, "lon": -123.30, "lat": 48.5},
+        {"id": "s2", "at": 30, "lon": -123.25, "lat": 48.5},
+        {"id": "b", "at": 60, "lon": -123.26, "lat": 48.5, "area_m": 6000}
+      ],
+      "line": [[-123.30, 48.5], [-123.25, 48.5]],
+      "ties": [],
+      "head": "s2"
+    },
+    {
+      "name": "one sighting and bouts: no line, no tie, the head is the sighting",
+      "reports": [
+        {"id": "b0", "at": 0, "lon": -123.35, "lat": 48.5, "area_m": 6000, "tie_start": [[-123.3, 48.5], [-123.2, 48.5]]},
+        {"id": "s", "at": 30, "lon": -123.20, "lat": 48.5},
+        {"id": "b1", "at": 60, "lon": -123.0, "lat": 48.5, "area_m": 6000, "tie": [[-123.2, 48.5], [-123.1, 48.5]]}
+      ],
+      "line": null,
+      "ties": [],
+      "head": "s"
+    },
+    {
+      "name": "only bouts: no line, the head is the latest bout",
+      "reports": [
+        {"id": "b0", "at": 0, "lon": -123.35, "lat": 48.5, "area_m": 6000},
+        {"id": "b1", "at": 60, "lon": -123.30, "lat": 48.5, "area_m": 6000}
+      ],
+      "line": null,
+      "ties": [],
+      "head": "b1"
+    },
+    {
+      "name": "a bout from before the first sighting to after the last is at both ends, and carries both ties",
+      "reports": [
+        {"id": "long", "at": 0, "until": 240, "lon": -123.10, "lat": 48.5, "area_m": 6000, "tie": [[-123.20, 48.5], [-123.16, 48.5]], "tie_start": [[-123.34, 48.5], [-123.30, 48.5]]},
+        {"id": "s1", "at": 30, "lon": -123.30, "lat": 48.5},
+        {"id": "s2", "at": 120, "lon": -123.25, "lat": 48.5},
+        {"id": "s3", "at": 200, "lon": -123.20, "lat": 48.5}
+      ],
+      "line": [[-123.30, 48.5], [-123.25, 48.5], [-123.20, 48.5]],
+      "ties": [[[-123.34, 48.5], [-123.30, 48.5]], [[-123.20, 48.5], [-123.16, 48.5]]],
+      "head": "long",
+      "headAt": [-123.16, 48.5]
+    },
+    {
+      "name": "a tab's own sighting after the bout: the bout's tie no longer starts at the last sighting, so it is dropped",
+      "reports": [
+        {"id": "s1", "at": 0, "lon": -123.30, "lat": 48.5},
+        {"id": "s2", "at": 30, "lon": -123.25, "lat": 48.5},
+        {"id": "b", "at": 60, "lon": -123.10, "lat": 48.5, "area_m": 6000, "tie": [[-123.25, 48.5], [-123.19, 48.5]]},
+        {"id": "own", "at": 90, "lon": -123.05, "lat": 48.5}
+      ],
+      "line": [[-123.30, 48.5], [-123.25, 48.5], [-123.05, 48.5]],
+      "ties": [],
+      "head": "own"
+    }
+  ]
+}

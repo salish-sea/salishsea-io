@@ -477,9 +477,10 @@ export function imputedPositions(line: Feature<LineString, TravelLineProperties>
   const ageHours = (now - line.properties.lastOccurrenceAt) / hour_in_ms;
   if (ageHours >= 6)
     return [];
-  // Where the drawing ends: the tie's end if the track has one, else the last sighting. The
-  // age is the latest report's, which may be a bout, so the ring may be wider than the
-  // sighting's own age would make it (decision 126).
+  // Where the drawing ends: the tie's end if the track has one, else the last sighting. The age
+  // is the latest report's, which may be a bout, so the ring is sized by the bout's age and
+  // centred on a sighting that may be older: smaller than what is known where there is no tie.
+  // How it should look for a track ending in a bout is undecided (decision 126).
   const last = line.properties.headAt ?? line.geometry.coordinates[line.geometry.coordinates.length - 1] as [number, number];
   return [ageHours, ageHours + 0.5].flatMap(delayHours => {
     const radiusKm = delayHours * speed;

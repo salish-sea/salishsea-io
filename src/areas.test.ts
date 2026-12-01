@@ -300,3 +300,26 @@ describe('which bout is at which end of a track (decision 126)', () => {
     expect(headOf([...sightings, bout('b', 250, -123.1)])!.id).toBe('s3');
   });
 });
+
+// The cases the preview card's drawing runs too (infra/lib/card-renderer/caption.test.ts).
+import cases from '../test/track-drawing.json' with { type: 'json' };
+
+describe('the shared drawing cases (test/track-drawing.json)', () => {
+  for (const c of cases.cases) {
+    test(c.name, () => {
+      const reports = c.reports.map(r => report(r.id, r.at, r.lon, r.lat, {
+        ...(r.until !== undefined && {observed_until: new Date(T0 + r.until * 60_000).toISOString()}),
+        ...(r.area_m && {area_m: r.area_m, provider_slug: 'orcasound'}),
+        ...('leg' in r && {leg: r.leg as [number, number][]}),
+        ...('tie' in r && {tie: r.tie as [number, number][]}),
+        ...('tie_start' in r && {tie_start: r.tie_start as [number, number][]}),
+      }));
+      const segment = segmentOf(...reports);
+      expect(segment2travelLine(segment)?.geometry.coordinates ?? null).toEqual(c.line);
+      expect(segment2ties(segment).map(f => f.geometry.coordinates)).toEqual(c.ties);
+      const placed = placeInSegment(segment).find(o => o.isLast)!;
+      expect(placed.id).toBe(c.head);
+      expect(placed.headAt).toEqual('headAt' in c ? c.headAt : undefined);
+    });
+  }
+});

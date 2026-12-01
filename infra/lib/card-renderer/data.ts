@@ -20,6 +20,13 @@ export interface Occurrence {
   segment?: string;
   /** The route by sea from the segment's previous report, `[lon, lat]`, both ends included, where the straight line crosses land (decision 113). */
   leg?: [number, number][];
+  /** When it ended, for a bout (its `observed_until`). */
+  observedUntil?: string | null;
+  /** The radius of the range the animals may have been in, when it is an area, not a point (decision 126). */
+  areaM?: number;
+  /** A track's tie at its end, on the area that ends it, and at its start, on the area that begins it (decision 126). */
+  tie?: [number, number][];
+  tieStart?: [number, number][];
   /** The water region it was in, as the build names it ("Haro Strait", "off Vancouver Island"). */
   place?: string | null;
   /** The name reporters use nearest it, in that region ("Lime Kiln Point"); only with a place. */
@@ -38,6 +45,10 @@ interface OccurrenceRow {
   taxon: { vernacular_name?: string; species_id?: number | null } | null;
   segment?: string;
   leg?: [number, number][];
+  observed_until?: string | null;
+  area_m?: number;
+  tie?: [number, number][];
+  tie_start?: [number, number][];
   place?: string | null;
   landmark?: string | null;
   pods?: string[];
@@ -81,6 +92,10 @@ function toOccurrence(row: OccurrenceRow): Occurrence {
     speciesId: row.taxon?.species_id ?? null,
     ...(row.segment !== undefined && { segment: row.segment }),
     ...(row.leg && { leg: row.leg }),
+    ...(row.observed_until && { observedUntil: row.observed_until }),
+    ...(row.area_m && { areaM: row.area_m }),
+    ...(row.tie && { tie: row.tie }),
+    ...(row.tie_start && { tieStart: row.tie_start }),
     place: row.place ?? null,
     landmark: row.landmark ?? null,
     pods: row.pods ?? [],

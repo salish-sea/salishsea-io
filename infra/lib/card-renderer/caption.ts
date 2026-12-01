@@ -115,42 +115,82 @@ function speciesName(reports: readonly Occurrence[]): string {
 const plural = (name: string) => (name.endsWith('s') ? name : `${name}s`);
 
 /**
- * Each travel segment's line, oldest report first, as the map draws it (src/segments.ts,
- * segment2travelLine): report to report, along the route by sea where the build wrote
- * one. Only segments with two or more reports have a line.
+ * What the map draws for each travel segment (src/segments.ts, decision 126), worked out the
+ * same way, since this bundle cannot import it (it needs turf and the map's modules): the line
+ * through the segment's sightings, a report that is an area (`areaM`) left out; the build's
+ * legs by sea between consecutive sightings; a tie from the last sighting to the edge of the
+ * range of the bout at the track's end, and one at its start, where the build published them
+ * and they still join the sightings; and the head, which is the bout at the end of a tie,
+ * drawn at the tie's end, else the last sighting. test/track-drawing.json holds the cases that
+ * src/areas.test.ts and caption.test.ts both run, which keeps the two in step.
  */
-export function travelLines(occurrences: readonly Occurrence[]): LonLat[][] {
+export interface SegmentDrawing {
+  /** The line through the sightings; null with fewer than two. */
+  line: LonLat[] | null;
+  ties: LonLat[][];
+  /** The report the label is on and its dot at the head's mark; `at` is the tie's end where the head is drawn away from the report. */
+  head: { id: string; at?: LonLat };
+}
+
+const endsAt = (o: Occurrence) => Date.parse(o.observedUntil ?? o.observedAt);
+const ms = (o: Occurrence) => Date.parse(o.observedAt);
+const oldestFirst = (a: Occurrence, b: Occurrence) => ms(a) - ms(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+const isArea = (o: Occurrence) => (o.areaM ?? 0) > 0;
+const at = (p: [number, number]): LonLat => ({ lon: p[0], lat: p[1] });
+
+/** One segment's drawing; `reports` are all its reports, in any order. */
+export function drawSegment(reports: readonly Occurrence[]): SegmentDrawing {
+  const sorted = reports.filter(o => o.location).sort(oldestFirst);
+  const sightings = sorted.filter(o => !isArea(o));
+  let line: LonLat[] | null = null;
+  const ties: LonLat[][] = [];
+  let tieEnd: LonLat | undefined;
+  let endArea: Occurrence | undefined;
+  if (sightings.length >= 2) {
+    line = [];
+    sightings.forEach((r, i) => {
+      const previous = line!.at(-1);
+      // A leg runs from the sighting before this one; one that starts elsewhere is drawn straight.
+      if (i > 0 && previous && r.leg && r.leg.length > 2 && near(r.leg[0]!, sightings[i - 1]!.location!))
+        line!.push(...r.leg.slice(1, -1).map(at));
+      line!.push(r.location!);
+    });
+    const first = sightings[0]!, last = sightings[sightings.length - 1]!;
+    const areas = sorted.filter(isArea);
+    endArea = areas.filter(o => endsAt(o) > ms(last))
+      .reduce<Occurrence | undefined>((best, o) => !best || endsAt(o) > endsAt(best) || (endsAt(o) === endsAt(best) && o.id > best.id) ? o : best, undefined);
+    const startArea = areas.filter(o => ms(o) < ms(first))
+      .reduce<Occurrence | undefined>((best, o) => !best || ms(o) < ms(best) || (ms(o) === ms(best) && o.id < best.id) ? o : best, undefined);
+    if (startArea?.tieStart && startArea.tieStart.length >= 2 && near(startArea.tieStart.at(-1)!, first.location!))
+      ties.push(startArea.tieStart.map(at));
+    if (endArea?.tie && endArea.tie.length >= 2 && near(endArea.tie[0]!, last.location!)) {
+      ties.push(endArea.tie.map(at));
+      tieEnd = at(endArea.tie.at(-1)!);
+    }
+  }
+  const lastSighting = sightings.at(-1);
+  const head = tieEnd && endArea ? { id: endArea.id, at: tieEnd } : { id: (lastSighting ?? sorted.at(-1)!).id };
+  return { line, ties, head };
+}
+
+function drawings(occurrences: readonly Occurrence[]): SegmentDrawing[] {
   const bySegment = new Map<string, Occurrence[]>();
   for (const o of occurrences) {
     if (o.segment === undefined || !o.location) continue;
     bySegment.set(o.segment, [...bySegment.get(o.segment) ?? [], o]);
   }
-  const lines: LonLat[][] = [];
-  for (const reports of bySegment.values()) {
-    if (reports.length < 2) continue;
-    reports.sort((a, b) => Date.parse(a.observedAt) - Date.parse(b.observedAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    const line: LonLat[] = [];
-    for (const r of reports) {
-      const previous = line.at(-1);
-      // A leg runs from the report before this one; one that starts elsewhere is drawn straight.
-      if (previous && r.leg && r.leg.length > 2 && near(r.leg[0]!, previous))
-        line.push(...r.leg.slice(1, -1).map(([lon, lat]) => ({ lon, lat })));
-      line.push(r.location!);
-    }
-    lines.push(line);
-  }
-  return lines;
+  return [...bySegment.values()].map(drawSegment);
 }
 
-const near = ([lon, lat]: [number, number], p: LonLat) => Math.abs(lon - p.lon) < 1e-6 && Math.abs(lat - p.lat) < 1e-6;
+/** Each segment's line and its ties, as the map draws them: sightings only. */
+export function travelLines(occurrences: readonly Occurrence[]): { lines: LonLat[][]; ties: LonLat[][] } {
+  const all = drawings(occurrences);
+  return { lines: all.flatMap(d => d.line ? [d.line] : []), ties: all.flatMap(d => d.ties) };
+}
 
-/** The newest report of each segment, which the map draws larger as the head of its track. */
-export function segmentHeads(occurrences: readonly Occurrence[]): Set<string> {
-  const heads = new Map<string, Occurrence>();
-  for (const o of occurrences) {
-    if (o.segment === undefined) continue;
-    const head = heads.get(o.segment);
-    if (!head || Date.parse(o.observedAt) > Date.parse(head.observedAt)) heads.set(o.segment, o);
-  }
-  return new Set([...heads.values()].map(o => o.id));
+const near = ([lon, lat]: [number, number], p: LonLat) => Math.abs(lon - p.lon) < 1e-5 && Math.abs(lat - p.lat) < 1e-5;
+
+/** The head of each segment, and where it is drawn when that is not at the report (the end of a tie). */
+export function segmentHeads(occurrences: readonly Occurrence[]): Map<string, LonLat | null> {
+  return new Map(drawings(occurrences).map(d => [d.head.id, d.head.at ?? null]));
 }

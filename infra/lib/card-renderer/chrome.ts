@@ -56,6 +56,8 @@ export interface Chrome {
   markers: Marker[];
   /** Travel lines, drawn under the markers. */
   tracks?: LonLat[][];
+  /** Ties from a track's last sighting to the edge of a bout's range, dotted and quieter than the line (decision 126). */
+  ties?: LonLat[][];
 }
 
 // The map's travel line (src/style.ts, travel-casing and travel-line): slate on a white
@@ -64,6 +66,8 @@ export interface Chrome {
 // are a little wider.
 const TRACK_CASING = 'rgba(255, 255, 255, 0.9)';
 const TRACK_LINE = 'rgba(71, 85, 105, 0.85)';
+// A tie: the line's slate at 60%, round dots, no casing (src/style.ts, travel-tie).
+const TIE_LINE = 'rgba(71, 85, 105, 0.6)';
 
 export function chromeSvg(c: Chrome, v: Viewport): Buffer {
   const paths = (c.tracks ?? []).map(track => track.map((p, i) => {
@@ -74,6 +78,11 @@ export function chromeSvg(c: Chrome, v: Viewport): Buffer {
     `<path d="${d}" fill="none" stroke="${TRACK_CASING}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"/>`).join('') +
     paths.map(d =>
     `<path d="${d}" fill="none" stroke="${TRACK_LINE}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`).join('');
+  const tieDots = (c.ties ?? []).map(tie => tie.map((p, i) => {
+    const { x, y } = project(p, v);
+    return `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`;
+  }).join('')).map(d =>
+    `<path d="${d}" fill="none" stroke="${TIE_LINE}" stroke-width="4" stroke-linecap="round" stroke-dasharray="0.1 9"/>`).join('');
   // Heads last, so a track's newest report sits on top of the reports before it.
   const dots = [...c.markers].sort((a, b) => Number(!!a.head) - Number(!!b.head)).map(m => {
     const { x, y } = project(m.at, v);
@@ -99,6 +108,7 @@ export function chromeSvg(c: Chrome, v: Viewport): Buffer {
     </linearGradient>
   </defs>
   ${tracks}
+  ${tieDots}
   ${dots}
   <rect x="0" y="${CARD_HEIGHT - 150 - detail}" width="${CARD_WIDTH}" height="${150 + detail}" fill="url(#scrim)"/>
   <text x="48" y="${CARD_HEIGHT - 74 - detail}" font-family="${FONT_STACK}" font-size="46" font-weight="700" fill="#fff">${escapeXml(truncate(c.title, 34))}</text>

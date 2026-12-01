@@ -30,7 +30,10 @@ const {FakeMap, maps} = vi.hoisted(() => {
       for (const listener of this.#listeners.get(type) ?? []) listener(...args);
     }
     /** A water region under every point, in the basemap's layer; nothing in any other. */
+    /** What a press finds on top, when a test sets it. */
+    top: unknown = null;
     queryRenderedFeatures(_at: unknown, {layers}: {layers: string[]}) {
+      if (this.top) return [this.top];
       return layers.includes('water_regions_fill')
         ? [{layer: {id: 'water_regions_fill'}, properties: {name: 'Mud Bay (Sucia Island)'}}]
         : [];
@@ -44,6 +47,10 @@ const {FakeMap, maps} = vi.hoisted(() => {
     getLayer() { return {}; }
     setLayoutProperty() {}
     setFeatureState() {}
+    /** Where the map was asked to bring into view, if anywhere. */
+    viewed: [number, number][] = [];
+    getBounds() { return {contains: () => false}; }
+    easeTo({center}: {center: [number, number]}) { this.viewed.push(center); }
     getCenter() { return {lng: -123, lat: 48.5}; }
     getZoom() { return 8; }
     getCanvas() { return document.createElement('canvas'); }
@@ -153,6 +160,42 @@ describe('a track that ends in a bout (decision 126)', () => {
     ]);
     expect(dots.at(-1)!.geometry.coordinates).toEqual([-122.41, 47.9]);
     expect(dots.at(-1)!.properties['label']).toContain('Seen 3×');
+    el.remove();
+  });
+
+  const selected = (map: {style: Map<string, unknown> | null}) =>
+    (map.style!.get('selected') as {features: {geometry: {coordinates: unknown}, properties: Record<string, unknown>}[]}).features;
+
+  it('selects the head where it is drawn, at the tie\'s end, when its report is focused', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    el.focusedOccurrenceId = 'b';
+    await el.updateComplete;
+    expect(selected(map).map(f => [f.properties['id'], f.geometry.coordinates])).toEqual([['b~head', [-122.41, 47.9]]]);
+    // and the map is brought to where the head is drawn, not to the hydrophone
+    expect(map.viewed.at(-1)).toEqual([-122.41, 47.9]);
+    el.remove();
+  });
+
+  it('a press on the head selects the head; a press on the bout\'s own dot, that dot', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    const press = (properties: object) => {
+      map.top = {layer: {id: 'occurrence-dot'}, properties, geometry: {type: 'Point', coordinates: [0, 0]}};
+      map.fire('click', {point: {x: 5, y: 5}});
+    };
+    press({id: 'b~head', of: 'b'});
+    expect(selected(map).map(f => f.properties['id'])).toEqual(['b~head']);
+    press({id: 'b'});
+    expect(selected(map).map(f => [f.properties['id'], f.geometry.coordinates])).toEqual([['b', [-122.33, 47.9]]]);
     el.remove();
   });
 

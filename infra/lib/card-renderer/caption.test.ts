@@ -1,3 +1,4 @@
+import shared from '../../../test/track-drawing.json';
 import { animalsInFocus, placeInFocus, segmentHeads, travelLines } from './caption';
 import type { Occurrence } from './data';
 
@@ -85,13 +86,43 @@ describe('travelLines', () => {
     });
     const alone = report({ id: 'c', segment: 'c', location: { lon: 5, lat: 5 } });
     // The day's file lists the newest first.
-    expect(travelLines([b, alone, a])).toEqual([[{ lon: 0, lat: 0 }, { lon: 1, lat: 1 }, { lon: 2, lat: 0 }]]);
-    expect(segmentHeads([b, alone, a])).toEqual(new Set(['b', 'c']));
+    expect(travelLines([b, alone, a]).lines).toEqual([[{ lon: 0, lat: 0 }, { lon: 1, lat: 1 }, { lon: 2, lat: 0 }]]);
+    expect([...segmentHeads([b, alone, a]).keys()].sort()).toEqual(['b', 'c']);
   });
 
   it('draws a leg straight when it starts somewhere other than the report before', () => {
     const a = report({ segment: 'a', observedAt: '2026-11-10T16:00:00Z', location: { lon: 0, lat: 0 } });
     const b = report({ segment: 'a', location: { lon: 2, lat: 0 }, leg: [[9, 9], [1, 1], [2, 0]] });
-    expect(travelLines([a, b])).toEqual([[{ lon: 0, lat: 0 }, { lon: 2, lat: 0 }]]);
+    expect(travelLines([a, b]).lines).toEqual([[{ lon: 0, lat: 0 }, { lon: 2, lat: 0 }]]);
   });
+});
+
+type SharedCase = {
+  name: string; line: number[][] | null; ties: number[][][]; head: string; headAt?: number[];
+  reports: { id: string; at: number; until?: number; lon: number; lat: number; area_m?: number; leg?: number[][]; tie?: number[][]; tie_start?: number[][] }[];
+};
+const cases = shared as unknown as { cases: SharedCase[] };
+
+// The cases src/areas.test.ts runs on the map's drawing (src/segments.ts): the card draws a track as the map does.
+describe('a track as the map draws it (test/track-drawing.json)', () => {
+  const T0 = Date.parse('2026-11-20T18:00:00Z');
+  const lonLat = (p: [number, number]) => ({ lon: p[0], lat: p[1] });
+  for (const c of cases.cases) {
+    it(c.name, () => {
+      const reports = c.reports.map(r => report({
+        id: r.id, segment: 's', location: { lon: r.lon, lat: r.lat }, observedAt: new Date(T0 + r.at * 60_000).toISOString(),
+        ...(r.until !== undefined && { observedUntil: new Date(T0 + r.until * 60_000).toISOString() }),
+        ...(r.area_m && { areaM: r.area_m }),
+        ...('leg' in r && { leg: r.leg as [number, number][] }),
+        ...('tie' in r && { tie: r.tie as [number, number][] }),
+        ...('tie_start' in r && { tieStart: r.tie_start as [number, number][] }),
+      }));
+      const { lines, ties } = travelLines(reports);
+      expect(lines).toEqual(c.line ? [c.line.map(p => lonLat(p as [number, number]))] : []);
+      expect(ties).toEqual(c.ties.map(t => t.map(p => lonLat(p as [number, number]))));
+      const heads = segmentHeads(reports);
+      expect([...heads.keys()]).toEqual([c.head]);
+      expect(heads.get(c.head)).toEqual('headAt' in c ? lonLat(c.headAt as [number, number]) : null);
+    });
+  }
 });
