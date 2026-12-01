@@ -105,7 +105,25 @@ CREATE OR REPLACE TEMP VIEW occurrence_locality AS
          -- A Maplify record's uncertainty is the occurrence's, as the occurrences step derived
          -- it from who placed the point and where it is, with the case that gave it
          -- (uncertainty-floor.ts, decision 124): the archive does not apply the rule again.
-         CAST(json_extract(doc, '$.accuracy') AS INTEGER) AS accuracy, accuracy_basis
+         CAST(json_extract(doc, '$.accuracy') AS INTEGER) AS accuracy, accuracy_basis,
+         -- where the animals are, as the occurrences step placed them seaward of a point on shore
+         -- (salish-quqf.12), and the point that was reported, the observer's: both null for a record
+         -- the step did not move
+         CASE WHEN accuracy_basis IN ('near-shore-seaward', 'no-collection-seaward')
+              THEN CAST(json_extract(doc, '$.location.lat') AS DOUBLE) END AS placed_lat,
+         CASE WHEN accuracy_basis IN ('near-shore-seaward', 'no-collection-seaward')
+              THEN CAST(json_extract(doc, '$.location.lon') AS DOUBLE) END AS placed_lon,
+         CASE WHEN accuracy_basis IN ('near-shore-seaward', 'no-collection-seaward')
+              THEN CAST(json_extract(doc, '$.observed_from.lat') AS DOUBLE) END AS reported_lat,
+         CASE WHEN accuracy_basis IN ('near-shore-seaward', 'no-collection-seaward')
+              THEN CAST(json_extract(doc, '$.observed_from.lon') AS DOUBLE) END AS reported_lon,
+         -- how far the animals were placed from the reported point, to the 100 m, since the rule places
+         -- them 400 to 1,100 m out and the remarks must not say a distance that is not true
+         CASE WHEN accuracy_basis IN ('near-shore-seaward', 'no-collection-seaward')
+              THEN CAST(round(2 * 6371008.8 * asin(sqrt(
+                     pow(sin(radians(CAST(json_extract(doc, '$.location.lat') AS DOUBLE) - CAST(json_extract(doc, '$.observed_from.lat') AS DOUBLE)) / 2), 2)
+                     + cos(radians(CAST(json_extract(doc, '$.observed_from.lat') AS DOUBLE))) * cos(radians(CAST(json_extract(doc, '$.location.lat') AS DOUBLE)))
+                       * pow(sin(radians(CAST(json_extract(doc, '$.location.lon') AS DOUBLE) - CAST(json_extract(doc, '$.observed_from.lon') AS DOUBLE)) / 2), 2))) / 100) * 100 AS INTEGER) END AS placed_m
   FROM build.occurrences;
 
 -- --- dwc._native_occurrences --------------------------------------------------------------
@@ -141,7 +159,12 @@ CREATE OR REPLACE TEMP VIEW dwc_native_occurrences AS
          -- a native record's value is stated by its author, so there is no estimate of ours to
          -- explain (decision 124, salish-quqf.1)
          CAST(NULL AS VARCHAR) AS "georeferenceProtocol",
-         CAST(NULL AS VARCHAR) AS "georeferenceRemarks"
+         CAST(NULL AS VARCHAR) AS "georeferenceRemarks",
+         CAST(NULL AS VARCHAR) AS "verbatimLatitude",
+         CAST(NULL AS VARCHAR) AS "verbatimLongitude",
+         CAST(NULL AS VARCHAR) AS "verbatimCoordinateSystem",
+         CAST(NULL AS VARCHAR) AS "verbatimSRS",
+         CAST(NULL AS VARCHAR) AS "georeferencedBy"
   FROM public.observations o
   LEFT JOIN occurrence_locality loc ON loc.id = CAST(o.id AS VARCHAR)
   JOIN public.contributors c ON c.id = o.contributor_id
@@ -178,9 +201,11 @@ CREATE OR REPLACE TEMP VIEW dwc_maplify_occurrences AS
          tc.scientific_name AS "scientificName",
          tc.taxon_rank AS "taxonRank",
          tc.kingdom, tc.phylum, tc.class, tc.order_ AS "order", tc.family, tc.genus,
-         -- six decimal places, as for native records above
-         round(s.location_lat, 6) AS "decimalLatitude",
-         round(s.location_lon, 6) AS "decimalLongitude",
+         -- six decimal places, as for native records above. Where the occurrences step placed the
+         -- animals seaward of a point on shore (salish-quqf.12), that placed position; the point the
+         -- reporter gave is then in verbatimLatitude and verbatimLongitude, below.
+         round(coalesce(loc.placed_lat, s.location_lat), 6) AS "decimalLatitude",
+         round(coalesce(loc.placed_lon, s.location_lon), 6) AS "decimalLongitude",
          'WGS84' AS "geodeticDatum",
          -- SalishSea.io's estimate, the occurrence's own `accuracy` (never zero), by who placed
          -- the point and where it is, for every Maplify record
@@ -206,17 +231,28 @@ CREATE OR REPLACE TEMP VIEW dwc_maplify_occurrences AS
          loc.locality AS "locality",
          -- said only where there is an uncertainty to explain; no forecast here, and no number,
          -- which is the value beside it and would go stale if this text repeated it
-         CASE WHEN loc.accuracy > 0
+         CASE WHEN loc.placed_lat IS NOT NULL
+              THEN 'The position was placed by SalishSea.io, about ' || CAST(loc.placed_m AS VARCHAR) || ' m seaward of the point the reporter gave. Neither was measured to the animals.'
+              WHEN loc.accuracy > 0
               THEN 'The position is as the reporter or the reporting organization''s staff gave it, and was not measured to the animals.' END AS "georeferenceProtocol",
          CASE WHEN loc.accuracy > 0
               THEN 'coordinateUncertaintyInMeters is SalishSea.io''s estimate, not a value the reporter or Maplify stated: the radius we expect to hold the animals nine times in ten, '
                    || CASE loc.accuracy_basis
                         WHEN 'staff' THEN 'for a point ' || c_coll.name || '''s staff placed.'
+                        WHEN 'near-shore-seaward' THEN 'for the position given here, which is about ' || CAST(loc.placed_m AS VARCHAR) || ' m seaward of a point from a reporter''s phone on or near the shore. That point is likely the observer''s position, and is in verbatimLatitude and verbatimLongitude.'
                         WHEN 'near-shore' THEN 'for a point from a reporter''s phone on or near the shore, which is likely the observer''s position.'
                         WHEN 'open-water' THEN 'for a point from a reporter''s phone well out on the water.'
                         WHEN 'position-unknown' THEN 'for a point from a reporter''s phone whose distance from the shore we could not tell.'
+                        WHEN 'no-collection-seaward' THEN 'for the position given here, which is about ' || CAST(loc.placed_m AS VARCHAR) || ' m seaward of the point of a report that names no collection. We treat that point as we do one from a reporter''s phone: on or near the shore, it is likely the observer''s position, and it is in verbatimLatitude and verbatimLongitude.'
                         WHEN 'no-collection' THEN 'for a report that names no collection, so we treat its point as we do one from a reporter''s phone.' END
-              END AS "georeferenceRemarks"
+              END AS "georeferenceRemarks",
+         -- the point the reporter gave, as text, only where the position above is placed seaward of it
+         CAST(round(loc.reported_lat, 6) AS VARCHAR) AS "verbatimLatitude",
+         CAST(round(loc.reported_lon, 6) AS VARCHAR) AS "verbatimLongitude",
+         -- how the verbatim values are written, and who placed the position, only for a record placed seaward
+         CASE WHEN loc.placed_lat IS NOT NULL THEN 'decimal degrees' END AS "verbatimCoordinateSystem",
+         CASE WHEN loc.placed_lat IS NOT NULL THEN 'WGS84' END AS "verbatimSRS",
+         CASE WHEN loc.placed_lat IS NOT NULL THEN 'SalishSea.io' END AS "georeferencedBy"
   FROM archive.maplify.sightings s
   LEFT JOIN occurrence_locality loc ON loc.id = 'maplify:' || s.source || ':' || CAST(s.id AS VARCHAR)
   JOIN inaturalist_taxon xw ON xw.entity_id = s.entity_id

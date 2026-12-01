@@ -444,7 +444,7 @@ describe('the derivations over the fixture', () => {
                 // page must read it as none stated, though the occurrence itself carries 5000
                 // (decision 124, salish-quqf.1). The fixture's one Maplify report is at a haul-out.
                 const maplify = (await documents(conn, `SELECT doc FROM store.build.haulout_occurrences`))
-                    .map(d => JSON.parse(d)).filter(d => d.body === 'Hauled out at low tide');
+                    .map(d => JSON.parse(d)).filter(d => d.body === "Hauled out at low tide");
                 expect(maplify).toHaveLength(1);
                 expect(maplify[0].accuracy).toBeNull();
             });
@@ -492,17 +492,19 @@ describe('the derivations over the fixture', () => {
             const mirrors = await mirrorsFromSnapshot(snapshot, dir);
             const humpback = 41566, killerWhale = 41521, harborSeal = 41708;
             const cases: [id: number, lon: number, lat: number, taxon: number, stated: number | null][] = [
-                [9100001, -122.914, 48.45, humpback, null],  // on land, none stated: 6000
-                [9100002, -122.914, 48.45, humpback, 30],    // on land, phone-sized: 6000
-                [9100003, -122.924, 48.45, humpback, 30],    // in water within 500 m of land: 6000
+                [9100001, -122.914, 48.45, humpback, null],  // on land, none stated: 3000, the animals placed seaward
+                [9100002, -122.914, 48.45, humpback, 30],    // on land, phone-sized: 3000
+                [9100003, -122.924, 48.45, humpback, 30],    // in water within 500 m of land: 3000
                 [9100004, -123.2, 48.45, humpback, null],    // open water, none stated: 1500
                 [9100005, -123.2, 48.45, humpback, 30],      // open water, phone-sized: 1500
                 [9100006, -123.2, 48.45, humpback, 8000],    // a stated value larger than the floor stays
-                [9100007, -122.924, 48.45, humpback, 20000], // so does one larger than the shore floor
+                [9100007, -122.924, 48.45, humpback, 20000], // so does one larger than the shore floor, which is also over 3000, so it is not moved
                 [9100008, -124.5, 50.9, killerWhale, 30],    // north of the mask (killer whales are in scope there): unchanged
                 [9100009, -122.914, 48.45, harborSeal, 30],  // a seal on land: unchanged
                 [9100010, -122.914, 48.45, harborSeal, null],
                 [9100011, -123.2, 48.45, 41479, null],       // Delphinidae, a family the register has no entity for: 1500
+                [9100012, -122.914, 48.45, humpback, 4000],  // a stated value over 3000 is obscured or coarse: not moved, the floor as before, 6000
+                [9100013, -122.924, 48.45, humpback, 3000],  // exactly 3000 is still placed
             ];
             const inat = new DatabaseSync(mirrors.inaturalist);
             try {
@@ -516,16 +518,45 @@ describe('the derivations over the fixture', () => {
                 (await conn.runAndReadAll(`SELECT id, doc->>'accuracy' FROM store.build.occurrences
                     WHERE id LIKE 'inaturalist:91%' ORDER BY id`)).getRows().map(([id, a]) => [id, a === null ? null : Number(a)])));
             expect(await accuracies()).toEqual({
-                'inaturalist:9100001': 6000, 'inaturalist:9100002': 6000, 'inaturalist:9100003': 6000,
+                'inaturalist:9100001': 3000, 'inaturalist:9100002': 3000, 'inaturalist:9100003': 3000,
                 'inaturalist:9100004': 1500, 'inaturalist:9100005': 1500,
                 'inaturalist:9100006': 8000, 'inaturalist:9100007': 20000,
                 'inaturalist:9100008': 30,
                 'inaturalist:9100009': 30, 'inaturalist:9100010': null,
-                'inaturalist:9100011': 1500,
+                'inaturalist:9100011': 1500, 'inaturalist:9100012': 6000, 'inaturalist:9100013': 3000,
             });
-            // Without the mask, the stated value alone, as before
+            // The animals' position is the placed one, the observer's the reported point (salish-quqf.12); a
+            // point left where it is has the reported one as its location and no observer's
+            const positions = async () => withStore(snapshot, async conn => Object.fromEntries(
+                (await conn.runAndReadAll(`SELECT id, doc->'location', doc->'observed_from', location.lon, location.lat FROM store.build.occurrences
+                    WHERE id LIKE 'inaturalist:91%' ORDER BY id`)).getRows()
+                    .map(([id, location, from, lon, lat]) => [id, {location: JSON.parse(String(location)), from: from === null ? null : JSON.parse(String(from)), lon: Number(lon), lat: Number(lat)}])));
+            // a moved occurrence says so in accuracy_basis, as a Maplify one does; one left where it is has none
+            expect(await withStore(snapshot, async conn => Object.fromEntries(
+                (await conn.runAndReadAll(`SELECT id, accuracy_basis FROM store.build.occurrences WHERE id LIKE 'inaturalist:91%' ORDER BY id`)).getRows())))
+                .toMatchObject({'inaturalist:9100001': 'near-shore-seaward', 'inaturalist:9100003': 'near-shore-seaward', 'inaturalist:9100013': 'near-shore-seaward',
+                                'inaturalist:9100002': 'near-shore-seaward', 'inaturalist:9100012': null, 'inaturalist:9100007': null, 'inaturalist:9100004': null});
+            const placed = await positions();
+            for (const id of ['inaturalist:9100001', 'inaturalist:9100003', 'inaturalist:9100013']) {
+                const {location, from, lon, lat} = placed[id]!;
+                expect(from).toEqual({lon: id === 'inaturalist:9100001' ? -122.914 : -122.924, lat: 48.45});
+                expect(location.lon).toBeLessThan(from.lon);          // west, out to sea: the land is to the east here
+                expect(Math.abs(location.lon - from.lon)).toBeLessThan(0.02);
+                expect(location.lon).toBeCloseTo(lon, 4);              // the column the build reads carries the same place
+                expect(location.lat).toBeCloseTo(lat, 4);
+            }
+            expect(placed['inaturalist:9100004']!.from).toBeNull();     // open water: stays
+            expect(placed['inaturalist:9100004']!.location).toEqual({lon: -123.2, lat: 48.45});
+            expect(placed['inaturalist:9100009']!.from).toBeNull();     // a seal: stays
+            expect(placed['inaturalist:9100007']!.from).toBeNull();     // 20000 stated: stays
+            expect(placed['inaturalist:9100012']!.from).toBeNull();     // coarse: stays where it is
+            expect(placed['inaturalist:9100012']!.location).toEqual({lon: -122.914, lat: 48.45});
+            expect(placed['inaturalist:9100013']!.from).toEqual({lon: -122.924, lat: 48.45});
+            // Without the mask, the stated value alone, as before, and nothing moves
             await deriveOccurrences(snapshot, mirrors, null);
-            expect(Object.values(await accuracies())).toEqual([null, 30, 30, null, 30, 8000, 20000, 30, 30, null, null]);
+            expect(Object.values(await accuracies())).toEqual([null, 30, 30, null, 30, 8000, 20000, 30, 30, null, null, 4000, 3000]);
+            expect(placed['inaturalist:9100001']!.from).not.toBeNull();
+            expect((await positions())['inaturalist:9100001']!.from).toBeNull();
         } finally {
             await rm(dir, {recursive: true, force: true});
         }
@@ -557,12 +588,18 @@ describe('the derivations over the fixture', () => {
                 [91008, 'acartia', land, phone],              // filed under no collection: read as the public's phones are, by position
                 [91009, 'acartia', far, phone],
             ];
+            // a harbour seal near shore is where the report says: only cetaceans are placed seaward
+            const seal = [[91010, 'whale_alert', land, phone], [91011, 'acartia', land, phone], [91012, 'whale_alert', far, phone]] as const;
             const sightings = new DatabaseSync(mirrors.maplify);
             try {
                 const insert = sightings.prepare(`INSERT INTO sightings
                     SELECT ?, name, scientific_name, ?, ?, number_sighted, created_at, photo_url, ?, is_test, trusted, ?, usernm
                     FROM sightings WHERE id = 1 AND source = 'whale_alert'`);
                 for (const [id, source, [lon, lat], comments] of cases) insert.run(id, lon, lat, comments, source);
+                const insertSeal = sightings.prepare(`INSERT INTO sightings
+                    SELECT ?, name, scientific_name, ?, ?, number_sighted, created_at, photo_url, ?, is_test, trusted, ?, usernm
+                    FROM sightings WHERE id = 12 AND source = 'whale_alert'`);
+                for (const [id, source, [lon, lat], comments] of seal) insertSeal.run(id, lon, lat, comments, source);
             } finally { sightings.close(); }
             const accuracies = async () => withStore(snapshot, async conn => Object.fromEntries(
                 (await conn.runAndReadAll(`SELECT id, doc->>'accuracy', accuracy_basis FROM store.build.occurrences
@@ -571,13 +608,38 @@ describe('the derivations over the fixture', () => {
             await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK);
             expect(await accuracies()).toEqual({
                 '91001': [1500, 'staff'], '91002': [1500, 'staff'], '91003': [1500, 'staff'],
-                '91004': [6000, 'near-shore'], '91005': [6000, 'near-shore'], '91006': [1500, 'open-water'],
+                '91004': [3000, 'near-shore-seaward'], '91005': [3000, 'near-shore-seaward'], '91006': [1500, 'open-water'],
                 '91007': [6000, 'position-unknown'],
-                '91008': [6000, 'no-collection'], '91009': [1500, 'no-collection'],
+                '91008': [3000, 'no-collection-seaward'], '91009': [1500, 'no-collection'],
+                // a seal is not placed seaward: the shore value, at its point
+                '91010': [6000, 'near-shore'], '91011': [6000, 'no-collection'], '91012': [1500, 'open-water'],
             });
             // A partial re-derivation of the Maplify arm reads the mask too
             expect((await deriveOccurrences(snapshot, mirrors, ['maplify_mirror.sightings'], null, null, FIXTURE_MASK)).arms).toEqual(['maplify']);
-            expect(Object.values(await accuracies()).map(([a]) => a)).toEqual([1500, 1500, 1500, 6000, 6000, 1500, 6000, 6000, 1500]);
+            expect(Object.values(await accuracies()).map(([a]) => a)).toEqual([1500, 1500, 1500, 3000, 3000, 1500, 6000, 3000, 1500, 6000, 6000, 1500]);
+            // A point on shore is the observer's: the occurrence's location is the animals', placed seaward, and
+            // `observed_from` is the point as reported (salish-quqf.12). Its place is the place of the animals'.
+            const positions = () => withStore(snapshot, async conn => Object.fromEntries(
+                (await conn.runAndReadAll(`SELECT id, doc->'location', doc->'observed_from', doc->>'place', location.lon FROM store.build.occurrences
+                    WHERE id LIKE 'maplify:%:910%' ORDER BY id`)).getRows()
+                    .map(([id, location, from, place, lon]) => [String(id).replace(/^maplify:\w+:/, ''), {location: JSON.parse(String(location)), from: from === null ? null : JSON.parse(String(from)), place, lon: Number(lon)}])));
+            const regions = path.join(dir, 'regions.json');
+            // a region whose east edge lies between the land point and the water where the animals are placed
+            await writeFile(regions, JSON.stringify({features: [{properties: {name: 'West Water'},
+                geometry: {type: 'Polygon', coordinates: [[[-125.5, 47], [-122.916, 47], [-122.916, 50.5], [-125.5, 50.5], [-125.5, 47]]]}}]}));
+            await deriveOccurrences(snapshot, mirrors, null, regions, null, FIXTURE_MASK);
+            const where = await positions();
+            for (const id of ['91004', '91008']) {
+                expect(where[id]!.from).toEqual({lon: -122.914, lat: 48.45});
+                expect(where[id]!.location.lon).toBeLessThan(-122.916);
+                expect(where[id]!.place).toBe('West Water'); // the reported point, on land to the east, has none
+                expect(where[id]!.lon).toBeCloseTo(where[id]!.location.lon, 4);
+            }
+            expect(where['91005']!.from).toEqual({lon: -122.924, lat: 48.45});
+            for (const id of ['91001', '91002', '91003', '91006', '91007', '91009', '91010', '91011', '91012']) expect(where[id]!.from, id).toBeNull(); // staff, open water, outside, a seal: stay
+            expect(where['91010']!.location).toEqual({lon: -122.914, lat: 48.45});
+            expect(where['91006']!.location).toEqual({lon: -123.2, lat: 48.45});
+            await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK);
             // The archive carries the occurrence's value, and says which case applied
             const archive = await withDwc(snapshot, mirrors, async conn => Object.fromEntries(
                 (await conn.runAndReadAll(`SELECT "occurrenceID", "coordinateUncertaintyInMeters", "georeferenceProtocol", "georeferenceRemarks"
@@ -585,12 +647,30 @@ describe('the derivations over the fixture', () => {
                     .map(([id, metres, protocol, remarks]) => [String(id).replace(/^maplify:\w+:/, ''), [metres === null ? null : Number(metres), protocol, remarks]])));
             const ours = "coordinateUncertaintyInMeters is SalishSea.io's estimate, not a value the reporter or Maplify stated: the radius we expect to hold the animals nine times in ten, ";
             const protocol = "The position is as the reporter or the reporting organization's staff gave it, and was not measured to the animals.";
+            const placedProtocol = "The position was placed by SalishSea.io, about 900 m seaward of the point the reporter gave. Neither was measured to the animals.";
             expect(archive['91001']).toEqual([1500, protocol, ours + "for a point Orca Network's staff placed."]);
             expect(archive['91003']![0]).toBe(1500);
-            expect(archive['91004']).toEqual([6000, protocol, ours + "for a point from a reporter's phone on or near the shore, which is likely the observer's position."]);
+            expect(archive['91004']).toEqual([3000, placedProtocol, ours + "for the position given here, which is about 900 m seaward of a point from a reporter's phone on or near the shore. That point is likely the observer's position, and is in verbatimLatitude and verbatimLongitude."]);
             expect(archive['91006']).toEqual([1500, protocol, ours + "for a point from a reporter's phone well out on the water."]);
             expect(archive['91007']).toEqual([6000, protocol, ours + "for a point from a reporter's phone whose distance from the shore we could not tell."]);
-            expect(archive['91008']).toEqual([6000, protocol, ours + 'for a report that names no collection, so we treat its point as we do one from a reporter\'s phone.']);
+            expect(archive['91008']).toEqual([3000, placedProtocol, ours + "for the position given here, which is about 900 m seaward of the point of a report that names no collection. We treat that point as we do one from a reporter's phone: on or near the shore, it is likely the observer's position, and it is in verbatimLatitude and verbatimLongitude."]);
+            expect(archive['91009']).toEqual([1500, protocol, ours + 'for a report that names no collection, so we treat its point as we do one from a reporter\'s phone.']);
+            // The archive's position is the placed one where the occurrences step placed the animals, with the reported
+            // point kept as text in the verbatim columns; every other record has the reported point and no verbatim
+            const positions2 = await withDwc(snapshot, mirrors, async conn => Object.fromEntries(
+                (await conn.runAndReadAll(`SELECT "occurrenceID", "decimalLatitude", "decimalLongitude", "verbatimLatitude", "verbatimLongitude",
+                           "verbatimCoordinateSystem", "verbatimSRS", "georeferencedBy"
+                    FROM archive.dwc.occurrences WHERE "occurrenceID" LIKE 'maplify:%:910%' ORDER BY 1`)).getRows()
+                    .map(([id, lat, lon, vlat, vlon, system, srs, by]) => [String(id).replace(/^maplify:\w+:/, ''), [Number(lat), Number(lon), vlat, vlon, system, srs, by]])));
+            for (const id of ['91004', '91005', '91008']) {
+                expect(positions2[id]![2]).toBe('48.45');
+                expect(positions2[id]![3]).toBe(id === '91005' ? '-122.924' : '-122.914');
+                expect(positions2[id]!.slice(4)).toEqual(['decimal degrees', 'WGS84', 'SalishSea.io']); // only a placed record says how it was written, and who placed it
+                expect(positions2[id]![1] as number).toBeLessThan(-122.916); // west, out to sea: the land is to the east here
+                expect(Math.abs((positions2[id]![0] as number) - 48.45)).toBeLessThan(0.01);
+            }
+            for (const id of ['91001', '91006', '91007', '91009', '91010']) expect(positions2[id]!.slice(2), id).toEqual([null, null, null, null, null]);
+            expect(positions2['91006']!.slice(0, 2)).toEqual([48.45, -123.2]);
             // every Maplify record states a value and says which case applied, or neither
             const mismatched = await withDwc(snapshot, mirrors, async conn => (await conn.runAndReadAll(`
                 SELECT "occurrenceID" FROM archive.dwc.occurrences WHERE "occurrenceID" LIKE 'maplify:%'
@@ -604,7 +684,8 @@ describe('the derivations over the fixture', () => {
             expect(Object.values(await accuracies())).toEqual([
                 [1500, 'staff'], [1500, 'staff'], [1500, 'staff'],
                 [6000, 'position-unknown'], [6000, 'position-unknown'], [6000, 'position-unknown'], [6000, 'position-unknown'],
-                [6000, 'no-collection'], [6000, 'no-collection']]);
+                [6000, 'no-collection'], [6000, 'no-collection'],
+                [6000, 'position-unknown'], [6000, 'no-collection'], [6000, 'position-unknown']]);
         } finally {
             await rm(dir, {recursive: true, force: true});
         }
@@ -635,7 +716,7 @@ describe('the derivations over the fixture', () => {
                 ('orcasound:det_T08', 'orcasound:det_T09', 'orcasound:det_T16')`)).toEqual([[0n]]);
             // Where the hydrophone is, and how far it hears (decision 077)
             expect(await query(`SELECT location.lon, location.lat, accuracy FROM store.build.detections WHERE id = 'orcasound:det_T01'`))
-                .toEqual([[-123.1735, 48.5583, 5000]]);
+                .toEqual([[-123.1735, 48.5583, 6000]]);
             // A moderator's tags are kept, lower-cased or not, only once they have answered
             expect(await query(`SELECT orcahello_tags FROM store.build.detections WHERE id = 'orcasound:det_T12'`))
                 .toEqual([[{items: ['Whale', 'orca']}]]);

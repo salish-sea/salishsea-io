@@ -44,6 +44,11 @@ const EXPECTED_OCCURRENCE_NAMES = [
     'locality',
     'georeferenceProtocol',
     'georeferenceRemarks',
+    'verbatimLatitude',
+    'verbatimLongitude',
+    'verbatimCoordinateSystem',
+    'verbatimSRS',
+    'georeferencedBy',
 ] as const;
 
 const EXPECTED_MULTIMEDIA_NAMES = [
@@ -63,8 +68,8 @@ describe('fields module wiring (smoke)', () => {
 });
 
 describe('OCCURRENCE_FIELDS', () => {
-    test('contains exactly 30 entries: the RESEARCH §T4 table plus appended recordedByID, locality, georeferenceProtocol and georeferenceRemarks', () => {
-        expect(OCCURRENCE_FIELDS.length).toBe(30);
+    test('contains exactly 35 entries: the RESEARCH §T4 table plus appended recordedByID, locality, georeferenceProtocol, georeferenceRemarks, the verbatim coordinates and georeferencedBy', () => {
+        expect(OCCURRENCE_FIELDS.length).toBe(35);
     });
 
     test('every entry has a non-empty name and termUri', () => {

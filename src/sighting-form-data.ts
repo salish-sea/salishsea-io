@@ -124,7 +124,10 @@ export function observationToFormData(observation: Occurrence): SightingFormData
     count: observation.count || NaN,
     id: observation.id,
     observed_time: observedAt.toPlainTime().toString(),
-    observer_location: observation.observed_from ? `${observation.observed_from.lat.toFixed(4)}, ${observation.observed_from.lon.toFixed(4)}` : '',
+    // Only our own sighting's observer's location is the visitor's own kind of fact; on a Whale Alert or
+    // iNaturalist occurrence it is a stranger's phone position, which the build keeps as the point the
+    // animals were placed seaward of (decision 124), so a copy of one starts without it.
+    observer_location: observation.provider_slug === 'direct' && observation.observed_from ? `${observation.observed_from.lat.toFixed(4)}, ${observation.observed_from.lon.toFixed(4)}` : '',
     photo_license: observation.photos[0]?.license || getPhotoLicense(),
     photos: observation.photos.map(photo => ({id: newPhotoId(), state: 'attached' as const, thumb: photo.thumb || photo.src, url: photo.src})),
     subject_location: `${observation.location.lat.toFixed(4)}, ${observation.location.lon.toFixed(4)}`,

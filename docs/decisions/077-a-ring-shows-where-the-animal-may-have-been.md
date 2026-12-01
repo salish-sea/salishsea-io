@@ -28,7 +28,7 @@ iNaturalist's and HappyWhale's values stay in the data and in the export as they
 
 **One field, decided by source.** Every occurrence already carries `accuracy` in metres. Whether the map draws it depends on the provider: ours (`direct`) and Orcasound's (`orcasound`). The rule lives in one place in the map's code.
 
-**A bout's range is Orcasound's to state, and until it does, ours to estimate.** How far a sound carries depends on the species and on how loud the call was when it arrived, so it belongs on the bout, where Orcasound's moderators know the conditions (#1080). Until bouts carry it, each hydrophone has a range in `data/reference/hydrophones.tsv`, one row per Orcasound feed, every one 5 km to start. That number is our rough estimate, and is described as such.
+**A bout's range is Orcasound's to state, and until it does, ours to estimate.** How far a sound carries depends on the species and on how loud the call was when it arrived, so it belongs on the bout, where Orcasound's moderators know the conditions (#1080). Until bouts carry it, each hydrophone has a range in `data/reference/hydrophones.tsv`, one row per Orcasound feed, every one 6 km. That number is our rough estimate, and is described as such. It was 5 km until 2026-11-30, when a quarter of the sightings near a bout were found to lie beyond 5 km of its hydrophone and nine in ten within 5.8 km (52 pairs from 26 bouts, mostly where people watch).
 
 **How it looks.** A faint fill in the taxon's colour with a thin dashed edge, the radius true on the water, drawn under every track, dot and label so it never hides another sighting. The dot stays at the stated position. A ring smaller than its dot on screen adds nothing visible.
 

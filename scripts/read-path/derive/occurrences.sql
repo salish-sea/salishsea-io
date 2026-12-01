@@ -54,6 +54,9 @@ CREATE OR REPLACE TEMP VIEW maplify_occurrences AS
          -- the map draws no ring for it (decision 077's rule is by provider).
          CAST(NULL AS INTEGER) AS accuracy,
          col.maplify_placement AS maplify_placement,
+         -- a cetacean by iNaturalist's taxonomy, as the iNaturalist arm decides it: only these are
+         -- placed seaward of a point on shore (derive-occurrences.ts, seaward.ts)
+         coalesce(t.id IN (SELECT id FROM memory.main.cetacean_taxon), false) AS cetacean,
          CASE WHEN s.photo_url IS NOT NULL
               THEN [{'src': s.photo_url, 'thumb': CAST(NULL AS VARCHAR), 'license': CAST(NULL AS VARCHAR),
                      'mimetype': CAST(NULL AS VARCHAR), 'attribution': CAST(NULL AS VARCHAR)}]
@@ -559,8 +562,10 @@ CREATE SCHEMA IF NOT EXISTS build;
 -- `place`, the water region its point is in (salish-fwyt.2), and `landmark`, the name
 -- reporters use nearest it (decision 100), are the keys Postgres never derived: looked up
 -- in node, they come in beside the row (derive-occurrences.ts), as does the floor on an
--- iNaturalist cetacean's accuracy (uncertainty-floor.ts).
-CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark, accuracy_floor) AS CAST(to_json({
+-- iNaturalist cetacean's accuracy (uncertainty-floor.ts); `placed`, where the animals are
+-- when the rule placed them seaward of a point on shore, and `observed_from`, the observer's
+-- point (the occurrence's own, or the reported point the rule moved the animals from).
+CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark, accuracy_floor, placed, observed_from) AS CAST(to_json({
            'id': o.id,
            'url': o.url,
            'body': o.body,
@@ -573,7 +578,8 @@ CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark, accuracy_floor) 
            -- the larger of what the source states and our floor; greatest skips a missing one
            'accuracy': greatest(o.accuracy, accuracy_floor),
            'activity': o.activity,
-           'location': pg_lon_lat(o.location),
+           -- where the rule placed the animals, when it did (seaward.ts); else the reported point
+           'location': pg_lon_lat(coalesce(placed, o.location)),
            'observer': o.observer,
            'provider': o.provider,
            'vitality': o.vitality,
@@ -590,7 +596,7 @@ CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark, accuracy_floor) 
            'organization': o.organization,
            'disagreements': o.disagreements,
            'identified_as': o.identified_as,
-           'observed_from': pg_lon_lat(o.observed_from),
+           'observed_from': pg_lon_lat(observed_from),
            'provider_slug': o.provider_slug,
            'contributor_id': o.contributor_id,
            'observed_until': pg_ts(o.observed_until),
