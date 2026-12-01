@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 import { pugetSoundExtent } from '../../src/extents.ts';
-import { writeCalendar, type MonthCounts } from './calendar.ts';
+import { pacificMonth, writeCalendar, type MonthCounts } from './calendar.ts';
 
 const [minLon, minLat, maxLon, maxLat] = pugetSoundExtent;
 
@@ -41,7 +41,8 @@ beforeAll(async () => {
     }
     await conn.run('DETACH store');
     conn.closeSync();
-    await writeCalendar(snapshot, dir);
+    // built on 2025-05-01 at 01:00 Pacific: May has begun and has no sightings yet
+    await writeCalendar(snapshot, dir, new Date('2025-05-01T08:00:00Z'));
 });
 
 async function month(name: string): Promise<MonthCounts> {
@@ -59,7 +60,19 @@ describe('writeCalendar', () => {
 
     test('a late-evening Pacific sighting is in its Pacific month', async () => {
         expect((await month('2025-03'))['puget-sound']?.['2025-03-31']).toBe(1);
-        expect((await readdir(path.join(dir, 'calendar'))).sort()).toEqual(['2025-03.json']);
+    });
+
+    test('every month through the current Pacific one has a file, empty where nothing was seen', async () => {
+        expect((await readdir(path.join(dir, 'calendar'))).sort()).toEqual(['2025-03.json', '2025-04.json', '2025-05.json']);
+        expect(await month('2025-04')).toEqual({});
+        expect(await month('2025-05')).toEqual({});
+    });
+
+    test('the current month is the Pacific one', () => {
+        // 23:30 Pacific on April 30 is May 1 in UTC
+        expect(pacificMonth(new Date('2025-05-01T06:30:00Z'))).toBe('2025-04');
+        expect(pacificMonth(new Date('2025-12-31T23:00:00Z'))).toBe('2025-12');
+        expect(pacificMonth(new Date('2026-01-01T08:30:00Z'))).toBe('2026-01');
     });
 
     test('a contributor\'s sighting is in the month\'s count', async () => {
