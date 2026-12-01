@@ -546,9 +546,30 @@ user-location-control.inactive svg { color: var(--color-text); }
       });
   }
 
+  /**
+   * `draw` for each segment, the ones that work. One track that cannot be drawn (a day file holds
+   * what no rule foresaw) is reported and left out, and the rest of the day's map still updates;
+   * only the first failure of a draw is reported, so a day of them is one message, not one each.
+   */
+  #eachSegment<T>(segments: readonly Segment[], what: string, draw: (segment: Segment) => T[]): T[] {
+    let reported = false;
+    return segments.flatMap(segment => {
+      try {
+        return draw(segment);
+      } catch (err) {
+        if (!reported) reportError(this, `Couldn't draw one track on the map (${what}). The rest is shown.`, {cause: err, fingerprint: ['track-draw-failed']});
+        reported = true;
+        return [];
+      }
+    });
+  }
+
   public setOccurrences(occurrences: Occurrence[]) {
     const segments = daySegments(occurrences);
-    const placed = segments.flatMap(placeInSegment);
+    // A track whose placing fails is drawn as its plain reports: they are still on the map.
+    const placed = this.#eachSegment(segments, 'its dots', placeInSegment);
+    const placedIds = new Set(placed.map(o => o.id));
+    placed.push(...segments.flatMap(s => s.occurrences).filter(o => !placedIds.has(o.id)));
     this.#placed = placed;
     this.#occurrences = new Map(placed.map(occurrence => [occurrence.id, occurrence]));
     this.#setData('occurrences', {type: 'FeatureCollection', features: placed.flatMap(occurrenceFeatures)});
@@ -562,10 +583,10 @@ user-location-control.inactive svg { color: var(--color-text); }
     this.#drawRings();
 
     this.#segments = segments;
-    this.#travelLines = compactMap(segments, segment2travelLine);
+    this.#travelLines = this.#eachSegment(segments, 'its line', segment => compactMap([segment], segment2travelLine));
     this.#setData('travel', {type: 'FeatureCollection', features: this.#travelLines});
-    this.#setData('travel-ties', {type: 'FeatureCollection', features: segments.flatMap(segment2ties)});
-    this.#setData('travel-arrows', {type: 'FeatureCollection', features: this.#travelLines.flatMap(travelArrows)});
+    this.#setData('travel-ties', {type: 'FeatureCollection', features: this.#eachSegment(segments, 'its tie', segment2ties)});
+    this.#setData('travel-arrows', {type: 'FeatureCollection', features: this.#eachSegment(segments, 'its arrows', travelArrows)});
     this.#drawImputedPositions();
 
     // Select the focused occurrence if one is set; otherwise drop a selection
@@ -574,7 +595,9 @@ user-location-control.inactive svg { color: var(--color-text); }
     // What is already selected stays as it was selected; a focus set before the data came (a deep link, a
     // reload) is selected by the rule for the mark it means.
     const kept = keep ? this.#occurrences.get(keep) : undefined;
-    this.#select(kept ? keep! : null, kept && keep !== this.#selectedId ? selectsHead(kept, this.focusedMark) : undefined);
+    // A report focused by name is resolved again each time the data changes where its head is (a build
+    // may give it a tie after it was focused); one selected by a press stays as pressed.
+    this.#select(kept ? keep! : null, kept && keep === this.focusedOccurrenceId ? selectsHead(kept, this.focusedMark) : undefined);
   }
 
   /**
@@ -676,7 +699,7 @@ user-location-control.inactive svg { color: var(--color-text); }
 
   #drawImputedPositions() {
     const time = now();
-    this.#setData('travel-now', {type: 'FeatureCollection', features: this.#segments.flatMap(segment => imputedPositions(segment, time))});
+    this.#setData('travel-now', {type: 'FeatureCollection', features: this.#eachSegment(this.#segments, 'its rings', segment => imputedPositions(segment, time))});
   }
 
   /**
@@ -841,6 +864,16 @@ export type FocusDetail = Occurrence & {mark?: SelectionMark};
  */
 export function selectsHead(occurrence: Pick<Occurrence, 'headAt'>, mark: SelectionMark): boolean {
   return mark === 'head' && !!occurrence.headAt;
+}
+
+/**
+ * The mark that applies to the report now focused: the one an explicit press or card named for
+ * that very report, else the head. A link, Back and Forward, a reload and a change of day name a
+ * report and no mark, so after any of them the focus means the head; a press on a dot means the
+ * dot only until the focused report changes.
+ */
+export function markFor(focusedId: string | null | undefined, named: {id: string, mark: SelectionMark} | null): SelectionMark {
+  return named && named.id === focusedId ? named.mark : 'head';
 }
 
 /**

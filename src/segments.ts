@@ -321,13 +321,6 @@ export type TravelLineProperties = {
   expectedTravelSpeedKmph: number | null;
   /** When the segment's latest report was, a bout or a sighting alike: what the imputed position's age is measured from. */
   lastOccurrenceAt: number;
-  /**
-   * Which of the line's coordinates are the reports, when some are points of a drawn
-   * route between them (decision 113); absent when every coordinate is a report.
-   */
-  reportAt?: number[];
-  /** The hops (the 0-based index of the report before) that have no line, where a bout between two sightings contradicts the route (decision 126). */
-  gapHops?: number[];
 };
 
 /** Which end of a track a tie is at. */
@@ -357,42 +350,48 @@ const sightingsOf = (occurrences: readonly Occurrence[]) => occurrences.filter(o
  * sightings has no line.
  */
 export function segment2travelLine(segment: Segment): Feature<LineString | MultiLineString, TravelLineProperties> | null {
-  const {occurrences, expectedTravelSpeedKmph, lastOccurrenceAt} = segment;
-  const sightings = sightingsOf(occurrences);
-  if (sightings.length < 2)
+  const parts = travelParts(segment);
+  // Fewer than two sightings, or a track of gaps only (a gap after every sighting): no line to draw.
+  if (!parts || parts.hops.length === 0)
     return null;
-  const coordinates: [number, number][] = [];
-  const reportAt: number[] = [];
-  const gapHops: number[] = [];
-  sightings.forEach((occurrence, i) => {
-    // The build says there is no line from the sighting before: a bout between the two says the
-    // animals were elsewhere than the route, so the line is in two pieces here (decision 126).
-    if (i > 0 && occurrence.gap) gapHops.push(i - 1);
-    // A leg is the route from the sighting the build drew before this one. If the one
-    // drawn before it here is another (a region filter dropped the build's, or a tab's
-    // own sighting came between), the leg would start somewhere else: draw the hop straight.
-    else if (i > 0 && occurrence.leg && startsAt(occurrence.leg, coord(sightings[i - 1]!)))
-      coordinates.push(...occurrence.leg.slice(1, -1));
-    reportAt.push(coordinates.length);
-    coordinates.push(coord(occurrence));
-  });
-  const bent = coordinates.length > sightings.length;
-  // The line in pieces, cut at each gap; one piece is the plain line.
-  const pieces: [number, number][][] = [];
-  let from = 0;
-  for (const hop of gapHops) {
-    pieces.push(coordinates.slice(from, reportAt[hop]! + 1));
-    from = reportAt[hop + 1]!;
-  }
-  pieces.push(coordinates.slice(from));
-  // a sighting alone between two gaps is a dot, not a piece of line
-  const drawn = pieces.filter(piece => piece.length >= 2);
+  const {pieces} = parts;
   return {
     type: 'Feature',
-    id: `line-from-${sightings[0]!.id}`,
-    geometry: gapHops.length ? {type: 'MultiLineString', coordinates: drawn} : {type: 'LineString', coordinates},
-    properties: {expectedTravelSpeedKmph, lastOccurrenceAt: lastOccurrenceAt.valueOf(), ...((bent || gapHops.length > 0) && {reportAt}), ...(gapHops.length > 0 && {gapHops})},
+    id: `line-from-${sightingsOf(segment.occurrences)[0]!.id}`,
+    geometry: pieces.length === 1 ? {type: 'LineString', coordinates: pieces[0]!} : {type: 'MultiLineString', coordinates: pieces},
+    properties: {expectedTravelSpeedKmph: segment.expectedTravelSpeedKmph, lastOccurrenceAt: segment.lastOccurrenceAt.valueOf()},
   };
+}
+
+/**
+ * What a track draws, worked out once from its sightings, so that the line and the arrows cannot
+ * disagree (they once did, by each indexing the same list differently): `hops`, the drawn
+ * polyline of each hop from one sighting to the next that has a line, and `pieces`, those hops
+ * joined end to end, a new piece starting after each gap (decision 126). A sighting alone between
+ * two gaps is in neither. Null with fewer than two sightings.
+ *
+ * A hop follows the build's `leg` where it starts at the sighting before (decision 113); if it
+ * starts elsewhere (a region filter dropped the build's, or a tab's own sighting came between) the
+ * hop is straight. A sighting with `gap` has no hop from the one before: the build says a bout
+ * between the two contradicts the route.
+ */
+function travelParts(segment: Segment): {hops: [number, number][][], pieces: [number, number][][]} | null {
+  const sightings = sightingsOf(segment.occurrences);
+  if (sightings.length < 2)
+    return null;
+  const hops: [number, number][][] = [];
+  const pieces: [number, number][][] = [];
+  let piece: [number, number][] | null = null;
+  for (let i = 1; i < sightings.length; i++) {
+    const from = sightings[i - 1]!, to = sightings[i]!;
+    if (to.gap) { piece = null; continue; }
+    const leg = to.leg && startsAt(to.leg, coord(from)) ? to.leg.slice(1, -1) : [];
+    const hop: [number, number][] = [coord(from), ...leg, coord(to)];
+    hops.push(hop);
+    if (piece) piece.push(...hop.slice(1));
+    else { piece = [...hop]; pieces.push(piece); }
+  }
+  return {hops, pieces};
 }
 
 /** When a report ends: a bout's `observed_until`, else the instant it was made. */
@@ -462,12 +461,8 @@ export function segment2ties(segment: Segment): Feature<LineString, TiePropertie
  * the two reports. The angle is that of the piece of the line the arrow sits on,
  * measured on the Mercator map, clockwise from east, since that is the way it is drawn.
  */
-export function travelArrows(line: Feature<LineString | MultiLineString, Partial<TravelLineProperties>>): Feature<Point, {rotation: number}>[] {
-  const points = (line.geometry.type === 'MultiLineString' ? line.geometry.coordinates.flat() : line.geometry.coordinates) as [number, number][];
-  const gaps = new Set(line.properties?.gapHops);
-  const reportAt = line.properties?.reportAt ?? points.map((_, i) => i);
-  return reportAt.slice(1).flatMap((end, h) => gaps.has(h) ? [] : [(() => {
-    const hop = points.slice(reportAt[h]!, end + 1);
+export function travelArrows(segment: Segment): Feature<Point, {rotation: number}>[] {
+  return (travelParts(segment)?.hops ?? []).map(hop => {
     const xy = hop.map(p => fromLonLat(p));
     const lengths = xy.slice(1).map(([x, y], i) => Math.hypot(x - xy[i]![0], y - xy[i]![1]));
     let remaining = lengths.reduce((sum, l) => sum + l, 0) / 2;
@@ -481,7 +476,7 @@ export function travelArrows(line: Feature<LineString | MultiLineString, Partial
       geometry: {type: 'Point', coordinates: [start[0] + (finish[0] - start[0]) * along, start[1] + (finish[1] - start[1]) * along]},
       properties: {rotation: -Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI},
     };
-  })()]);
+  });
 }
 
 /**
@@ -507,12 +502,13 @@ export function imputedPositions(segment: Segment, now: number): Feature<LineStr
     return [];
   const centre = area ? coord(area) : coord(sightings[sightings.length - 1]!);
   const baseKm = area ? (area.area_m ?? 0) / 1000 : 0;
-  // A report not yet ended (a bout still being heard) has no age yet.
-  const ageHours = Math.max(0, now - (area ? endsAt(area) : segment.lastOccurrenceAt.valueOf())) / hour_in_ms;
+  // A bout still being heard has no age yet, so it has the range as it is; for a sighting the age is as it always was.
+  const sinceMs = now - (area ? endsAt(area) : segment.lastOccurrenceAt.valueOf());
+  const ageHours = (area ? Math.max(0, sinceMs) : sinceMs) / hour_in_ms;
   if (ageHours >= 6)
     return [];
   return [ageHours, ageHours + 0.5].flatMap(delayHours => {
-    const radiusKm = baseKm + Math.max(delayHours, 0) * speed;
+    const radiusKm = baseKm + (area ? Math.max(delayHours, 0) : delayHours) * speed;
     const opacity = 3 / (3 + 4 * delayHours * ageHours);
     const ring = circle(centre, Math.max(radiusKm, 0.001), {steps: 64, units: 'kilometers'}) as Feature<Polygon>;
     const outline = ring.geometry.coordinates[0]!;
@@ -522,7 +518,8 @@ export function imputedPositions(segment: Segment, now: number): Feature<LineStr
         type: 'Feature',
         // The ring's northernmost point: turf starts its circle due north.
         geometry: {type: 'Point', coordinates: outline[0]!},
-        properties: {label: delayHours === ageHours ? `now at ${speed}km/h` : `in 30min`},
+        // A hearing range grown by the swim since says what it is; a ring round a sighting says the speed it is drawn at.
+        properties: {label: delayHours !== ageHours ? `in 30min` : area ? `heard here, now within ${Math.round(radiusKm)} km` : `now at ${speed}km/h`},
       },
     ];
   });

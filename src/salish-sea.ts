@@ -8,7 +8,7 @@ import { Temporal } from "temporal-polyfill";
 import { repeat } from "lit/directives/repeat.js";
 import { classMap } from "lit/directives/class-map.js";
 import { sightingDraftsContext, type SightingDrafts } from "./sighting-drafts.ts";
-import type { LayersChangeDetail, MapMoveDetail, ObsMap, SubjectSighting } from "./obs-map.ts";
+import { markFor, type LayersChangeDetail, type MapMoveDetail, type ObsMap, type SubjectSighting } from "./obs-map.ts";
 import { GROUPS } from './symbology.ts';
 import { daySegments } from './segments.ts';
 import { SEGMENT_CARD_MIN } from './segment-summary.ts';
@@ -293,6 +293,8 @@ export default class SalishSea extends LitElement {
   private focusedOccurrenceId: string | null = initialParams.occurrenceId;
   @property({attribute: false})
   private focusedMark: 'head' | 'dot' = 'head';
+  /** The report an explicit press (or a card) named a mark for; the mark means nothing for any other (see `selectsHead`). */
+  #markNamed: {id: string, mark: 'head' | 'dot'} | null = null;
 
   /** The day's stretches of Orcasound detections, in the region (decision 125); none until the file arrives, or for a day with none. */
   @state() private stretchDay: StretchDay = NO_STRETCHES;
@@ -445,6 +447,13 @@ export default class SalishSea extends LitElement {
     super.willUpdate(changed);
     // Another subject's sightings, or none: the last one's go before its view sends these.
     if (changed.has('subject')) this.#subjectSightings = null;
+    // A link, Back and Forward, a reload name a report, not a mark: they mean the head. A press that
+    // named a mark means it only until the focused report changes (`selectsHead` in obs-map.ts).
+    if (changed.has('focusedOccurrenceId')) {
+      this.focusedMark = markFor(this.focusedOccurrenceId, this.#markNamed);
+      // Once the focus has left the report the press named, the press is forgotten: Back to it means the head.
+      if (this.#markNamed && this.#markNamed.id !== this.focusedOccurrenceId) this.#markNamed = null;
+    }
   }
 
   protected updated(changed: PropertyValues): void {
@@ -561,6 +570,7 @@ export default class SalishSea extends LitElement {
       const occurrence = (evt as CustomEvent<(Occurrence & {mark?: 'head' | 'dot'}) | null>).detail;
       // Which mark of the report was meant (the rule is `selectsHead` in obs-map.ts); the address names none.
       this.focusedMark = occurrence?.mark ?? 'head';
+      this.#markNamed = occurrence ? {id: occurrence.id, mark: this.focusedMark} : null;
       this.focusOccurrence(occurrence);
     });
     this.addEventListener('date-selected', (evt) => {

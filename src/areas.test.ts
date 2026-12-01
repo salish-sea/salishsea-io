@@ -60,7 +60,7 @@ describe('1. the line runs through the sightings only, and a bout stays on its t
     expect(coords(segment2travelLine(segment))).toEqual([[-123.20, 48.5], [-123.14, 48.5], [-123.10, 48.5]]);
   });
   test('the arrows are one a hop between sightings, none to or from the bout', () => {
-    expect(travelArrows(segment2travelLine(segment)!)).toHaveLength(2);
+    expect(travelArrows(segment)).toHaveLength(2);
   });
   test('the label still counts the bout: four reports over 70 minutes', () => {
     const placed = head(segment);
@@ -76,7 +76,6 @@ describe('1. the line runs through the sightings only, and a bout stays on its t
     const leg: [number, number][] = [[-123.20, 48.5], [-123.17, 48.45], [-123.14, 48.5]];
     const line = segment2travelLine(segmentOf(s1, b, {...s2, leg}, s3))!;
     expect(line.geometry.coordinates).toEqual([[-123.20, 48.5], [-123.17, 48.45], [-123.14, 48.5], [-123.10, 48.5]]);
-    expect(line.properties.reportAt).toEqual([0, 2, 3]);
   });
   test('a leg that starts at the bout, as an older file wrote it, is not used: that hop is straight', () => {
     const line = segment2travelLine(segmentOf(s1, b, {...s2, leg: [[-123.17, 48.55], [-123.16, 48.5], [-123.14, 48.5]]}, s3))!;
@@ -241,7 +240,7 @@ describe('the half-hour ring of a track whose latest report is an area (decision
     expect(north(rings[0]!)[0]).toBeCloseTo(-123.10, 4);
     expect(radiusKm(rings[0]!)).toBeCloseTo(6 + 6 / 3, 1);          // 6 km range + 20 minutes at 6 km/h
     expect(radiusKm(rings[2]!)).toBeCloseTo(6 + 6 * (1 / 3 + 0.5), 1); // and half an hour on
-    expect(rings[1]!.properties).toEqual({label: 'now at 6km/h'});
+    expect(rings[1]!.properties).toEqual({label: 'heard here, now within 8 km'});
     expect(rings[3]!.properties).toEqual({label: 'in 30min'});
   });
 
@@ -282,6 +281,21 @@ describe('the half-hour ring of a track whose latest report is an area (decision
     const rings = imputedPositions(segmentOf(s1, s2, ongoing), nowMs);
     expect(radiusKm(rings[0]!)).toBeCloseTo(6, 1);
     expect(rings[0]!.properties).toEqual({opacity: 1});
+  });
+
+  test('a track whose latest report is a sighting is as before for any time, one before its last sighting included', () => {
+    const before = imputedPositions(segmentOf(s1, s2), T0 + 10 * 60_000);   // 20 minutes before the last sighting
+    // not clamped: an age below zero makes rings of no size, as it always did
+    expect(radiusKm(before[0]!)).toBeCloseTo(0, 2);
+    expect(radiusKm(before[2]!)).toBeCloseTo(0.5 * 6 - 20 / 60 * 6, 1);
+    expect(before[2]!.properties['opacity' as never]).toBeGreaterThan(1);
+  });
+
+  test('the label of a ring that is a hearing range grown by the swim says so, in whole kilometres; a sighting\'s ring keeps its wording', () => {
+    const rings = imputedPositions(segmentOf(s1, s2, bout('b', 60, -123.10, 48.5, {tie})), nowMs);
+    expect(rings[1]!.properties).toEqual({label: 'heard here, now within 8 km'});
+    expect(rings[3]!.properties).toEqual({label: 'in 30min'});
+    expect(imputedPositions(segmentOf(s1, s2), T0 + 50 * 60_000)[1]!.properties).toEqual({label: 'now at 6km/h'});
   });
 
   test('six hours after the bout ended there is no ring, as for a sighting', () => {
@@ -343,7 +357,7 @@ describe('which bout is at which end of a track (decision 126)', () => {
 import shared from '../test/track-drawing.json' with { type: 'json' };
 
 type SharedCase = {
-  name: string; lines: number[][][]; ties: number[][][]; head: string; headAt?: number[];
+  name: string; lines: number[][][]; arrows?: number; ties: number[][][]; head: string; headAt?: number[];
   reports: {id: string, at: number, until?: number, lon: number, lat: number, area_m?: number, leg?: number[][], tie?: number[][], tie_start?: number[][], gap?: boolean}[];
 };
 const cases = shared as unknown as {cases: SharedCase[]};
@@ -364,6 +378,7 @@ describe('the shared drawing cases (test/track-drawing.json)', () => {
       const pieces = !line ? [] : line.geometry.type === 'MultiLineString' ? line.geometry.coordinates : [line.geometry.coordinates];
       expect(pieces).toEqual(c.lines);
       expect(segment2ties(segment).map(f => f.geometry.coordinates)).toEqual(c.ties);
+      if (c.arrows !== undefined) expect(travelArrows(segment)).toHaveLength(c.arrows);
       const placed = placeInSegment(segment).find(o => o.isLast)!;
       expect(placed.id).toBe(c.head);
       expect(placed.headAt).toEqual('headAt' in c ? c.headAt : undefined);

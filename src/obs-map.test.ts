@@ -65,7 +65,7 @@ vi.mock('maplibre-gl', async (importOriginal) => ({
   Map: FakeMap,
 }));
 
-import { ObsMap, subjectFeatures } from './obs-map.ts';
+import { markFor, ObsMap, subjectFeatures } from './obs-map.ts';
 import { KIND_COLOR } from './profile-map.ts';
 import type { ReferenceLayer } from './reference-layers.ts';
 import { MASK_MAX_ZOOM } from './style.ts';
@@ -214,6 +214,22 @@ describe('a track that ends in a bout (decision 126)', () => {
     el.remove();
   });
 
+  it('resolves the mark again when a build gives the focused report a tie after it was focused', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    const noTie = occurrences.map(o => o.id === 'b' ? {...o, tie: undefined} : o);
+    el.focusedOccurrenceId = 'b';
+    el.setOccurrences(noTie);
+    await el.updateComplete;
+    expect(selected(map).map(f => f.properties['id'])).toEqual(['b']);
+    el.setOccurrences(occurrences);
+    expect(selected(map).map(f => f.properties['id'])).toEqual(['b~head']);
+    el.remove();
+  });
+
   it('a press says which mark it meant in the event, so a reload of the page after a press on the head comes back to the head', async () => {
     const el = document.createElement('obs-map') as ObsMap;
     document.body.append(el);
@@ -262,6 +278,72 @@ describe('a track that ends in a bout (decision 126)', () => {
     const dots = (map.style!.get('occurrences') as {features: {properties: Record<string, unknown>}[]}).features;
     expect(dots.map(f => [f.properties['id'], f.properties['head']])).toEqual([['s1', false], ['s2', true], ['b', false]]);
     el.remove();
+  });
+});
+
+describe('a track with a gap, and a track that cannot be drawn (decision 126)', () => {
+  const T0 = Date.parse('2026-11-08T20:00:00Z');
+  const report = (id: string, minutes: number, lon: number, segment: string, extra: object = {}) => ({
+    id, location: {lon, lat: 47.9}, observed_at_ms: T0 + minutes * 60_000, observed_at: new Date(T0 + minutes * 60_000).toISOString(),
+    taxon: {scientific_name: 'Orcinus orca', vernacular_name: 'Killer whale', species_id: 1, entity_id: null},
+    identifiers: [], segment, vitality: null, confirmation: 'confirmed', photos: [], ...extra,
+  }) as unknown as Occurrence;
+  const open = async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    const data = (id: string) => (map.style!.get(id) as {features: {geometry: {type: string, coordinates: unknown}}[]}).features;
+    return {el, map, data};
+  };
+
+  it('draws the line in pieces and an arrow for each hop that has a line, where a gap leaves one sighting alone', async () => {
+    const {el, data} = await open();
+    el.setOccurrences([report('a', 0, -122.5, 't'), report('b', 30, -122.45, 't', {gap: true}), report('c', 60, -122.4, 't')]);
+    expect(data('travel').map(f => [f.geometry.type, f.geometry.coordinates])).toEqual([['LineString', [[-122.45, 47.9], [-122.4, 47.9]]]]);
+    expect(data('travel-arrows')).toHaveLength(1);
+    el.remove();
+  });
+
+  it('draws no line feature, no arrow and no error for a track of gaps only', async () => {
+    const {el, data} = await open();
+    const errors: unknown[] = [];
+    el.addEventListener('report-error', e => errors.push(e));
+    el.setOccurrences([report('a', 0, -122.5, 't'), report('b', 30, -122.45, 't', {gap: true}), report('c', 60, -122.4, 't', {gap: true})]);
+    expect(data('travel')).toEqual([]);
+    expect(data('travel-arrows')).toEqual([]);
+    expect(errors).toEqual([]);
+    el.remove();
+  });
+
+  it('reports one track that cannot be drawn and still draws the others, the rest of the day updating', async () => {
+    const {el, data} = await open();
+    const errors: {detail: {message: string}}[] = [];
+    el.addEventListener('report-error', e => errors.push(e as never));
+    // a tie with no coordinates in it is what no rule foresaw
+    const bad = [report('x1', 0, -122.5, 'bad'), report('x2', 30, -122.45, 'bad'),
+      report('xb', 60, -122.3, 'bad', {provider_slug: 'orcasound', accuracy: 6000, area_m: 6000, tie: [null, null]})];
+    const good = [report('g1', 0, -122.2, 'good'), report('g2', 30, -122.15, 'good')];
+    el.setOccurrences([...bad, ...good]);
+    // the bad track's tie fails; the good track's line and arrow, and the bad track's own line, are still drawn
+    expect(data('travel').map(f => f.geometry.coordinates)).toContainEqual([[-122.2, 47.9], [-122.15, 47.9]]);
+    expect(data('travel-arrows').length).toBeGreaterThanOrEqual(2);
+    // every report is still a dot
+    expect(data('occurrences')).toHaveLength(5);
+    expect(errors.length).toBeGreaterThan(0);
+    expect(errors[0]!.detail.message).toMatch(/one track/);
+    el.remove();
+  });
+});
+
+describe('which mark a focus means after a press, Back or a link (decision 126)', () => {
+  it('a press on a dot means the dot only for that report', () => {
+    expect(markFor('b', {id: 'b', mark: 'dot'})).toBe('dot');
+    // an in-app link, or Back, to another report: a report, not a mark
+    expect(markFor('c', {id: 'b', mark: 'dot'})).toBe('head');
+    expect(markFor('b', null)).toBe('head');
+    expect(markFor(null, {id: 'b', mark: 'dot'})).toBe('head');
   });
 });
 
