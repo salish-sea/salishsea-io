@@ -94,7 +94,7 @@ export function readIslands(list: PlaceList): Map<string, string> {
 const islandKey = (name: string, lon: number, lat: number) => `${name} ${lon} ${lat}`;
 
 /** The map, centred on a place at its zoom, in the permalink's terms (src/map-view.ts). */
-export function placeHref(place: Place): string {
+export function placeHref(place: Pick<Place, 'lon' | 'lat' | 'zoom'>): string {
   const [x, y] = fromLonLat([place.lon, place.lat]);
   const zoom = Math.min(ZOOMS[1], Math.max(ZOOMS[0], place.zoom));
   return `/?x=${Math.round(x)}&y=${Math.round(y)}&z=${permalinkZoom(zoom)}`;

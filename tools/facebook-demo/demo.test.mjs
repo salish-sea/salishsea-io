@@ -5,7 +5,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readPost, clockTime, agoToTime, postId, sentPostId, fromDialog, EXPANDERS } from './read.mjs';
 import { openStore, recordSend, rereadAll } from './store.mjs';
-import { placeFinder, readAbbreviations, readFerryRoutes, readCommunities, readParks, withinOneEdit } from './places.mjs';
+import { readAbbreviations, readFerryRoutes, readCommunities, readParks } from './places.mjs';
+// The place finder's own tests are in src/place-reader.rules.test.ts.
 import { contextFor, kindOf } from './context.mjs';
 import { classifyPost, stripMention, staffTime } from './classify.mjs';
 import { parseTitle } from './title.mjs';
@@ -114,99 +115,24 @@ test('two identical lines in one post are kept apart by their order', () => {
   assert.equal(r.added, 3);
 });
 
-test('place names, with the generic word dropped and whale words left alone', () => {
-  const place = (name, kind = 'island') => ({ name, kind, lon: -122.5, lat: 48.1, zoom: 11, otherNames: [] });
-  const find = placeFinder([place('Camano Island'), place('Camano Head', 'point'), place('Saratoga Passage', 'water'), place('Orcas Island'), place('Point No Point', 'point')]);
-  const names = (t) => find(t).map((p) => p.name);
-  assert.deepEqual(names('1150 Northbound Saratoga. Hugging Camano.'), ['Saratoga Passage', 'Camano Island']);
-  assert.deepEqual(names('They have turned west at Camano Head.'), ['Camano Head']);
-  assert.deepEqual(names('Orcas off Point No Point'), ['Point No Point']);
-  assert.deepEqual(names('heading to the point'), []);
-});
-
-test('a named place the gazetteers lack is unknown, not a shorter name inside it', () => {
-  const place = (name, kind = 'city') => ({ name, kind, lon: -123.1, lat: 49.2, zoom: 11, otherNames: [] });
-  const find = placeFinder([place('Richmond'), place('Alki Point', 'point'), place('Elliott Bay', 'water')]);
-  const names = (t) => find(t).map((p) => p.name + (p.unknown ? '?' : ''));
-  assert.deepEqual(names('12:20, BCY0141 Falcon is feeding around Richmond Beach'), ['Richmond Beach?']);
-  assert.deepEqual(names('Off Alki Point heading to Elliott Bay'), ['Elliott Bay', 'Alki Point']);
-  assert.deepEqual(names('Seen from Richmond, heading north'), ['Richmond']);
-  assert.deepEqual(names('Viewing from Boston harbor 9:19 heading north'), ['Boston harbor?']);
-  assert.deepEqual(names('just north of Richmond ferry'), ['Richmond']);
-});
-
-test('a known name at the end of a capitalised run is found, with nothing unknown', () => {
-  const place = (name) => ({ name, kind: 'island', lon: -123, lat: 48.8, zoom: 11, otherNames: [] });
-  const find = placeFinder([place('Camano Island'), place('North Pender Island')]);
-  const names = (t) => find(t).map((p) => p.name + (p.unknown ? '?' : ''));
-  assert.deepEqual(names('Hugging Camano Island'), ['Camano Island']);
-  assert.deepEqual(names('North Pender Island, heading east'), ['North Pender Island']);
-});
-
-test('a listed name written with Pt, a lower-case start, more words after it, or a slip of spelling', () => {
-  const place = (name, kind) => ({ name, kind, lon: -122.4, lat: 47.6, zoom: 11, otherNames: [] });
-  const find = placeFinder([place('Alki Point', 'point'), place('Elliott Bay', 'water'), place('Harstine Island', 'island'), place('Port Angeles Harbor', 'water'),
-    place('Dana Passage', 'water'), place('Port Angeles', 'town'), place('Camano Island', 'island'), place('Sandy Point', 'point'), place('Sands Point', 'point'), place('Ozzy Point', 'point')]);
-  const found = (t) => find(t).map((p) => p.name + (p.unknown ? '?' : '') + (p.written ? ` as ${p.written}` : ''));
-  assert.deepEqual(found('10:59 passing Alki Pt continuing northbound'), ['Alki Point as Alki Pt']);
-  assert.deepEqual(found('sea lions spotted here in Elliot Bay'), ['Elliott Bay as Elliot Bay']);
-  assert.deepEqual(found('hunting between Harsteine Island and Johnson Point'), ['Harstine Island as Harsteine Island', 'Johnson Point?']);
-  assert.deepEqual(found('2 orcas inbound into port Angeles harbor'), ['Port Angeles Harbor']);
-  assert.deepEqual(found('Orcas heading east in Dana Passage Mid Channel, across from Henderson Inlet'), ['Dana Passage', 'Henderson Inlet?']);
-  // From review: an unlisted place that starts with a listed name is unknown; a slip after the
-  // sentence's words, or with a lower-case start and another spelling of its kind, is still found.
-  assert.deepEqual(found('watching from Elliott Bay Marina'), ['Elliott Bay Marina?']);
-  assert.deepEqual(found('Hugging Camamo Island'), ['Camano Island as Camamo Island']);
-  assert.deepEqual(found('2 orcas inbound into port Angeles harbour'), ['Port Angeles Harbor as port Angeles harbour']);
-  // A name as close to two listed names, or a short one spelled differently, is not guessed at.
-  assert.deepEqual(found('off Sandi Point'), ['Sandi Point?']);
-  assert.deepEqual(found('off Ozzi Point'), ['Ozzi Point?']);
-  assert.ok(withinOneEdit('elliot', 'elliott') && withinOneEdit('eglon', 'elgon') && withinOneEdit('harsteine', 'harstine'));
-  assert.ok(!withinOneEdit('marine', 'marina park') && !withinOneEdit('boston', 'bolton x'));
-});
-
-test('a small community counts only when capitalised and placed, and a compass-word name not at all', () => {
-  const community = (name) => ({ name, kind: 'community', lon: -122.5, lat: 47.8, zoom: 14, otherNames: [], community: true });
-  const find = placeFinder([community('Eglon'), community('Eldon'), community('Richmond Beach'), community('Pebble Beach')]);
-  const found = (t) => find(t).map((p) => p.name + (p.unknown ? '?' : ''));
-  assert.deepEqual(found('heading southwest toward Eglon'), ['Eglon']);
-  assert.deepEqual(found('Thanks Eldon! Great photos'), []);
-  assert.deepEqual(found('Thanks Pat and Eldon! Great photos'), []);
-  assert.deepEqual(found('spread between Richmond Beach and Eglon'), ['Richmond Beach', 'Eglon']);
-  assert.deepEqual(found('Richmond Beach; later off Richmond Beach'), ['Richmond Beach']);
-  assert.deepEqual(found('At Richmond beach and have not seen anything yet'), ['Richmond Beach']);
-  // Not placed: shown as a name we don't know, as before the list had it.
-  assert.deepEqual(found('Richmond Beach, 12:20, two orcas'), ['Richmond Beach?']);
-  assert.deepEqual(found('Bean Hollow pebble beach in California'), []);
+test('the small communities: GNIS rows reporters use, without a compass-word name', () => {
   const rows = readCommunities();
   assert.ok(['Richmond Beach', 'West Seattle'].every((n) => rows.some((r) => r.name === n)) && rows.every((r) => r.community));
   assert.ok(!rows.some((r) => ['South Beach', 'West Beach', 'Waldron', 'Birchwood'].includes(r.name)));
 });
 
-test('a shore park is found by its name, what reporters call it, or a short form after a placing word', () => {
+test('the ferry routes reporters name by a terminal', () => {
+  assert.ok(readFerryRoutes().some((r) => r.name === 'Clinton' && r.route === 'Mukilteo–Clinton'));
+});
+
+test('a shore park takes what reporters call it, and short forms of its name', () => {
   const list = { columns: ['name', 'kind', 'lon', 'lat', 'zoom', 'other_names'], places: [
     ['Stamm Overlook Park', 'park', -122.359, 47.834, 16, []],
     ['Charles Richey Senior Viewpoint', 'park', -122.417, 47.574, 15, []],
-    ['Alki Beach Park', 'park', -122.4, 47.587, 15, []],
-    ['Marine Park', 'park', -122.51, 48.72, 15, []],
   ] };
   const parks = readParks(list);
-  assert.ok(parks.some((p) => p.name === 'Charles Richey Senior Viewpoint' && p.otherNames.includes('Constellation Park')));
-  const point = { name: 'Alki Point', kind: 'point', lon: -122.42, lat: 47.576, zoom: 12, otherNames: [] };
-  const find = placeFinder([point, ...parks]);
-  const found = (t) => find(t).map((p) => p.name + (p.unknown ? '?' : ''));
-  assert.deepEqual(found('Just saw his blow directly out from Stamm'), ['Stamm Overlook Park']);
-  assert.deepEqual(found('10:50 from Constellation seeing at least 7'), ['Charles Richey Senior Viewpoint']);
-  // In lower case a short form is too often an ordinary word or a name: not found.
-  assert.deepEqual(found('Watching from the seawall, first time in washington, from stamm'), []);
-  assert.deepEqual(found('Location Constellation Park West Seattle'), ['Charles Richey Senior Viewpoint']);
-  assert.deepEqual(found('the stamm family'), []);
-  assert.deepEqual(found('within the alki beach park area, a marine park'), []);
-  assert.deepEqual(found('from Stamm Hall, report harassment of Marine Mammals'), []);
-  assert.deepEqual(found('from Stamm SE bound'), ['Stamm Overlook Park']);
-  // A short form that is a listed place's name without its last word isn't the park's: "off Alki" is Alki Point's
-  // (which the finder doesn't read from "Alki" alone), never Alki Beach Park.
-  assert.deepEqual(found('heading off Alki'), []);
+  assert.ok(parks.some((p) => p.name === 'Charles Richey Senior Viewpoint' && p.otherNames.includes('Constellation Park') && p.shortNames.includes('Constellation')));
+  assert.deepEqual(parks.find((p) => p.name === 'Stamm Overlook Park').shortNames, ['Stamm', 'Stamm Overlook']);
 });
 
 test('reading stored rows again updates their results and clears marks on the ones that change', () => {
@@ -251,14 +177,6 @@ test('an edited comment loses the mark made on its old wording', () => {
   assert.deepEqual({ ...db.prepare("SELECT mark, note, marked_by FROM items WHERE key = 'c:101'").get() }, { mark: null, note: null, marked_by: null });
 });
 
-test('a mention elsewhere in the text, and names across a full stop, are each their own', () => {
-  const place = (name, kind = 'city') => ({ name, kind, lon: -123.1, lat: 49.2, zoom: 11, otherNames: [] });
-  const find = placeFinder([place('Richmond'), place('Alki Point', 'point')]);
-  const names = (t) => find(t).map((p) => p.name + (p.unknown ? '?' : ''));
-  assert.deepEqual(names('Richmond Beach; later seen from Richmond'), ['Richmond', 'Richmond Beach?']);
-  assert.deepEqual(names('Richmond Beach. Alki Point.'), ['Alki Point', 'Richmond Beach?']);
-});
-
 test('the animals a report means but does not name', () => {
   const row = (key, kind, text, extra = {}) => ({ key, kind, text, gone: 0, comment_id: null, reply_to: null, clock: null,
     reading: JSON.stringify({ claims: [], pods: [], direction: null, behaviour: [], ...(extra.reading ?? {}) }), places: '[]', ...extra, ...{ reading: JSON.stringify({ claims: [], pods: [], direction: null, behaviour: [], ...(extra.reading ?? {}) }) } });
@@ -288,48 +206,11 @@ test('the animals a report means but does not name', () => {
   assert.notEqual(kindOf('T137s'), kindOf('J27'));
 });
 
-test('confirmed abbreviations, and no name across a line break', () => {
-  const place = (name, kind = 'point') => ({ name, kind, lon: -122.5, lat: 47.9, zoom: 11, otherNames: [] });
-  const find = placeFinder([place('Point No Point'), place('Camano Island', 'island'), place('Richmond', 'city')],
-    [{ abbreviation: 'PNP', place: 'Point No Point' }]);
-  const names = (t) => find(t).map((p) => p.name + (p.abbreviation ? ` (${p.abbreviation})` : '') + (p.unknown ? '?' : ''));
-  assert.deepEqual(names('Humpbacks N of PNP SE bound'), ['Point No Point (PNP)']);
-  assert.deepEqual(names('pnp is not it'), []);
-  assert.deepEqual(names('Camano Island\nRichmond Beach'), ['Camano Island', 'Richmond Beach?']);
+test('confirmed abbreviations: only places, and a terminal code is marked so', () => {
   const confirmed = readAbbreviations();
   assert.ok(confirmed.some((a) => a.abbreviation === 'PNP' && a.place === 'Point No Point'));
   assert.ok(!confirmed.some((a) => a.abbreviation === 'HB'), 'only place abbreviations');
-});
-
-test('a named ferry is its route, and a ferry terminal is the terminal', () => {
-  const t = (name, lon, lat) => ({ name, kind: 'ferry_terminal', lon, lat, zoom: 13, otherNames: [] });
-  const town = (name) => ({ name, kind: 'town', lon: -122.49, lat: 47.79, zoom: 12, otherNames: [] });
-  const find = placeFinder([t('Edmonds', -122.385, 47.813), t('Kingston', -122.495, 47.795), town('Kingston'), { name: 'Point Jefferson', kind: 'point', lon: -122.473, lat: 47.748, zoom: 13, otherNames: [] }],
-    [{ abbreviation: 'Jeff Head', place: 'Point Jefferson' }],
-    [{ name: 'Kingston', route: 'Edmonds–Kingston', terminals: ['Edmonds', 'Kingston'] }, { name: 'Edmonds', route: 'Edmonds–Kingston', terminals: ['Edmonds', 'Kingston'] }]);
-  const names = (txt) => find(txt).map((p) => p.name + (p.unknown ? '?' : ''));
-  assert.deepEqual(names('humpback north of the Kingston Ferry'), ['Edmonds–Kingston ferry']);
-  assert.deepEqual(names('seen from the Edmonds ferry and the Kingston ferry'), ['Edmonds–Kingston ferry']);
-  assert.deepEqual(names('at the Kingston ferry terminal'), ['Kingston']);
-  assert.deepEqual(names('at the Kingston Ferry Terminal'), ['Kingston']);
-  assert.deepEqual(names('the Kingston ferry docking at Edmonds'), ['Edmonds–Kingston ferry', 'Edmonds']);
-  assert.deepEqual(names('midchannel off E Jeff Head!'), ['Point Jefferson']);
-  const route = find('the Kingston ferry')[0];
-  assert.deepEqual(route.line, [[-122.385, 47.813], [-122.495, 47.795]]);
-  assert.ok(readFerryRoutes().some((r) => r.name === 'Clinton' && r.route === 'Mukilteo–Clinton'));
-});
-
-test('a terminal code is the terminal, and a phrase matches in any case', () => {
-  const pl = (name, kind) => ({ name, kind, lon: -122.88, lat: 48.57, zoom: 12, otherNames: [] });
-  const find = placeFinder([pl('Lopez Island', 'island'), pl('Lopez Island', 'ferry_terminal'), pl('Ediz Hook', 'point')],
-    [{ abbreviation: 'LPZ', place: 'Lopez Island', terminal: true }, { abbreviation: 'the hook', place: 'Ediz Hook', terminal: false }]);
-  const got = (t) => find(t).map((p) => `${p.name} ${p.kind}`);
-  assert.deepEqual(got('LPZ [Lopez Island] dock'), ['Lopez Island ferry_terminal']);
-  assert.deepEqual(got('viewed from the hook with binos'), ['Ediz Hook point']);
-  assert.deepEqual(got('The hook again'), ['Ediz Hook point']);
-  assert.deepEqual(got('lpz dock'), []); // a code in capitals must be written so
-  const rows = readAbbreviations();
-  assert.ok(rows.find((r) => r.abbreviation === 'FAU')?.terminal);
+  assert.ok(confirmed.find((r) => r.abbreviation === 'FAU')?.terminal);
 });
 
 test('a day post\'s title gives its date, animals, group and region', () => {
@@ -373,9 +254,6 @@ test('each row of a post gets a kind, and only reports are read', () => {
 });
 
 test('fixes from review: full names kept, questions with times, credit lines, titles, bad dates', () => {
-  const pl = (name, kind = 'island') => ({ name, kind, lon: -122.35, lat: 47.58, zoom: 12, otherNames: [] });
-  assert.deepEqual(placeFinder([pl('Harbor Island')])('off Harbor Island now').map((p) => p.name), ['Harbor Island']);
-  assert.deepEqual(placeFinder([pl('Harbor Island')])('from Boston Harbor').map((p) => p.name), ['Boston Harbor']);
   assert.equal(parseTitle('Thursday, November 32nd - ORCAS', Date.UTC(2026, 10, 15) / 1000), null);
 
   let n = 0;

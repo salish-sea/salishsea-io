@@ -5,8 +5,9 @@
  * are what it does today, so a change to the finder shows here as a change to them, reviewed in
  * its pull request. The labels are the truth; the lists are not targets.
  *
- * The finder is still the Facebook demo's (tools/facebook-demo/places.mjs), unchanged; it moves
- * into src/ as a later step of the issue, scored against these lists.
+ * The finder is src/place-reader.ts, with the lists the Facebook demo's loader reads
+ * (tools/facebook-demo/places.mjs); its rules are tested on made-up places in
+ * src/place-reader.rules.test.ts.
  *
  * The place lists and water regions come from the basemap, fetched once and cached
  * (scripts/gold/place-lists.ts).
@@ -62,7 +63,7 @@ function scoreLabels(find: (text: string) => Found[], rows: readonly {id: number
 }
 
 /**
- * What the demo's finder does today. The 45 labelled rows hold 60 labels: 15 position phrases
+ * What the finder does today. The 45 labelled rows hold 60 labels: 15 position phrases
  * and 45 named places, of which it finds 29 as a listed place, 8 only as a name it can't place,
  * and misses 8 (Lime Kiln twice; Sitka and Humboldt are outside the lists' area). The match is
  * loose: Hood Canal Bridge counts as found because the finder found Hood Canal, the water.

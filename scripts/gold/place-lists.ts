@@ -29,7 +29,7 @@ export async function cachedFetch(url: string): Promise<{ok: boolean, status: nu
     return answer(list);
 }
 
-/** The Facebook demo's place finder, unchanged, with the lists it reads. */
+/** The place finder (src/place-reader.ts), with the lists the Facebook demo's loader reads. */
 export async function loadFinder(): Promise<(text: string) => Read[]> {
     return loadPlaces(cachedFetch);
 }
