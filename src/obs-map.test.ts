@@ -181,6 +181,58 @@ describe('a track that ends in a bout (decision 126)', () => {
     el.remove();
   });
 
+  // The rule (selectsHead in obs-map.ts): an action on the track or its label means the head mark; an action on
+  // the report itself, its own dot or its own card, means its dot.
+  it('a link or a reload that names the report, before the data arrives, selects the head mark', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    el.focusedOccurrenceId = 'b';
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    expect(selected(map).map(f => [f.properties['id'], f.geometry.coordinates])).toEqual([['b~head', [-122.41, 47.9]]]);
+    el.remove();
+  });
+
+  it('focusing a bout from its own card selects its own dot, and the map goes to the hydrophone', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    el.focusedMark = 'dot';
+    el.focusedOccurrenceId = 'b';
+    await el.updateComplete;
+    expect(selected(map).map(f => [f.properties['id'], f.geometry.coordinates])).toEqual([['b', [-122.33, 47.9]]]);
+    expect(map.viewed.at(-1)).toEqual([-122.33, 47.9]);
+    // and the track's own card (its head) then moves it to the head
+    el.focusedMark = 'head';
+    await el.updateComplete;
+    expect(selected(map).map(f => f.properties['id'])).toEqual(['b~head']);
+    el.remove();
+  });
+
+  it('a press says which mark it meant in the event, so a reload of the page after a press on the head comes back to the head', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(occurrences);
+    const marks: unknown[] = [];
+    el.addEventListener('focus-occurrence', evt => marks.push((evt as CustomEvent).detail.mark));
+    const press = (properties: object) => {
+      map.top = {layer: {id: 'occurrence-dot'}, properties, geometry: {type: 'Point', coordinates: [0, 0]}};
+      map.fire('click', {point: {x: 5, y: 5}});
+    };
+    press({id: 'b~head', of: 'b'});
+    press({id: 'b'});
+    expect(marks).toEqual(['head', 'dot']);
+    el.remove();
+  });
+
   it('a press on the head selects the head; a press on the bout\'s own dot, that dot', async () => {
     const el = document.createElement('obs-map') as ObsMap;
     document.body.append(el);

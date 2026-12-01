@@ -125,8 +125,8 @@ const plural = (name: string) => (name.endsWith('s') ? name : `${name}s`);
  * src/areas.test.ts and caption.test.ts both run, which keeps the two in step.
  */
 export interface SegmentDrawing {
-  /** The line through the sightings; null with fewer than two. */
-  line: LonLat[] | null;
+  /** The line through the sightings, in pieces where a gap cuts it (decision 126); none with fewer than two sightings. */
+  lines: LonLat[][];
   ties: LonLat[][];
   /** The report the label is on and its dot at the head's mark; `at` is the tie's end where the head is drawn away from the report. */
   head: { id: string; at?: LonLat };
@@ -142,19 +142,22 @@ const at = (p: [number, number]): LonLat => ({ lon: p[0], lat: p[1] });
 export function drawSegment(reports: readonly Occurrence[]): SegmentDrawing {
   const sorted = reports.filter(o => o.location).sort(oldestFirst);
   const sightings = sorted.filter(o => !isArea(o));
-  let line: LonLat[] | null = null;
+  const lines: LonLat[][] = [];
   const ties: LonLat[][] = [];
   let tieEnd: LonLat | undefined;
   let endArea: Occurrence | undefined;
   if (sightings.length >= 2) {
-    line = [];
+    let line: LonLat[] = [];
     sightings.forEach((r, i) => {
-      const previous = line!.at(-1);
+      // No line from the sighting before: start a new piece.
+      if (i > 0 && r.gap) { lines.push(line); line = []; }
       // A leg runs from the sighting before this one; one that starts elsewhere is drawn straight.
-      if (i > 0 && previous && r.leg && r.leg.length > 2 && near(r.leg[0]!, sightings[i - 1]!.location!))
-        line!.push(...r.leg.slice(1, -1).map(at));
-      line!.push(r.location!);
+      else if (i > 0 && r.leg && r.leg.length > 2 && near(r.leg[0]!, sightings[i - 1]!.location!))
+        line.push(...r.leg.slice(1, -1).map(at));
+      line.push(r.location!);
     });
+    lines.push(line);
+    for (let i = lines.length - 1; i >= 0; i--) if (lines[i]!.length < 2) lines.splice(i, 1);
     const first = sightings[0]!, last = sightings[sightings.length - 1]!;
     const areas = sorted.filter(isArea);
     endArea = areas.filter(o => endsAt(o) > ms(last))
@@ -170,7 +173,7 @@ export function drawSegment(reports: readonly Occurrence[]): SegmentDrawing {
   }
   const lastSighting = sightings.at(-1);
   const head = tieEnd && endArea ? { id: endArea.id, at: tieEnd } : { id: (lastSighting ?? sorted.at(-1)!).id };
-  return { line, ties, head };
+  return { lines, ties, head };
 }
 
 function drawings(occurrences: readonly Occurrence[]): SegmentDrawing[] {
@@ -185,7 +188,7 @@ function drawings(occurrences: readonly Occurrence[]): SegmentDrawing[] {
 /** Each segment's line and its ties, as the map draws them: sightings only. */
 export function travelLines(occurrences: readonly Occurrence[]): { lines: LonLat[][]; ties: LonLat[][] } {
   const all = drawings(occurrences);
-  return { lines: all.flatMap(d => d.line ? [d.line] : []), ties: all.flatMap(d => d.ties) };
+  return { lines: all.flatMap(d => d.lines), ties: all.flatMap(d => d.ties) };
 }
 
 const near = ([lon, lat]: [number, number], p: LonLat) => Math.abs(lon - p.lon) < 1e-5 && Math.abs(lat - p.lat) < 1e-5;

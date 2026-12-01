@@ -291,6 +291,8 @@ export default class SalishSea extends LitElement {
 
   @property({attribute: false})
   private focusedOccurrenceId: string | null = initialParams.occurrenceId;
+  @property({attribute: false})
+  private focusedMark: 'head' | 'dot' = 'head';
 
   /** The day's stretches of Orcasound detections, in the region (decision 125); none until the file arrives, or for a day with none. */
   @state() private stretchDay: StretchDay = NO_STRETCHES;
@@ -556,7 +558,9 @@ export default class SalishSea extends LitElement {
     this.addEventListener('log-in', this.doLogIn.bind(this));
     this.addEventListener('log-out', this.doLogOut.bind(this));
     this.addEventListener('focus-occurrence', evt => {
-      const occurrence = (evt as CustomEvent<Occurrence | null>).detail;
+      const occurrence = (evt as CustomEvent<(Occurrence & {mark?: 'head' | 'dot'}) | null>).detail;
+      // Which mark of the report was meant (the rule is `selectsHead` in obs-map.ts); the address names none.
+      this.focusedMark = occurrence?.mark ?? 'head';
       this.focusOccurrence(occurrence);
     });
     this.addEventListener('date-selected', (evt) => {
@@ -697,7 +701,7 @@ export default class SalishSea extends LitElement {
         <account-menu .lastOwnOccurrence=${this.lastOwnOccurrence}></account-menu>
       </header>
       <main @open-subject=${this.#openSubject} @close-subject=${this.#closeSubject} @go-to-occurrence=${this.#goToOccurrence} @subject-sightings=${this.#onSubjectSightings}>
-        <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
+        <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedMark=${this.focusedMark} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
         <obs-panel ${ref(this.panelRef)} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
           ${repeat(dayList(this.sightings, this.stretchDay.stretches), item => 'stretch' in item ? `${item.stretch.hydrophone}.${item.stretch.species}.${item.stretch.started_at}` : item.key, item => {
             if ('stretch' in item) {

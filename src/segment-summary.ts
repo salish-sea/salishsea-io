@@ -309,7 +309,7 @@ export class SegmentSummary extends LitElement {
     event.preventDefault();
     // The head as the map draws it: where a bout follows the last sighting, that is not always the last report.
     const head = headOf(this.sightings) ?? this.sightings[this.sightings.length - 1];
-    this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: head}));
+    this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: head && {...head, mark: 'head'}}));
   };
 }
 

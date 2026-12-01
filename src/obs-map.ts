@@ -6,7 +6,7 @@ import { Protocol } from 'pmtiles';
 import type { GeoJSONSource, LngLatBoundsLike, MapGeoJSONFeature, MapMouseEvent, PointLike } from 'maplibre-gl';
 import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
 import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import type { Feature, FeatureCollection, LineString } from 'geojson';
+import type { Feature, FeatureCollection, LineString, MultiLineString } from 'geojson';
 import { circle } from '@turf/circle';
 import { Temporal } from 'temporal-polyfill';
 import './obs-panel.ts';
@@ -16,7 +16,7 @@ import { addImages, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFER
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
 import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, type Names } from './stretches.ts';
-import { daySegments, imputedPositions, placeInSegment, segment2ties, segment2travelLine, travelArrows, type TravelLineProperties } from './segments.ts';
+import { daySegments, imputedPositions, placeInSegment, segment2ties, segment2travelLine, travelArrows, type Segment, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
 import type { Extent } from './constants.ts';
@@ -81,7 +81,9 @@ export class ObsMap extends LitElement {
   readonly #data = new Map<SourceId, FeatureCollection>();
   /** The day's occurrences by id, as placed in their segments: what a click on a dot hands on. */
   #occurrences = new Map<string, Occurrence>();
-  #travelLines: Feature<LineString, TravelLineProperties>[] = [];
+  #travelLines: Feature<LineString | MultiLineString, TravelLineProperties>[] = [];
+  /** The day's segments, whose rings are drawn again with the clock. */
+  #segments: Segment[] = [];
   #selectedId: string | null = null;
   /** The id of the feature drawn as selected: the occurrence's own, or its head's (`<id>~head`) where the head is drawn away from it (decision 126). */
   #selectedFeatureId: string | null = null;
@@ -115,6 +117,8 @@ export class ObsMap extends LitElement {
 
   @property({type: String, reflect: true})
   public focusedOccurrenceId: string | undefined
+  /** Which mark the focused report means, where it has two (see {@link selectsHead}); a deep link or a reload says none, so the head. */
+  @property({type: String}) focusedMark: SelectionMark = 'head';
 
   /** The stretch whose card the list shows as open, whose line in its hydrophone's mark shows as selected. */
   @property({attribute: false})
@@ -422,7 +426,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       const head = top!.properties['of'] !== undefined;
       if (occurrence.id !== this.#selectedId || head !== (this.#selectedFeatureId !== occurrence.id)) {
         this.#select(occurrence.id, head);
-        this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: occurrence}));
+        this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: {...occurrence, mark: head ? 'head' : 'dot'} satisfies FocusDetail}));
       }
       return;
     }
@@ -557,6 +561,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       }, () => { /* labels keep every identifier, capped */ });
     this.#drawRings();
 
+    this.#segments = segments;
     this.#travelLines = compactMap(segments, segment2travelLine);
     this.#setData('travel', {type: 'FeatureCollection', features: this.#travelLines});
     this.#setData('travel-ties', {type: 'FeatureCollection', features: segments.flatMap(segment2ties)});
@@ -566,7 +571,10 @@ user-location-control.inactive svg { color: var(--color-text); }
     // Select the focused occurrence if one is set; otherwise drop a selection
     // whose occurrence is no longer on the map.
     const keep = this.focusedOccurrenceId ?? this.#selectedId;
-    this.#select(keep && this.#occurrences.has(keep) ? keep : null);
+    // What is already selected stays as it was selected; a focus set before the data came (a deep link, a
+    // reload) is selected by the rule for the mark it means.
+    const kept = keep ? this.#occurrences.get(keep) : undefined;
+    this.#select(kept ? keep! : null, kept && keep !== this.#selectedId ? selectsHead(kept, this.focusedMark) : undefined);
   }
 
   /**
@@ -668,7 +676,7 @@ user-location-control.inactive svg { color: var(--color-text); }
 
   #drawImputedPositions() {
     const time = now();
-    this.#setData('travel-now', {type: 'FeatureCollection', features: this.#travelLines.flatMap(line => imputedPositions(line, time))});
+    this.#setData('travel-now', {type: 'FeatureCollection', features: this.#segments.flatMap(segment => imputedPositions(segment, time))});
   }
 
   /**
@@ -712,12 +720,12 @@ user-location-control.inactive svg { color: var(--color-text); }
       this.#drawMarks();
     if (changedProperties.has('maskExtent'))
       this.#setData('mask', this.maskExtent ? maskCollection(this.maskExtent) : emptyCollection());
-    if (changedProperties.has('focusedOccurrenceId') && this.focusedOccurrenceId) {
+    if ((changedProperties.has('focusedOccurrenceId') || changedProperties.has('focusedMark')) && this.focusedOccurrenceId) {
       const occurrence = this.#occurrences.get(this.focusedOccurrenceId);
       if (occurrence) {
-        // Focusing a report that is the head of a track tied to a bout's range acts on where the head is drawn.
-        if (occurrence.id !== this.#selectedId) this.#select(occurrence.id, !!occurrence.headAt);
-        this.ensureInViewport(this.#selectedFeatureId !== occurrence.id && occurrence.headAt ? occurrence.headAt : [occurrence.location.lon, occurrence.location.lat]);
+        const head = selectsHead(occurrence, this.focusedMark);
+        if (occurrence.id !== this.#selectedId || head !== this.#selectedFeatureId?.endsWith('~head')) this.#select(occurrence.id, head);
+        this.ensureInViewport(head && occurrence.headAt ? occurrence.headAt : [occurrence.location.lon, occurrence.location.lat]);
       }
     }
     // Another kind of card opened (a stretch's): no dot is selected any more.
@@ -814,6 +822,25 @@ function occurrenceFeature(occurrence: Occurrence): Feature | undefined {
     return undefined;
   }
   return {type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]}, properties: occurrenceProperties(occurrence)};
+}
+
+/** What a focus of a report means where it has two marks (decision 126). */
+export type SelectionMark = 'head' | 'dot';
+
+/** What a `focus-occurrence` event carries: the report, and which mark was meant when it is known. */
+export type FocusDetail = Occurrence & {mark?: SelectionMark};
+
+/**
+ * THE RULE for which mark an action on a report means, where the report has two: its own dot at
+ * the hydrophone and, when its track is tied to its range, the track's head at the tie's end
+ * (decision 126). An action on the track or its label (a press on the head, the day list's track
+ * card, a link or a reload, which name the report and not a mark) means the head. An action on
+ * the report itself (a press on its dot, its own card in the list) means its dot. A report with
+ * one mark has the one. The mark is not in the address, so a reload after a press on the bout's
+ * own dot comes back on the head.
+ */
+export function selectsHead(occurrence: Pick<Occurrence, 'headAt'>, mark: SelectionMark): boolean {
+  return mark === 'head' && !!occurrence.headAt;
 }
 
 /**

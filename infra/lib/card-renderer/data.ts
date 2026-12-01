@@ -20,6 +20,8 @@ export interface Occurrence {
   segment?: string;
   /** The route by sea from the segment's previous report, `[lon, lat]`, both ends included, where the straight line crosses land (decision 113). */
   leg?: [number, number][];
+  /** No line from the sighting before it (decision 126): a bout between the two says the animals were in its range, and the route does not pass through it. */
+  gap?: true;
   /** When it ended, for a bout (its `observed_until`). */
   observedUntil?: string | null;
   /** The radius of the range the animals may have been in, when it is an area, not a point (decision 126). */
@@ -45,6 +47,7 @@ interface OccurrenceRow {
   taxon: { vernacular_name?: string; species_id?: number | null } | null;
   segment?: string;
   leg?: [number, number][];
+  gap?: true;
   observed_until?: string | null;
   area_m?: number;
   tie?: [number, number][];
@@ -92,6 +95,7 @@ function toOccurrence(row: OccurrenceRow): Occurrence {
     speciesId: row.taxon?.species_id ?? null,
     ...(row.segment !== undefined && { segment: row.segment }),
     ...(row.leg && { leg: row.leg }),
+    ...(row.gap && { gap: true as const }),
     ...(row.observed_until && { observedUntil: row.observed_until }),
     ...(row.area_m && { areaM: row.area_m }),
     ...(row.tie && { tie: row.tie }),
