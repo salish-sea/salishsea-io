@@ -48,6 +48,7 @@
 import { readBehaviour, readGroupPart, ownMarks, type GroupPart } from './behaviour.ts';
 import { namedCodes, groupTokens, markAfter, LIST_DETERMINER, shortFormAt, POD_JOIN, NEGATION, ASKS, negatedQuestions, orListFrom, SENTENCE_END, type Code, type Group, type NameKind } from './mentions.ts';
 import { reaches, rank, type Certainty } from './hedge.ts';
+import { hydrophonesNamed, givesOwnPosition, readKnownBy, type KnownBy } from './heard.ts';
 
 export type { Certainty };
 export type Presence = 'present' | 'absent';
@@ -71,6 +72,12 @@ export type Reading = {
     behaviour: string[];
     /** The part of a spread group the text puts at the reported position, if it says. */
     groupPart: GroupPart | null;
+    /** How the text says the animals were known: heard on a listening device, seen, or both (decision 128). */
+    knownBy: KnownBy;
+    /** The hydrophones the text names, in text order: an Orcasound one by its slug in data/reference/hydrophones.tsv, another as `other:` and its name. */
+    hydrophones: string[];
+    /** Whether the text gives where the animals are or which way they are going, apart from the hydrophone that heard them. */
+    ownPosition: boolean;
 };
 
 /** The catalogue codes alone: these three don't take pods or populations (decision 121). */
@@ -98,17 +105,27 @@ export const identifierLabels = (r: Pick<Reading, 'claims'>) =>
  * ("[Orca Network: T65As northbound]"), and then the report is what follows the colon.
  */
 export function reportText(body: string): string {
+    return cutTag(body).text;
+}
+
+/** The collection tag at the front of a report ("Orca Network" in "[Orca Network] …"), or null. */
+export function collectionTag(body: string): string | null {
+    return cutTag(body).tag;
+}
+
+function cutTag(body: string): {text: string, tag: string | null} {
     let text = body.replace(/<br><br>Submitted by .*$/s, '').replace(/<[^>]+>/g, ' ')
         .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
     const tag = /^\[([^\]:]+)(?::([^\]]*))?\]+/.exec(text);
     // A collection's name has no digits; "[T65A5] heading north" is a note, and is read.
-    if (tag && !/\d/.test(tag[1]!)) text = ((tag[2] ?? '') + ' ' + text.slice(tag[0].length)).trim();
-    return text;
+    if (!tag || /\d/.test(tag[1]!)) return {text, tag: null};
+    return {text: ((tag[2] ?? '') + ' ' + text.slice(tag[0].length)).trim(), tag: tag[1]!.trim()};
 }
 
 /** A sighting's body, as a source stores it, read. */
 export function readSighting(body: string): Reading {
-    return readText(reportText(body));
+    const {text, tag} = cutTag(body);
+    return readText(text, tag);
 }
 
 const EXCLUDE = /\(\s*-\s*|\bminus\b|(?<=[A-Za-z0-9]s)\s+-(?=[A-Z])/g;
@@ -134,8 +151,11 @@ const base = (code: string, dropLastGroup: boolean) => {
     return b;
 };
 
-/** The text a reader should read (reportText), read. */
-export function readText(text: string): Reading {
+/**
+ * The text a reader should read (reportText), read. `tag` is the report's collection tag, which
+ * reportText cut from the text and which only the reading of how the animals were known uses.
+ */
+export function readText(text: string, tag: string | null = null): Reading {
     const named = namedCodes(text);
     const groups = groupTokens(text);
 
@@ -285,7 +305,11 @@ export function readText(text: string): Reading {
         ...[...absent].map(code => ({code, presence: 'absent' as const, certainty: 'certain' as const, kind: 'code' as const})),
     ];
 
-    return {claims, direction: readDirection(text), behaviour: readBehaviour(text, marks), groupPart: readGroupPart(text)};
+    const direction = readDirection(text);
+    return {
+        claims, direction, behaviour: readBehaviour(text, marks), groupPart: readGroupPart(text),
+        knownBy: readKnownBy(text, tag, direction), hydrophones: hydrophonesNamed(text), ownPosition: givesOwnPosition(text, direction),
+    };
 }
 
 const FULL: Record<string, string> = {

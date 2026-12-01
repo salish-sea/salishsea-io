@@ -1,0 +1,17 @@
+{
+  "about": "How reporters write the names of hydrophones, read by src/heard.ts (decision 128). `slug` is a row of hydrophones.tsv when it is one of Orcasound's, otherwise `other:` and the name, as the gold set's `hydrophones` label writes it. `forms` are matched as whole words, ignoring case; `exact` are matched as written. A form counts only in a text that talks of hearing or of a hydrophone, since \"Bush Point\" and \"Lime Kiln\" are also places the animals are seen. Add a form when a report is found to use one; the gold set is where it is scored.",
+  "hydrophones": [
+    {"slug": "andrews-bay", "forms": ["Andrews Bay"]},
+    {"slug": "bush-point", "forms": ["Bush Point"]},
+    {"slug": "das-haro", "forms": ["Haro Strait hydrophone", "Haro Strait hydrophones"], "exact": ["DAS"]},
+    {"slug": "lehmkuhl", "forms": ["Lehmkuhl", "Statsraad Lehmkuhl"]},
+    {"slug": "mast-center", "forms": ["MaST Center"], "exact": ["MaST"]},
+    {"slug": "north-sjc", "forms": ["North San Juan Channel", "North SJC"]},
+    {"slug": "orcasound-lab", "forms": ["Orcasound Lab", "OS Lab", "Orcasound hydrophone", "Orcasound hydrophones"], "note": "\"Orcasound hydrophones\" with no site is read as the Lab, the first of them, as the gold set's row 222 does"},
+    {"slug": "point-robinson", "forms": ["Point Robinson"]},
+    {"slug": "port-townsend", "forms": ["Port Townsend", "PT hydrophone", "PT hydrophones"]},
+    {"slug": "sunset-bay", "forms": ["Sunset Bay", "Beach Camp"]},
+    {"slug": "other:Lime Kiln", "forms": ["Lime Kiln"], "exact": ["LK"]},
+    {"slug": "other:SIMRES", "forms": ["SIMRES", "Monarch Head", "SNEUES"]}
+  ]
+}
