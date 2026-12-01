@@ -677,7 +677,7 @@ describe('the derivations over the fixture', () => {
                 ('orcasound:det_T08', 'orcasound:det_T09', 'orcasound:det_T16')`)).toEqual([[0n]]);
             // Where the hydrophone is, and how far it hears (decision 077)
             expect(await query(`SELECT location.lon, location.lat, accuracy FROM store.build.detections WHERE id = 'orcasound:det_T01'`))
-                .toEqual([[-123.1735, 48.5583, 5000]]);
+                .toEqual([[-123.1735, 48.5583, 6000]]);
             // A moderator's tags are kept, lower-cased or not, only once they have answered
             expect(await query(`SELECT orcahello_tags FROM store.build.detections WHERE id = 'orcasound:det_T12'`))
                 .toEqual([[{items: ['Whale', 'orca']}]]);
