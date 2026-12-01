@@ -491,4 +491,40 @@ describe('the area and the tie a bout carries (decision 126)', () => {
         expect((rows['b']!['tie'] as [number, number][])[0]).toEqual([hydrophone.lon, Math.round(north(2) * 1e5) / 1e5]);
         expect((rows['b']!['tie_start'] as [number, number][]).at(-1)).toEqual([hydrophone.lon, Math.round(north(4) * 1e5) / 1e5]);
     });
+
+    test('a gap where the route does not pass through the skipped bout\'s range (Orcasound Lab, 27.4 km round San Juan Island)', () => {
+        // Both sightings join through the bout (19.3 and 11.9 km by sea), but the route between them goes up the
+        // island's east side and comes no nearer the hydrophone than 9.6 km: it says the animals were not where the bout says.
+        const a = sighting('s1', '2026-11-20T14:00:00Z', -123.00, 48.44), c = sighting('s2', '2026-11-20T18:00:00Z', -123.10, 48.63);
+        const lab = bout('b', '2026-11-20T16:00:00Z', -123.1735, 48.5583);
+        const rows = byId(withSegments([c, lab, a], distanceM, legOf, tieOf));
+        expect(rows['s2']).toMatchObject({gap: true});
+        expect(rows['s2']).not.toHaveProperty('leg');
+        expect(rows['s1']).not.toHaveProperty('gap');
+        expect(rows['b']).not.toHaveProperty('gap');
+        // the segments are the same as without the bout being skipped: the join is not touched
+        expect(new Set((Object.values(rows) as Record<string, unknown>[]).map(r => r['segment'])).size).toBe(1);
+    });
+
+    test('a leg whose route does pass through the range is still drawn (the other side of the island)', () => {
+        const a = sighting('s1', '2026-11-20T14:00:00Z', -123.02, 48.43), c = sighting('s2', '2026-11-20T18:00:00Z', -123.17, 48.66);
+        const rows = byId(withSegments([c, bout('b', '2026-11-20T16:00:00Z', -123.1735, 48.5583), a], distanceM, legOf, tieOf));
+        expect(rows['s2']).toHaveProperty('leg');
+        expect(rows['s2']).not.toHaveProperty('gap');
+    });
+
+    test('with two skipped bouts, a line through one range and not the other is a gap; through both, it is drawn', () => {
+        const here = {lon: -123.45, lat: 49.20};
+        const s1 = sighting('s1', '2026-11-20T14:00:00Z', here.lon, here.lat + 0.12);
+        const a = bout('a', '2026-11-20T15:00:00Z', here.lon, here.lat);
+        // 14 km east of the first: the line between the sightings, down the first's meridian, is 14 km from this one
+        const b = bout('b', '2026-11-20T16:30:00Z', here.lon + 0.2, here.lat);
+        const s2 = sighting('s2', '2026-11-20T18:00:00Z', here.lon, here.lat - 0.12);
+        expect(byId(withSegments([s2, b, a, s1], distanceM, legOf, tieOf))['s2']).toMatchObject({gap: true});
+        const through = byId(withSegments([s2, a, s1], distanceM, legOf, tieOf));
+        expect(through['s2']).not.toHaveProperty('gap');
+        expect(through['s2']).not.toHaveProperty('leg');
+        // and the one off the line alone is a gap too
+        expect(byId(withSegments([s2, b, s1], distanceM, legOf, tieOf))['s2']).toMatchObject({gap: true});
+    });
 });

@@ -94,6 +94,14 @@ export type Occurrence = {
    */
   leg?: [number, number][];
   /**
+   * There is no line from the sighting before this one (decision 126): a bout between the two
+   * says the animals were in its range, and the route by sea, or the straight line, does not
+   * pass through that range, so the track's line is in two pieces here. An absent `leg` means a
+   * straight hop, so a gap needs its own mark. Written by the build; absent on a bout and on a
+   * sighting the build hasn't seen yet.
+   */
+  gap?: true;
+  /**
    * How far the animals may have been from this report's point, in metres, when the report
    * is an area and not a point (decision 126): an Orcasound bout is, by its hydrophone's
    * hearing range. A track's line runs through its sightings, not through areas. Written

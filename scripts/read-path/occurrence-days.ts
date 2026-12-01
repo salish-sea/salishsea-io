@@ -43,7 +43,7 @@ import { access, readdir, rename, rm, writeFile } from 'node:fs/promises';
 
 import type { Occurrence } from '../../src/types.ts';
 import { areaRadiusM, occurrences2segments, tieAreas, type DistanceM } from '../../src/segments.ts';
-import { nearestEdgePoint, type LegOf, type TieOf } from '../../src/sea-distance.ts';
+import { nearestEdgePoint, reachesRange, type LegOf, type TieOf } from '../../src/sea-distance.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { dayOf } from './pacific-day.ts';
 import { recoverDir, replaceDir } from './replace-dir.ts';
@@ -212,6 +212,10 @@ export async function* dayFiles(
  *    not reach across water, the route by sea between the two (`legOf`, given only when the
  *    build has the water mask). A bout between two sightings is skipped: the line runs
  *    through sightings only;
+ *  - `gap: true` on a sighting whose line from the sighting before skips an area and does not pass
+ *    through that area's range (each, if it skips several): the animals were in the range, so there
+ *    is no line there (decision 126). It is written in place of a `leg`, and an absent `leg` is a
+ *    straight hop, so the gap needs a mark of its own;
  *  - `tie` on the area that ends a segment (`tieAreas`, src/segments.ts), when the segment's last
  *    sighting is outside its range: the route by sea from that sighting to the nearest point of
  *    the range's edge; `tie_start` on the area that begins it, from the edge to the first sighting. `tieOf` routes it with the mask; without
@@ -228,6 +232,7 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
     const legs = new Map<string, [number, number][]>();
     const ties = new Map<string, [number, number][]>();
     const startTies = new Map<string, [number, number][]>();
+    const gaps = new Set<string>();
     for (const {occurrences} of segments) {
         for (const report of occurrences) {
             ids.set(report.id, occurrences[0]!.id);
@@ -235,14 +240,21 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
             if (area !== null) areas.set(report.id, area);
         }
         // the segment's reports are already in time order, the order the join took them
-        let before: Occurrence | undefined, skipped = 0;
+        let before: Occurrence | undefined;
+        let skipped: Occurrence[] = [];
         for (const report of occurrences) {
-            if (areas.has(report.id)) { skipped++; continue; }
-            // A line that skips areas stands for the hops it replaces: searched out to their limits together.
-            const leg = before && legOf ? legOf(coord(before), coord(report), skipped + 1) : null;
-            if (leg) legs.set(report.id, leg);
+            if (areas.has(report.id)) { skipped.push(report); continue; }
+            if (before) {
+                // A line that skips areas stands for the hops it replaces: searched out to their limits together.
+                const leg = legOf ? legOf(coord(before), coord(report), skipped.length + 1) : null;
+                // ...and is drawn only where it passes through the range of each area it skips. Otherwise it
+                // contradicts the area (the animals were in its range), and the line has a gap there.
+                const path = leg ?? [coord(before), coord(report)];
+                if (skipped.some(area => !reachesRange(path, coord(area), areas.get(area.id)!))) gaps.add(report.id);
+                else if (leg) legs.set(report.id, leg);
+            }
             before = report;
-            skipped = 0;
+            skipped = [];
         }
         const {first, last, end, start} = tieAreas(occurrences.map(report => areas.has(report.id) ? {...report, area_m: areas.get(report.id)} : report));
         if (end) {
@@ -260,6 +272,7 @@ export function withSegments(list: Record<string, unknown>[], distanceM?: Distan
             ...doc, segment: ids.get(id),
             ...(areas.has(id) && {area_m: areas.get(id)}),
             ...(legs.has(id) && {leg: legs.get(id)}),
+            ...(gaps.has(id) && {gap: true}),
             ...(ties.has(id) && {tie: ties.get(id)}),
             ...(startTies.has(id) && {tie_start: startTies.get(id)}),
         };
