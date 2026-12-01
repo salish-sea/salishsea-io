@@ -113,9 +113,9 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     // A town or village named for the island it stands on gives way to the island: "Vashon" in a
     // report is Vashon Island far more often than the town on it, and so for Mayne, Galiano, Guemes
     // and Gabriola. Not a city ("Vancouver"), and not one far from the island (Newcastle).
-    const island = list.find((p) => p.kind === 'island');
     const town = list[0];
-    if (island && town && TOWNS.has(town.kind) && list.indexOf(island) > 0 && roughKm(town, island) <= ISLAND_TOWN_KM)
+    const island = town && TOWNS.has(town.kind) ? list.find((p) => p.kind === 'island' && roughKm(town, p) <= ISLAND_TOWN_KM) : undefined;
+    if (island && town)
       list.splice(list.indexOf(island), 1), list.unshift(island);
   }
   const keys = [...byName.keys()].sort((a, b) => b.length - a.length);
@@ -154,7 +154,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     // Whether a listed name at this point of the text counts: a community's only where placed,
     // and so is a park's short form ("from Stamm").
     // "Narrows" is The Narrows only standing alone: "Tacoma Narrows" and "Washington Narrows" are names of their own.
-    const named = (i: number) => { const w = /(\p{Lu}[\p{L}'’]*)[ \t]+$/u.exec(text.slice(Math.max(0, i - 30), i))?.[1]; return !!w && !LEADING.has(w.toLowerCase()); };
+    const named = (i: number) => { const w = /(\p{Lu}[\p{L}'’]*)[ \t]+$/u.exec(text.slice(Math.max(0, i - 30), i))?.[1]; return !!w && !LEADING.has(w.toLowerCase()) && !MORE_PLACING.has(w.toLowerCase()); };
     const counts = (key: string, i: number) => (!(community(key) || shortKeys.has(key)) || placed(i)) && !(theKeys.has(key) && named(i));
     const hay = ` ${words(text)} `;
     const found: (Found & {key: string})[] = [];
@@ -347,6 +347,8 @@ const starts = (str: string, ws: string[]) => { let o = 0; return ws.map((w) => 
 const PLACING = /(?:^|[^\p{L}])(?:off|near|at|from|past|by|of|around|rounding|between|to|toward|towards|outside|passing|passed|abeam|in|into|across|between[ \t]+\S+(?:[ \t]+\S+){0,2}[ \t]+and)[ \t]+(?:the[ \t]+)?$/iu;
 const DIRECTION_WORDS = new Set(['north', 'south', 'east', 'west', 'upper', 'lower', 'old', 'new']);
 const TOWNS = new Set(['town', 'village', 'hamlet']);
+// Placing words that may start a sentence before a name, beyond LEADING's: "Into Narrows".
+const MORE_PLACING = new Set(['into', 'abeam', 'rounding', 'passed', 'across', 'towards', 'toward']);
 const ISLAND_TOWN_KM = 10;
 // Distance in km on a plane, close enough to tell 5 km from 200.
 const roughKm = (a: {lon: number, lat: number}, b: {lon: number, lat: number}) =>

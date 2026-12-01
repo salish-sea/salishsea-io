@@ -237,6 +237,9 @@ describe('placeFinder', () => {
         expect(kinds('Biggs close to Vashon shore')).toEqual(['Vashon Island island']);
         expect(kinds('a whale near Vancouver, BC')).toEqual(['Vancouver city']);
         expect(kinds('orcas in Squaxin')).toEqual(['Squaxin Passage water']);
+        // the island the town stands on, though another of the name comes first in the lists
+        const twice = placeFinder([at(-122.461, 47.448)('Vashon', 'town'), at(-125, 50)('Vashon Island', 'island'), at(-122.479, 47.421)('Vashon Island', 'island')]);
+        expect(twice('close to Vashon shore')[0]!.lon).toBe(-122.479);
     });
 
     test('"Narrows" alone is The Narrows, but not in a longer name', () => {
@@ -244,6 +247,7 @@ describe('placeFinder', () => {
             {...at(-122.564, 47.27)('Narrows Park', 'park'), park: true, shortNames: ['Narrows']}]);
         const names = (t: string) => find(t).map(p => p.name + (p.unknown ? '?' : ''));
         expect(names('slowly SE bound into Narrows')).toEqual(['The Narrows']);
+        expect(names('Into Narrows now, slowly')).toEqual(['The Narrows']);
         expect(names('southbound under the Narrows bridge')).toEqual(['The Narrows']);
         expect(names('SB towards Tacoma Narrows')).toEqual(['Tacoma Narrows?']);
         expect(names('eastbound into Port Washington Narrows')).toEqual(['Port Washington Narrows?']);
