@@ -8,7 +8,7 @@
   },
   "packageManager": "pnpm@11.20.0",
   "scripts": {
-    "build": "tsc && vite build && html-validate dist/**/*.html",
+    "build": "tsc && vite build && node scripts/check-preview-tags.ts && html-validate dist/**/*.html",
     "build:size": "vite build",
     "dev": "vite dev",
     "preview": "vite preview",
