@@ -30,6 +30,42 @@ A second kind of report is coming whose text says the animals were heard on a hy
 
 **A tab's own sighting.** A signed-in tab's sighting that the build has not yet published joins a track as it does today (111). If it falls after the bout, or between the last sighting and the bout, the bout's published tie no longer starts at the track's last sighting or is no longer the last report, so the tie is dropped, not redrawn straight, since a straight line would cross land the browser cannot see; the line runs from the previous sighting to it, straight. The next build, at most five minutes later, publishes the new tie.
 
+## What it looks like
+
+Each pair is the live page (before) and this branch's build on the same day's reports re-derived (after), at twice the resolution.
+
+**A bout in the middle of a track, 2026-11-20** (J and K pods in Possession Sound). The spoke out to the Beach Camp at Sunset Bay hydrophone and back is gone; the line goes from the sighting before the bout to the one after.
+
+| before | after |
+|---|---|
+| ![](images/126-1120-bout-mid-track-before.png) | ![](images/126-1120-bout-mid-track-after.png) |
+
+**A tie at the end, 2026-11-08** (J pod, Possession Sound). The last sighting is 1.9 km outside the hydrophone's 6 km range; a dotted tie runs to the range's edge and the label sits at its end. Before, the line ran on 6 km to the hydrophone.
+
+| before | after |
+|---|---|
+| ![](images/126-1108-tie-before.png) | ![](images/126-1108-tie-after.png) |
+
+**The half-hour ring, same track, 29 minutes after the bout** (`?d=2026-11-08&t=14:15`). It is centred on the tie's end, where the label is, and its age is the bout's, so the "now" ring has had 29 minutes to grow from the label. Before, it was centred on the hydrophone.
+
+| before | after |
+|---|---|
+| ![](images/126-1108-ring-before.png) | ![](images/126-1108-ring-after.png) |
+
+**The humpback at Andrews Bay, 2026-11-19** (`salish-2rki.6`). Two bouts and the zig-zag to the hydrophone are gone from the line, which now runs through the ten sightings. The last sighting is inside the range, so there is no tie and the label sits on it (at this zoom the J pod's label has the room; the humpback's shows when zoomed in a level). Where the ring is drawn for it (`?t=22:50`, 14 minutes after the last bout), it is centred on the last sighting, six hours old, and sized by the bout's age, so it is smaller than what is known about where the animals may be; it was not redesigned here.
+
+| before | after |
+|---|---|
+| ![](images/126-1119-andrews-bay-before.png) | ![](images/126-1119-andrews-bay-after.png) |
+
+![the ring on the same track at 22:50](images/126-1119-ring-after.png)
+
+**Overlapping bouts, and a humpback seen once, 2026-11-27.** The four bouts at Orcasound Lab and Andrews Bay are four dots and their rings, with no arrow between them; the single sighting off Victoria, which had a line to the bouts 90 km north, has none.
+
+| before | after |
+|---|---|
+| ![](images/126-1127-overlapping-bouts-before.png) | ![](images/126-1127-overlapping-bouts-after.png) |
+
 ## Rejected
 
 - **The line runs to the hydrophone at the track's ends only.** It fixes the spokes mid-track and keeps the one at the end, and puts the label where the animals are least likely to be.
@@ -41,7 +77,8 @@ A second kind of report is coming whose text says the animals were heard on a hy
 ## Consequences
 
 - Segments' ids and which reports join do not change. The labelled days (`src/track-labels.test.ts`) score exactly as before, and a build's segments on 2026-11-08, 2026-11-19, 2026-11-20 and 2026-11-27, re-derived from production's rows, are the same ids as production's. The twins fixtures hold no `segment`, `area_m` or `tie`, since the day writer adds them, so they are unchanged.
-- The day file grows by `area_m` on each bout (about 14 bytes) and `tie` on a bout that ends or begins a track with a sighting outside its range (about 100 bytes), and shrinks where a `leg` to or from a bout is no longer written. SIZES
+- The day file grows by `area_m` on each bout (about 14 bytes) and `tie` on a bout that ends or begins a track with a sighting outside its range (about 100 bytes), and shrinks where a `leg` to or from a bout is no longer written.
+- Measured on the 60 days from 2 October to 29 November 2026 (production's day files, with each day's `segment`, `leg` and the new fields rewritten by this branch's build step on the fixture water mask): 30 of the days have a bout, 76 bouts in all, and 8 ties. Against the same days drawn as before (every bout a point) the files are 0.35% smaller in all, 3,301,631 bytes against 3,313,120, because a bout's own `leg` is no longer written. A day with a bout and no tie grows by about 25 to 35 bytes (`area_m`, 14 bytes a bout, less the legs not written), a day with a tie by about 75 (2026-11-17 by 77, 2026-11-10 by 72); the largest change is a shrinking, 4,309 bytes on 2026-11-04, where bouts sat between sightings across Possession Sound. The heaviest day for bouts, 2026-11-27 (eight, in four tracks), shrinks by 1,166.
 - An old tab reading a new file draws the old line through bouts; a hop from a bout to the sighting that followed it, whose `leg` now starts at the sighting before the bout, is straight, and a bout's own leg is gone, so those hops may cross land until the tab reloads. A new tab reading an old file finds no `area_m`, so draws every report as a point, as before.
 - A kind of report that is heard, not seen, joins by adding to `areaRadiusM`.
 - Every day file is rewritten once when this ships, as when 111 and 113 shipped.
