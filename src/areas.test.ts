@@ -277,6 +277,13 @@ describe('the half-hour ring of a track whose latest report is an area (decision
     expect(radiusKm(imputedPositions(segmentOf(s1, bout('early', 10, -123.0, 48.5, {observed_until: minutes(20)}), s2), T0 + 50 * 60_000)[0]!)).toBeCloseTo(2, 1);
   });
 
+  test('a bout still being heard (it ends after now) has the range as it is, not a negative age', () => {
+    const ongoing = bout('b', 60, -123.26, 48.5, {observed_until: minutes(120)});
+    const rings = imputedPositions(segmentOf(s1, s2, ongoing), nowMs);
+    expect(radiusKm(rings[0]!)).toBeCloseTo(6, 1);
+    expect(rings[0]!.properties).toEqual({opacity: 1});
+  });
+
   test('six hours after the bout ended there is no ring, as for a sighting', () => {
     expect(imputedPositions(segmentOf(s1, s2, bout('b', 60, -123.26)), T0 + 60 * 60_000 + 6 * 3_600_000)).toEqual([]);
   });

@@ -507,7 +507,8 @@ export function imputedPositions(segment: Segment, now: number): Feature<LineStr
     return [];
   const centre = area ? coord(area) : coord(sightings[sightings.length - 1]!);
   const baseKm = area ? (area.area_m ?? 0) / 1000 : 0;
-  const ageHours = (now - (area ? endsAt(area) : segment.lastOccurrenceAt.valueOf())) / hour_in_ms;
+  // A report not yet ended (a bout still being heard) has no age yet.
+  const ageHours = Math.max(0, now - (area ? endsAt(area) : segment.lastOccurrenceAt.valueOf())) / hour_in_ms;
   if (ageHours >= 6)
     return [];
   return [ageHours, ageHours + 0.5].flatMap(delayHours => {
