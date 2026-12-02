@@ -141,7 +141,8 @@ const rangeEnd = (p) => String.raw`(?:(?<${p}h1>[01]?\d|2[0-3]):(?<${p}m1>[0-5]\
   String.raw`(?:\s*(?<${p}mer>[ap])\.?m\.?(?![a-z])(?:\s*[\[(]\s*(?<${p}cor>[ap])\.?m\.?\s*[\])])?)?`;
 // A range anywhere in the text, its two ends joined by a dash, "to", "until" or "till":
 // "0636-0653", "10:15 to 10:40 am", "11am-12:15pm".
-const RANGE = new RegExp(String.raw`(?<![\w:.])${rangeEnd('a')}\s*(?:-|–|—|to|until|till)\s*${rangeEnd('b')}`, 'i');
+// An end that a count or distance word follows is that count or distance: "3:15 pm - 1600 yards".
+const RANGE = new RegExp(String.raw`(?<![\w:.])${rangeEnd('a')}\s*(?:-|–|—|to|until|till)\s*${rangeEnd('b')}(?!\s+${NOT_A_TIME_AFTER.source.slice(1)})`, 'i');
 
 /** Hours on the 24-hour clock from an hour and a meridiem letter ("a", "p") or none. */
 function hours(h, mer) {
