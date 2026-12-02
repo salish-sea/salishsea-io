@@ -100,6 +100,19 @@ function commentHref(postUrl, r) {
   return u.href;
 }
 
+// The register's common names for the species the reader of sighting text knows by their
+// words (TAXON_WORDS in src/mentions.ts), for showing them; the reading holds the entity.
+const TAXON_LABELS = {
+  'SSA:0000900': 'Killer whale', 'SSA:0000901': 'Humpback whale', 'SSA:0000902': 'Steller sea lion',
+  'SSA:0000903': 'California sea lion', 'SSA:0000904': 'Harbour seal', 'SSA:0000905': 'Gray whale',
+  'SSA:0000906': 'River otter', 'SSA:0000912': 'Harbour porpoise', 'SSA:0000913': "Dall's porpoise",
+  'SSA:0000914': 'Pacific white-sided dolphin', 'SSA:0000915': 'Minke whale', 'SSA:0000916': 'Fin whale',
+  'SSA:0000917': 'Northern elephant seal', 'SSA:0000918': 'Sea otter', 'SSA:0000919': 'Blue whale',
+  'SSA:0000926': "Risso's dolphin", 'SSA:0000935': 'Baleen whale',
+};
+/** A species the text names, as the page writes it: hedged with "?" as a code is. */
+const taxonLabel = (t) => (TAXON_LABELS[t.taxon] ?? t.taxon) + (t.certainty !== 'certain' ? '?' : '');
+
 function rowHtml(r, { marks = false, newKeys = new Set(), postUrl = null, info = {} } = {}) {
   if (info.kind === 'standing') {
     return `<tr class="standing"><td>${r.kind === 'line' ? 'post' : 'comment'}<div class="muted">${esc(r.author ?? '')}</div></td><td></td>
@@ -108,6 +121,8 @@ function rowHtml(r, { marks = false, newKeys = new Set(), postUrl = null, info =
   const reading = JSON.parse(r.reading ?? '{}');
   const places = JSON.parse(r.places ?? '[]');
   const codes = (reading.claims ?? []).map((c) => esc(claimLabel(c)));
+  // the species its words name, beside the animals it names or borrows
+  const species = (reading.taxa ?? []).length ? chips(reading.taxa.map((t) => esc(taxonLabel(t)))) : '';
   const pods = (reading.pods ?? []).map((p) => esc(p + ' pod'));
   const placeChip = (p) => (p.unknown
     ? `<span class="unknown" title="Not in the site's gazetteers, so it can't be put on the map">${esc(p.name)}?</span>`
@@ -119,7 +134,7 @@ function rowHtml(r, { marks = false, newKeys = new Set(), postUrl = null, info =
   const fromReply = '<div class="muted">from their reply</div>';
   const whales = codes.length || pods.length ? chips([...codes, ...pods])
     : ctx ? `${chips(ctx.labels.map(esc), 'ctx')}<div class="muted">${ctx.from === 'reply' ? 'from their reply' : `from the ${ctx.from === 'post' ? 'post' : 'comment it answers'}`}</div>`
-    : title?.kind ? `${chips([esc(title.kind)], 'ctx')}<div class="muted">from the post's title</div>` : chips([]);
+    : title?.kind && !species ? `${chips([esc(title.kind)], 'ctx')}<div class="muted">from the post's title</div>` : species ? '' : chips([]);
   const clock = r.clock ? esc(r.clock) : st ? `${esc(st)}<div class="muted">from Orca Network's reply</div>` : thread?.clock ? `${chips([esc(thread.clock)], 'ctx')}${fromReply}` : '';
   const direction = reading.direction ? esc(reading.direction) : thread?.direction ? `${chips([esc(thread.direction)], 'ctx')}${fromReply}` : '<span class="none">—</span>';
   const placeCell = thread?.places.length ? `${placeChips.length ? chips(placeChips) : ''}${chips(thread.places.map(placeChip), 'ctx')}${fromReply}` : chips(placeChips);
@@ -139,7 +154,7 @@ ${['', 'right', 'partly', 'wrong', 'not a sighting'].map((o) => `<option value="
   return `<tr class="${newKeys.has(r.key) ? 'new' : ''}${r.gone ? ' gone' : ''}">${from}
 <td>${clock}<div class="muted" title="when this first arrived (Pacific)">seen ${time}</div></td>
 <td class="text">${esc(r.text)}</td>
-<td>${whales}</td><td>${direction}</td>
+<td>${whales}${species}</td><td>${direction}</td>
 <td>${chips((reading.behaviour ?? []).map(esc))}</td><td>${placeCell}</td>${markCell}</tr>`;
 }
 
@@ -397,7 +412,7 @@ function mark(body) {
 const placeList = (places) => places.map((p) => (p.unknown ? `${p.name} (unknown)` : `${p.name} (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)})`)).join('; ');
 
 function csv() {
-  const cols = ['post_id', 'post_date', 'post_kind', 'post_group', 'post_region', 'post_title', 'post_media', 'row_kind', 'time_from_staff', 'kind', 'comment_id', 'reply_to', 'author', 'ago', 'est_time', 'first_seen', 'last_seen', 'gone', 'text', 'clock', 'whales', 'pods', 'whales_from_context', 'context_from', 'direction', 'behaviour', 'places', 'clock_from_reply', 'direction_from_reply', 'places_from_reply', 'media', 'mark', 'note', 'marked_by'];
+  const cols = ['post_id', 'post_date', 'post_kind', 'post_group', 'post_region', 'post_title', 'post_media', 'row_kind', 'time_from_staff', 'kind', 'comment_id', 'reply_to', 'author', 'ago', 'est_time', 'first_seen', 'last_seen', 'gone', 'text', 'clock', 'whales', 'species', 'pods', 'whales_from_context', 'context_from', 'direction', 'behaviour', 'places', 'clock_from_reply', 'direction_from_reply', 'places_from_reply', 'media', 'mark', 'note', 'marked_by'];
   const items = db.prepare('SELECT * FROM items ORDER BY post_id, first_seen, seq').all();
   const postMedia = new Map(db.prepare('SELECT post_id, media FROM posts').all().map((p) => [p.post_id, JSON.parse(p.media ?? '[]').join(' ')]));
   const { infoOf } = analyseAll(items);
@@ -413,7 +428,7 @@ function csv() {
     const ctx = info.ctx;
     const m = markOf(r, info);
     const row = { ...r, est_time: iso(r.est_time), first_seen: iso(r.first_seen), last_seen: iso(r.last_seen),
-      whales: (reading.claims ?? []).map(claimLabel).join(' '), pods: (reading.pods ?? []).join(' '), direction: reading.direction,
+      whales: (reading.claims ?? []).map(claimLabel).join(' '), species: (reading.taxa ?? []).map(taxonLabel).join('; '), pods: (reading.pods ?? []).join(' '), direction: reading.direction,
       behaviour: (reading.behaviour ?? []).join(' '), media: JSON.parse(r.media ?? '[]').join(' '), post_media: postMedia.get(r.post_id) ?? '',
       post_date: info.title?.date ?? '', post_kind: info.title?.kind ?? '', post_group: info.title?.group ?? '', post_region: info.title?.region ?? '',
       row_kind: info.kind ?? '', time_from_staff: info.staffTime ?? '',
