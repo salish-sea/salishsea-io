@@ -332,6 +332,8 @@ user-location-control.inactive svg { color: var(--color-text); }
     map.on('mouseout', () => { this.regionName = null; });
     map.on('moveend', this.onMoveEnd.bind(this));
     map.on('zoom', () => this.#applyMarkZoom());
+    // A report's label is placed when the map draws, so a label's overlap is checked again once it has.
+    map.on('idle', () => this.#applyMarkZoom());
 
     // The arrows' imputed positions say where the animals are now, so they move on with the clock.
     this.#clock = setInterval(() => {
@@ -646,15 +648,42 @@ user-location-control.inactive svg { color: var(--color-text); }
     this.dispatchEvent(new CustomEvent('focus-stretch', {bubbles: true, composed: true, detail: stretch}));
   }
 
-  /** Full labels show from this zoom (MapLibre's): further out, two hydrophones' labels would lie over each other. */
-  static readonly MARK_MIN_ZOOM = 10;
+  /**
+   * Labels show from this zoom (MapLibre's). A label is about 300px wide and 50 to 75px
+   * tall, and Orcasound Lab and Andrews Bay are 1.5 km apart: further out, the two labels
+   * cover the water between them and the sightings in it (Peter, 2026-12-02, at 11.5).
+   */
+  static readonly MARK_MIN_ZOOM = 13;
 
+  /** The layers a label must not cover: every report's dot or bone, a track's label, and an open subject's sightings. */
+  static readonly MARK_AVOIDS = [...SUBJECT_LAYERS, ...OCCURRENCE_LAYERS, 'selected-dot', 'selected-bone', 'selected-label'];
+
+  /**
+   * Show each label from MARK_MIN_ZOOM, unless it would lie over a report or a track's
+   * label: then it is hidden, and the report stays readable. The hydrophone's icon still
+   * opens the stretch, and the day's list has its card. Markers and dots move together
+   * when the map pans, so this runs only on zooming and when the map settles.
+   */
   #applyMarkZoom() {
     const map = this.#map;
     if (!map) return;
-    const hidden = map.getZoom() < ObsMap.MARK_MIN_ZOOM;
-    for (const {marker} of this.#marks.values())
-      marker.getElement().hidden = hidden;
+    const tooFar = map.getZoom() < ObsMap.MARK_MIN_ZOOM;
+    const layers = this.#loaded ? ObsMap.MARK_AVOIDS.filter(id => map.getLayer(id)) : [];
+    const canvas = map.getContainer().getBoundingClientRect();
+    for (const {marker} of this.#marks.values()) {
+      const element = marker.getElement();
+      if (tooFar) {
+        element.hidden = true;
+        continue;
+      }
+      // Shown, to be measured.
+      element.hidden = false;
+      const box = element.getBoundingClientRect();
+      element.hidden = layers.length > 0 && map.queryRenderedFeatures(
+        [[box.left - canvas.left, box.top - canvas.top], [box.right - canvas.left, box.bottom - canvas.top]],
+        {layers},
+      ).length > 0;
+    }
   }
 
   #drawMarks() {

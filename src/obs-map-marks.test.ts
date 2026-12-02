@@ -16,7 +16,11 @@ const {FakeMap, FakeMarker, markers, maps, sources} = vi.hoisted(() => {
     fire(type: string, ...args: unknown[]) { for (const listener of this.#listeners.get(type) ?? []) listener(...args); }
     /** What a click at any point finds. */
     features: unknown[] = [];
-    queryRenderedFeatures() { return this.features; }
+    /** What lies under a hydrophone's label: the label checks this, and only this, to stay off reports. */
+    underMarks: unknown[] = [];
+    queryRenderedFeatures(_at: unknown, options?: {layers?: string[]}) {
+      return options?.layers?.includes('selected-dot') ? this.underMarks : this.features;
+    }
     getSource(id: string) { return {setData: (data: unknown) => { sources.set(id, data); }}; }
     addControl() {}
     addImage() {}
@@ -24,7 +28,8 @@ const {FakeMap, FakeMarker, markers, maps, sources} = vi.hoisted(() => {
     setLayoutProperty() {}
     setFeatureState() {}
     getCenter() { return {lng: -123, lat: 48.5}; }
-    getZoom() { return 12; }
+    zoom = 13;
+    getZoom() { return this.zoom; }
     getCanvas() { return document.createElement('canvas'); }
     getBounds() { return {contains: () => true}; }
     remove() {}
@@ -148,4 +153,26 @@ test('pressing a marked hydrophone\'s icon while a sighting is selected opens th
   map.features = [{layer: {id: 'hydrophone'}, properties: {kind: 'Hydrophone', url: 'https://live.orcasound.net/listen/andrews-bay'}, geometry: {type: 'Point', coordinates: [-123.17, 48.55]}}];
   map.fire('click', {point: {x: 1, y: 1}});
   expect(events).toEqual(['focus-stretch']);
+});
+
+test('a label shows from zoom 13, and is hidden where it would lie over a report', async () => {
+  vi.setSystemTime(new Date('2026-11-19T22:00:00Z'));
+  const el = await mountMap();
+  const map = maps.at(-1)!;
+  el.setStretches(day, names, '2026-11-19');
+  const label = () => el.shadowRoot!.querySelector<HTMLElement>('.hmark')!;
+  expect(label().hidden).toBe(false);
+
+  map.zoom = 12.9;
+  map.fire('zoom');
+  expect(label().hidden).toBe(true);
+
+  map.zoom = 13;
+  map.underMarks = [{layer: {id: 'occurrence-label'}}];
+  map.fire('idle');
+  expect(label().hidden).toBe(true);
+
+  map.underMarks = [];
+  map.fire('idle');
+  expect(label().hidden).toBe(false);
 });
