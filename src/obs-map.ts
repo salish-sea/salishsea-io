@@ -12,10 +12,10 @@ import { Temporal } from 'temporal-polyfill';
 import './obs-panel.ts';
 import './obs-summary.ts';
 
-import { addImages, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HEARING_RING_COLOUR, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, type SourceId } from './style.ts';
+import { addImages, badgeImage, badgeImageId, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HEARING_RING_COLOUR, HYDROPHONE_LABEL_MIN_ZOOM, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, type SourceId } from './style.ts';
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
-import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, type Names } from './stretches.ts';
+import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, speciesColour, type Names } from './stretches.ts';
 import { daySegments, imputedPositions, placeInSegment, segment2ties, segment2travelLine, travelArrows, type Segment, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
@@ -327,6 +327,11 @@ user-location-control.inactive svg { color: var(--color-text); }
       this.#drawAll(map);
       this.drafts.render();
     }));
+    // A hydrophone's badge is drawn the first time the map needs it: its name says what it shows.
+    map.setMissingStyleImageResolver(id => {
+      const image = badgeImage(id);
+      if (image && !map.hasImage(id)) map.addImage(id, ...image);
+    });
     map.on('click', this.onClick.bind(this));
     map.on('mousemove', this.onPointerMove.bind(this));
     map.on('mouseout', () => { this.regionName = null; });
@@ -648,12 +653,8 @@ user-location-control.inactive svg { color: var(--color-text); }
     this.dispatchEvent(new CustomEvent('focus-stretch', {bubbles: true, composed: true, detail: stretch}));
   }
 
-  /**
-   * Labels show from this zoom (MapLibre's). A label is about 300px wide and 50 to 75px
-   * tall, and Orcasound Lab and Andrews Bay are 1.5 km apart: further out, the two labels
-   * cover the water between them and the sightings in it (Peter, 2026-12-02, at 11.5).
-   */
-  static readonly MARK_MIN_ZOOM = 13;
+  /** Labels show from this zoom (MapLibre's), and the hydrophones' badges below it. */
+  static readonly MARK_MIN_ZOOM = HYDROPHONE_LABEL_MIN_ZOOM;
 
   /** The layers a label must not cover: every report's dot or bone, a track's label, and an open subject's sightings. */
   static readonly MARK_AVOIDS = [...SUBJECT_LAYERS, ...OCCURRENCE_LAYERS, 'selected-dot', 'selected-bone', 'selected-label'];
@@ -695,10 +696,14 @@ user-location-control.inactive svg { color: var(--color-text); }
         marker.remove();
         this.#marks.delete(id);
       }
+    const badges: Feature[] = [];
     for (const hydrophone of day.hydrophones) {
       const lines = markLines(day, hydrophone.id, this.#names);
       const latest = latestStretch(day, hydrophone.id);
       if (!lines.length || !latest) continue;
+      badges.push({type: 'Feature', geometry: {type: 'Point', coordinates: [hydrophone.location.lon, hydrophone.location.lat]},
+        properties: {kind: 'Hydrophone', name: hydrophone.name,
+          badge: badgeImageId(lines.map(line => [speciesColour(this.#names, line.species), line.confirmed]))}});
       let marker = this.#marks.get(hydrophone.id)?.marker;
       const side = markSide(day, hydrophone);
       // A marker's anchor is fixed when it is made, so one whose side has changed (a neighbour
@@ -729,6 +734,7 @@ user-location-control.inactive svg { color: var(--color-text); }
         focused: this.focusedStretch,
       }, stretch => this.#openStretch(stretch));
     }
+    this.#setData('hydrophone-badges', {type: 'FeatureCollection', features: badges});
     this.#applyMarkZoom();
   }
 

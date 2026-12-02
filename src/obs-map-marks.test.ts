@@ -24,6 +24,7 @@ const {FakeMap, FakeMarker, markers, maps, sources} = vi.hoisted(() => {
     getSource(id: string) { return {setData: (data: unknown) => { sources.set(id, data); }}; }
     addControl() {}
     addImage() {}
+    setMissingStyleImageResolver() {}
     getLayer() { return {}; }
     setLayoutProperty() {}
     setFeatureState() {}
@@ -175,4 +176,20 @@ test('a label shows from zoom 13, and is hidden where it would lie over a report
   map.underMarks = [];
   map.fire('idle');
   expect(label().hidden).toBe(false);
+});
+
+test('below zoom 13 a hydrophone that heard something has a badge with a dot for each species, which opens its stretch', async () => {
+  vi.setSystemTime(new Date('2026-11-19T22:00:00Z'));
+  const el = await mountMap();
+  el.setStretches(day, names, '2026-11-19');
+  const [badge] = (sources.get('hydrophone-badges') as {features: {properties: Record<string, unknown>, geometry: {coordinates: number[]}}[]}).features;
+  // The humpback's colour, filled: its one detection is confirmed.
+  expect(JSON.parse(String(badge!.properties['badge']).replace(/^hydrophone-badge:/, ''))).toEqual([[expect.any(String), true]]);
+  expect(badge!.properties['kind']).toBe('Hydrophone');
+  const events: string[] = [];
+  el.addEventListener('focus-stretch', () => events.push('focus-stretch'));
+  const map = maps.at(-1)!;
+  map.features = [{layer: {id: 'hydrophone-badge'}, properties: badge!.properties, geometry: {type: 'Point', coordinates: badge!.geometry.coordinates}}];
+  map.fire('click', {point: {x: 1, y: 1}});
+  expect(events).toEqual(['focus-stretch']);
 });
