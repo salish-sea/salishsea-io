@@ -179,10 +179,14 @@ export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, sha
     const candidates = shape && place.kind === 'island' && outlines ? joinCandidates(grid, shape, outlines) : [];
     const boxes = shape ? [shape.geometry, ...candidates.map(f => f.geometry)].map(bboxOf) : [[place.lon, place.lat, place.lon, place.lat]];
     const [w, s, e, n] = boxes.reduce((a, b) => [Math.min(a[0]!, b[0]!), Math.min(a[1]!, b[1]!), Math.max(a[2]!, b[2]!), Math.max(a[3]!, b[3]!)]);
-    // the window: the box of the shape and the islands that may join it, widened by the margin and a cell, cut to the grid
+    // The window: the box of the shape and the islands that may join it, widened by the margin and a
+    // cell. It is not cut to the grid, so a shape just off the grid still widens into it; a cell off
+    // the grid is never in the area, since the grid counts it as land. A window that misses the grid
+    // has no area.
     const dLat = (marginKm + 0.2) / 111.2, dLon = dLat / Math.cos((s! + n!) / 2 * Math.PI / 180);
-    const col0 = Math.max(0, Math.floor(grid.colAt(w! - dLon))), col1 = Math.min(grid.width - 1, Math.ceil(grid.colAt(e! + dLon)));
-    const row0 = Math.max(0, Math.floor(grid.rowAt(n! + dLat))), row1 = Math.min(grid.height - 1, Math.ceil(grid.rowAt(s! - dLat)));
+    const col0 = Math.floor(grid.colAt(w! - dLon)), col1 = Math.ceil(grid.colAt(e! + dLon));
+    const row0 = Math.floor(grid.rowAt(n! + dLat)), row1 = Math.ceil(grid.rowAt(s! - dLat));
+    if (col1 < 0 || row1 < 0 || col0 >= grid.width || row0 >= grid.height) return null;
     const win: Window = {col0, row0, width: col1 - col0 + 1, height: row1 - row0 + 1};
     const seeds = new Uint8Array(win.width * win.height);
     const joined: string[] = [];
