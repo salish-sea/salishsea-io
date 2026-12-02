@@ -14,7 +14,10 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { waterRegions, type RegionList, type WaterRegions } from '../read-path/water-regions.ts';
+import type { WaterRegions } from '../read-path/water-regions.ts';
+import { outlineFinder, type OutlineList } from '../read-path/place-shapes.ts';
+
+export type { OutlineList };
 import type { Role } from '../../src/place-finder.ts';
 
 export type StaffRow = {
@@ -36,47 +39,15 @@ export function km(lon1: number, lat1: number, lon2: number, lat2: number): numb
     return 2 * 6371 * Math.asin(Math.sqrt(a));
 }
 
-/**
- * Outlines of places other than waters, as the basemap publishes them (salish-sea/basemap#58): a
- * GeoJSON FeatureCollection whose features carry a name, a kind and the government's point.
- */
-export type OutlineList = {features: {properties: {name: string, kind: string, lon: number, lat: number}, geometry: RegionList['features'][number]['geometry']}[]};
-
-/** How far an outline's own point may be from the place the finder read for the two to be taken as one. */
-const SAME_PLACE_KM = 5;
-/** How far the place's point may lie off an outline of the same name. */
-const BESIDE_KM = 2;
-
-/**
- * The outlines, found by a place the finder read: the outline of its kind that its own point lies
- * in, whatever the outline's name (OpenStreetMap's Hat Island off Everett is GNIS's Gedney Island,
- * and a large island's two points can be 17 km apart, as Whidbey's are); else one of the same kind
- * and name (as words() reads it) that its point lies within 2 km of, or whose own point is within
- * 5 km of it. Otherwise the place keeps its point.
- */
 /** How far a point is from an outline's edge, in km; 0 inside it. */
 export type ToEdge = (lon: number, lat: number) => number;
 
+/** The outline of a place the finder read, as place-shapes.ts finds it, measured to its edge. */
 export function outlines(list: OutlineList): (place: Read) => ToEdge | null {
-    const norm = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-    const byName = new Map<string, {lon: number, lat: number, shape: WaterRegions, name: string}[]>();
-    for (const f of list.features) {
-        const key = `${f.properties.kind}\t${norm(f.properties.name)}`;
-        (byName.get(key) ?? byName.set(key, []).get(key)!).push({lon: f.properties.lon, lat: f.properties.lat, name: f.properties.name, shape: waterRegions({features: [f]})});
-    }
-    const all = [...byName].flatMap(([key, os]) => os.map(o => ({kind: key.split('\t')[0]!, ...o})));
+    const find = outlineFinder(list);
     return place => {
-        if (place.lon === undefined || place.lat === undefined) return null;
-        const inside = all.find(o => o.kind === place.kind && o.shape.distanceKm(o.name, place.lon!, place.lat!) === 0);
-        const toEdge = (o: {name: string, shape: WaterRegions}): ToEdge => (lo, la) => o.shape.distanceKm(o.name, lo, la)!;
-        if (inside) return toEdge(inside);
-        // a large island's middle can fall in water: Whidbey's lies about 1 km off its land, in Holmes Harbor
-        const sameName = byName.get(`${place.kind}\t${norm(place.name)}`) ?? [];
-        const beside = sameName.map(o => ({o, d: toEdge(o)(place.lon!, place.lat!)})).filter(x => x.d <= BESIDE_KM).sort((a, b) => a.d - b.d)[0];
-        if (beside) return toEdge(beside.o);
-        const near = (byName.get(`${place.kind}\t${norm(place.name)}`) ?? [])
-            .map(o => ({o, d: km(place.lon!, place.lat!, o.lon, o.lat)})).filter(x => x.d <= SAME_PLACE_KM).sort((a, b) => a.d - b.d);
-        return near[0] ? toEdge(near[0].o) : null;
+        const o = find(place);
+        return o ? (lon, lat) => o.edge.distanceKm(o.name, lon, lat)! : null;
     };
 }
 
