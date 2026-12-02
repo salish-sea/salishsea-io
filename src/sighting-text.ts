@@ -364,15 +364,16 @@ export function readDirection(text: string): string | null {
     const all = mentions(text).sort((a, b) => a.at - b.at);
     let cueEnd = -1;
     for (const c of text.matchAll(CHANGE)) cueEnd = c.index! + c[0].length;
+    // "still SB but have moved west": a heading the text says goes on is the heading, and a
+    // direction after it is where the group moved, unless a change cue comes after it. The
+    // last such heading is the latest ("09:00 still SB. 10:00 still heading north.").
+    const still = all.filter(m => STILL.test(text.slice(0, m.at))).at(-1);
+    if (still && cueEnd < still.at) return still.dir;
     if (cueEnd >= 0) {
         const afterCue = all.find(m => m.at >= cueEnd);
         if (afterCue) return afterCue.dir;
         if (MILLING.test(text.slice(cueEnd))) return 'milling';
     }
-    // "still SB but have moved west": a heading the text says goes on is the heading, and a
-    // direction after it is where the group moved, unless a change cue comes after it
-    const still = all.find(m => STILL.test(text.slice(0, m.at)));
-    if (still && cueEnd < still.at) return still.dir;
     if (all.length) return all.at(-1)!.dir;
     return MILLING.test(text) ? 'milling' : null;
 }

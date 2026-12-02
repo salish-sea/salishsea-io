@@ -84,6 +84,8 @@ describe('reading sighting text', () => {
         ['945 Viewing from fort Casey lighthouse, still SB but have moved west', 'south'],
         ['still heading north, drifted east toward the shore', 'north'],
         ['still SB, then turned north', 'north'],
+        ['now farther west, still SB', 'south'],
+        ['09:00 still SB. 10:00 still heading north.', 'north'],
         // where the observer looks is not where the animals head
         ['0954 seeing a few looking due east from PNP lighthouse. Seem to be facing northeast ish', null],
         ['From Stanley park sea wall looking north with whales travelling west', 'west'],
