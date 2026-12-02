@@ -730,7 +730,7 @@ describe('reading the species a text names', () => {
             else agree++;
         }
         expect(besides.sort((a, b) => a - b)).toEqual(BESIDES_THE_FIELD_TODAY);
-        expect(agree).toBe(67);
+        expect(agree).toBe(66); // not row 81, whose only "Orcas" is Orcas Island
     });
 
     // From Peter's marks on the Facebook demo's sends of 2026-11-29 (salish-i1a.3.20), and the words that must not count.
@@ -745,6 +745,10 @@ describe('reading the species a text names', () => {
         ['Gray southbound off Hat Island', ['SSA:0000905']],
         ['killer whales and a gray whale', ['SSA:0000900', 'SSA:0000905']],
         ['Orca Network relayed a report', []],
+        ['Humpbacks off Orcas Island', ['SSA:0000901']],
+        ['humpback near Orcas, heading west', ['SSA:0000901']],
+        ['Orcas heading north past Orcas Island', ['SSA:0000900']],
+        ['a group of Orcas off the island', ['SSA:0000900']],
         ['Orca Updates are posted here', []],
         ['kw and hb in lower case are other words', []],
         ['Gray skies, nothing seen', []],
