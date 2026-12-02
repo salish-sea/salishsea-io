@@ -75,6 +75,27 @@ describe('readingArea', () => {
         expect(area.contains(-122.45, 47.87)).toBe(false);   // 4.5 km north
     });
 
+    test('a strip narrower than a cell, between the rows\' centres, claims water along all its length', () => {
+        // 9 km long, a fifth of a cell high, lying wholly between two rows' centres
+        const row = Math.floor(grid.rowAt(47.80)), top = grid.latOf(row) - 0.0002, bottom = top - grid.spec.cell[1] / 5;
+        const strip = placeShapes({features: [{properties: {name: 'Strip'}, geometry: {type: 'Polygon', coordinates: [box(-122.50, bottom, -122.38, top)]}}]}, null);
+        const area = readingArea(grid, {name: 'Strip', kind: 'water', lon: -122.44, lat: (top + bottom) / 2}, 'animals', strip)!;
+        expect(area.basis).toBe('region');
+        expect(area.contains(-122.44, top + 0.018)).toBe(true);  // 2 km north of its middle, 4.5 km from either end
+    });
+
+    test('an islet a little less than a cell off an island is joined to it', () => {
+        // an island whose eastern edge and an islet whose western edge lie in the same column of cells,
+        // 0.6 of a cell apart: their boxes don't meet, but they share a cell
+        const [cw] = grid.spec.cell, left = grid.lonOf(Math.floor(grid.colAt(-122.43))) - cw / 2;
+        const near: OutlineList = {features: [
+            {properties: {name: 'Island', kind: 'island', lon: left - 0.04, lat: 47.43}, geometry: {type: 'Polygon', coordinates: [box(left - 0.09, 47.35, left + 0.2 * cw, 47.51)]}},
+            {properties: {name: 'Islet', kind: 'island', lon: left + 0.003, lat: 47.47}, geometry: {type: 'Polygon', coordinates: [box(left + 0.8 * cw, 47.465, left + 0.006, 47.475)]}},
+        ]};
+        const area = readingArea(grid, {name: 'Island', kind: 'island', lon: left - 0.04, lat: 47.43}, 'animals', placeShapes(regions, near), near)!;
+        expect(area.joined).toEqual(['Islet']);
+    });
+
     test('its geometry covers exactly its cells', () => {
         const area = readingArea(grid, {name: 'Point No Point', kind: 'point', lon: -122.527, lat: 47.912}, 'animals', shapeOf)!;
         const [cw, ch] = grid.spec.cell;

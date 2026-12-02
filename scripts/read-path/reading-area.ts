@@ -80,8 +80,8 @@ type Window = ReadingArea['window'];
 
 /**
  * Marks in `out` (a byte a cell of the window) the cells whose centres lie inside the geometry, by
- * the even-odd rule over all its rings, and every cell a vertex lies in, so a channel narrower than
- * a cell still marks the cells along it.
+ * the even-odd rule over all its rings, and every cell an edge passes through, so a channel narrower
+ * than a cell still marks the cells along it.
  */
 function rasterize(grid: WaterGrid, w: Window, g: Geometry, out: Uint8Array): void {
     const rings = polygonsOf(g).flat();
@@ -99,10 +99,17 @@ function rasterize(grid: WaterGrid, w: Window, g: Geometry, out: Uint8Array): vo
             for (let c = c0; c <= c1; c++) out[r * w.width + c] = 1;
         }
     }
-    for (const ring of rings) for (const [x, y] of ring) {
-        const c = Math.floor(grid.colAt(x!)) - w.col0, r = Math.floor(grid.rowAt(y!)) - w.row0;
+    // every cell an edge passes through, stepping at most half a cell at a time
+    const mark = (x: number, y: number) => {
+        const c = Math.floor(grid.colAt(x)) - w.col0, r = Math.floor(grid.rowAt(y)) - w.row0;
         if (c >= 0 && r >= 0 && c < w.width && r < w.height) out[r * w.width + c] = 1;
-    }
+    };
+    for (const ring of rings)
+        for (let i = 1; i < ring.length; i++) {
+            const [x0, y0] = ring[i - 1]!, [x1, y1] = ring[i]!;
+            const steps = Math.ceil(2 * Math.max(Math.abs(grid.colAt(x1!) - grid.colAt(x0!)), Math.abs(grid.rowAt(y1!) - grid.rowAt(y0!)))) || 1;
+            for (let k = 0; k <= steps; k++) mark(x0! + (x1! - x0!) * k / steps, y0! + (y1! - y0!) * k / steps);
+        }
 }
 
 /**
@@ -110,9 +117,11 @@ function rasterize(grid: WaterGrid, w: Window, g: Geometry, out: Uint8Array): vo
  * them are joined (share a cell of the grid with it) is decided once the window is known, since the
  * window must take them in whole.
  */
-function joinCandidates(shape: Shape, outlines: OutlineList): OutlineList['features'] {
+function joinCandidates(grid: WaterGrid, shape: Shape, outlines: OutlineList): OutlineList['features'] {
     const own = roughArea(shape.geometry);
-    const [sw, ss, se, sn] = bboxOf(shape.geometry);
+    // the box widened by a cell, since two outlines a little less than a cell apart can share one
+    const [cw, ch] = grid.spec.cell, [bw, bs, be, bn] = bboxOf(shape.geometry);
+    const [sw, ss, se, sn] = [bw - cw, bs - ch, be + cw, bn + ch];
     return outlines.features.filter(f => {
         if (f.properties.kind !== 'island' || f.properties.name === shape.name || f.geometry === shape.geometry) return false;
         const [w2, s2, e2, n2] = bboxOf(f.geometry);
@@ -157,7 +166,7 @@ export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, sha
     const marginKm = MARGIN_KM[place.kind];
     if (marginKm === undefined || !grid.contains(place.lon, place.lat)) return null;
     const shape = shapeOf(place);
-    const candidates = shape && place.kind === 'island' && outlines ? joinCandidates(shape, outlines) : [];
+    const candidates = shape && place.kind === 'island' && outlines ? joinCandidates(grid, shape, outlines) : [];
     const boxes = shape ? [shape.geometry, ...candidates.map(f => f.geometry)].map(bboxOf) : [[place.lon, place.lat, place.lon, place.lat]];
     const [w, s, e, n] = boxes.reduce((a, b) => [Math.min(a[0]!, b[0]!), Math.min(a[1]!, b[1]!), Math.max(a[2]!, b[2]!), Math.max(a[3]!, b[3]!)]);
     // the window: the box of the shape and the islands that may join it, widened by the margin and a cell, cut to the grid
