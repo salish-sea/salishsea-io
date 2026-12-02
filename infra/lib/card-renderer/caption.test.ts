@@ -101,7 +101,7 @@ describe('travelLines', () => {
 
 type SharedCase = {
   name: string; lines: number[][][]; ties: number[][][]; head: string; headAt?: number[];
-  reports: { id: string; at: number; until?: number; lon: number; lat: number; area_m?: number; leg?: number[][]; tie?: number[][]; tie_start?: number[][]; gap?: boolean }[];
+  reports: { id: string; at: number; until?: number; lon: number; lat: number; area_m?: number; relays?: string; leg?: number[][]; tie?: number[][]; tie_start?: number[][]; gap?: boolean }[];
 };
 const cases = shared as unknown as { cases: SharedCase[] };
 
@@ -115,6 +115,7 @@ describe('a track as the map draws it (test/track-drawing.json)', () => {
         id: r.id, segment: 's', location: { lon: r.lon, lat: r.lat }, observedAt: new Date(T0 + r.at * 60_000).toISOString(),
         ...(r.until !== undefined && { observedUntil: new Date(T0 + r.until * 60_000).toISOString() }),
         ...(r.area_m && { areaM: r.area_m }),
+        ...(r.relays && { relays: r.relays }),
         ...('gap' in r && { gap: true as const }),
         ...('leg' in r && { leg: r.leg as [number, number][] }),
         ...('tie' in r && { tie: r.tie as [number, number][] }),

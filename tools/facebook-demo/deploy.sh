@@ -28,9 +28,10 @@ deploy)
   # The place finder's lists load through scripts/read-path/finder-lists.ts, which imports other
   # scripts; all of scripts/ but its fixtures, so a new import there can't break the demo.
   rsync -a --delete --exclude fixtures scripts/ "$HOST:fb-demo/scripts/"
-  remote "mkdir -p $APP/data/reference"
-  rsync -a data/abbreviations.tsv data/ferry-routes.tsv "$HOST:fb-demo/data/"
-  rsync -a data/reference/landmarks.tsv "$HOST:fb-demo/data/reference/"
+  # All of data/ (a few hundred KB), since src/ imports files from it too: the reader of sighting
+  # text reads data/reference/hydrophone-names.json, and naming files one by one broke the demo
+  # when that import was added.
+  rsync -a --delete data/ "$HOST:fb-demo/data/"
   rsync -a --delete --exclude node_modules --exclude data tools/facebook-demo/ "$HOST:fb-demo/tools/facebook-demo/"
   remote "cd $APP/tools/facebook-demo && PATH=\$(dirname $NODE):\$PATH ~/.local/bin/pnpm install --frozen-lockfile --prod >/dev/null"
   # src/ looks for its packages (temporal-polyfill) beside itself, not in this folder.

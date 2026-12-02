@@ -20,6 +20,8 @@ import { render } from '@lit-labs/ssr';
 import { collectResultSync } from '@lit-labs/ssr/lib/render-result.js';
 import type { CSSResult, TemplateResult } from 'lit';
 
+import { escapeAttr, replaceOnce } from './html-edit.ts';
+
 export const SITE_ORIGIN = 'https://salishsea.io';
 
 /** The nav's search field (GH #640): an island on every prerendered page, its own entry so a page without a map loads only it. */
@@ -75,11 +77,6 @@ export function islandFromManifest(manifest: Record<string, ManifestChunk>, entr
     return {element, tags: tags.join('\n    ')};
 }
 
-function escapeAttr(value: string): string {
-    // & first, or the entities the others introduce would be escaped again.
-    return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-}
-
 /**
  * A lit-html template as static HTML. Lit's server renderer marks every binding with
  * comments so a client can hydrate it; nothing here is hydrated — the only script on
@@ -89,15 +86,6 @@ export function renderStatic(template: TemplateResult): string {
     return collectResultSync(render(template))
         .replace(/<!--\/?lit-part[^>]*-->/g, '')
         .replace(/<!--lit-node \d+-->/g, '');
-}
-
-function replaceOnce(html: string, pattern: RegExp, replacement: string, what: string): string {
-    const matches = html.match(new RegExp(pattern.source, pattern.flags.includes('g') ? pattern.flags : pattern.flags + 'g'));
-    if (matches?.length !== 1)
-        throw new Error(`profile shell: expected exactly one ${what}, found ${matches?.length ?? 0}`);
-    // A function, not a string: a string replacement treats `$&` and `$1` in the
-    // content — a name, a description — as patterns.
-    return html.replace(pattern, () => replacement);
 }
 
 export function renderDocument(

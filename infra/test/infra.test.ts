@@ -159,16 +159,12 @@ describe('InfraStack', () => {
     template.resourceCountIs('AWS::CloudFront::Distribution', 2);
   });
 
-  it('attaches Lambda@Edge on VIEWER_REQUEST to the default behavior', () => {
-    template.hasResourceProperties('AWS::CloudFront::Distribution', {
-      DistributionConfig: {
-        DefaultCacheBehavior: {
-          LambdaFunctionAssociations: [
-            { EventType: 'viewer-request' },
-          ],
-        },
-      },
-    });
+  // Decision 129, step 3: a crawler gets the page a person gets, so no behavior runs code at the edge.
+  it('attaches no edge function to any behavior', () => {
+    const config = distConfig();
+    for (const behavior of [config.DefaultCacheBehavior, ...(config.CacheBehaviors ?? [])]) {
+      expect(behavior.LambdaFunctionAssociations).toBeUndefined();
+    }
   });
 
   // salish-xv35.16: salishsea.io reads the Fly app; only the nightly archive stays on S3.
@@ -310,6 +306,56 @@ describe('InfraStack', () => {
       const ids = new Set(behaviors.map((b: any) => JSON.stringify(b.ResponseHeadersPolicyId)));
       expect(ids.size).toBe(1);
       expect([...ids][0]).toContain('SecurityHeaders');
+    });
+  });
+
+  // Decision 129, step 2: a map link's query reaches the preview handler on the Fly machine.
+  describe("the map page's behavior (decision 129)", () => {
+    const MANAGED_CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6';
+    const mapPage = () => behavior('/index.html');
+
+    it('exists, with the path pattern that CloudFront matches after applying the default root object', () => {
+      expect(mapPage()).toBeDefined();
+      expect(distConfig().CacheBehaviors.filter((b: any) => b.PathPattern === '/').length).toBe(0);
+    });
+
+    it('is the default behavior in everything but its cache policy', () => {
+      const { CachePolicyId: _a, PathPattern: _b, ...twin } = mapPage();
+      const { CachePolicyId: defaultPolicy, ...defaults } = distConfig().DefaultCacheBehavior;
+      expect(defaultPolicy).toBe(MANAGED_CACHING_OPTIMIZED);
+      expect(twin).toEqual(defaults);
+      // spelled out, so that a change to both at once still has to be meant
+      expect(twin.Compress).toBe(true);
+      expect(twin.ViewerProtocolPolicy).toBe('redirect-to-https');
+      expect(JSON.stringify(twin.ResponseHeadersPolicyId)).toContain('SecurityHeaders');
+    });
+
+    it('keys its cache on o, d, x, y and z and on nothing else but the encoding', () => {
+      const policies = template.findResources('AWS::CloudFront::CachePolicy');
+      const mine = Object.entries(policies).find(([id]) => JSON.stringify(mapPage().CachePolicyId).includes(id)) as [string, any];
+      const config = mine[1].Properties.CachePolicyConfig;
+      const key = config.ParametersInCacheKeyAndForwardedToOrigin;
+      expect(key.QueryStringsConfig).toEqual({ QueryStringBehavior: 'whitelist', QueryStrings: ['o', 'd', 'x', 'y', 'z'] });
+      expect(key.HeadersConfig).toEqual({ HeaderBehavior: 'none' });
+      expect(key.CookiesConfig).toEqual({ CookieBehavior: 'none' });
+      expect(key.EnableAcceptEncodingBrotli).toBe(true);
+      expect(key.EnableAcceptEncodingGzip).toBe(true);
+    });
+
+    it("has the managed CachingOptimized policy's lifetimes", () => {
+      // https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html
+      template.hasResourceProperties('AWS::CloudFront::CachePolicy', {
+        CachePolicyConfig: Match.objectLike({ Name: 'salishsea-map-page', MinTTL: 1, DefaultTTL: 86400, MaxTTL: 31536000 }),
+      });
+    });
+
+    it('is the only behavior that keys on a query string, and no other behavior is on this policy', () => {
+      const others = [distConfig().DefaultCacheBehavior, ...distConfig().CacheBehaviors.filter((b: any) => b.PathPattern !== '/index.html')];
+      expect(others.some((b: any) => JSON.stringify(b.CachePolicyId) === JSON.stringify(mapPage().CachePolicyId))).toBe(false);
+    });
+
+    it("is not on the dev distribution, whose app comes from a bucket and has no handler", () => {
+      expect(distFor('dev.salishsea.io').CacheBehaviors.find((b: any) => b.PathPattern === '/index.html')).toBeUndefined();
     });
   });
 

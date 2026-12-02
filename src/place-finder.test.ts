@@ -93,7 +93,9 @@ const TODAY = {
         '32: Anacortes terminal',
         '37: Holmes Harbor',
         '39: Edmonds',
+        '53: Andrews Bay hydrophone',
         '70: Kopachuck',
+        '79: Andrews Bay',
         '79: Lime Kiln',
         '81: Orcas Island',
         '81: Deer Harbor',
@@ -119,8 +121,6 @@ const TODAY = {
     ],
     unknown: [
         '4: Blakely Rocks',
-        '53: Andrews Bay hydrophone',
-        '79: Andrews Bay',
         '81: Jones Island',
         '83: North Beach',
         '117: Purdy Spit',
@@ -190,12 +190,12 @@ describe('finding places in sighting text', () => {
  * they likely placed the point near it, and these shares overstate how close a destination is.
  */
 const STAFF_TODAY = {
-    placed: 1784,
+    placed: 1794,
     farOver20Km: 104,
     byKind: [
         {kind: 'water', reports: 562, medianKm: 0.4, within1: 0.58, within5: 0.88},
         {kind: 'island', reports: 404, medianKm: 1.3, within1: 0.41, within5: 0.9},
-        {kind: 'point', reports: 347, medianKm: 2, within1: 0.24, within5: 0.82},
+        {kind: 'point', reports: 343, medianKm: 1.9, within1: 0.24, within5: 0.81},
         {kind: 'community', reports: 116, medianKm: 2.1, within1: 0.25, within5: 0.81},
         {kind: 'town', reports: 115, medianKm: 4.1, within1: 0.09, within5: 0.65},
         {kind: 'park', reports: 73, medianKm: 1.6, within1: 0.3, within5: 0.86},
@@ -204,13 +204,14 @@ const STAFF_TODAY = {
         {kind: 'ferry_terminal', reports: 32, medianKm: 1.3, within1: 0.44, within5: 0.91},
         {kind: 'nature_reserve', reports: 27, medianKm: 2.8, within1: 0.04, within5: 0.81},
         {kind: 'ferry route', reports: 16, medianKm: 4.4, within1: 0.06, within5: 0.56},
+        {kind: 'bay', reports: 14, medianKm: 2.6, within1: 0.21, within5: 1},
     ],
     byRole: [
-        {role: 'animals', reports: 976, medianKm: 1.1, within2_5: 0.74, within5: 0.86},
+        {role: 'animals', reports: 977, medianKm: 1.1, within2_5: 0.74, within5: 0.86},
         {role: 'destination', reports: 461, medianKm: 2.3, within2_5: 0.54, within5: 0.79},
         {role: 'offset', reports: 131, medianKm: 1.9, within2_5: 0.63, within5: 0.84},
         {role: 'origin', reports: 87, medianKm: 0.8, within2_5: 0.72, within5: 0.82},
-        {role: 'observer', reports: 68, medianKm: 3.7, within2_5: 0.35, within5: 0.71},
+        {role: 'observer', reports: 77, medianKm: 3.5, within2_5: 0.39, within5: 0.74},
         {role: 'extent', reports: 61, medianKm: 2.8, within2_5: 0.44, within5: 0.72},
     ],
 };
@@ -240,6 +241,8 @@ const MARGINS_TODAY = [
     {kind: 'ferry_terminal', chosenOn: 9, marginKm: 7, testedOn: 5, within: 1, within2_5: 0.8, over20: 0},
     {kind: 'nature_reserve', chosenOn: 8, marginKm: 5, testedOn: 2, within: 1, within2_5: 1, over20: 0},
     {kind: 'ferry route', chosenOn: 3, marginKm: 22, testedOn: 4, within: 1, within2_5: 0.25, over20: 1},
+    // Andrews Bay: its other 13 reports name the hydrophone there, an observer's place
+    {kind: 'bay', chosenOn: 1, marginKm: 2.5, testedOn: 0, within: NaN, within2_5: NaN, over20: 0},
 ];
 
 describe('placing Orca Network reports', () => {

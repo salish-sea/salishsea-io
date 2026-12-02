@@ -37,7 +37,12 @@
  * "1/2 mile southeast of"), a place name ("West Point"), a spread ("north to south", "N to
  * S") and "facing"; after "now", "then" or "turned", the direction after the cue wins,
  * and "stalled" or "milling" there means milling. Its behaviour tags and the part of a
- * spread group its position is come from src/behaviour.ts (decision 116).
+ * spread group its position is come from src/behaviour.ts (decision 116). How the animals
+ * were known (heard on a hydrophone, seen, or both), the hydrophones the text names and whether
+ * it gives a position of its own are read by src/heard.ts (decision 128). The species words it
+ * uses ("humpbacks", "KWs", "Baleen whale") are found as pods and populations are, so the same
+ * negation and hedges reach them, and go in `taxa` as register entities, not among the claims
+ * (decision 121, amended 2026-12-02).
  *
  * Measured against the hand-read gold set (scripts/read-path/fixtures/gold/, decision
  * 102), whose hard strata and the first half of its random strata it was developed
@@ -48,6 +53,7 @@
 import { readBehaviour, readGroupPart, ownMarks, type GroupPart } from './behaviour.ts';
 import { namedCodes, groupTokens, markAfter, LIST_DETERMINER, shortFormAt, POD_JOIN, NEGATION, ASKS, negatedQuestions, orListFrom, SENTENCE_END, type Code, type Group, type NameKind } from './mentions.ts';
 import { reaches, rank, type Certainty } from './hedge.ts';
+import { hydrophonesNamed, givesOwnPosition, readKnownBy, type KnownBy } from './heard.ts';
 
 export type { Certainty };
 export type Presence = 'present' | 'absent';
@@ -56,21 +62,36 @@ export type Presence = 'present' | 'absent';
  * ("J pod") or a `population` ("Bigg's", "Southern Resident"). A pod's and a population's
  * names are the register's labels for them, the words a bout's tags use.
  */
-export type ClaimKind = NameKind;
+export type ClaimKind = Exclude<NameKind, 'taxon'>;
 /**
  * One name the text gives: whether it says the animal or group was there, and how sure the
  * reporter was. For a pod or a population `code` holds its name, as a bout's tag has it.
  */
 export type Claim = {code: string, presence: Presence, certainty: Certainty, kind: ClaimKind};
+/** A species or wider taxon the text says was there, by its register entity ("SSA:0000901"), with how sure the reporter was. */
+export type TaxonClaim = {taxon: string, certainty: Certainty};
 
 export type Reading = {
+    /** The animals and groups the text names (codes, pods and populations); species are in `taxa`. */
     claims: Claim[];
+    /**
+     * The species and wider taxa the text names by their common words ("humpbacks", "KWs",
+     * "baleen whale"), in text order, those it negates left out. Not inferred from a code, a pod
+     * or a population: "J pod" alone gives no killer whale here.
+     */
+    taxa: TaxonClaim[];
     /** A compass direction ("north" … "northwest"), "milling", "unknown", or null. */
     direction: string | null;
     /** What the text says the animals were doing, in the reporters' words (decision 116). */
     behaviour: string[];
     /** The part of a spread group the text puts at the reported position, if it says. */
     groupPart: GroupPart | null;
+    /** How the text says the animals were known: heard on a listening device, seen, or both (decision 128). */
+    knownBy: KnownBy;
+    /** The hydrophones the text names, in text order: an Orcasound one by its slug in data/reference/hydrophones.tsv, another as `other:` and its name. */
+    hydrophones: string[];
+    /** Whether the text gives where the animals are or which way they are going, apart from the hydrophone that heard them. */
+    ownPosition: boolean;
 };
 
 /** The catalogue codes alone: these three don't take pods or populations (decision 121). */
@@ -90,6 +111,12 @@ export const podLetters = (r: Pick<Reading, 'claims'>) =>
 export const identifierLabels = (r: Pick<Reading, 'claims'>) =>
     r.claims.filter(c => c.presence === 'present').map(c => c.certainty === 'possible' ? `${c.code}?` : c.code);
 
+/** A body as plain text: the "Submitted by" attribution and any HTML removed, whitespace collapsed; its collection tag still in place. */
+export function plainBody(body: string): string {
+    return body.replace(/<br><br>Submitted by .*$/s, '').replace(/<[^>]+>/g, ' ')
+        .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+}
+
 /**
  * The part of a sighting's body a reader should read: the collection tag at the front
  * ("[Orca Network] "), Maplify's trailing "Submitted by …" attribution and any HTML
@@ -98,8 +125,7 @@ export const identifierLabels = (r: Pick<Reading, 'claims'>) =>
  * ("[Orca Network: T65As northbound]"), and then the report is what follows the colon.
  */
 export function reportText(body: string): string {
-    let text = body.replace(/<br><br>Submitted by .*$/s, '').replace(/<[^>]+>/g, ' ')
-        .replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+    let text = plainBody(body);
     const tag = /^\[([^\]:]+)(?::([^\]]*))?\]+/.exec(text);
     // A collection's name has no digits; "[T65A5] heading north" is a note, and is read.
     if (tag && !/\d/.test(tag[1]!)) text = ((tag[2] ?? '') + ' ' + text.slice(tag[0].length)).trim();
@@ -242,7 +268,7 @@ export function readText(text: string): Reading {
     }
     // Every name present: those not dropped.
     const names: Name[] = all.filter(n => !dropped.has(n));
-    const kindOf = new Map<string, ClaimKind>();
+    const kindOf = new Map<string, NameKind>();
     for (const n of names) if (!kindOf.has(n.text)) kindOf.set(n.text, n.kind);
     const present = [...kindOf.keys()];
 
@@ -280,12 +306,19 @@ export function readText(text: string): Reading {
         const have = certainty.get(n.text);
         if (have === undefined || rank[mention[i]!] > rank[have]) certainty.set(n.text, mention[i]!);
     });
+    const taxa: TaxonClaim[] = present.filter(name => kindOf.get(name) === 'taxon')
+        .map(taxon => ({taxon, certainty: certainty.get(taxon) ?? 'certain'}));
     const claims: Claim[] = [
-        ...present.map(code => ({code, presence: 'present' as const, certainty: certainty.get(code) ?? 'certain', kind: kindOf.get(code)!})),
+        ...present.filter(name => kindOf.get(name) !== 'taxon')
+            .map(code => ({code, presence: 'present' as const, certainty: certainty.get(code) ?? 'certain', kind: kindOf.get(code) as ClaimKind})),
         ...[...absent].map(code => ({code, presence: 'absent' as const, certainty: 'certain' as const, kind: 'code' as const})),
     ];
 
-    return {claims, direction: readDirection(text), behaviour: readBehaviour(text, marks), groupPart: readGroupPart(text)};
+    const direction = readDirection(text);
+    return {
+        claims, taxa, direction, behaviour: readBehaviour(text, marks), groupPart: readGroupPart(text),
+        knownBy: readKnownBy(text, direction), hydrophones: hydrophonesNamed(text), ownPosition: givesOwnPosition(text, direction),
+    };
 }
 
 const FULL: Record<string, string> = {
@@ -299,6 +332,8 @@ const MILLING = /\b(milling|stalled|directional changes|multi ?-?directional|shu
 const TRAVEL_WORD = /^(?:heading|headed|traveling|travelling|moving|going|swimming|trending|continuing|tracking|turning|now|then|turned|direction)$/i;
 const UNKNOWN = /direction (?:unknown|unconfirmed|not given)|no direction/i;
 const CHANGE = /\b(now|then|turned|flipped|changed direction|committed to)\b/gi;
+// A heading the text says continues: "still SB", "still heading south", "still going north".
+const STILL = /\bstill\s+(?:(?:heading|headed|traveling|travelling|moving|going|trending|tracking)\s+)?$/i;
 
 // "south and east bound": one direction from two words.
 const COMPOUND = /\b(north|south)\s+and\s+(east|west)\s*-?\s*bound\b/gi;
@@ -316,12 +351,21 @@ function mentions(text: string): {at: number, dir: string}[] {
         const dir = FULL[key];
         if (!dir) continue;
         if (/\bfacing\s*$/i.test(before)) continue;                              // facing west
+        // where the observer looks is not where the animals head: "looking due east from PNP".
+        // "Pointed" and "aimed" are the animals' heading in Orca Network's reports ("pointed south").
+        // A "-bound" word or NB, SB, EB, WB is always the animals': "watching northbound orcas".
+        if (!/bound$|^[NSEW]B$/i.test(word) && /\b(?:looking|look|looked|looks|gazing|scanning|viewing|watching)\s+(?:due\s+|to\s+the\s+|towards?\s+(?:the\s+)?)?$/i.test(before)) continue;
         if (/^\s+of\b/i.test(after)) continue;                                   // north of Alki, W of mid
         if (/^\s+(side|end|shore)\b/i.test(after)) continue;                     // west side of channel
         if (/^\s+to\s+(north|south|east|west|N|S|E|W)\b/.test(after)) continue;  // north to south
         if (/^\s*-\s*(north|south|east|west)\b/i.test(after)) continue;          // north-south spread
         if (/\bto\s*$/i.test(before) && /\b(north|south|east|west|N|S|E|W)\s+to\s*$/.test(before)) continue;
-        if (/^\s+[A-Z][a-z]/.test(after) && /^(north|south|east|west)$/i.test(word)) continue; // West Point, North Beach
+        // Ocean Wise's form field "Traveling: North-West" is a heading, whatever word follows it ("From: Land")
+        const formField = /\btravell?ing:\s*$/i.test(before);
+        if (!formField && /^\s+[A-Z][a-z]/.test(after) && /^(north|south|east|west)$/i.test(word)) continue; // West Point, North Beach
+        // "[northwest Hat Island]": a part of a place, unless a word of travel comes before ("heading northwest Several miles")
+        if (!formField && /^\s+[A-Z][a-z]/.test(after) && /^(?:north|south)[- ]?(?:east|west)$/i.test(word)
+            && !/\b(?:heading|headed|traveling|travelling|moving|going|swimming|trending|continuing|tracking|turning|turned|pointed|aimed)\s+(?:due\s+)?$/i.test(before)) continue;
         // Steve East, Katie West, Off East Sooke Park: a name, unless the word before says it travels (Heading South)
         const capitalBefore = /\b([A-Z][a-z]+)\s+$/.exec(before);
         if (/^(North|South|East|West)$/.test(word) && capitalBefore && !TRAVEL_WORD.test(capitalBefore[1]!)) continue;
@@ -336,6 +380,11 @@ export function readDirection(text: string): string | null {
     const all = mentions(text).sort((a, b) => a.at - b.at);
     let cueEnd = -1;
     for (const c of text.matchAll(CHANGE)) cueEnd = c.index! + c[0].length;
+    // "still SB but have moved west": a heading the text says goes on is the heading, and a
+    // direction after it is where the group moved, unless a change cue comes after it. The
+    // last such heading is the latest ("09:00 still SB. 10:00 still heading north.").
+    const still = all.filter(m => STILL.test(text.slice(0, m.at))).at(-1);
+    if (still && cueEnd < still.at) return still.dir;
     if (cueEnd >= 0) {
         const afterCue = all.find(m => m.at >= cueEnd);
         if (afterCue) return afterCue.dir;

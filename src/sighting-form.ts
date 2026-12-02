@@ -1,7 +1,8 @@
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { consume } from "@lit/context";
-import { licenseCodes, OBSERVATION_TIME_ZONE } from './constants.ts';
+import { licenseCodes } from './constants.ts';
+import { deviceClockNote, momentOnDeviceClock } from './device-clock.ts';
 import { Temporal } from "temporal-polyfill";
 import { distanceLabel, MAX_ACCURACY_M, SUGGESTED_FRACTION, SUGGESTED_MIN_M, sightingDraftsContext, type DraftPoints, type LonLat, type SightingDraft, type SightingDrafts } from "./sighting-drafts.ts";
 import { repeat } from "lit/directives/repeat.js";
@@ -79,6 +80,10 @@ export default class SightingForm extends LitElement {
 
   @property({attribute: false, type: Object})
   initialValues: Partial<SightingFormData> = {}
+
+  /** The instant of the saved sighting being edited, kept while its time field is as it was shown; a copy, which is a new sighting, has none. */
+  @property({attribute: false})
+  savedInstant: string | null = null
 
   /** True for a sighting not yet saved, a blank one or a copy of another; false while editing a saved one. */
   @property({attribute: false, type: Boolean})
@@ -242,6 +247,13 @@ export default class SightingForm extends LitElement {
       font-weight: 400;
       margin-top: 0.25rem;
     }
+    /* Which clock the time is read on (decision 127): a plain note like a hint, with the time's own mono size. */
+    .clock-note {
+      color: var(--color-text-muted);
+      font-size: var(--fs-caption);
+      font-weight: 400;
+      margin-left: 0.5rem;
+    }
     .field-error {
       color: var(--color-error);
       font-size: var(--fs-caption);
@@ -321,7 +333,7 @@ export default class SightingForm extends LitElement {
     defaultValues: newSighting(),
     onSubmit: ({value}) => {
       const payload = sightingPayload(value, {
-        id: this.sightingId, date: this.date, photos: this.photos,
+        id: this.sightingId, date: this.date, photos: this.photos, saved: this.savedInstant,
         observer: this.#draft?.observer ?? null, subject: this.#draft?.subject ?? null,
       });
       this._saveTask.run([this.mustAgree && this.agreeing ? {...payload, agree_terms: TERMS_VERSION} : payload]);
@@ -406,9 +418,11 @@ export default class SightingForm extends LitElement {
             if (str.length === 0)
               return;
             try {
-              const observedAt = Temporal.PlainDate.from(this.date)
-                .toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: str});
-              if (Temporal.ZonedDateTime.compare(observedAt, Temporal.Now.zonedDateTimeISO()) > 0) {
+              // The time is read on the device's clock, within the selected Washington day (decision 127).
+              const observedAt = momentOnDeviceClock(this.date, str, undefined, this.savedInstant ? Temporal.Instant.from(this.savedInstant) : null);
+              if (!observedAt)
+                return "That time doesn't occur on the selected day";
+              if (Temporal.Instant.compare(observedAt, Temporal.Now.instant()) > 0) {
                 return "Must be in the past";
               }
             } catch (e) {
@@ -420,6 +434,7 @@ export default class SightingForm extends LitElement {
             <span class="label">Time</span>
             <div>
               <input type="time" name="${field.name}" step="1" required .value=${field.state.value} @change=${(e: InputEvent) => field.handleChange((e.target as HTMLInputElement).value)}>
+              <span class="clock-note">${deviceClockNote(this.date, field.state.value)}</span>
               ${field.state.meta.errors.map(err => html`<div class="field-error">${err}</div>`)}
             </div>
           </label>

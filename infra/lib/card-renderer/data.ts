@@ -26,6 +26,8 @@ export interface Occurrence {
   observedUntil?: string | null;
   /** The radius of the range the animals may have been in, when it is an area, not a point (decision 126). */
   areaM?: number;
+  /** The Orcasound hydrophone it only relays (decision 128): it stays in its track, and its point is not a vertex of the track's line. */
+  relays?: string;
   /** A track's tie at its end, on the area that ends it, and at its start, on the area that begins it (decision 126). */
   tie?: [number, number][];
   tieStart?: [number, number][];
@@ -50,6 +52,7 @@ interface OccurrenceRow {
   gap?: true;
   observed_until?: string | null;
   area_m?: number;
+  relays?: string;
   tie?: [number, number][];
   tie_start?: [number, number][];
   place?: string | null;
@@ -98,6 +101,7 @@ function toOccurrence(row: OccurrenceRow): Occurrence {
     ...(row.gap && { gap: true as const }),
     ...(row.observed_until && { observedUntil: row.observed_until }),
     ...(row.area_m && { areaM: row.area_m }),
+    ...(row.relays && { relays: row.relays }),
     ...(row.tie && { tie: row.tie }),
     ...(row.tie_start && { tieStart: row.tie_start }),
     place: row.place ?? null,

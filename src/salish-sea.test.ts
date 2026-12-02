@@ -100,6 +100,7 @@ vi.mock('maplibre-gl', async (importOriginal) => ({
     addControl() {}
     on() {}
     once() {}
+    setMissingStyleImageResolver() {}
     off() {}
     jumpTo() {}
     fitBounds() {}

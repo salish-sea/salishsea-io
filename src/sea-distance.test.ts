@@ -290,6 +290,19 @@ describe('seaLegFor (salish-84y0)', () => {
         }
     });
 
+    test('goes through Mosquito Pass, which erosion closes, rather than round Henry Island (salish-upua)', () => {
+        // 2026-11-29: off San Juan Island's west side at 20:54 UTC, then between Henry and Pole
+        // Islands at 23:14; the orcas went up the pass. Round Henry Island is about 16 km, within
+        // the join's limit, against about 10 km through the pass.
+        const westSide: LonLat = [-123.1644, 48.5116], poleIsland: LonLat = [-123.1687, 48.6012];
+        expect(seaDistance(erodedByOneCell(salishSea), westSide, poleIsland, {limitM: 22_000})).toMatchObject({kind: 'routed'});
+        const leg = seaLegFor(salishSea)(westSide, poleIsland)!;
+        expect(leg).not.toBeNull();
+        // Henry Island's north end is at about 48.62; the line through the pass never passes north of its end.
+        expect(Math.max(...leg.map(([, lat]) => lat))).toBeLessThanOrEqual(poleIsland[1] + 0.001);
+        pathStaysInWater(leg, true);
+    });
+
     test('draws the same line both ways through Active Pass', () => {
         const legOf = seaLegFor(salishSea);
         const west: LonLat = [-123.35, 48.85], east: LonLat = [-123.27, 48.88];

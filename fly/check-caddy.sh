@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# Runs fly/Caddyfile in Docker, with the Caddy version fly/downloads.tsv pins, over a
+# small fixture, and checks what a link to the map answers (decision 129) while the
+# preview handler is up, killed, stopped (asleep) and answering an error: always the whole
+# page with status 200, whether the request is plain, conditional or a range. Also that
+# the paths the preview route must not change answer as they do under the Caddyfile this
+# branch started from.
+#
+#   fly/check-caddy.sh [base-ref]     # base-ref: where to take the baseline Caddyfile; default: merge-base with main
+#
+# Run it before any change to fly/Caddyfile or to what the preview handler answers. It
+# needs docker and network for the first run (the pinned Caddy binary is cached in
+# node_modules/.cache/caddy). It exits 1 on the first group of failures it reports, and 0
+# when everything holds. CI could run it as it is (a runner has Docker); it takes about 30
+# seconds and is not wired in.
+
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+base_ref="${1:-$(git -C "$root" merge-base HEAD main)}"
+port=18080
+base_port=18090
+name="caddy-check-$$"
+failures=0
+
+fail() { echo "FAIL: $*" >&2; failures=$((failures + 1)); }
+ok() { echo "ok:   $*"; }
+
+work="$(mktemp -d "${TMPDIR:-/var/tmp}/caddy-check-XXXXXX")"
+cleanup() {
+    docker rm -f "$name" > /dev/null 2>&1
+    rm -rf "${work:?}"
+}
+trap cleanup EXIT
+
+# --- the pinned Caddy -----------------------------------------------------------
+cache="$root/node_modules/.cache/caddy"
+sha="$(awk '$1 == "caddy" {print $2}' "$root/fly/downloads.tsv")"
+if [ ! -x "$cache/$sha/caddy" ]; then
+    mkdir -p "$cache/$sha"
+    "$root/fly/fetch.sh" caddy "$work/caddy.tgz" > /dev/null || { echo "could not fetch Caddy" >&2; exit 2; }
+    tar -xzf "$work/caddy.tgz" -C "$cache/$sha" caddy
+fi
+
+# --- the fixture ----------------------------------------------------------------
+# /app: the repo (read-only) with a fixture dist over it; /data/export: a small build.
+mkdir -p "$work/dist/assets" "$work/export/ids" "$work/export/days" "$work/export/aliases"
+cp "$root/index.html" "$work/dist/index.html"
+node -e "
+const fs = require('fs'), z = require('zlib');
+const d = '$work/dist/';
+fs.writeFileSync(d + 'index.html.br', z.brotliCompressSync(fs.readFileSync(d + 'index.html')));
+fs.writeFileSync(d + 'not-published.html', '<!doctype html><title>not published</title>');
+fs.writeFileSync(d + 'not-in-catalog.html', '<!doctype html><title>not in catalog</title>');
+fs.writeFileSync(d + 'social-card.jpg', 'jpg');
+"
+echo '{"abc123":"2025-06-03"}' > "$work/export/ids/05.json"
+echo '[{"id":"abc123","taxon":{"vernacular_name":"Orca"},"observed_at":"2025-06-03T14:32:00Z","count":3,"photos":[],"location":{"lon":-123,"lat":48.6}}]' > "$work/export/days/2025-06-03.json"
+git -C "$root" show "$base_ref:fly/Caddyfile" | sed "s/^:8080 {/:$base_port {/" > "$work/Caddyfile.base"
+sed "s/^:8080 {/:$port {/" "$root/fly/Caddyfile" > "$work/Caddyfile.new"
+
+node_image="$(sed -n 's/^ARG NODE_IMAGE=//p' "$root/fly/Dockerfile")"
+docker run -d --name "$name" -p 127.0.0.1:$port:$port -p 127.0.0.1:$base_port:$base_port --user root --entrypoint bash \
+    -v "$root":/app:ro -v "$work/dist":/app/dist:ro -v "$work/export":/data/export:ro \
+    -v "$cache/$sha/caddy":/usr/local/bin/caddy:ro -v "$work":/work \
+    "$node_image" -c 'caddy run --config /work/Caddyfile.new --adapter caddyfile > /work/new.log 2>&1 &
+                      caddy run --config /work/Caddyfile.base --adapter caddyfile > /work/base.log 2>&1 &
+                      sleep infinity' > /dev/null || { echo "could not start the container" >&2; exit 2; }
+
+for _ in $(seq 1 50); do curl -s -o /dev/null "http://127.0.0.1:$port/" && curl -s -o /dev/null "http://127.0.0.1:$base_port/" && break; sleep 0.2; done
+
+# --- the handler, in its states --------------------------------------------------
+start_handler() { # <index file>
+    docker exec "$name" bash -c ': > /work/handler.log'
+    docker exec -d "$name" bash -c "cd /app && echo \$\$ > /work/handler.pid && exec node scripts/read-path/preview.ts $1 /data/export 8083 8082 > /work/handler.log 2>&1"
+    for _ in $(seq 1 50); do docker exec "$name" bash -c 'grep -q listening /work/handler.log' 2>/dev/null && break; sleep 0.2; done
+}
+signal_handler() { docker exec "$name" bash -c "kill -$1 \$(cat /work/handler.pid)"; sleep 0.5; }
+stop_handler() { signal_handler KILL; }
+
+static_etag="$(curl -sI "http://127.0.0.1:$port/" | tr -d '\r' | awk -F': ' 'tolower($1) == "etag" {print $2}')"
+[ -n "$static_etag" ] || fail "the static page has no ETag"
+
+# check <label> <expected title regexp> <expected robots header: yes|no> -- <curl args>
+check() {
+    local label=$1 title=$2 robots=$3; shift 4
+    local head body status
+    head="$work/head"; body="$work/body"
+    status=$(curl -s -m 10 -D "$head" -o "$body" -w '%{http_code}' "$@")
+    local size; size=$(wc -c < "$body")
+    if [ "$status" != 200 ]; then fail "$label: status $status"; return; fi
+    if [ "$size" -lt 1000 ] || ! grep -q "$title" "$body"; then fail "$label: not the whole page with title /$title/ (size $size)"; return; fi
+    if grep -qi '^content-range' "$head"; then fail "$label: a Content-Range on a 200"; return; fi
+    if [ "$robots" = yes ] && ! grep -qiE '^x-robots-tag: noindex|name="robots" content="noindex"' "$head" "$body"; then fail "$label: no noindex"; return; fi
+    ok "$label"
+}
+
+# every kind of request, for one link
+requests() { # <state> <url> <title regexp> <robots>
+    local state=$1 url=$2 title=$3 robots=$4
+    check "$state, $url, plain" "$title" "$robots" -- "http://127.0.0.1:$port$url"
+    check "$state, $url, If-None-Match of the static page" "$title" "$robots" -- -H "If-None-Match: $static_etag" "http://127.0.0.1:$port$url"
+    check "$state, $url, If-None-Match: *" "$title" "$robots" -- -H "If-None-Match: *" "http://127.0.0.1:$port$url"
+    check "$state, $url, If-Modified-Since in the future" "$title" "$robots" -- -H "If-Modified-Since: Fri, 01 Jan 2100 00:00:00 GMT" "http://127.0.0.1:$port$url"
+    check "$state, $url, Range" "$title" "$robots" -- -H "Range: bytes=0-99" "http://127.0.0.1:$port$url"
+    check "$state, $url, Range with If-Range" "$title" "$robots" -- -H "Range: bytes=0-99" -H "If-Range: $static_etag" "http://127.0.0.1:$port$url"
+}
+
+GENERIC='Salish Sea — Whale'
+start_handler /app/dist/index.html
+requests "handler up" '/?o=abc123' 'Orca · June 3, 2025' yes
+requests "handler up" '/?d=2026-11-29' 'Sightings · November 29, 2026' no
+requests "handler up" '/index.html?o=abc123' 'Orca · June 3, 2025' yes
+stop_handler
+requests "handler killed" '/?o=abc123' "$GENERIC" yes
+requests "handler killed" '/?d=2026-11-29' "$GENERIC" no
+requests "handler killed" '/index.html?o=abc123' "$GENERIC" yes
+start_handler /app/dist/index.html
+signal_handler STOP
+requests "handler stopped" '/?o=abc123' "$GENERIC" yes
+requests "handler stopped" '/?d=2026-11-29' "$GENERIC" no
+signal_handler KILL
+start_handler /app/dist/missing.html   # answers 500 to every request
+requests "handler answering 500" '/?o=abc123' "$GENERIC" yes
+requests "handler answering 500" '/?d=2026-11-29' "$GENERIC" no
+stop_handler
+
+# The static page answers its own validator as before: a plain / is still a 304.
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "If-None-Match: $static_etag" "http://127.0.0.1:$port/")
+[ "$code" = 304 ] && ok "a plain /, If-None-Match of its own ETag: 304" || fail "a plain / answers $code to its own ETag, not 304"
+
+# --- what the preview route must not change ----------------------------------------
+# Same status, content type, cache control and body as under the baseline Caddyfile; the
+# handler is down, so a link with no o or d, and any method but GET and HEAD, are the proof.
+same() { # <label> <curl args after the URL...> with {PORT} in the URL
+    local label=$1; shift
+    local a b
+    a=$(curl -s -m 10 -o "$work/a" -D "$work/ha" -w '%{http_code}' "${@//\{PORT\}/$port}")
+    b=$(curl -s -m 10 -o "$work/b" -D "$work/hb" -w '%{http_code}' "${@//\{PORT\}/$base_port}")
+    local ha hb
+    ha=$(grep -iE '^(content-type|cache-control|etag|content-encoding|location|allow):' "$work/ha" | tr -d '\r' | sort)
+    hb=$(grep -iE '^(content-type|cache-control|etag|content-encoding|location|allow):' "$work/hb" | tr -d '\r' | sort)
+    if [ "$a" = "$b" ] && cmp -s "$work/a" "$work/b" && [ "$ha" = "$hb" ]; then ok "$label: $a, as on the baseline"; else fail "$label: $a on this Caddyfile, $b on the baseline (or the body or headers differ)"; fi
+}
+same "/" 'http://127.0.0.1:{PORT}/'
+same "/ with Accept-Encoding br" -H 'Accept-Encoding: br' 'http://127.0.0.1:{PORT}/'
+same "/index.html" 'http://127.0.0.1:{PORT}/index.html'
+same "/ with other parameters" 'http://127.0.0.1:{PORT}/?x=1&y=2&z=3'
+same "/ with an empty o" 'http://127.0.0.1:{PORT}/?o='
+same "POST /?o=1" -X POST 'http://127.0.0.1:{PORT}/?o=1'
+same "POST /?d=2026-11-29" -X POST 'http://127.0.0.1:{PORT}/?d=2026-11-29'
+same "/api/x with no write API" 'http://127.0.0.1:{PORT}/api/x'
+same "a missing asset" 'http://127.0.0.1:{PORT}/assets/missing.js'
+same "an existing file" 'http://127.0.0.1:{PORT}/social-card.jpg'
+same "a profile path with no page" 'http://127.0.0.1:{PORT}/individuals/0000001/x'
+same "a designation path, redirect server down" 'http://127.0.0.1:{PORT}/individuals/J35'
+same "/read-path/ids/05.json" 'http://127.0.0.1:{PORT}/read-path/ids/05.json'
+same "/whales" 'http://127.0.0.1:{PORT}/whales'
+
+if [ "$failures" -ne 0 ]; then
+    echo "$failures check(s) failed" >&2
+    docker exec "$name" bash -c 'tail -5 /work/new.log' >&2
+    exit 1
+fi
+echo "all checks passed"

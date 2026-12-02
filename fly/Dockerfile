@@ -15,7 +15,12 @@
 #   STELIS_IMAGE       the Stelis image built from that commit, by digest, from
 #       fly/stelis-digest (fly/pin-stelis.sh writes both files)
 
-ARG NODE_VERSION=24.13
+# The node image, pinned by digest the way the workflow actions are pinned by commit, so
+# a rebuild from the same source is the same toolchain: a tag can move under it, a digest
+# cannot. This is what node:26.14-bookworm-slim named on 2026-12-01 (Node 26.14.0). To move
+# it, run `docker buildx imagetools inspect <tag>` and replace the digest and the date.
+# The version is the one in .nvmrc.
+ARG NODE_IMAGE=node:26.14-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
 
 # --- Stelis, the image its own CI built from the pinned commit ----------------
 # Racket at /opt/racket and the engine compiled at /opt/stelis, with its test suite
@@ -28,7 +33,7 @@ ARG STELIS_IMAGE=ghcr.io/rainhead/stelis:set-STELIS_IMAGE-from-fly-stelis-digest
 FROM ${STELIS_IMAGE} AS stelis
 
 # --- the site, built to read the read-path files -----------------------------
-FROM node:${NODE_VERSION}-bookworm-slim AS site
+FROM ${NODE_IMAGE} AS site
 # The slim image has no CA store. Node carries its own, so installs work without one,
 # but sentry-cli, which uploads the source maps, is a native binary that reads the
 # system's, and without it every upload fails its TLS handshake.
@@ -36,7 +41,9 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-RUN corepack enable
+# pnpm, at the version package.json's packageManager field names, installed by the image's
+# own npm: Node 25 and later ship no corepack. Keep the two versions the same.
+RUN npm install -g pnpm@11.20.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
@@ -53,8 +60,10 @@ FROM debian:bookworm-slim
 # libcrypto through Racket's FFI (Stelis ADR 0017). The CA store pulls it in anyway;
 # naming it keeps that from being an accident. procps gives an operator ps and pgrep on
 # the machine, which a slim base lacks (salish-6x65); fly/deploy.sh doesn't rely on it.
+# libatomic1: the node binary copied in below links against it from Node 26 on, and the
+# node image has it where this base does not.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl libssl3 procps util-linux \
+ && apt-get install -y --no-install-recommends ca-certificates curl libatomic1 libssl3 procps util-linux \
  && rm -rf /var/lib/apt/lists/*
 
 # node, the same version the site was built with; the read-path scripts run on it.

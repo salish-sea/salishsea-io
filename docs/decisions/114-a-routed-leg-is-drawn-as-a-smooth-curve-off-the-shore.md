@@ -29,3 +29,5 @@
 - Two legs between different reports at nearly the same places can still differ by a cell.
 - The one-cell passes get a smoothed plain route, which may touch the shore.
 - Every day file is rewritten once when this ships.
+
+**Amended 2026-12-02 (bd `salish-upua`):** the route with the land grown by a cell is drawn only when it adds no more than five cells (about 460 m) or a tenth of the plain route, whichever is more; otherwise the plain route is drawn. Growing the land closes Mosquito Pass, and the route round Henry Island that was left was within the limit, so a leg the orcas swam through the pass on 2026-11-29 (10.1 km) was drawn round the island (16.4 km). Of the 289 legs of 2026-08-03 to 2026-12-01 that had a route off the shore, half added 100 m or less and nine in ten under 540 m; the rule draws 9 of them along the plain route instead, 4 of those through Mosquito Pass. The rule is in `drawnRoute` in [`src/sea-distance.ts`](../../src/sea-distance.ts), so a tie (126) follows it too. A shore cost in the search, rejected above as left for later, would weigh the same trade in one search.

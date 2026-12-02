@@ -528,3 +528,66 @@ describe('the area and the tie a bout carries (decision 126)', () => {
         expect(byId(withSegments([s2, b, s1], distanceM, legOf, tieOf))['s2']).toMatchObject({gap: true});
     });
 });
+
+describe('a report that only relays a hydrophone (decision 128)', () => {
+    const base = new URL('./fixtures/water-mask/water-mask', import.meta.url).pathname;
+    const grid = loadWaterGrid(`${base}.png`, `${base}.json`);
+    const [distanceM, legOf, tieOf] = [seaDistanceFor(grid), seaLegFor(grid), seaTieFor(grid)];
+    const humpback = {scientific_name: 'Megaptera novaeangliae', species_id: 2};
+    const report = (id: string, at: string, lon: number, lat: number, body: string, extra: Record<string, unknown> = {}) =>
+        doc(id, at, {location: {lon, lat}, taxon: humpback, provider_slug: 'maplify', accuracy: 1500, body, ...extra});
+    const byId = (rows: Record<string, unknown>[]) => Object.fromEntries(rows.map(r => [r['id'], r]));
+    const s1 = report('s1', '2026-11-20T18:00:00Z', -123.25, 48.50, 'Humpback heading north (A B)');
+    const s2 = report('s2', '2026-11-20T19:30:00Z', -123.25, 48.60, 'Humpback heading north (A B)');
+    const relayed = report('r', '2026-11-20T18:40:00Z', -123.25, 48.55, '[Orca Network] Humpback calls audible on Orcasound Lab hydrophone, location approximate (A B)');
+
+    test('a relayed report carries the hydrophone it relays; any other report does not', () => {
+        const rows = byId(withSegments([s2, relayed, s1], distanceM, legOf, tieOf));
+        expect(rows['r']).toMatchObject({relays: 'orcasound-lab'});
+        expect(rows['s1']).not.toHaveProperty('relays');
+        expect(rows['s2']).not.toHaveProperty('relays');
+    });
+
+    test('it stays in its segment, which the join does not change, and carries no area, tie or gap', () => {
+        const without = byId(withSegments([s2, s1], distanceM, legOf, tieOf));
+        const rows = byId(withSegments([s2, relayed, s1], distanceM, legOf, tieOf));
+        expect(rows['r']!['segment']).toBe(rows['s1']!['segment']);
+        expect(rows['s1']!['segment']).toBe(without['s1']!['segment']);
+        for (const key of ['area_m', 'leg', 'gap', 'tie', 'tie_start']) expect(rows['r']).not.toHaveProperty(key);
+        // its position and accuracy are as they were
+        expect(rows['r']).toMatchObject({location: {lon: -123.25, lat: 48.55}, accuracy: 1500});
+        // the sightings either side of it are joined as if it were absent
+        expect(rows['s2']).toEqual(without['s2']);
+    });
+
+    test('a line that skips a relayed report is searched out to the limits of both hops the join took, as one that skips a bout is', () => {
+        // 10.5 km north to the relayed report, 10.5 km on: each hop joined within 20 km, the two together 21 km, over the limit of one hop
+        const west = report('w', '2026-11-20T18:00:00Z', -123.25, 48.45, 'Humpback heading north (A B)');
+        const middle = report('m', '2026-11-20T19:00:00Z', -123.25, 48.545, '[Orca Network] Humpback calls audible on Andrews Bay hydrophone, location approximate (A B)');
+        const east = report('e', '2026-11-20T20:00:00Z', -123.25, 48.64, 'Humpback heading north (A B)');
+        const hops: number[] = [];
+        const spy: typeof legOf = (a, b, n) => { hops.push(n ?? 1); return legOf(a, b, n); };
+        const rows = byId(withSegments([east, middle, west], distanceM, spy, tieOf));
+        expect(rows['m']).toMatchObject({relays: 'andrews-bay'});
+        expect(new Set((Object.values(rows) as Record<string, unknown>[]).map(r => r['segment'])).size).toBe(1);
+        expect(hops).toEqual([2]);
+    });
+
+    test('only Maplify\'s reports and our own without an accuracy of their own are read', () => {
+        const text = 'Humpback calls audible on Orcasound Lab hydrophone, location approximate';
+        const marked = (extra: Record<string, unknown>) => withSegments([report('x', '2026-11-20T18:40:00Z', -123.25, 48.55, text, extra)], distanceM, legOf, tieOf)[0]!;
+        expect(marked({})).toHaveProperty('relays');
+        expect(marked({provider_slug: 'direct', accuracy: null})).toHaveProperty('relays');
+        expect(marked({provider_slug: 'direct', accuracy: 820})).not.toHaveProperty('relays');
+        expect(marked({provider_slug: 'inaturalist'})).not.toHaveProperty('relays');
+        expect(marked({provider_slug: 'orcasound', accuracy: 6000})).not.toHaveProperty('relays');
+        expect(marked({provider_slug: 'orcasound', accuracy: 6000})).toHaveProperty('area_m');
+    });
+
+    test('a report that gives its own direction, or says it was seen, is left alone', () => {
+        for (const body of [
+            'Humpback calls on Orcasound Lab hydrophone, northbound', 'J pod spread NE bound audible on Sunset Bay Hydrophone',
+            'Humpback blows visible, calls audible on Orcasound Lab hydrophone', 'Humpback calls on Lime Kiln hydrophone',
+        ]) expect(withSegments([report('x', '2026-11-20T18:40:00Z', -123.25, 48.55, body)])[0], body).not.toHaveProperty('relays');
+    });
+});

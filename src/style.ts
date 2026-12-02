@@ -299,18 +299,26 @@ export const HAULOUT_COLOR = '#334155';
 export const REFERENCE_LAYER_IDS = {
   haulouts: ['haulout-ring', 'haulout-marker', 'haulout-label'],
   viewpoints: ['viewpoint-marker', 'viewpoint-label'],
-  hydrophones: ['hydrophone'],
+  hydrophones: ['hydrophone', 'hydrophone-badge'],
   salmon: ['salmon'],
   // The basemap's own layers (its decision 027), hidden in its style until shown.
   regions: ['water_regions_fill', 'water_regions_line'],
 } as const;
+
+/**
+ * A hydrophone's label shows from this zoom (MapLibre's), and its badge below it. A label is
+ * about 300px wide and 50 to 75px tall, and Orcasound Lab and Andrews Bay are 1.5 km apart:
+ * further out, the two labels cover the water between them and the sightings in it (Peter,
+ * 2026-12-02, at 11.5).
+ */
+export const HYDROPHONE_LABEL_MIN_ZOOM = 13;
 
 /** The basemap's layer of water regions, whose feature under the pointer names the region. */
 export const REGION_FILL = REFERENCE_LAYER_IDS.regions[0];
 
 /** The map's sources, all GeoJSON in longitude and latitude, empty until filled. */
 export const SOURCES = [
-  'mask', 'haulouts', 'haulout-rings', 'viewpoints', 'hydrophones', 'salmon',
+  'mask', 'haulouts', 'haulout-rings', 'viewpoints', 'hydrophones', 'hydrophone-badges', 'salmon',
   'uncertainty', 'travel', 'travel-ties', 'travel-arrows', 'travel-now', 'occurrences', 'subject', 'selected', 'user-location', 'drawing',
 ] as const;
 export type SourceId = typeof SOURCES[number];
@@ -435,6 +443,13 @@ const LAYERS: LayerSpecification[] = [
       'icon-image': 'now-label', 'icon-text-fit': 'both',
       'text-allow-overlap': true, 'icon-allow-overlap': true}},
 
+  // Below the zoom where a hydrophone's label shows, a badge on its icon's corner says it
+  // heard something that day: a dot for each species, as the label's lines (decision 125,
+  // amended 2026-12-02). Under the reports' layers, so that a report's label, placed first,
+  // keeps its place and the badge gives way to it.
+  {id: 'hydrophone-badge', type: 'symbol', source: 'hydrophone-badges', maxzoom: HYDROPHONE_LABEL_MIN_ZOOM,
+    layout: {'icon-image': ['get', 'badge'], 'icon-anchor': 'bottom-left', 'icon-offset': [5, -5], 'icon-padding': 0}},
+
   ...occurrenceLayers('occurrences', 'occurrence'),
 
   // An animal's or group's sightings while it is open in the sidebar, in place of the
@@ -504,7 +519,7 @@ export const OCCURRENCE_LAYERS = ['occurrence-dot', 'occurrence-bone', 'occurren
 /** An open subject's sightings, each of which a click takes to its day (decision 096). */
 export const SUBJECT_LAYERS = ['subject-dot'];
 /** The reference layers whose features a click opens. */
-export const CLICKABLE_REFERENCE_LAYERS = ['hydrophone', 'salmon', 'haulout-marker'];
+export const CLICKABLE_REFERENCE_LAYERS = ['hydrophone', 'hydrophone-badge', 'salmon', 'haulout-marker'];
 
 // Images.
 //
@@ -604,6 +619,50 @@ export function bone(fill: string, edge: string) {
   draw(1.1, edge);
   draw(0, fill);
   return pixels(element);
+}
+
+const BADGE_PREFIX = 'hydrophone-badge:';
+
+/**
+ * The name of the image of a hydrophone's badge with these dots, each a colour and whether
+ * any detection of its species is confirmed. The name carries everything the image needs,
+ * so the map can ask for one it lacks (`styleimagemissing`) and get it from {@link badgeImage}.
+ */
+export function badgeImageId(dots: [colour: string, confirmed: boolean][]): string {
+  return BADGE_PREFIX + JSON.stringify(dots);
+}
+
+/**
+ * A hydrophone's badge: a white pill edged in the border's grey with a dot for each species,
+ * filled when someone has confirmed a detection and white edged in its colour when nobody
+ * has, as the label's dots and an unconfirmed report's are (decision 080). Null for an image
+ * name that is not a badge's.
+ */
+export function badgeImage(id: string) {
+  if (!id.startsWith(BADGE_PREFIX)) return null;
+  const dots = JSON.parse(id.slice(BADGE_PREFIX.length)) as [string, boolean][];
+  const dot = 8, gap = 2, pad = 3, height = dot + 2 * pad;
+  const width = 2 * pad + dots.length * dot + (dots.length - 1) * gap;
+  const [element, context] = canvas(width, height);
+  context.beginPath();
+  context.roundRect(0.5, 0.5, width - 1, height - 1, height / 2);
+  context.fillStyle = '#ffffff';
+  context.fill();
+  context.strokeStyle = 'rgba(71, 85, 105, 0.6)';
+  context.lineWidth = 1;
+  context.stroke();
+  dots.forEach(([colour, confirmed], i) => {
+    context.beginPath();
+    context.arc(pad + i * (dot + gap) + dot / 2, height / 2, confirmed ? dot / 2 : dot / 2 - 1, 0, 2 * Math.PI);
+    context.fillStyle = confirmed ? colour : '#ffffff';
+    context.fill();
+    if (!confirmed) {
+      context.strokeStyle = colour;
+      context.lineWidth = 2;
+      context.stroke();
+    }
+  });
+  return [pixels(element), {pixelRatio: pixelRatio()}] as const;
 }
 
 /** An SVG drawn at its own size, sharp at the screen's pixel density. */
