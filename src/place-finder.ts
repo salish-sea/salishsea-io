@@ -154,10 +154,13 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
 
   // The confirmed placing words ("IVO"): one in capitals as written, one with lower case in any case.
   const placingWords = abbreviations.filter((a) => 'placing' in a).map((a) => ({
-    word: new RegExp(`^${escape(a.abbreviation)}$`, /\p{Ll}/u.test(a.abbreviation) ? 'iu' : 'u'),
+    size: a.abbreviation.split(/\s+/).length,
+    word: new RegExp(`^${escape(a.abbreviation).replace(/\s+/g, '[ \\t]+')}$`, /\p{Ll}/u.test(a.abbreviation) ? 'iu' : 'u'),
     before: new RegExp(`(?:^|[^\\p{L}])${escape(a.abbreviation)}[ \\t]+(?:the[ \\t]+)?$`, /\p{Ll}/u.test(a.abbreviation) ? 'iu' : 'u'),
   }));
   const placingWord = (w: string) => placingWords.some((p) => p.word.test(w));
+  // How many of a name's first words are a placing word or phrase ("IVO", "vicinity of"), or 0.
+  const placingAt = (name: readonly string[]) => placingWords.find((p) => p.word.test(name.slice(0, p.size).join(' ')))?.size ?? 0;
   // Within this distance, a town or city named right after a place is the town that place is in.
   const LOCALITY_KM = 15;
 
@@ -287,7 +290,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       }
       // A capitalised word before an unknown name is often the start of a sentence: "Off Richmond Beach".
       let dropped = 0;
-      while (name.length > 2 && (LEADING.has(name[0]!.toLowerCase()) || placingWord(name[0]!))) { name.shift(); dropped++; }
+      for (;;) {
+        const n = LEADING.has(name[0]!.toLowerCase()) ? 1 : placingAt(name);
+        if (!n || name.length - n < 2) break;
+        name.splice(0, n); dropped += n;
+      }
       const written = name.join(' ');
       const key = words(written);
       const at: [number, number] = [runAt[dropped]!, m.index + m[0].length];

@@ -78,6 +78,8 @@ describe('placeFinder', () => {
         expect(ivo('southbound IVO Eglon').map(p => p.name)).toEqual(['Eglon']);
         expect(ivo('southbound ivo Eglon')).toEqual([]);
         expect(ivo('southbound IVO Nowhere Point').map(p => p.name + (p.unknown ? '?' : ''))).toEqual(['Nowhere Point?']);
+        const phrase = placeFinder([], [{abbreviation: 'vicinity of', placing: true}]);
+        expect(phrase('Vicinity Of Nowhere Point').map(p => p.name + (p.unknown ? '?' : ''))).toEqual(['Nowhere Point?']);
     });
 
     test('a shore park is found by its name, what reporters call it, or a short form after a placing word', () => {
