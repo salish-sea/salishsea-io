@@ -82,7 +82,9 @@ export function outlines(list: OutlineList): (place: Read) => ToEdge | null {
 
 /** The distance from the staff's point to a place read, and whether it was to an outline's edge. */
 export function distance(regions: WaterRegions, place: Read, lon: number, lat: number, outlineOf?: (place: Read) => ToEdge | null): {km: number, edge: boolean} {
-    const toRegion = regions.distanceKm(place.name, lon, lat);
+    // a water by the region it is, though the regions name it differently ("The Narrows" is Tacoma Narrows)
+    const region = place.kind === 'water' && place.lon !== undefined && place.lat !== undefined ? regions.regionOf(place.name, place.lon, place.lat) ?? place.name : place.name;
+    const toRegion = regions.distanceKm(region, lon, lat);
     if (toRegion !== null) return {km: toRegion, edge: true};
     const toEdge = outlineOf?.(place);
     if (toEdge) return {km: toEdge(lon, lat), edge: true};
