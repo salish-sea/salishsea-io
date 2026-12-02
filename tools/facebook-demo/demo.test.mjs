@@ -71,8 +71,24 @@ test('clock times', () => {
   assert.equal(clockTime('3-4. Including a male.'), null);
   assert.equal(clockTime('east of yellow buoy 11am'), '11:00');
   assert.equal(clockTime('Viewing from constellation 1055'), '10:55');
-  assert.equal(clockTime('614am heading north'), null); // three digits before am: left alone
+  assert.equal(clockTime('614am heading north'), '06:14');
   assert.equal(clockTime('T137 pod'), null);
+});
+
+// From Peter's marks on the demo's sends of 2026-11-29 (salish-i1a.3.21).
+test('clock times: three digits, seconds, ranges and corrections', () => {
+  assert.equal(clockTime('945 Viewing from Lime Kiln'), '09:45');
+  assert.equal(clockTime('920 more closer to the west side'), '09:20');
+  assert.equal(clockTime('300 yards off the point'), null); // a distance, not three o'clock
+  assert.equal(clockTime('100 orcas or so'), null);
+  assert.equal(clockTime('Still there 14:16:30'), '14:16');
+  assert.equal(clockTime('0636-0653 passing Edmonds'), '06:36–06:53');
+  assert.equal(clockTime('seen 0636-0653 off Edmonds'), '06:36–06:53');
+  assert.equal(clockTime('10:15 to 10:40 am off Alki'), '10:15–10:40');
+  assert.equal(clockTime('11:30-1:15pm milling'), '11:30–13:15');
+  assert.equal(clockTime('3:15 AM [PM] heading south'), '15:15');
+  assert.equal(clockTime('3:15 pm (am) heading south'), '03:15');
+  assert.equal(clockTime('11:35 - 3 of them'), '11:35'); // a count after a dash is not a range end
 });
 
 test('Facebook\'s relative times', () => {

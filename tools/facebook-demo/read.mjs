@@ -127,22 +127,79 @@ export function agoToTime(ago, sentAt) {
   return sentAt - n * UNITS[m[2].toLowerCase()];
 }
 
+// "am", "p.m."; and a correction in brackets after it ("3:15 AM [PM]"), which wins.
+const MERIDIEM = String.raw`([ap])\.?m\.?(?![a-z])(?:\s*[\[(]\s*([ap])\.?m\.?\s*[\])])?`;
+// Words after a number that say it counts or measures something, so it is not a time:
+// "300 yards", "100 orcas", "500 m".
+const NOT_A_TIME_AFTER = /^(?:yards?|yds?|feet|foot|ft|meters?|metres?|m|miles?|mi|nm|km|kilomet(?:er|re)s?|degrees?|deg|orcas?|whales?|humpbacks?|grays?|greys?|animals?|individuals?|dolphins?|porpoises?|seals?|sea lions?|boats?|vessels?|people|plus|or|to|and|of|times?|x)\b/i;
+// What joins the two ends of a range: "0636-0653", "10:15 to 10:40".
+const RANGE_JOIN = /^\s*(?:-|–|—|to|until|till)\s*/i;
+const RANGE_END = new RegExp(String.raw`^([01]?\d|2[0-3]):?([0-5]\d)(?![\d])(?::[0-5]\d(?!\d))?(?:\s*${MERIDIEM})?`, 'i');
+
+/** Hours on the 24-hour clock from an hour and a meridiem letter ("a", "p") or none. */
+function hours(h, mer) {
+  if (mer && /^p/i.test(mer) && h < 12) return h + 12;
+  if (mer && /^a/i.test(mer) && h === 12) return 0;
+  return h;
+}
+
+const hhmm = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+/** The first clock time the patterns find, as {h, m, mer, end}: the hour as written, the minutes, the meridiem letter if any, and where it ends. */
+function firstTime(text) {
+  const tries = [
+    // "11:35", "12:55 pm", "14:16:30" (seconds are dropped)
+    [new RegExp(String.raw`(?<![\d:])([01]?\d|2[0-3])[:.]([0-5]\d)(?::[0-5]\d)?(?![\d:])(?:\s*${MERIDIEM})?`, 'i'), (m) => m],
+    // four digits starting the text: "1145Exiting Port Susan"
+    [new RegExp(String.raw`^\W*([01]\d|2[0-3])([0-5]\d)(?!\d)(?:\s*${MERIDIEM})?`, 'i'), (m) => m],
+    // three digits starting the text, followed by a word that does not make them a count or a
+    // distance: "945 Viewing from…", "920 more closer"; not "300 yards", "100 orcas"
+    [new RegExp(String.raw`^\W*([1-9])([0-5]\d)(?!\d)(?:\s*${MERIDIEM}|(?=\s+([\p{L}]+)))`, 'iu'),
+      (m, text) => (m[3] || !NOT_A_TIME_AFTER.test(text.slice(m.index + m[0].length).trimStart())) ? m : null],
+    // "11am", "2 pm", "614am"
+    [new RegExp(String.raw`(?<![\w:.])(1[0-2]|0?[1-9])(?::?([0-5]\d))?\s*${MERIDIEM}`, 'i'), (m) => [m[0], m[1], m[2] ?? '00', m[3], m[4]]],
+    // a range of two four-digit times anywhere: "seen 0636-0653"
+    [/(?<![\w:.])([01]\d|2[0-3])([0-5]\d)(?=\s*[-–]\s*(?:[01]\d|2[0-3])[0-5]\d(?!\d))/, (m) => m],
+    // four or three digits ending the text: "Viewing from constellation 1055"
+    [/(?<![\w:.])([01]?\d|2[0-3])([0-5]\d)\W*$/, (m) => m],
+  ];
+  for (const [re, check] of tries) {
+    const m = re.exec(text);
+    const got = m && check(m, text);
+    if (!got) continue;
+    // the meridiem's correction in brackets, if any, wins over the meridiem
+    return { h: Number(got[1]), m: Number(got[2]), mer: got[4] ?? got[3], end: m.index + m[0].length };
+  }
+  return null;
+}
+
 /**
- * The clock time a text gives for its sighting: "11:35", "12:55 pm", or four digits at its
- * start ("1145Exiting Port Susan"). Four digits elsewhere are too often other numbers.
+ * The clock time a text gives for its sighting, as "HH:MM", or a range as "HH:MM–HH:MM":
+ * "11:35", "12:55 pm", "14:16:30", "3:15 AM [PM]" (the bracket corrects it), four digits at its
+ * start ("1145Exiting Port Susan"), three digits at its start before a word that does not
+ * make them a count or a distance ("945 Viewing from…"), and "0636-0653". Four digits
+ * elsewhere are too often other numbers, unless they end the text or join another four as
+ * a range. A range's meridiem, written once, is the other end's when that keeps the
+ * start before the end ("10:15-10:40 am", "11:30-1:15pm").
  */
 export function clockTime(text) {
-  const colon = /(?<![\d:])([01]?\d|2[0-3])[:.]([0-5]\d)(?![\d:])\s*([ap]\.?m\.?)?/i.exec(text);
-  const lead = /^\W*([01]\d|2[0-3])([0-5]\d)(?!\d)\s*([ap]\.?m\.?)?/i.exec(text);
-  // "11am", "2 pm"; and four or three digits ending the text ("Viewing from constellation 1055").
-  const ampm = /(?<![\w:.])(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\.?(?![a-z])/i.exec(text);
-  const trail = /(?<![\w:.])([01]?\d|2[0-3])([0-5]\d)\W*$/.exec(text);
-  const m = colon ?? lead ?? (ampm ? [ampm[0], ampm[1], ampm[2] ?? '00', `${ampm[3]}m`] : null) ?? trail;
-  if (!m) return null;
-  let h = Number(m[1]);
-  if (m[3] && /^p/i.test(m[3]) && h < 12) h += 12;
-  if (m[3] && /^a/i.test(m[3]) && h === 12) h = 0;
-  return `${String(h).padStart(2, '0')}:${m[2]}`;
+  const t = firstTime(text);
+  if (!t) return null;
+  const rest = text.slice(t.end);
+  const join = RANGE_JOIN.exec(rest);
+  const e = join && RANGE_END.exec(rest.slice(join[0].length));
+  let start = hours(t.h, t.mer) * 60 + t.m;
+  if (!e) return hhmm(start);
+  const endMer = e[4] ?? e[3];
+  const end = hours(Number(e[1]), endMer ?? t.mer) * 60 + Number(e[2]);
+  // A meridiem the start lacks may come with the end.
+  if (!t.mer && endMer) {
+    const withEnd = hours(t.h, endMer) * 60 + t.m;
+    if (withEnd <= end) start = withEnd;
+  }
+  // Not a range after all ("10:15-3", a count, or an end before the start): the start alone.
+  if (end <= start) return hhmm(start);
+  return `${hhmm(start)}–${hhmm(end)}`;
 }
 
 /** The post's id from its address: /groups/<group>/posts/<id> or /permalink/<id>. */
