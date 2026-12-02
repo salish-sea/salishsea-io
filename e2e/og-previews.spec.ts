@@ -1,24 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-// Wait for the edge handler this deploy shipped before asserting on what it says.
-//
-// Smoke runs the moment `cdk deploy` returns, but a new Lambda@Edge version takes
-// minutes to replicate, and the first request a cold container answers can blow
-// its 3s lookup deadline and take decision 015's fail-open path (the bare shell,
-// no per-thing OG tags). Neither is a regression; both read as one to an
-// assertion that fires too early. On 2026-08-31 that failed the smoke of a deploy
-// that had not touched the handler at all and filed a spurious deploy-failed issue
-// (bd salish-eia).
-//
-// So the wait is separate from the assertions: probe one OG route until it
-// answers with profile tags, then run every test exactly as strict as before. A
-// genuine regression still fails — after the bounded wait, with the assertion's
-// own message rather than a timeout. On the scheduled run, the probe passes on
-// its first request and costs nothing.
-const READY_TIMEOUT_MS = 5 * 60_000;
-const READY_INTERVAL_MS = 10_000;
 const BOT_UA = { 'User-Agent': 'facebookexternalhit/1.1' };
-
+// How often the map-link wait below asks again, and how long it gives each request.
+const READY_INTERVAL_MS = 10_000;
 const PROBE_TIMEOUT_MS = 15_000;
 
 // Decision 034: a profile URL keys on the register identifier's seven-digit
@@ -31,61 +15,22 @@ const CANONICAL_BIGGS = '/populations/0000002/Biggs';
 const CANONICAL_T065AS = '/matrilines/0002163/T065As';
 const HUMAN_UA = { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36' };
 
-test.beforeAll(async ({ playwright }) => {
-  // The hook's own budget: every probe plus the sleep after it fits inside
-  // READY_TIMEOUT_MS by construction below, and this is the margin on top.
-  test.setTimeout(READY_TIMEOUT_MS + 60_000);
-  const api = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL });
-  const started = Date.now();
-  try {
-    for (let attempt = 1; ; attempt++) {
-      // A probe that fails in transport is a probe that didn't answer, not a
-      // verdict — a replicating edge can drop a connection. Keep going; the
-      // tests below say what they think of production once the wait is over.
-      let ready = false;
-      try {
-        // The newest canonical shape: a handler from before it does not
-        // recognise the path and answers without profile tags, so profile tags
-        // here mean the deploy under test is the one answering. Probe whichever
-        // family moved last — matrilines, since salish-ox2.5; the individual
-        // path this used to probe was already live on the old handler.
-        const response = await api.get(CANONICAL_T065AS, { headers: BOT_UA, timeout: PROBE_TIMEOUT_MS });
-        ready = response.status() === 200 && (await response.text()).includes('content="profile"');
-      } catch (err) {
-        console.warn(`probe ${attempt} failed: ${String(err)}`);
-      }
-      if (ready) {
-        if (attempt > 1) console.log(`edge handler ready after ${attempt} probes, ${Date.now() - started}ms`);
-        return;
-      }
-      // Stop while there is still room for one more sleep and one more probe;
-      // a probe started at the deadline would overrun the hook instead.
-      const remaining = READY_TIMEOUT_MS - (Date.now() - started);
-      if (remaining < READY_INTERVAL_MS + PROBE_TIMEOUT_MS) {
-        console.warn(`edge handler still serving the shell after ${attempt} probes, ${Date.now() - started}ms; asserting anyway`);
-        return;
-      }
-      await new Promise(resolve => setTimeout(resolve, READY_INTERVAL_MS));
-    }
-  } finally {
-    await api.dispose();
-  }
-});
-
-// Map links as people open them (decision 129, step 2). These ask with an ordinary browser
-// user agent, so the edge function stays out of it and what answers is the preview handler on
-// the Fly machine, through CloudFront's behaviour for `/index.html` that keys on the link's
-// query. A change to a distribution can still be propagating when `cdk deploy` returns, so,
-// as above, one wait precedes the assertions, which are then as strict as ever. A sighting is
-// found at run time, in the newest day file the site has published, because an id fixed here
-// would age out of the files; a day link uses a fixed past date, as the card tests above do.
+// Map links as anyone asks for them (decision 129). Since step 3 no edge function stands in
+// front of the map page, so a listed preview crawler and a person both get the page the preview
+// handler on the Fly machine wrote, through CloudFront's behaviour for `/index.html` that keys
+// on the link's query. A change to a distribution can still be propagating when `cdk deploy`
+// returns, so one wait precedes the assertions, which are then as strict as ever. The wait asks
+// as a crawler: until the change reaches an edge, a crawler there still gets the edge function's
+// small page, which has no `<salish-sea>` element. A sighting is found at run time, in the newest
+// day file the site has published, because an id fixed here would age out of the files; a day
+// link uses a fixed past date, as the card tests below do.
 const MAP_LINK_WAIT_MS = 3 * 60_000;
 const DAY_LINK = '/?d=2026-07-26';
 
 const titleOf = (html: string) => /<title>([^<]*)<\/title>/.exec(html)?.[1];
 const ogTitleOf = (html: string) => /<meta property="og:title" content="([^"]*)">/.exec(html)?.[1];
 
-test.describe('a map link, asked for as a person would', () => {
+test.describe('a map link, asked for as anyone would', () => {
   let genericTitle: string | undefined;
   let sightingLink: string | undefined;
   let sightingTitle: string | undefined;
@@ -109,7 +54,7 @@ test.describe('a map link, asked for as a person would', () => {
         try {
           // Ready means the map page itself with the sighting's own title: an error page has
           // a title too, or none, and neither says the change has reached this edge.
-          const response = await api.get(sightingLink, { timeout: PROBE_TIMEOUT_MS });
+          const response = await api.get(sightingLink, { headers: BOT_UA, timeout: PROBE_TIMEOUT_MS });
           const html = await response.text();
           sightingTitle = titleOf(html);
           if (response.ok() && html.includes('<salish-sea') && sightingTitle !== undefined && sightingTitle !== genericTitle) return;
@@ -117,7 +62,7 @@ test.describe('a map link, asked for as a person would', () => {
           console.warn(`map link probe ${attempt} failed: ${String(err)}`);
         }
         if (Date.now() - started > MAP_LINK_WAIT_MS) {
-          console.warn(`map link still has the generic title after ${attempt} probes; asserting anyway`);
+          console.warn(`map link still not the full page with its title, asked as a crawler, after ${attempt} probes; asserting anyway`);
           return;
         }
         await new Promise(resolve => setTimeout(resolve, READY_INTERVAL_MS));
@@ -127,17 +72,19 @@ test.describe('a map link, asked for as a person would', () => {
     }
   });
 
-  test('a sighting link has that sighting\'s title, and is kept out of search engines', async ({ request }) => {
-    expect(sightingLink, 'the newest days of the read-path build hold no sighting').toBeDefined();
-    const response = await request.get(sightingLink!, { headers: HUMAN_UA });
-    expect(response.status()).toBe(200);
-    const body = await response.text();
-    expect(body).toContain('<salish-sea>');
-    expect(titleOf(body)).toBeDefined();
-    expect(titleOf(body)).not.toBe(genericTitle);
-    expect(ogTitleOf(body)).toBe(titleOf(body));
-    expect(body).toContain('<meta name="robots" content="noindex">');
-  });
+  for (const [who, headers] of [['a person', HUMAN_UA], ['a crawler', BOT_UA]] as const) {
+    test(`a sighting link gives ${who} the map page with that sighting's title, kept out of search engines`, async ({ request }) => {
+      expect(sightingLink, 'the newest days of the read-path build hold no sighting').toBeDefined();
+      const response = await request.get(sightingLink!, { headers });
+      expect(response.status()).toBe(200);
+      const body = await response.text();
+      expect(body).toContain('<salish-sea>');
+      expect(titleOf(body)).toBeDefined();
+      expect(titleOf(body)).not.toBe(genericTitle);
+      expect(ogTitleOf(body)).toBe(titleOf(body));
+      expect(body).toContain('<meta name="robots" content="noindex">');
+    });
+  }
 
   test('a day link has that day\'s title, and may be indexed', async ({ request }) => {
     const response = await request.get(DAY_LINK, { headers: HUMAN_UA });
@@ -157,6 +104,15 @@ test.describe('a map link, asked for as a person would', () => {
     expect(titleOf(body)).toContain('Salish Sea');
     expect(body).not.toContain('noindex');
   });
+
+  // A person and a crawler get the same page, with the <salish-sea> root element.
+  for (const [who, headers] of [['a person', HUMAN_UA], ['a crawler', BOT_UA]] as const) {
+    test(`the plain map gives ${who} the map page`, async ({ request }) => {
+      const response = await request.get('/', { headers });
+      expect(response.status()).toBe(200);
+      expect(await response.text()).toContain('<salish-sea>');
+    });
+  }
 
   test('a view alone does not change the title', async ({ request }) => {
     const response = await request.get('/?x=-13693765&y=6197420&z=11', { headers: HUMAN_UA });
@@ -247,18 +203,6 @@ test('card images serve bytes, not OG HTML, to the crawler that reads og:image',
   expect(response.headers()['content-type']).toBe('image/jpeg');
   // Above Facebook's 200x200 floor in every sense — a real rendered map.
   expect((await response.body()).byteLength).toBeGreaterThan(20_000);
-});
-
-test('regular browser UA on homepage receives SPA', async ({ request }) => {
-  const response = await request.get('/', {
-    headers: { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36' },
-  });
-
-  expect(response.status()).toBe(200);
-  const body = await response.text();
-  // Regular browsers get the real SPA shell (with the <salish-sea> root element),
-  // not the synthesized, empty-body bot preview page.
-  expect(body).toContain('<salish-sea>');
 });
 
 test('bot UA on an individual page receives profile OG meta tags with the canonical og:url', async ({ request }) => {
@@ -399,7 +343,7 @@ test('a crawler on a haul-out page receives site-specific OG tags', async ({ req
   const response = await request.get(CANONICAL_SHILSHOLE, { headers: BOT_UA });
   expect(response.status()).toBe(200);
   const body = await response.text();
-  // The prerendered page's own tags (salish-xv35.16), not ones the edge synthesizes.
+  // The prerendered page's own tags (salish-xv35.16).
   expect(body).toContain('<meta property="og:title" content="Shilshole Bay Area haul-out">');
   expect(body).toContain(`content="https://salishsea.io${CANONICAL_SHILSHOLE}"`);
   expect(body).toContain('<meta property="og:image" content="https://salishsea.io/social-card.jpg">');
