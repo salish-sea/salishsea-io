@@ -441,16 +441,34 @@ export function seaLegFor(grid: WaterGrid): LegOf {
         const limit = hops * JOIN_LIMIT_M, search = hops * JOIN_SEARCH_M;
         const found = seaDistance(grid, from, to, {limitM: search});
         if (found.kind !== 'routed' || found.distanceM > limit) return null;
-        const leg = drawnRoute(grid, found.path, from, to, limit, search);
+        const leg = drawnRoute(grid, found, from, to, limit, search);
         return forward ? leg : leg.reverse();
     };
 }
 
-/** A found route, off the shore where there is room, smoothed, rounded to 5 decimals, with repeated points dropped. */
-function drawnRoute(grid: WaterGrid, found: readonly LonLat[], from: LonLat, to: LonLat, limit = JOIN_LIMIT_M, search = JOIN_SEARCH_M): LonLat[] {
-    let route = found;
+/**
+ * How much longer than the plain route the route off the shore may be and still be drawn
+ * (salish-upua): five cells (about 460 m in the basemap's mask), or a tenth of the plain route
+ * if that is more. Keeping a cell off the shore adds a few cells' length at most; a route much
+ * longer than that goes another way,
+ * because the margin closed a narrow pass, and would draw the animals going round an island
+ * they went through, as on 2026-11-29, when orcas took Mosquito Pass and the line went round
+ * Henry Island, 16.4 km against 10.1. Of the 289 legs of 2026-08-03 to 2026-12-01 with a route
+ * off the shore, half add 100 m or less and nine in ten under 540 m; the rule draws 9 of them
+ * along the plain route instead, 4 of those through Mosquito Pass.
+ */
+const MARGIN_EXTRA_CELLS = 5, MARGIN_EXTRA_SHARE = 0.1;
+const marginWorthIt = (grid: WaterGrid, plainM: number, marginM: number) =>
+    marginM - plainM <= Math.max(MARGIN_EXTRA_CELLS * grid.spec.cell[1] * METRES_PER_DEGREE_LAT, plainM * MARGIN_EXTRA_SHARE);
+
+/**
+ * A found route, off the shore where there is room and it is not much longer
+ * (`marginWorthIt`), smoothed, rounded to 5 decimals, with repeated points dropped.
+ */
+function drawnRoute(grid: WaterGrid, found: Extract<SeaDistance, {kind: 'routed'}>, from: LonLat, to: LonLat, limit = JOIN_LIMIT_M, search = JOIN_SEARCH_M): LonLat[] {
+    let route = found.path;
     const margin = seaDistance(erodedByOneCell(grid), from, to, {limitM: search});
-    if (margin.kind === 'routed' && margin.distanceM <= limit && hopsClear(grid, margin.path, from, to)) route = margin.path;
+    if (margin.kind === 'routed' && margin.distanceM <= limit && marginWorthIt(grid, found.distanceM, margin.distanceM) && hopsClear(grid, margin.path, from, to)) route = margin.path;
     const smooth = smoothRoute(grid, route).map(([lon, lat]): LonLat => [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5]);
     return smooth.filter((p, i) => i === 0 || p[0] !== smooth[i - 1]![0] || p[1] !== smooth[i - 1]![1]);
 }
@@ -538,10 +556,10 @@ export function seaTieFor(grid: WaterGrid): TieOf {
             if (best && straightM >= best.lengthM) break;
             const found = seaDistance(grid, sighting, point, {limitM: JOIN_SEARCH_M});
             if ((found.kind !== 'straight' && found.kind !== 'routed') || found.distanceM > JOIN_LIMIT_M) continue;
-            // The route as a leg is drawn (smooth, off the shore); where that is refused (it goes inside the
-            // range, or is much longer than the plain route, as it is where the margin off the shore closes
-            // a narrow way), the plain route by sea, which is in water by construction.
-            const drawn = found.kind === 'straight' ? [round5(sighting), point] : drawnRoute(grid, found.path, sighting, point);
+            // The route as a leg is drawn (smooth, off the shore where that costs little); where that is
+            // refused (it goes inside the range, or smoothing made it much longer than the plain route),
+            // the plain route by sea, which is in water by construction.
+            const drawn = found.kind === 'straight' ? [round5(sighting), point] : drawnRoute(grid, found, sighting, point);
             drawn[0] = round5(sighting);
             drawn[drawn.length - 1] = point;
             let route = drawn, lengthM = lengthOf(drawn);
