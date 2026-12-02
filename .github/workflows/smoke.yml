@@ -45,9 +45,10 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Room for og-previews.spec.ts to wait out Lambda@Edge replication (up to
-      # five minutes, bd salish-eia) on top of the specs themselves.
+      # five minutes, bd salish-eia) and then a change to the distribution (up to
+      # three, decision 129) on top of the specs themselves.
       - name: Run smoke test
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: pnpm exec playwright test
         env:
           # Public production URL, a literal: reading it from the `production`

@@ -72,6 +72,99 @@ test.beforeAll(async ({ playwright }) => {
   }
 });
 
+// Map links as people open them (decision 129, step 2). These ask with an ordinary browser
+// user agent, so the edge function stays out of it and what answers is the preview handler on
+// the Fly machine, through CloudFront's behaviour for `/index.html` that keys on the link's
+// query. A change to a distribution can still be propagating when `cdk deploy` returns, so,
+// as above, one wait precedes the assertions, which are then as strict as ever. A sighting is
+// found at run time, in the newest day file the site has published, because an id fixed here
+// would age out of the files; a day link uses a fixed past date, as the card tests above do.
+const MAP_LINK_WAIT_MS = 3 * 60_000;
+const DAY_LINK = '/?d=2026-07-26';
+
+const titleOf = (html: string) => /<title>([^<]*)<\/title>/.exec(html)?.[1];
+const ogTitleOf = (html: string) => /<meta property="og:title" content="([^"]*)">/.exec(html)?.[1];
+
+test.describe('a map link, asked for as a person would', () => {
+  let genericTitle: string | undefined;
+  let sightingLink: string | undefined;
+  let sightingTitle: string | undefined;
+
+  test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(MAP_LINK_WAIT_MS + 120_000);
+    const api = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL, extraHTTPHeaders: HUMAN_UA });
+    try {
+      genericTitle = titleOf(await (await api.get('/')).text());
+      // The newest day with a sighting: the manifest says how far the build has covered.
+      const manifest = await (await api.get('/read-path/manifest.json')).json() as { covered_through: string };
+      for (let back = 0; back < 14 && !sightingLink; back++) {
+        const day = new Date(Date.parse(`${manifest.covered_through}T12:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10);
+        const response = await api.get(`/read-path/days/${day}.json`);
+        const sightings = response.ok() ? await response.json() as { id: string }[] : [];
+        if (Array.isArray(sightings) && sightings.length > 0) sightingLink = `/?o=${encodeURIComponent(sightings[0].id)}`;
+      }
+      if (!sightingLink) return;
+      const started = Date.now();
+      for (let attempt = 1; ; attempt++) {
+        try {
+          // Ready means the map page itself with the sighting's own title: an error page has
+          // a title too, or none, and neither says the change has reached this edge.
+          const response = await api.get(sightingLink, { timeout: PROBE_TIMEOUT_MS });
+          const html = await response.text();
+          sightingTitle = titleOf(html);
+          if (response.ok() && html.includes('<salish-sea') && sightingTitle !== undefined && sightingTitle !== genericTitle) return;
+        } catch (err) {
+          console.warn(`map link probe ${attempt} failed: ${String(err)}`);
+        }
+        if (Date.now() - started > MAP_LINK_WAIT_MS) {
+          console.warn(`map link still has the generic title after ${attempt} probes; asserting anyway`);
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, READY_INTERVAL_MS));
+      }
+    } finally {
+      await api.dispose();
+    }
+  });
+
+  test('a sighting link has that sighting\'s title, and is kept out of search engines', async ({ request }) => {
+    expect(sightingLink, 'the newest days of the read-path build hold no sighting').toBeDefined();
+    const response = await request.get(sightingLink!, { headers: HUMAN_UA });
+    expect(response.status()).toBe(200);
+    const body = await response.text();
+    expect(body).toContain('<salish-sea>');
+    expect(titleOf(body)).toBeDefined();
+    expect(titleOf(body)).not.toBe(genericTitle);
+    expect(ogTitleOf(body)).toBe(titleOf(body));
+    expect(body).toContain('<meta name="robots" content="noindex">');
+  });
+
+  test('a day link has that day\'s title, and may be indexed', async ({ request }) => {
+    const response = await request.get(DAY_LINK, { headers: HUMAN_UA });
+    expect(response.status()).toBe(200);
+    const body = await response.text();
+    expect(body).toContain('<salish-sea>');
+    expect(titleOf(body)).toContain('July 26, 2026');
+    expect(ogTitleOf(body)).toBe(titleOf(body));
+    expect(body).not.toContain('noindex');
+  });
+
+  test('the plain map keeps the generic title and may be indexed', async ({ request }) => {
+    const response = await request.get('/', { headers: HUMAN_UA });
+    expect(response.status()).toBe(200);
+    const body = await response.text();
+    expect(titleOf(body)).toBe(genericTitle);
+    expect(titleOf(body)).toContain('Salish Sea');
+    expect(body).not.toContain('noindex');
+  });
+
+  test('a view alone does not change the title', async ({ request }) => {
+    const response = await request.get('/?x=-13693765&y=6197420&z=11', { headers: HUMAN_UA });
+    expect(response.status()).toBe(200);
+    expect(titleOf(await response.text())).toBe(genericTitle);
+  });
+});
+
 test('bot UA on homepage receives OG meta tags', async ({ request }) => {
   const response = await request.get('/', {
     headers: { 'User-Agent': 'facebookexternalhit/1.1' },

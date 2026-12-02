@@ -390,6 +390,46 @@ export class InfraStack extends cdk.Stack {
       },
     });
 
+    // What the site's pages are answered with: the Fly app, the security headers, compression,
+    // and the viewer-request edge function that answers the listed preview crawlers (decision
+    // 129 detaches it in a later step). The default behavior and the map page's behavior below
+    // both start from this, and differ only in their cache policy, so they cannot drift apart.
+    const sitePages = {
+      origin: flyOrigin,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      responseHeadersPolicy: securityHeaders,
+      compress: true,
+      edgeLambdas: [
+        {
+          functionVersion: ogFunction.currentVersion,
+          eventType: cloudfront.LambdaEdgeEventType.VIEWER_REQUEST,
+        },
+      ],
+    } satisfies cloudfront.BehaviorOptions;
+
+    // The map page's cache policy (decision 129, step 2). Everything is as in the managed
+    // CachingOptimized policy the default behavior uses (minimum TTL 1 second, default 24
+    // hours, maximum 365 days, Brotli and gzip in the key, no headers or cookies; values from
+    // https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html)
+    // except that the five query strings a map link can carry are in the key, and so reach
+    // the origin: `o` (a sighting) and `d` (a day) make the preview handler's page differ, and
+    // `x`, `y` and `z` are the view the card is framed on. No other query string is forwarded.
+    // The origin answers `Cache-Control: no-cache`; with a minimum TTL above zero CloudFront
+    // keeps the page for that minimum, one second, and then asks the origin again with the
+    // ETag it holds (https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Expiration.html).
+    const mapPageCachePolicy = new cloudfront.CachePolicy(this, 'MapPageCachePolicy', {
+      cachePolicyName: 'salishsea-map-page',
+      comment: 'The map page: CachingOptimized, keyed also on the map link\'s o, d, x, y and z (decision 129)',
+      minTtl: cdk.Duration.seconds(1),
+      defaultTtl: cdk.Duration.days(1),
+      maxTtl: cdk.Duration.days(365),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.allowList('o', 'd', 'x', 'y', 'z'),
+      cookieBehavior: cloudfront.CacheCookieBehavior.none(),
+      headerBehavior: cloudfront.CacheHeaderBehavior.none(),
+      enableAcceptEncodingGzip: true,
+      enableAcceptEncodingBrotli: true,
+    });
+
     // CloudFront Distribution — reconstructed to match production config
     new cloudfront.Distribution(this, 'SalishSeaDist', {
       logBucket,
@@ -403,19 +443,10 @@ export class InfraStack extends cdk.Stack {
         `arn:aws:acm:us-east-1:${ACCOUNT_ID}:certificate/8cfdef8d-648b-42ba-a525-045f7b1a7762`,
       ),
       defaultBehavior: {
-        origin: flyOrigin,
-        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        responseHeadersPolicy: securityHeaders,
-        compress: true,
+        ...sitePages,
         cachePolicy: cloudfront.CachePolicy.fromCachePolicyId(
           this, 'CachePolicy', '658327ea-f89d-4fab-a63d-7e88639e58f6',
         ),
-        edgeLambdas: [
-          {
-            functionVersion: ogFunction.currentVersion,
-            eventType: cloudfront.LambdaEdgeEventType.VIEWER_REQUEST,
-          },
-        ],
       },
       additionalBehaviors: {
         // The Darwin Core archive (/dwca/*) has no behavior of its own since
@@ -506,6 +537,16 @@ export class InfraStack extends cdk.Stack {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         },
+        // The map page (decision 129, step 2). CloudFront applies the default root object
+        // before it matches a behavior, so this pattern answers `/`, `/?o=...` and
+        // `/index.html?...` alike (measured on the dev distribution, 2026-12-01); a pattern
+        // of `/` matches nothing. It is the default behavior's twin (`sitePages`) with a
+        // cache policy that keys on the map link's query, so the preview handler on the Fly
+        // machine sees `o` and `d`. Listed last so that no existing behavior or origin moves.
+        '/index.html': {
+          ...sitePages,
+          cachePolicy: mapPageCachePolicy,
+        },
       },
     });
 
@@ -518,8 +559,10 @@ export class InfraStack extends cdk.Stack {
     // Read-only by construction. /api/* is GET and HEAD only, with no cookies forwarded,
     // so /api/me answers "nobody" and nothing can be written; the API would refuse a
     // write from this origin anyway (DEFAULT_ORIGINS in api/server.ts). No edge function,
-    // so no preview cards, and no profile pages: Fly prerenders them around its own
-    // build's hashed assets, which this bucket doesn't have.
+    // so no preview cards, and no behavior for `/index.html` either: production's (decision
+    // 129, step 2) exists to reach the preview handler on the Fly machine, and this app
+    // comes from a bucket, which has no handler. No profile pages: Fly prerenders them
+    // around its own build's hashed assets, which this bucket doesn't have.
     const devSiteBucket = new s3.Bucket(this, 'DevSiteBucket', {
       bucketName: DEV_SITE_BUCKET_NAME,
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
