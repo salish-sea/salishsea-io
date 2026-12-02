@@ -89,7 +89,7 @@ const TAXON_WORDS: [RegExp, string][] = [
     [/\bsea\s+otters?\b/gi, 'SSA:0000918'],
     [/\briver\s+otters?\b/gi, 'SSA:0000906'],
 ];
-// "Orcas" with a capital is Orcas Island when a word for a place follows it ("Orcas Island",
+// "Orcas" or "ORCAS" is Orcas Island when a word for a place follows it ("Orcas Island",
 // "Orcas Is.", "Orcas Village", "the Orcas ferry") or a placing word comes before it ("off
 // Orcas", "near Orcas"). "A group of orcas" is the animals: "of" is not a placing word here.
 const ORCAS_PLACE_AFTER = /^\s+(?:Island|Is\b|Isl\b|Village|Landing|ferry|terminal|side|shore)/i;
@@ -122,8 +122,9 @@ export function groupTokens(text: string): Group[] {
     for (const m of text.matchAll(BIGGS)) out.push({start: m.index!, end: m.index! + m[0].length, text: "Bigg's", kind: 'population'});
     for (const m of text.matchAll(SOUTHERN_RESIDENT)) out.push({start: m.index!, end: m.index! + m[0].length, text: 'Southern Resident', kind: 'population'});
     for (const [re, entity] of TAXON_WORDS) for (const m of text.matchAll(re)) {
-        if (CAPITALS_ONLY.test(m[0]) && m[0] !== m[0].toUpperCase().replace(/S$/, 's')) continue;
-        if (m[0] === 'Orcas' && orcasIsland(text, m.index!)) continue;
+        // an abbreviation's letters in capitals, its plural "s" in either case: "KWs", "KWS", not "kws"
+        if (CAPITALS_ONLY.test(m[0]) && m[0].replace(/s$/i, '') !== m[0].replace(/s$/i, '').toUpperCase()) continue;
+        if (/^O(?:rcas|RCAS)$/.test(m[0]) && orcasIsland(text, m.index!)) continue;
         out.push({start: m.index!, end: m.index! + m[0].length, text: entity, kind: 'taxon'});
     }
     return out.sort((x, y) => x.start - y.start);

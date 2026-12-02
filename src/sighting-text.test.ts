@@ -749,6 +749,8 @@ describe('reading the species a text names', () => {
         ['humpback near Orcas, heading west', ['SSA:0000901']],
         ['Orcas heading north past Orcas Island', ['SSA:0000900']],
         ['a group of Orcas off the island', ['SSA:0000900']],
+        ['Humpbacks off ORCAS ISLAND', ['SSA:0000901']],
+        ['KWS heading south, HBS milling', ['SSA:0000900', 'SSA:0000901']],
         ['Orca Updates are posted here', []],
         ['kw and hb in lower case are other words', []],
         ['Gray skies, nothing seen', []],
