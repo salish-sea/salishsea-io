@@ -44,6 +44,7 @@ const {FakeMap, maps} = vi.hoisted(() => {
     }
     addControl() {}
     addImage() {}
+    setMissingStyleImageResolver() {}
     getLayer() { return {}; }
     setLayoutProperty() {}
     setFeatureState() {}
