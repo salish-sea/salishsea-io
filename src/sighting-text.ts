@@ -39,7 +39,10 @@
  * and "stalled" or "milling" there means milling. Its behaviour tags and the part of a
  * spread group its position is come from src/behaviour.ts (decision 116). How the animals
  * were known (heard on a hydrophone, seen, or both), the hydrophones the text names and whether
- * it gives a position of its own are read by src/heard.ts (decision 128).
+ * it gives a position of its own are read by src/heard.ts (decision 128). The species words it
+ * uses ("humpbacks", "KWs", "Baleen whale") are found as pods and populations are, so the same
+ * negation and hedges reach them, and go in `taxa` as register entities, not among the claims
+ * (decision 121, amended 2026-12-02).
  *
  * Measured against the hand-read gold set (scripts/read-path/fixtures/gold/, decision
  * 102), whose hard strata and the first half of its random strata it was developed
@@ -59,15 +62,24 @@ export type Presence = 'present' | 'absent';
  * ("J pod") or a `population` ("Bigg's", "Southern Resident"). A pod's and a population's
  * names are the register's labels for them, the words a bout's tags use.
  */
-export type ClaimKind = NameKind;
+export type ClaimKind = Exclude<NameKind, 'taxon'>;
 /**
  * One name the text gives: whether it says the animal or group was there, and how sure the
  * reporter was. For a pod or a population `code` holds its name, as a bout's tag has it.
  */
 export type Claim = {code: string, presence: Presence, certainty: Certainty, kind: ClaimKind};
+/** A species or wider taxon the text says was there, by its register entity ("SSA:0000901"), with how sure the reporter was. */
+export type TaxonClaim = {taxon: string, certainty: Certainty};
 
 export type Reading = {
+    /** The animals and groups the text names (codes, pods and populations); species are in `taxa`. */
     claims: Claim[];
+    /**
+     * The species and wider taxa the text names by their common words ("humpbacks", "KWs",
+     * "baleen whale"), in text order, those it negates left out. Not inferred from a code, a pod
+     * or a population: "J pod" alone gives no killer whale here.
+     */
+    taxa: TaxonClaim[];
     /** A compass direction ("north" … "northwest"), "milling", "unknown", or null. */
     direction: string | null;
     /** What the text says the animals were doing, in the reporters' words (decision 116). */
@@ -256,7 +268,7 @@ export function readText(text: string): Reading {
     }
     // Every name present: those not dropped.
     const names: Name[] = all.filter(n => !dropped.has(n));
-    const kindOf = new Map<string, ClaimKind>();
+    const kindOf = new Map<string, NameKind>();
     for (const n of names) if (!kindOf.has(n.text)) kindOf.set(n.text, n.kind);
     const present = [...kindOf.keys()];
 
@@ -294,14 +306,17 @@ export function readText(text: string): Reading {
         const have = certainty.get(n.text);
         if (have === undefined || rank[mention[i]!] > rank[have]) certainty.set(n.text, mention[i]!);
     });
+    const taxa: TaxonClaim[] = present.filter(name => kindOf.get(name) === 'taxon')
+        .map(taxon => ({taxon, certainty: certainty.get(taxon) ?? 'certain'}));
     const claims: Claim[] = [
-        ...present.map(code => ({code, presence: 'present' as const, certainty: certainty.get(code) ?? 'certain', kind: kindOf.get(code)!})),
+        ...present.filter(name => kindOf.get(name) !== 'taxon')
+            .map(code => ({code, presence: 'present' as const, certainty: certainty.get(code) ?? 'certain', kind: kindOf.get(code) as ClaimKind})),
         ...[...absent].map(code => ({code, presence: 'absent' as const, certainty: 'certain' as const, kind: 'code' as const})),
     ];
 
     const direction = readDirection(text);
     return {
-        claims, direction, behaviour: readBehaviour(text, marks), groupPart: readGroupPart(text),
+        claims, taxa, direction, behaviour: readBehaviour(text, marks), groupPart: readGroupPart(text),
         knownBy: readKnownBy(text, direction), hydrophones: hydrophonesNamed(text), ownPosition: givesOwnPosition(text, direction),
     };
 }

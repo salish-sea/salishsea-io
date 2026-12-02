@@ -725,3 +725,72 @@ describe('the hydrophones\' positions', () => {
         for (const h of hydrophoneNames.hydrophones.filter(h => isOrcasoundHydrophone(h.slug))) expect(hydrophonePosition(h.slug), h.slug).toBeDefined();
     });
 });
+
+describe('reading the species a text names', () => {
+    // Maplify's own species field is the measure here: the gold set has no label of its own for
+    // species. A Maplify name stands for one entity only when data/maplify-names.json pairs it with
+    // one ("Unspecified" stands for nine), and a killer whale's ecotype or community ("Southern
+    // Resident Killer Whale") counts as killer whale. The pairs' scientific names are Maplify's and
+    // not to be trusted ("Humpback" comes with Orcinus orca), so the name decides.
+    const pairs: {name: string, entity_id: string}[] =
+        JSON.parse(readFileSync(new URL('../data/maplify-names.json', import.meta.url), 'utf8')).pairs;
+    const species = (p: {name: string, entity_id: string}) => /orca|killer|resident|bigg|transient/i.test(p.name) ? 'SSA:0000900' : p.entity_id;
+    const field = new Map<string, Set<string>>();
+    for (const p of pairs) field.set(p.name, (field.get(p.name) ?? new Set()).add(species(p)));
+    const fieldSpecies = (name: string | null) => { const s = name === null ? undefined : field.get(name); return s?.size === 1 ? [...s][0]! : null; };
+
+    /**
+     * The rows whose text names a species besides the one Maplify's field gives, each read by hand.
+     * Right: 23 (killer whales attacking a gray whale, both there), 229 ("an unknown baleen", the
+     * wider group of the gray whale Maplify names) and 285 (Southern Residents and humpbacks, both
+     * heard). Wrong: 122 ("Reported as humpback but presumably is the gray whale", a correction the
+     * reader does not follow) and 228 ("sounds like an orca squeak", a comparison).
+     */
+    const BESIDES_THE_FIELD_TODAY = [23, 122, 228, 229, 285];
+
+    test('which gold rows name a species besides Maplify\'s, and how many agree with it', () => {
+        const besides: number[] = [];
+        let agree = 0;
+        for (const row of [...loadGold(), ...loadHeard()]) {
+            const want = fieldSpecies(row.maplify_name);
+            const got = readText(reportText(row.comment)).taxa.map(t => t.taxon);
+            if (want === null || got.length === 0) continue;
+            if (got.some(t => t !== want)) besides.push(row.row);
+            else agree++;
+        }
+        expect(besides.sort((a, b) => a - b)).toEqual(BESIDES_THE_FIELD_TODAY);
+        expect(agree).toBe(66); // not row 81, whose only "Orcas" is Orcas Island
+    });
+
+    // From Peter's marks on the Facebook demo's sends of 2026-11-29 (salish-i1a.3.20), and the words that must not count.
+    test.each([
+        ['Two humpbacks off Point No Point', ['SSA:0000901']],
+        ['Baleen whale northbound towards Alki Point', ['SSA:0000935']],
+        ['KWs heading south past Kingston', ['SSA:0000900']],
+        ['a single male orca located off Point Caution', ['SSA:0000900']],
+        ['ORCAS - Saratoga Passage', ['SSA:0000900']],
+        ['Whale Type: Humpback Whale', ['SSA:0000901']],
+        ['As I watched HB blows', ['SSA:0000901']],
+        ['Gray southbound off Hat Island', ['SSA:0000905']],
+        ['killer whales and a gray whale', ['SSA:0000900', 'SSA:0000905']],
+        ['Orca Network relayed a report', []],
+        ['Humpbacks off Orcas Island', ['SSA:0000901']],
+        ['humpback near Orcas, heading west', ['SSA:0000901']],
+        ['Orcas heading north past Orcas Island', ['SSA:0000900']],
+        ['a group of Orcas off the island', ['SSA:0000900']],
+        ['Humpbacks off ORCAS ISLAND', ['SSA:0000901']],
+        ['KWS heading south, HBS milling', ['SSA:0000900', 'SSA:0000901']],
+        ['Orca Updates are posted here', []],
+        ['kw and hb in lower case are other words', []],
+        ['Gray skies, nothing seen', []],
+        ['definitely not orca', []],
+        ['whales spread over 4 nm', []],
+    ] as const)('%j', (text, taxa) => {
+        expect(readText(text).taxa.map(t => t.taxon)).toEqual(taxa);
+    });
+
+    test('a hedge reaches a species as it reaches a pod', () => {
+        expect(readText('Two presumably humpbacks on the Lime Kiln camera').taxa).toEqual([{taxon: 'SSA:0000901', certainty: 'probable'}]);
+        expect(readText('humpback? too far to tell').taxa).toEqual([{taxon: 'SSA:0000901', certainty: 'possible'}]);
+    });
+});

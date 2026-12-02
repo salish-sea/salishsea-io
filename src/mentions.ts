@@ -12,8 +12,8 @@ export const LIST_DETERMINER = String.raw`(?:the|any of the|any|either)`;
 /** Where a sentence ends: a semicolon, "!", or a full stop before a capital or the end of the text (not an ellipsis, "i.e.", "e.g." or an abbreviation such as "Pt."). */
 export const SENTENCE_END = String.raw`[;!]|(?<!\.|\b[ie]\.[eg]|\b(?:Pt|Mt|St|Ft|Is|Mr|Dr|No|approx|ca|vs))\.(?!\.)(?=\s+[A-Z]|\s*$)`;
 
-/** What kind of name a mention is: a catalogue code, a pod or a population. */
-export type NameKind = 'code' | 'pod' | 'population';
+/** What kind of name a mention is: a catalogue code, a pod, a population or a species (`taxon`). */
+export type NameKind = 'code' | 'pod' | 'population' | 'taxon';
 
 // A letter in capitals may stand apart from its number ("T 65", "CRC-56"); one in lower case
 // only touching it ("t46s", "crc22"), or "crc " before one, so a word ending in t or l
@@ -61,13 +61,51 @@ export const POD_JOIN = /^\s*(?:(?:[,\/&+]|and|or)\s*)+$/i;
 const BIGGS = /\b(?:biggs|bigg['’]s|transients?)\b/gi;
 const SOUTHERN_RESIDENT = /\b(?:srkws?|southern residents?)\b/gi;
 
+// The words for a species or a wider taxon that reporters use, each with the register's
+// entity for it (github.com/salish-sea/animals, data/names.tsv). An entity id and not a label,
+// because two entities can share a label: "Steller sea lion" is the species and its genus.
+// Words alone that name no one taxon ("whale", "seal", "sea lion", "porpoise", "dolphin")
+// are not here. "Orca" before the name of an organisation is that organisation ("Orca
+// Network"), and "KW" and "HB" count only in capitals; "grays" only as a plural, since "Gray" is
+// also a name and a colour, unless a word of travel or behaviour follows it.
+const TAXON_WORDS: [RegExp, string][] = [
+    [/\b(?:killer whales?|orcas?(?!\s+(?:Network|Behavior|Behaviour|Conservancy|Sound|Spirit|Watch|Hello|Month|Day|Action|Recovery|Research|Survey|Updates?)\b)|KWs?)\b/gi, 'SSA:0000900'],
+    [/\b(?:humpback(?:\s+whale)?s?|humpies|HBs?)\b/gi, 'SSA:0000901'],
+    // a lone "Gray" is the whale before a word of travel or behaviour: "Gray southbound", "Gray milling"
+    [/\b(?:gr[ae]y\s+whales?|gr[ae]ys|gr[ae]y(?=\s+(?:north|south|east|west)\w*|\s+(?:[NSEW]B|milling|feeding|foraging|travel+ing|heading|headed|going|moving|surfacing|breaching|blowing|spouting|diving)\b))\b/gi, 'SSA:0000905'],
+    [/\bminke(?:\s+whale)?s?\b/gi, 'SSA:0000915'],
+    [/\b(?:fin\s+whales?|finbacks?)\b/gi, 'SSA:0000916'],
+    [/\bblue\s+whales?\b/gi, 'SSA:0000919'],
+    // "an unknown baleen going under water"; not "baleen plates"
+    [/\bbaleen(?:\s+whales?|s)?\b(?!\s+(?:plates?|feeding|filter))/gi, 'SSA:0000935'],
+    [/\bharbou?r\s+porpoises?\b/gi, 'SSA:0000912'],
+    [/\bdall['’]?s?\s+porpoises?\b/gi, 'SSA:0000913'],
+    [/\b(?:(?:pacific\s+)?white[- ]sided\s+dolphins?|PWSDs?)\b/gi, 'SSA:0000914'],
+    [/\brisso['’]?s\s+dolphins?\b/gi, 'SSA:0000926'],
+    [/\bstell?er['’]?s?\s+sea\s+lions?\b/gi, 'SSA:0000902'],
+    [/\bcalifornia\s+sea\s+lions?\b/gi, 'SSA:0000903'],
+    [/\bharbou?r\s+seals?\b/gi, 'SSA:0000904'],
+    [/\belephant\s+seals?\b/gi, 'SSA:0000917'],
+    [/\bsea\s+otters?\b/gi, 'SSA:0000918'],
+    [/\briver\s+otters?\b/gi, 'SSA:0000906'],
+];
+// "Orcas" or "ORCAS" is Orcas Island when a word for a place follows it ("Orcas Island",
+// "Orcas Is.", "Orcas Village", "the Orcas ferry") or a placing word comes before it ("off
+// Orcas", "near Orcas"). "A group of orcas" is the animals: "of" is not a placing word here.
+const ORCAS_PLACE_AFTER = /^\s+(?:Island|Is\b|Isl\b|Village|Landing|ferry|terminal|side|shore)/i;
+const ORCAS_PLACE_BEFORE = /\b(?:off|near|at|from|past|around|by|toward|towards|on|between|to)\s+$/i;
+const orcasIsland = (text: string, at: number) =>
+    ORCAS_PLACE_AFTER.test(text.slice(at + 5)) || ORCAS_PLACE_BEFORE.test(text.slice(Math.max(0, at - 20), at));
+// "KW", "HB" and "PWSD" are abbreviations, so they count only in capitals.
+const CAPITALS_ONLY = /^(?:KWs?|HBs?|PWSDs?)$/i;
+
 /**
  * One place the text names a pod or a population. The letters of one "J, K and L pods" share
  * a `group` and a hedge scope that starts where the match does; a "Js" is `plural`.
  */
 export type Group = {start: number, end: number, text: string, kind: NameKind, group?: number, plural?: boolean, scopeStart?: number, scopeEnd?: number};
 
-/** Where the text names a pod or a population, in the register's words (decision 121). */
+/** Where the text names a pod or a population, in the register's words (decision 121), or a species, by its register entity. */
 export function groupTokens(text: string): Group[] {
     const out: Group[] = [];
     for (const m of text.matchAll(POD_PLURAL)) out.push({start: m.index!, end: m.index! + m[0].length, text: `${m[1]} pod`, kind: 'pod', plural: true});
@@ -83,6 +121,12 @@ export function groupTokens(text: string): Group[] {
     }
     for (const m of text.matchAll(BIGGS)) out.push({start: m.index!, end: m.index! + m[0].length, text: "Bigg's", kind: 'population'});
     for (const m of text.matchAll(SOUTHERN_RESIDENT)) out.push({start: m.index!, end: m.index! + m[0].length, text: 'Southern Resident', kind: 'population'});
+    for (const [re, entity] of TAXON_WORDS) for (const m of text.matchAll(re)) {
+        // an abbreviation's letters in capitals, its plural "s" in either case: "KWs", "KWS", not "kws"
+        if (CAPITALS_ONLY.test(m[0]) && m[0].replace(/s$/i, '') !== m[0].replace(/s$/i, '').toUpperCase()) continue;
+        if (/^O(?:rcas|RCAS)$/.test(m[0]) && orcasIsland(text, m.index!)) continue;
+        out.push({start: m.index!, end: m.index! + m[0].length, text: entity, kind: 'taxon'});
+    }
     return out.sort((x, y) => x.start - y.start);
 }
 
