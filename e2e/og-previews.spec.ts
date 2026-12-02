@@ -107,9 +107,12 @@ test.describe('a map link, asked for as a person would', () => {
       const started = Date.now();
       for (let attempt = 1; ; attempt++) {
         try {
-          const html = await (await api.get(sightingLink, { timeout: PROBE_TIMEOUT_MS })).text();
+          // Ready means the map page itself with the sighting's own title: an error page has
+          // a title too, or none, and neither says the change has reached this edge.
+          const response = await api.get(sightingLink, { timeout: PROBE_TIMEOUT_MS });
+          const html = await response.text();
           sightingTitle = titleOf(html);
-          if (sightingTitle !== genericTitle) return;
+          if (response.ok() && html.includes('<salish-sea') && sightingTitle !== undefined && sightingTitle !== genericTitle) return;
         } catch (err) {
           console.warn(`map link probe ${attempt} failed: ${String(err)}`);
         }
