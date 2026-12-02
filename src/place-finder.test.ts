@@ -91,7 +91,9 @@ const TODAY = {
         '32: Anacortes terminal',
         '37: Holmes Harbor',
         '39: Edmonds',
+        '53: Andrews Bay hydrophone',
         '70: Kopachuck',
+        '79: Andrews Bay',
         '79: Lime Kiln',
         '81: Orcas Island',
         '81: Deer Harbor',
@@ -117,8 +119,6 @@ const TODAY = {
     ],
     unknown: [
         '4: Blakely Rocks',
-        '53: Andrews Bay hydrophone',
-        '79: Andrews Bay',
         '81: Jones Island',
         '83: North Beach',
         '117: Purdy Spit',
@@ -183,12 +183,12 @@ describe('finding places in sighting text', () => {
  * ("Young humpback", "Current direction").
  */
 const STAFF_TODAY = {
-    placed: 1784,
+    placed: 1794,
     farOver20Km: 106,
     byKind: [
         {kind: 'water', reports: 563, medianKm: 0.4, within1: 0.58, within5: 0.87},
         {kind: 'island', reports: 393, medianKm: 1.3, within1: 0.41, within5: 0.9},
-        {kind: 'point', reports: 351, medianKm: 2, within1: 0.24, within5: 0.81},
+        {kind: 'point', reports: 347, medianKm: 2, within1: 0.24, within5: 0.81},
         {kind: 'community', reports: 120, medianKm: 2.1, within1: 0.23, within5: 0.82},
         {kind: 'town', reports: 112, medianKm: 4, within1: 0.09, within5: 0.65},
         {kind: 'park', reports: 77, medianKm: 1.9, within1: 0.3, within5: 0.83},
@@ -197,6 +197,7 @@ const STAFF_TODAY = {
         {kind: 'ferry_terminal', reports: 32, medianKm: 1.3, within1: 0.44, within5: 0.91},
         {kind: 'nature_reserve', reports: 28, medianKm: 2.6, within1: 0.04, within5: 0.82},
         {kind: 'ferry route', reports: 17, medianKm: 3.8, within1: 0.06, within5: 0.65},
+        {kind: 'bay', reports: 14, medianKm: 2.6, within1: 0.21, within5: 1},
     ],
 };
 
@@ -212,7 +213,7 @@ const STAFF_TODAY = {
 const MARGINS_TODAY = [
     {kind: 'water', chosenOn: 354, marginKm: 6.5, testedOn: 209, within: 0.89, within2_5: 0.72, over20: 16},
     {kind: 'island', chosenOn: 244, marginKm: 4.5, testedOn: 138, within: 0.92, within2_5: 0.81, over20: 1},
-    {kind: 'point', chosenOn: 226, marginKm: 12, testedOn: 125, within: 0.92, within2_5: 0.62, over20: 9},
+    {kind: 'point', chosenOn: 224, marginKm: 12, testedOn: 123, within: 0.92, within2_5: 0.63, over20: 9},
     {kind: 'community', chosenOn: 79, marginKm: 6.5, testedOn: 41, within: 0.83, within2_5: 0.56, over20: 1},
     {kind: 'town', chosenOn: 70, marginKm: 8.5, testedOn: 42, within: 0.93, within2_5: 0.38, over20: 0},
     {kind: 'park', chosenOn: 51, marginKm: 7.5, testedOn: 26, within: 0.92, within2_5: 0.65, over20: 0},
@@ -221,6 +222,7 @@ const MARGINS_TODAY = [
     {kind: 'ferry_terminal', chosenOn: 21, marginKm: 6.5, testedOn: 11, within: 1, within2_5: 0.82, over20: 0},
     {kind: 'nature_reserve', chosenOn: 21, marginKm: 10.5, testedOn: 7, within: 1, within2_5: 0.71, over20: 0},
     {kind: 'ferry route', chosenOn: 11, marginKm: 10, testedOn: 6, within: 0.83, within2_5: 0.33, over20: 1},
+    {kind: 'bay', chosenOn: 11, marginKm: 4, testedOn: 3, within: 1, within2_5: 0.67, over20: 0},
 ];
 
 describe('placing Orca Network reports', () => {

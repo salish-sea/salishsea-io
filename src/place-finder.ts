@@ -20,8 +20,11 @@ export type FinderPlace = Place & {
     shortNames?: string[],
 };
 
-/** A place abbreviation a person has confirmed (data/abbreviations.tsv). */
-export type Abbreviation = {abbreviation: string, place: string, terminal: boolean};
+/**
+ * An abbreviation a person has confirmed (data/abbreviations.tsv): one for a place, or a word
+ * that places what follows it, as "near" does ("IVO", in the vicinity of).
+ */
+export type Abbreviation = {abbreviation: string, place: string, terminal: boolean} | {abbreviation: string, placing: true};
 
 /** A ferry route reporters name by one of its terminals (data/ferry-routes.tsv). */
 export type FerryRoute = {name: string, route: string, terminals: string[]};
@@ -149,12 +152,28 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     return names.size === 1 ? byName.get(words(near[0]!.name))?.[0] ?? near[0]! : null;
   };
 
+  // The confirmed placing words ("IVO"): one in capitals as written, one with lower case in any case.
+  const placingWords = abbreviations.filter((a) => 'placing' in a).map((a) => ({
+    size: a.abbreviation.split(/\s+/).length,
+    word: new RegExp(`^${escape(a.abbreviation).replace(/\s+/g, '[ \\t]+')}$`, /\p{Ll}/u.test(a.abbreviation) ? 'iu' : 'u'),
+    before: new RegExp(`(?:^|[^\\p{L}])${escape(a.abbreviation)}[ \\t]+(?:the[ \\t]+)?$`, /\p{Ll}/u.test(a.abbreviation) ? 'iu' : 'u'),
+  }));
+  const placingWord = (w: string) => placingWords.some((p) => p.word.test(w));
+  // How many of a name's first words are a placing word or phrase ("IVO", "vicinity of"), or 0.
+  const placingAt = (name: readonly string[]) => placingWords.find((p) => p.word.test(name.slice(0, p.size).join(' ')))?.size ?? 0;
+  // Within this distance, a town or city named right after a place is the town that place is in.
+  const LOCALITY_KM = 15;
+
   return (text: string): Found[] => {
-    const placed = (i: number) => /\p{Lu}/u.test(text[i] ?? '') && PLACING.test(text.slice(Math.max(0, i - 40), i));
+    const placed = (i: number) => {
+      if (!/\p{Lu}/u.test(text[i] ?? '')) return false;
+      const before = text.slice(Math.max(0, i - 40), i);
+      return PLACING.test(before) || placingWords.some((p) => p.before.test(before));
+    };
     // Whether a listed name at this point of the text counts: a community's only where placed,
     // and so is a park's short form ("from Stamm").
     // "Narrows" is The Narrows only standing alone: "Tacoma Narrows" and "Washington Narrows" are names of their own.
-    const named = (i: number) => { const w = /(\p{Lu}[\p{L}'’]*)[ \t]+$/u.exec(text.slice(Math.max(0, i - 30), i))?.[1]; return !!w && !LEADING.has(w.toLowerCase()) && !MORE_PLACING.has(w.toLowerCase()); };
+    const named = (i: number) => { const w = /(\p{Lu}[\p{L}'’]*)[ \t]+$/u.exec(text.slice(Math.max(0, i - 30), i))?.[1]; return !!w && !LEADING.has(w.toLowerCase()) && !MORE_PLACING.has(w.toLowerCase()) && !placingWord(w); };
     const counts = (key: string, i: number) => (!(community(key) || shortKeys.has(key)) || placed(i)) && !(theKeys.has(key) && named(i));
     const hay = ` ${words(text)} `;
     const found: (Found & {key: string})[] = [];
@@ -211,7 +230,9 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     }
     // A confirmed abbreviation, in capitals as written: "PNP" for Point No Point.
     // A code in capitals must be written so ("LPZ"); one with lower case is a phrase, in any case ("the hook").
-    for (const { abbreviation, place, terminal } of abbreviations) {
+    for (const a of abbreviations) {
+      if ('placing' in a) continue;
+      const { abbreviation, place, terminal } = a;
       const where = byName.get(words(place));
       // A terminal's code means the terminal, not the town or island of its name.
       // An entry is one name, so a later plain "Orcas Island" adds its span to the terminal's entry
@@ -269,7 +290,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       }
       // A capitalised word before an unknown name is often the start of a sentence: "Off Richmond Beach".
       let dropped = 0;
-      while (name.length > 2 && LEADING.has(name[0]!.toLowerCase())) { name.shift(); dropped++; }
+      for (;;) {
+        const n = LEADING.has(name[0]!.toLowerCase()) ? 1 : placingAt(name);
+        if (!n || name.length - n < 2) break;
+        name.splice(0, n); dropped += n;
+      }
       const written = name.join(' ');
       const key = words(written);
       const at: [number, number] = [runAt[dropped]!, m.index + m[0].length];
@@ -309,6 +334,17 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       }
       else found.push({ key, ...known(where[0]!, where, spans) });
     }
+    // A town or city named right after a place within it says where that place is, and is not a
+    // second place: "Constellation Park West Seattle" is the park, not Seattle as well. Only a
+    // comma or a compass word may come between, and only a mention so placed is dropped.
+    for (let i = found.length - 1; i >= 0; i--) {
+      const town = found[i]!;
+      if (!town.kind || !LOCALITIES.has(town.kind) || town.lon === undefined || town.lat === undefined) continue;
+      const within = found.filter((f) => f !== town && !f.unknown && f.kind && !LOCALITIES.has(f.kind) && f.lon !== undefined && f.lat !== undefined
+        && roughKm({lon: f.lon, lat: f.lat}, {lon: town.lon!, lat: town.lat!}) <= LOCALITY_KM);
+      town.spans = town.spans.filter(([a]) => !within.some((f) => f.spans.some(([, e]) => e <= a && LOCALITY_GAP.test(text.slice(e, a)))));
+      if (!town.spans.length) found.splice(i, 1);
+    }
     // In the order the text first mentions them, each with its mentions in text order.
     for (const f of found) f.spans.sort((a, b) => a[0] - b[0]);
     return found.sort((a, b) => a.spans[0]![0] - b.spans[0]![0]).map(({ key: _, ...rest }) => rest);
@@ -347,6 +383,11 @@ const starts = (str: string, ws: string[]) => { let o = 0; return ws.map((w) => 
 const PLACING = /(?:^|[^\p{L}])(?:off|near|at|from|past|by|of|around|rounding|between|to|toward|towards|outside|passing|passed|abeam|in|into|across|between[ \t]+\S+(?:[ \t]+\S+){0,2}[ \t]+and)[ \t]+(?:the[ \t]+)?$/iu;
 const DIRECTION_WORDS = new Set(['north', 'south', 'east', 'west', 'upper', 'lower', 'old', 'new']);
 const TOWNS = new Set(['town', 'village', 'hamlet']);
+// The kinds of place that a place named before them can lie within, and what may come between:
+// "Alki Point, Seattle", "Constellation Park West Seattle". The word for the place's kind may
+// come first, where the place was found by a short form: "Constellation" in "Constellation Park".
+const LOCALITIES = new Set(['city', 'town', 'village', 'hamlet', 'community']);
+const LOCALITY_GAP = new RegExp(`^(?:[ \\t]+(?:${KINDS}))?[ \\t]*,?[ \\t]*(?:(?:north|south|east|west|n|s|e|w)[ \\t]+)?$`, 'iu');
 // Placing words that may start a sentence before a name, beyond LEADING's: "Into Narrows".
 const MORE_PLACING = new Set(['into', 'abeam', 'rounding', 'passed', 'across', 'towards', 'toward']);
 const ISLAND_TOWN_KM = 10;

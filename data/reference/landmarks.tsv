@@ -10,6 +10,7 @@ Anacortes	town	osm			10	Anacortes
 Anderson Island	ferry_terminal	osm			19	Anderson Island
 Anderson Island	island	osm			19	Anderson Island
 Anderson Point	point	gazetteers	-122.53346	47.43899	1	Anderson Point
+Andrews Bay	bay	gnis	-123.1635773	48.5485816	14	Andrews Bay
 Apple Cove Point	point	gazetteers	-122.48319	47.81565	2	Apple Cove Point
 April Point	point	gazetteers	-125.23694	50.06417	1	April Point
 Arbutus Point	point	gazetteers	-123.58833	48.82083	1	Arbutus Point
@@ -135,6 +136,7 @@ Freeland	village	osm			3	Freeland
 Freeland Park	park	parks			5	Freeland Park
 Friday Harbor	ferry_terminal	osm			13	Friday Harbor
 Friday Harbor	village	osm			10	Friday Harbor
+Frost Island	island	gnis	-122.846012	48.5389907	0	Frost Island
 Gabriola	town	osm			2	Gabriola
 Gabriola Island	island	osm			1	Gabriola Island
 Gabriola Island Ferry Terminal	ferry_terminal	osm			1	Gabriola Island
@@ -447,3 +449,4 @@ Windy Point	point	gazetteers	-122.96626	47.16898	2	Windy Point
 Wing Point	point	gazetteers	-122.49097	47.62038	2	Wing Point
 Yeomalt Point	point	gazetteers	-122.48985	47.63315	2	Yeomalt Point
 Zelatched Point	point	gazetteers	-122.82405	47.71093	1	Zelatched Point
+Zuanich Park	park	parks			0	Zuanich Point Park
