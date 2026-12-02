@@ -332,6 +332,8 @@ const MILLING = /\b(milling|stalled|directional changes|multi ?-?directional|shu
 const TRAVEL_WORD = /^(?:heading|headed|traveling|travelling|moving|going|swimming|trending|continuing|tracking|turning|now|then|turned|direction)$/i;
 const UNKNOWN = /direction (?:unknown|unconfirmed|not given)|no direction/i;
 const CHANGE = /\b(now|then|turned|flipped|changed direction|committed to)\b/gi;
+// A heading the text says continues: "still SB", "still heading south", "still going north".
+const STILL = /\bstill\s+(?:(?:heading|headed|traveling|travelling|moving|going|trending|tracking)\s+)?$/i;
 
 // "south and east bound": one direction from two words.
 const COMPOUND = /\b(north|south)\s+and\s+(east|west)\s*-?\s*bound\b/gi;
@@ -349,12 +351,21 @@ function mentions(text: string): {at: number, dir: string}[] {
         const dir = FULL[key];
         if (!dir) continue;
         if (/\bfacing\s*$/i.test(before)) continue;                              // facing west
+        // where the observer looks is not where the animals head: "looking due east from PNP".
+        // "Pointed" and "aimed" are the animals' heading in Orca Network's reports ("pointed south").
+        // A "-bound" word or NB, SB, EB, WB is always the animals': "watching northbound orcas".
+        if (!/bound$|^[NSEW]B$/i.test(word) && /\b(?:looking|look|looked|looks|gazing|scanning|viewing|watching)\s+(?:due\s+|to\s+the\s+|towards?\s+(?:the\s+)?)?$/i.test(before)) continue;
         if (/^\s+of\b/i.test(after)) continue;                                   // north of Alki, W of mid
         if (/^\s+(side|end|shore)\b/i.test(after)) continue;                     // west side of channel
         if (/^\s+to\s+(north|south|east|west|N|S|E|W)\b/.test(after)) continue;  // north to south
         if (/^\s*-\s*(north|south|east|west)\b/i.test(after)) continue;          // north-south spread
         if (/\bto\s*$/i.test(before) && /\b(north|south|east|west|N|S|E|W)\s+to\s*$/.test(before)) continue;
-        if (/^\s+[A-Z][a-z]/.test(after) && /^(north|south|east|west)$/i.test(word)) continue; // West Point, North Beach
+        // Ocean Wise's form field "Traveling: North-West" is a heading, whatever word follows it ("From: Land")
+        const formField = /\btravell?ing:\s*$/i.test(before);
+        if (!formField && /^\s+[A-Z][a-z]/.test(after) && /^(north|south|east|west)$/i.test(word)) continue; // West Point, North Beach
+        // "[northwest Hat Island]": a part of a place, unless a word of travel comes before ("heading northwest Several miles")
+        if (!formField && /^\s+[A-Z][a-z]/.test(after) && /^(?:north|south)[- ]?(?:east|west)$/i.test(word)
+            && !/\b(?:heading|headed|traveling|travelling|moving|going|swimming|trending|continuing|tracking|turning|turned|pointed|aimed)\s+(?:due\s+)?$/i.test(before)) continue;
         // Steve East, Katie West, Off East Sooke Park: a name, unless the word before says it travels (Heading South)
         const capitalBefore = /\b([A-Z][a-z]+)\s+$/.exec(before);
         if (/^(North|South|East|West)$/.test(word) && capitalBefore && !TRAVEL_WORD.test(capitalBefore[1]!)) continue;
@@ -369,6 +380,11 @@ export function readDirection(text: string): string | null {
     const all = mentions(text).sort((a, b) => a.at - b.at);
     let cueEnd = -1;
     for (const c of text.matchAll(CHANGE)) cueEnd = c.index! + c[0].length;
+    // "still SB but have moved west": a heading the text says goes on is the heading, and a
+    // direction after it is where the group moved, unless a change cue comes after it. The
+    // last such heading is the latest ("09:00 still SB. 10:00 still heading north.").
+    const still = all.filter(m => STILL.test(text.slice(0, m.at))).at(-1);
+    if (still && cueEnd < still.at) return still.dir;
     if (cueEnd >= 0) {
         const afterCue = all.find(m => m.at >= cueEnd);
         if (afterCue) return afterCue.dir;
