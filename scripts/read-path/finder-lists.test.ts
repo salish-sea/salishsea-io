@@ -11,7 +11,10 @@ describe('the place finder\'s lists', () => {
     test('the small communities: GNIS rows reporters use, without a compass-word name', () => {
         const communities = finderCommunities(rows);
         expect(['Richmond Beach', 'West Seattle'].every(n => communities.some(r => r.name === n))).toBe(true);
-        expect(communities.every(r => r.community)).toBe(true);
+        expect(communities.filter(r => r.kind === 'community').every(r => r.community)).toBe(true);
+        // An island or a bay from GNIS is read anywhere, as the lists' own are.
+        expect(communities.filter(r => ['Frost Island', 'Andrews Bay'].includes(r.name)).map(r => [r.name, !!r.community]))
+            .toEqual([['Andrews Bay', false], ['Frost Island', false]]);
         expect(communities.filter(r => ['South Beach', 'West Beach', 'Waldron', 'Birchwood'].includes(r.name))).toEqual([]);
     });
 
@@ -27,11 +30,12 @@ describe('the place finder\'s lists', () => {
         expect(parks.find(p => p.name === 'Stamm Overlook Park')!.shortNames).toEqual(['Stamm', 'Stamm Overlook']);
     });
 
-    test('confirmed abbreviations: only places, and a terminal code is marked so', () => {
+    test('confirmed abbreviations: places and placing words, and a terminal code is marked so', () => {
         const confirmed = parseAbbreviations(data('data/abbreviations.tsv'));
         expect(confirmed).toContainEqual({abbreviation: 'PNP', place: 'Point No Point', terminal: false});
         expect(confirmed.some(a => a.abbreviation === 'HB')).toBe(false);
-        expect(confirmed.find(a => a.abbreviation === 'FAU')?.terminal).toBe(true);
+        expect(confirmed.find(a => a.abbreviation === 'FAU')).toMatchObject({terminal: true});
+        expect(confirmed).toContainEqual({abbreviation: 'IVO', placing: true});
     });
 
     test('the ferry routes reporters name by a terminal', () => {

@@ -73,6 +73,11 @@ describe('placeFinder', () => {
         // Not placed: shown as a name we don't know, as before the list had it.
         expect(found('Richmond Beach, 12:20, two orcas')).toEqual(['Richmond Beach?']);
         expect(found('Bean Hollow pebble beach in California')).toEqual([]);
+        // A confirmed placing word places as "near" does: "IVO", in the vicinity of, in capitals as written.
+        const ivo = placeFinder([community('Eglon')], [{abbreviation: 'IVO', placing: true}]);
+        expect(ivo('southbound IVO Eglon').map(p => p.name)).toEqual(['Eglon']);
+        expect(ivo('southbound ivo Eglon')).toEqual([]);
+        expect(ivo('southbound IVO Nowhere Point').map(p => p.name + (p.unknown ? '?' : ''))).toEqual(['Nowhere Point?']);
     });
 
     test('a shore park is found by its name, what reporters call it, or a short form after a placing word', () => {
@@ -93,6 +98,16 @@ describe('placeFinder', () => {
         // In lower case a short form is too often an ordinary word or a name: not found.
         expect(found('Watching from the seawall, first time in washington, from stamm')).toEqual([]);
         expect(found('Location Constellation Park West Seattle')).toEqual(['Charles Richey Senior Viewpoint']);
+        // A city named right after a place within it only says where that place is.
+        const withCity = placeFinder([point, ...parks, at(-122.33, 47.61, 11)('Seattle', 'city'), at(-122.63, 48.75, 11)('Bellingham', 'city')]);
+        const inCity = (t: string) => withCity(t).map(p => p.name);
+        expect(inCity('Location Constellation Park West Seattle')).toEqual(['Charles Richey Senior Viewpoint']);
+        expect(inCity('off Alki Point, Seattle')).toEqual(['Alki Point']);
+        expect(inCity('10:50 from Constellation Park West Seattle')).toEqual(['Charles Richey Senior Viewpoint']);
+        // but not a city far from it, nor one named as a place of its own, nor its other mentions
+        expect(inCity('Stamm Overlook Park, Bellingham')).toEqual(['Stamm Overlook Park', 'Bellingham']);
+        expect(inCity('between Alki Point and Seattle')).toEqual(['Alki Point', 'Seattle']);
+        expect(inCity('Alki Point West Seattle; later off downtown Seattle')).toEqual(['Alki Point', 'Seattle']);
         expect(found('the stamm family')).toEqual([]);
         expect(found('within the alki beach park area, a marine park')).toEqual([]);
         expect(found('from Stamm Hall, report harassment of Marine Mammals')).toEqual([]);
