@@ -50,6 +50,21 @@ describe('waterRegions', () => {
         expect(regions.borders('No Such Water', -122.98, 48.1, 0.5)).toBe(false);
     });
 
+    test('the region a listed water is, under its own name, a qualified one or a longer one', () => {
+        const named = waterRegions({features: [
+            {properties: {name: 'Tacoma Narrows', base: 'Tacoma Narrows'}, geometry: {type: 'Polygon', coordinates: [square(-122.6, 47.2, -122.5, 47.35)]}},
+            {properties: {name: 'Mud Bay (Lopez Sound)', base: 'Mud Bay'}, geometry: {type: 'Polygon', coordinates: [square(-122.9, 48.4, -122.8, 48.5)]}},
+            {properties: {name: 'Puget Sound', base: 'Puget Sound'}, geometry: {type: 'Polygon', coordinates: [square(-122.6, 47.5, -122.3, 48)]}},
+        ]});
+        expect(named.regionOf('Puget Sound', -122.4, 47.7)).toBe('Puget Sound');
+        expect(named.regionOf('The Narrows', -122.54, 47.29)).toBe('Tacoma Narrows');
+        expect(named.regionOf('Mud Bay', -122.85, 48.45)).toBe('Mud Bay (Lopez Sound)');
+        // a cove inside a larger water of another name is not that water
+        expect(named.regionOf('Appletree Cove', -122.5, 47.8)).toBeNull();
+        // nor is a namesake whose point lies in no region of its name
+        expect(named.regionOf('Mud Bay', -122.4, 47.7)).toBeNull();
+    });
+
     test('a region that spans many grid cells is found from each', () => {
         const wide = waterRegions({features: [
             {properties: {name: 'Strait of Georgia'}, geometry: {type: 'Polygon', coordinates: [square(-125, 49, -123, 50)]}}]});
