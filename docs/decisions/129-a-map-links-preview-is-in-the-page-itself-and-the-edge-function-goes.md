@@ -1,6 +1,6 @@
 # 129 — A map link's preview is in the page itself, for everyone, and the edge function goes
 
-**Status:** accepted; not yet built · **Decided:** 2026-12-01, by Peter · **Work:** bd `salish-2ljo` · **Amends:** [002](002-static-spa-edge-architecture.md) (Lambda@Edge for what crawlers see), [020](020-map-preview-cards.md) (who names a card's URL), [026](026-branded-fallback-preview-image.md) (who serves the brand card's tags on the map page) · **Relates:** [061](061-ingest-and-derivation-move-into-the-build.md) (the Fly app serves the site), [057](057-profile-pages-are-prerendered.md) (profile pages carry their own tags)
+**Status:** accepted; steps 1 to 3 built (step 3 detaches the edge function), step 4 to come · **Decided:** 2026-12-01, by Peter · **Work:** bd `salish-2ljo` · **Amends:** [002](002-static-spa-edge-architecture.md) (Lambda@Edge for what crawlers see), [020](020-map-preview-cards.md) (who names a card's URL), [026](026-branded-fallback-preview-image.md) (who serves the brand card's tags on the map page) · **Relates:** [061](061-ingest-and-derivation-move-into-the-build.md) (the Fly app serves the site), [057](057-profile-pages-are-prerendered.md) (profile pages carry their own tags)
 
 ## Context
 

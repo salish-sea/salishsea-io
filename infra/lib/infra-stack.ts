@@ -124,9 +124,11 @@ export class InfraStack extends cdk.Stack {
       removalPolicy: cdk.RemovalPolicy.DESTROY,
     });
 
-    // Lambda@Edge function — automatically provisioned in us-east-1 regardless of stack region
+    // Lambda@Edge function — automatically provisioned in us-east-1 regardless of stack region.
+    // Attached to no behavior since decision 129's step 3. It stays defined until step 4, a day
+    // or more later, so that CloudFront can remove its replicas before anything is deleted.
     assertEdgeHandlerBuilt(fs.existsSync(path.join(__dirname, 'edge-handler', 'index.js')));
-    const ogFunction = new cloudfront.experimental.EdgeFunction(this, 'OgMetaFunction', {
+    new cloudfront.experimental.EdgeFunction(this, 'OgMetaFunction', {
       runtime: lambda.Runtime.NODEJS_24_X,
       handler: 'index.handler',
       // Ship only the runtime .js — a test-file edit must not republish the
@@ -390,21 +392,16 @@ export class InfraStack extends cdk.Stack {
       },
     });
 
-    // What the site's pages are answered with: the Fly app, the security headers, compression,
-    // and the viewer-request edge function that answers the listed preview crawlers (decision
-    // 129 detaches it in a later step). The default behavior and the map page's behavior below
-    // both start from this, and differ only in their cache policy, so they cannot drift apart.
+    // What the site's pages are answered with: the Fly app, the security headers and
+    // compression. No edge function: since decision 129's step 3 a crawler gets the same page
+    // as a person, with a map link's tags written in by the preview handler on the Fly machine.
+    // The default behavior and the map page's behavior below both start from this, and differ
+    // only in their cache policy, so they cannot drift apart.
     const sitePages = {
       origin: flyOrigin,
       viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
       responseHeadersPolicy: securityHeaders,
       compress: true,
-      edgeLambdas: [
-        {
-          functionVersion: ogFunction.currentVersion,
-          eventType: cloudfront.LambdaEdgeEventType.VIEWER_REQUEST,
-        },
-      ],
     } satisfies cloudfront.BehaviorOptions;
 
     // The map page's cache policy (decision 129, step 2). Everything is as in the managed

@@ -159,16 +159,12 @@ describe('InfraStack', () => {
     template.resourceCountIs('AWS::CloudFront::Distribution', 2);
   });
 
-  it('attaches Lambda@Edge on VIEWER_REQUEST to the default behavior', () => {
-    template.hasResourceProperties('AWS::CloudFront::Distribution', {
-      DistributionConfig: {
-        DefaultCacheBehavior: {
-          LambdaFunctionAssociations: [
-            { EventType: 'viewer-request' },
-          ],
-        },
-      },
-    });
+  // Decision 129, step 3: a crawler gets the page a person gets, so no behavior runs code at the edge.
+  it('attaches no edge function to any behavior', () => {
+    const config = distConfig();
+    for (const behavior of [config.DefaultCacheBehavior, ...(config.CacheBehaviors ?? [])]) {
+      expect(behavior.LambdaFunctionAssociations).toBeUndefined();
+    }
   });
 
   // salish-xv35.16: salishsea.io reads the Fly app; only the nightly archive stays on S3.
@@ -332,12 +328,6 @@ describe('InfraStack', () => {
       expect(twin.Compress).toBe(true);
       expect(twin.ViewerProtocolPolicy).toBe('redirect-to-https');
       expect(JSON.stringify(twin.ResponseHeadersPolicyId)).toContain('SecurityHeaders');
-    });
-
-    it('keeps the edge function attached, so listed crawlers are still answered at the edge', () => {
-      expect(mapPage().LambdaFunctionAssociations).toEqual(distConfig().DefaultCacheBehavior.LambdaFunctionAssociations);
-      expect(mapPage().LambdaFunctionAssociations).toHaveLength(1);
-      expect(mapPage().LambdaFunctionAssociations[0].EventType).toBe('viewer-request');
     });
 
     it('keys its cache on o, d, x, y and z and on nothing else but the encoding', () => {
