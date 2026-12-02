@@ -1,6 +1,6 @@
 # 120 — Curators review a day's reports from every source, and a point read from Facebook waits for them
 
-**Status:** accepted · **Decided:** 2026-11-16, by Peter · **Work:** bd `salish-i1a.3.17` · **Builds on:** [014](014-trust-and-curation-model.md) (claims have a status, curators assert it), [054](054-certainty-is-the-asserters-status-is-ours.md) (status is ours), [062](062-segment-edits-are-claims-about-sightings.md) (segment edits are claims), [117](117-sightings-from-a-facebook-group-arrive-when-a-signed-in-person-sends-the-days-post.md) (sightings from a Facebook group)
+**Status:** accepted · **Amended by:** [130](130-the-demo-grows-into-the-place-orca-networks-staff-record-sightings.md) (the review becomes the staff's working tool, replacing their spreadsheet; several people at once, live; used first by Peter and Claude) · **Decided:** 2026-11-16, by Peter · **Work:** bd `salish-i1a.3.17` · **Builds on:** [014](014-trust-and-curation-model.md) (claims have a status, curators assert it), [054](054-certainty-is-the-asserters-status-is-ours.md) (status is ours), [062](062-segment-edits-are-claims-about-sightings.md) (segment edits are claims), [117](117-sightings-from-a-facebook-group-arrive-when-a-signed-in-person-sends-the-days-post.md) (sightings from a Facebook group)
 
 ## Context
 
