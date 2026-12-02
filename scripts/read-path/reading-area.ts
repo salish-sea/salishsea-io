@@ -106,23 +106,45 @@ function rasterize(grid: WaterGrid, w: Window, g: Geometry, out: Uint8Array): vo
 }
 
 /**
- * The smaller islands joined to an island: those whose outlines share a cell of the grid with it,
- * which the basemap's outlines do where an isthmus joins two named islands (Maury to Vashon, at
- * Portage) and where an islet touches an island. A reading of the larger island covers them, since
- * reporters name it for both ("Vashon" for Maury), while a reading of the smaller one is itself.
+ * The smaller islands that may be joined to an island: those whose boxes overlap its box. Which of
+ * them are joined (share a cell of the grid with it) is decided once the window is known, since the
+ * window must take them in whole.
  */
-function joinedIslands(grid: WaterGrid, w: Window, shape: Shape, outlines: OutlineList, seeds: Uint8Array): OutlineList['features'] {
+function joinCandidates(shape: Shape, outlines: OutlineList): OutlineList['features'] {
     const own = roughArea(shape.geometry);
     const [sw, ss, se, sn] = bboxOf(shape.geometry);
-    const scratch = new Uint8Array(seeds.length);
     return outlines.features.filter(f => {
         if (f.properties.kind !== 'island' || f.properties.name === shape.name || f.geometry === shape.geometry) return false;
         const [w2, s2, e2, n2] = bboxOf(f.geometry);
-        if (w2 > se || e2 < sw || s2 > sn || n2 < ss || roughArea(f.geometry) >= own) return false;
-        scratch.fill(0);
-        rasterize(grid, w, f.geometry, scratch);
-        return scratch.some((v, i) => v === 1 && seeds[i] === 1);
+        return !(w2 > se || e2 < sw || s2 > sn || n2 < ss) && roughArea(f.geometry) < own;
     });
+}
+
+/**
+ * The squared distance from each place on a line to the nearest of the line's sources, where
+ * `f[p]` is the squared cost already at p and a step costs `step` metres: Felzenszwalb and
+ * Huttenlocher's lower envelope of parabolas, exact, in time proportional to the line's length.
+ */
+function envelope(f: Float64Array, step: number, out: Float64Array, v: Int32Array, z: Float64Array): void {
+    const n = f.length, w2 = step * step;
+    let k = 0;
+    v[0] = 0; z[0] = -Infinity; z[1] = Infinity;
+    for (let q = 1; q < n; q++) {
+        // z[0] is minus infinity, so the parabola at q always starts somewhere after the first
+        let x: number;
+        for (;;) {
+            const p = v[k]!;
+            x = ((f[q]! + w2 * q * q) - (f[p]! + w2 * p * p)) / (2 * w2 * (q - p));
+            if (x <= z[k]!) k--; else break;
+        }
+        k++; v[k] = q; z[k] = x; z[k + 1] = Infinity;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+        while (z[k + 1]! < q) k++;
+        const p = v[k]!;
+        out[q] = w2 * (q - p) * (q - p) + f[p]!;
+    }
 }
 
 /**
@@ -135,52 +157,55 @@ export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, sha
     const marginKm = MARGIN_KM[place.kind];
     if (marginKm === undefined || !grid.contains(place.lon, place.lat)) return null;
     const shape = shapeOf(place);
-    const [w, s, e, n] = shape ? bboxOf(shape.geometry) : [place.lon, place.lat, place.lon, place.lat];
-    // the window: the shape's box widened by the margin and a cell, cut to the grid
-    const dLat = (marginKm + 0.2) / 111.2, dLon = dLat / Math.cos((s + n) / 2 * Math.PI / 180);
-    const col0 = Math.max(0, Math.floor(grid.colAt(w - dLon))), col1 = Math.min(grid.width - 1, Math.ceil(grid.colAt(e + dLon)));
-    const row0 = Math.max(0, Math.floor(grid.rowAt(n + dLat))), row1 = Math.min(grid.height - 1, Math.ceil(grid.rowAt(s - dLat)));
+    const candidates = shape && place.kind === 'island' && outlines ? joinCandidates(shape, outlines) : [];
+    const boxes = shape ? [shape.geometry, ...candidates.map(f => f.geometry)].map(bboxOf) : [[place.lon, place.lat, place.lon, place.lat]];
+    const [w, s, e, n] = boxes.reduce((a, b) => [Math.min(a[0]!, b[0]!), Math.min(a[1]!, b[1]!), Math.max(a[2]!, b[2]!), Math.max(a[3]!, b[3]!)]);
+    // the window: the box of the shape and the islands that may join it, widened by the margin and a cell, cut to the grid
+    const dLat = (marginKm + 0.2) / 111.2, dLon = dLat / Math.cos((s! + n!) / 2 * Math.PI / 180);
+    const col0 = Math.max(0, Math.floor(grid.colAt(w! - dLon))), col1 = Math.min(grid.width - 1, Math.ceil(grid.colAt(e! + dLon)));
+    const row0 = Math.max(0, Math.floor(grid.rowAt(n! + dLat))), row1 = Math.min(grid.height - 1, Math.ceil(grid.rowAt(s! - dLat)));
     const win: Window = {col0, row0, width: col1 - col0 + 1, height: row1 - row0 + 1};
     const seeds = new Uint8Array(win.width * win.height);
-    let joined: string[] = [];
+    const joined: string[] = [];
     if (shape) {
         rasterize(grid, win, shape.geometry, seeds);
-        if (place.kind === 'island' && outlines) {
-            const others = joinedIslands(grid, win, shape, outlines, seeds);
-            for (const f of others) rasterize(grid, win, f.geometry, seeds);
-            joined = others.map(f => f.properties.name);
+        // A reading of an island covers the smaller islands joined to it, those whose outlines share a
+        // cell with it: the basemap's outlines join Maury to Vashon at Portage, and an islet that
+        // touches an island. Reporters name the larger for both ("Vashon" for Maury); a reading of
+        // the smaller is itself.
+        const own = seeds.slice(), scratch = new Uint8Array(seeds.length);
+        for (const f of candidates) {
+            scratch.fill(0);
+            rasterize(grid, win, f.geometry, scratch);
+            if (!scratch.some((v, i) => v === 1 && own[i] === 1)) continue;
+            for (let i = 0; i < seeds.length; i++) seeds[i]! |= scratch[i]!;
+            joined.push(f.properties.name);
         }
     } else {
         seeds[(Math.floor(grid.rowAt(place.lat)) - row0) * win.width + Math.floor(grid.colAt(place.lon)) - col0] = 1;
     }
 
-    // Distance from the seeds, in metres, by two passes over the window (a chamfer distance with
-    // the cell's own width, height and diagonal: within a few per cent of the straight line).
+    // The distance from the nearest seed, in metres, exact between cell centres: down each column,
+    // then along each row (Felzenszwalb and Huttenlocher's distance transform, done in squares).
     const [mx, my] = grid.metresPerCell(row0 + (win.height >> 1));
-    const md = Math.hypot(mx, my);
-    const d = new Float32Array(seeds.length).map((_, i) => seeds[i] ? 0 : Infinity);
     const at = (c: number, r: number) => r * win.width + c;
-    for (let r = 0; r < win.height; r++) for (let c = 0; c < win.width; c++) {
-        let v = d[at(c, r)]!;
-        if (c > 0) v = Math.min(v, d[at(c - 1, r)]! + mx);
-        if (r > 0) {
-            v = Math.min(v, d[at(c, r - 1)]! + my);
-            if (c > 0) v = Math.min(v, d[at(c - 1, r - 1)]! + md);
-            if (c < win.width - 1) v = Math.min(v, d[at(c + 1, r - 1)]! + md);
-        }
-        d[at(c, r)] = v;
+    const FAR = 1e20; // finite, so the envelope's arithmetic never meets Infinity minus Infinity
+    const d = new Float64Array(seeds.length).map((_, i) => seeds[i] ? 0 : FAR);
+    const longest = Math.max(win.width, win.height);
+    const line = new Float64Array(longest), res = new Float64Array(longest), v = new Int32Array(longest), z = new Float64Array(longest + 1);
+    for (let c = 0; c < win.width; c++) {
+        const f = line.subarray(0, win.height), o = res.subarray(0, win.height);
+        for (let r = 0; r < win.height; r++) f[r] = d[at(c, r)]!;
+        envelope(f, my, o, v, z);
+        for (let r = 0; r < win.height; r++) d[at(c, r)] = o[r]!;
     }
-    for (let r = win.height - 1; r >= 0; r--) for (let c = win.width - 1; c >= 0; c--) {
-        let v = d[at(c, r)]!;
-        if (c < win.width - 1) v = Math.min(v, d[at(c + 1, r)]! + mx);
-        if (r < win.height - 1) {
-            v = Math.min(v, d[at(c, r + 1)]! + my);
-            if (c < win.width - 1) v = Math.min(v, d[at(c + 1, r + 1)]! + md);
-            if (c > 0) v = Math.min(v, d[at(c - 1, r + 1)]! + md);
-        }
-        d[at(c, r)] = v;
+    for (let r = 0; r < win.height; r++) {
+        const f = line.subarray(0, win.width), o = res.subarray(0, win.width);
+        for (let c = 0; c < win.width; c++) f[c] = d[at(c, r)]!;
+        envelope(f, mx, o, v, z);
+        for (let c = 0; c < win.width; c++) d[at(c, r)] = o[c]!;
     }
-    const limit = marginKm * 1000;
+    const limit = (marginKm * 1000) ** 2;
     const cells = new Uint8Array(seeds.length);
     let size = 0;
     for (let r = 0; r < win.height; r++) for (let c = 0; c < win.width; c++)
