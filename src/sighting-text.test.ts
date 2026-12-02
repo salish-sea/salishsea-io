@@ -74,6 +74,31 @@ describe('reading sighting text', () => {
         expect(readDirection('south and east bound, then turned northbound')).toBe('north');
     });
 
+    // From Peter's marks on the Facebook demo's sends of 2026-11-29 (salish-i1a.3.19), and the
+    // Maplify reports that a comparison over the whole mirror showed changing with them.
+    test.each([
+        // a direction inside a place's name or a bracket that qualifies one is not the heading
+        ['Large group of orcas moving south on B side of island [northwest Hat Island]. Spy Hopping', 'south'],
+        ['Five gray whales spread between southeast Hat Island and Camano Head', null],
+        // a heading that goes on is the heading; a direction after it is where the group moved
+        ['945 Viewing from fort Casey lighthouse, still SB but have moved west', 'south'],
+        ['still heading north, drifted east toward the shore', 'north'],
+        ['still SB, then turned north', 'north'],
+        // where the observer looks is not where the animals head
+        ['0954 seeing a few looking due east from PNP lighthouse. Seem to be facing northeast ish', null],
+        ['From Stanley park sea wall looking north with whales travelling west', 'west'],
+        // "pointed" and "aimed" are the animals' heading in Orca Network's reports
+        ['Humpback pointed south in shipping lanes', 'south'],
+        ['young humpback, aimed westbound', 'west'],
+        ['1 large humpback heading northwest Several miles before this', 'northwest'],
+        // Ocean Wise's form field is a heading whatever follows it
+        ['Traveling: West Location: South Pender From: Land (close to water)', 'west'],
+        ['Traveling: North-West From: Ferry', 'northwest'],
+        ['920 more closer to the Kitsap side, steady NB.', 'north'],
+    ] as const)('the heading of %j', (text, direction) => {
+        expect(readDirection(text)).toBe(direction);
+    });
+
     test('pods and populations are claims, in the register\'s words, in the order the text gives them (decision 121)', () => {
         const labels = (text: string) => identifierLabels(readText(text));
         expect(labels('J and K pods NB, T65A5 with them')).toEqual(['J pod', 'K pod', 'T65A5']);
