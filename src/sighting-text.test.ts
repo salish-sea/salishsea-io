@@ -93,6 +93,8 @@ describe('reading sighting text', () => {
         ['Humpback pointed south in shipping lanes', 'south'],
         ['young humpback, aimed westbound', 'west'],
         ['1 large humpback heading northwest Several miles before this', 'northwest'],
+        ['1 large humpback heading due northwest Several miles before this', 'northwest'],
+        ['Watching northbound orcas from shore', 'north'],
         // Ocean Wise's form field is a heading whatever follows it
         ['Traveling: West Location: South Pender From: Land (close to water)', 'west'],
         ['Traveling: North-West From: Ferry', 'northwest'],

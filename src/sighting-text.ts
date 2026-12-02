@@ -338,7 +338,8 @@ function mentions(text: string): {at: number, dir: string}[] {
         if (/\bfacing\s*$/i.test(before)) continue;                              // facing west
         // where the observer looks is not where the animals head: "looking due east from PNP".
         // "Pointed" and "aimed" are the animals' heading in Orca Network's reports ("pointed south").
-        if (/\b(?:looking|look|looked|looks|gazing|scanning|viewing|watching)\s+(?:due\s+|to\s+the\s+|towards?\s+(?:the\s+)?)?$/i.test(before)) continue;
+        // A "-bound" word or NB, SB, EB, WB is always the animals': "watching northbound orcas".
+        if (!/bound$|^[NSEW]B$/i.test(word) && /\b(?:looking|look|looked|looks|gazing|scanning|viewing|watching)\s+(?:due\s+|to\s+the\s+|towards?\s+(?:the\s+)?)?$/i.test(before)) continue;
         if (/^\s+of\b/i.test(after)) continue;                                   // north of Alki, W of mid
         if (/^\s+(side|end|shore)\b/i.test(after)) continue;                     // west side of channel
         if (/^\s+to\s+(north|south|east|west|N|S|E|W)\b/.test(after)) continue;  // north to south
@@ -349,7 +350,7 @@ function mentions(text: string): {at: number, dir: string}[] {
         if (!formField && /^\s+[A-Z][a-z]/.test(after) && /^(north|south|east|west)$/i.test(word)) continue; // West Point, North Beach
         // "[northwest Hat Island]": a part of a place, unless a word of travel comes before ("heading northwest Several miles")
         if (!formField && /^\s+[A-Z][a-z]/.test(after) && /^(?:north|south)[- ]?(?:east|west)$/i.test(word)
-            && !/\b(?:heading|headed|traveling|travelling|moving|going|swimming|trending|continuing|tracking|turning|turned|pointed|aimed)\s+$/i.test(before)) continue;
+            && !/\b(?:heading|headed|traveling|travelling|moving|going|swimming|trending|continuing|tracking|turning|turned|pointed|aimed)\s+(?:due\s+)?$/i.test(before)) continue;
         // Steve East, Katie West, Off East Sooke Park: a name, unless the word before says it travels (Heading South)
         const capitalBefore = /\b([A-Z][a-z]+)\s+$/.exec(before);
         if (/^(North|South|East|West)$/.test(word) && capitalBefore && !TRAVEL_WORD.test(capitalBefore[1]!)) continue;
