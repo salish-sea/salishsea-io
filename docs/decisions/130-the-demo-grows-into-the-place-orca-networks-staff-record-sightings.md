@@ -33,7 +33,7 @@ This is the view Peter and Claude have built piece by piece in the demo to judge
 
 ## Undecided
 
-- **What a moved point publishes.** A reading the staff accept carries the area the reading claims: the place's extent and a margin for its kind (bd `salish-i1a.3.18`). A point the staff move by hand is a hand placement again. Whether it then gets the flat 5 km Maplify reports get (124), or something tighter, is open.
+- **What a moved point publishes.** A reading the staff accept carries the area the reading claims: the place's extent and a margin for its kind (bd `salish-i1a.3.18`). A point the staff move by hand is a hand placement again. Whether it then gets the 1,500 m a point placed by a collection's staff gets today (124), or something else, is open.
 - **What the spreadsheet holds,** and so what the tool must hold to replace it. This needs a look at the staff's spreadsheet.
 - **What happens to the Cascadia Web Map when Orca Network stops writing to it.** Other services read it too. Whether this tool passes its sightings on to it, and how, is open.
 - **Who may use it once it is open to the public,** and how their reports are trusted. Decision 117's rules on who may send, and decision 014's curator role, are the starting point.
