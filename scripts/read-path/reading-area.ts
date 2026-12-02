@@ -99,16 +99,26 @@ function rasterize(grid: WaterGrid, w: Window, g: Geometry, out: Uint8Array): vo
             for (let c = c0; c <= c1; c++) out[r * w.width + c] = 1;
         }
     }
-    // every cell an edge passes through, stepping at most half a cell at a time
-    const mark = (x: number, y: number) => {
-        const c = Math.floor(grid.colAt(x)) - w.col0, r = Math.floor(grid.rowAt(y)) - w.row0;
+    // every cell an edge passes through: a walk from cell to cell along it (Amanatides and Woo)
+    const mark = (c: number, r: number) => {
+        c -= w.col0; r -= w.row0;
         if (c >= 0 && r >= 0 && c < w.width && r < w.height) out[r * w.width + c] = 1;
     };
     for (const ring of rings)
         for (let i = 1; i < ring.length; i++) {
-            const [x0, y0] = ring[i - 1]!, [x1, y1] = ring[i]!;
-            const steps = Math.ceil(2 * Math.max(Math.abs(grid.colAt(x1!) - grid.colAt(x0!)), Math.abs(grid.rowAt(y1!) - grid.rowAt(y0!)))) || 1;
-            for (let k = 0; k <= steps; k++) mark(x0! + (x1! - x0!) * k / steps, y0! + (y1! - y0!) * k / steps);
+            const x0 = grid.colAt(ring[i - 1]![0]!), y0 = grid.rowAt(ring[i - 1]![1]!);
+            const x1 = grid.colAt(ring[i]![0]!), y1 = grid.rowAt(ring[i]![1]!);
+            let c = Math.floor(x0), r = Math.floor(y0);
+            const c1 = Math.floor(x1), r1 = Math.floor(y1);
+            const dx = x1 - x0, dy = y1 - y0, sx = Math.sign(dx), sy = Math.sign(dy);
+            let tx = dx === 0 ? Infinity : (sx > 0 ? c + 1 - x0 : x0 - c) / Math.abs(dx);
+            let ty = dy === 0 ? Infinity : (sy > 0 ? r + 1 - y0 : y0 - r) / Math.abs(dy);
+            const ddx = dx === 0 ? Infinity : 1 / Math.abs(dx), ddy = dy === 0 ? Infinity : 1 / Math.abs(dy);
+            mark(c, r);
+            for (let n = Math.abs(c1 - c) + Math.abs(r1 - r); n > 0; n--) {
+                if (tx < ty) { c += sx; tx += ddx; } else { r += sy; ty += ddy; }
+                mark(c, r);
+            }
         }
 }
 

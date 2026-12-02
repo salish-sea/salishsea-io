@@ -96,6 +96,22 @@ describe('readingArea', () => {
         expect(area.joined).toEqual(['Islet']);
     });
 
+    test('an edge that clips a cell near its corner marks it', () => {
+        // In the grid's own columns and rows: an island's edge runs from (c + 0.9, r + 0.8) to
+        // (c + 1.2, r + 1.1), clipping cell (c + 1, r) below its corner; an islet lies wholly in that cell.
+        const c = Math.floor(grid.colAt(-122.43)), r = Math.floor(grid.rowAt(47.47));
+        const at = (fc: number, fr: number) => [grid.spec.bbox[0] + fc * grid.spec.cell[0], grid.spec.bbox[3] - fr * grid.spec.cell[1]];
+        const tri = [at(c + 0.9, r + 0.8), at(c + 1.2, r + 1.1), at(c - 20, r + 20), at(c + 0.9, r + 0.8)];
+        const islet = [at(c + 1.6, r + 0.1), at(c + 1.9, r + 0.1), at(c + 1.9, r + 0.3), at(c + 1.6, r + 0.3), at(c + 1.6, r + 0.1)];
+        const [lon, lat] = at(c - 6, r + 7);
+        const near: OutlineList = {features: [
+            {properties: {name: 'Island', kind: 'island', lon: lon!, lat: lat!}, geometry: {type: 'Polygon', coordinates: [tri]}},
+            {properties: {name: 'Islet', kind: 'island', lon: at(c + 1.75, r + 0.2)[0]!, lat: at(c + 1.75, r + 0.2)[1]!}, geometry: {type: 'Polygon', coordinates: [islet]}},
+        ]};
+        const area = readingArea(grid, {name: 'Island', kind: 'island', lon: lon!, lat: lat!}, 'animals', placeShapes(regions, near), near)!;
+        expect(area.joined).toEqual(['Islet']);
+    });
+
     test('its geometry covers exactly its cells', () => {
         const area = readingArea(grid, {name: 'Point No Point', kind: 'point', lon: -122.527, lat: 47.912}, 'animals', shapeOf)!;
         const [cw, ch] = grid.spec.cell;
