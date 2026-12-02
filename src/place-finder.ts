@@ -46,6 +46,8 @@ export type Found = {
     unknown?: true,
     /** Where the text mentions it, as [start, end) offsets, in text order. */
     spans: [number, number][],
+    /** The role the place plays at each mention, in the order of `spans` (salish-i1a.3.13). */
+    roles: Role[],
     /**
      * Every listed place of the name, the first of which gives `kind`, `lon` and `lat`: two Stuart
      * Islands, or Orcas Island the island and the ferry terminal. Which the text means is not chosen
@@ -176,9 +178,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     const named = (i: number) => { const w = /(\p{Lu}[\p{L}'’]*)[ \t]+$/u.exec(text.slice(Math.max(0, i - 30), i))?.[1]; return !!w && !LEADING.has(w.toLowerCase()) && !MORE_PLACING.has(w.toLowerCase()) && !placingWord(w); };
     const counts = (key: string, i: number) => (!(community(key) || shortKeys.has(key)) || placed(i)) && !(theKeys.has(key) && named(i));
     const hay = ` ${words(text)} `;
-    const found: (Found & {key: string})[] = [];
+    // a place's roles are given once all its mentions are found
+    type Finding = Omit<Found, 'roles'> & {key: string, roles?: Role[]};
+    const found: Finding[] = [];
     // A mention of a place already found adds to its spans.
-    const mention = (f: Found, spans: [number, number][]) => { f.spans.push(...spans); };
+    const mention = (f: Finding, spans: [number, number][]) => { f.spans.push(...spans); };
     const taken: [number, number][] = []; // [start, end) of each mention already accounted for
     const overlaps = (a: number, b: number) => taken.some(([s, e]) => a < e && s < b);
     // An organisation's name is not a place; hide it first.
@@ -202,7 +206,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       const initials = !!before && /^\p{Lu}{2,3}$/u.test(before) && !COMPASS.test(before);
       return personWord(before) || initials || personWord(after);
     };
-    const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Found =>
+    const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Omit<Found, 'roles'> =>
       ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra, spans: [...spans], places: [p, ...where.filter((x) => x !== p)] });
     // "Kingston ferry" is the boat on the Edmonds–Kingston route, so somewhere along that
     // crossing, not the town; "Kingston ferry terminal" or "dock" is the terminal itself.
@@ -347,7 +351,8 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     }
     // In the order the text first mentions them, each with its mentions in text order.
     for (const f of found) f.spans.sort((a, b) => a[0] - b[0]);
-    return found.sort((a, b) => a.spans[0]![0] - b.spans[0]![0]).map(({ key: _, ...rest }) => rest);
+    return found.sort((a, b) => a.spans[0]![0] - b.spans[0]![0])
+      .map(({ key: _, ...rest }) => ({ ...rest, roles: rest.spans.map(([a, b]) => roleAt(text, a, b)) }));
   };
 }
 
@@ -413,3 +418,55 @@ const span = (m: RegExpMatchArray): [number, number] => [m.index!, m.index! + m[
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+
+/**
+ * The role a place plays where the text names it (salish-i1a.3.13): where the animals were, where
+ * they were heading, where they came from, where the observer, a webcam or a hydrophone was, a
+ * place a direction or distance is measured from ("N of Clinton"), or one end of a spread group.
+ * Scored against hand-labelled mentions in scripts/read-path/fixtures/place-roles/.
+ */
+export type Role = 'animals' | 'destination' | 'origin' | 'observer' | 'offset' | 'extent';
+
+const DIRECTION = String.raw`(?:north|south|east|west|northeast|northwest|southeast|southwest|n|s|e|w|ne|nw|se|sw|nne|nnw|sse|ssw|ene|ese|wnw|wsw)`;
+const DISTANCE = String.raw`(?:\d+(?:[.,/]\d+)?|a|one|two|three|half\s+a)\s*(?:-\s*\d+\s*)?(?:miles?|mi|nm|nautical\s+miles?|km|kilometers?|kilometres?|meters?|metres?|m|yards?|yds?)`;
+
+// Words before a mention that give it a role, in the order they are tried at each place in the
+// clause; the one that ends last before the mention wins, so "headed south from Hunter Point" is an origin
+// and "towards Bangor out from Hazel Point" leaves Hazel Point an origin too.
+const ROLE_CUES: [Role, RegExp][] = [
+  ['observer', new RegExp(String.raw`\b(?:view(?:ing|ed)?|seen|seeing|see|visible|visual|watch(?:ing|ed)?|look(?:ing|ed)?|film(?:ing|ed)|photograph(?:ing|ed)|audible|heard|hearing|listening|blows|calls)\b(?:\s+(?!travel|head|mov|swim|go|com)\w+){0,6}?\s+(?:from|on|at|via)\b|\bnear\s+(?:us|me)\s+(?:on|at|in)\b|\b(?:hydrophones?|webcams?|cams?|cameras?)\s+(?:at|on|in|off)\b|\b(?:i'?m|i\s+am|we'?re|we\s+are)\s+(?:at|on|in)\b`, 'giu')],
+  ['offset', new RegExp(String.raw`(?:\b${DISTANCE}\s+)?\b${DIRECTION}\.?\s+of\b|\b${DISTANCE}\s+(?:${DIRECTION}\.?(?:\s+of)?|off|from)(?=\s)`, 'giu')],
+  ['destination', new RegExp(String.raw`\b(?:towards?|aim(?:ing|ed)\s+(?:for|at|towards?)|(?:heading|headed|going|bound|on\s+(?:their|its|the)\s+way)\s+(?:\w+\s+)?(?:to|for|into)|approach(?:ing|ed)?|nearing|trending\s+to|back\s+to(?:wards?)?|could\s+head\s+between|(?:moving|travell?ing|swimming)\s+(?:\w+\s+){0,4}?(?<!close\s|closer\s)to)\b`, 'giu')],
+  ['origin', new RegExp(String.raw`\b(?:from|out\s+of|exit(?:ing|ed)?|leaving|left|via|earlier\s+in)\b`, 'giu')],
+  // where the animals are, when it comes after any of those: "towards Y, now in X"
+  ['animals', new RegExp(String.raw`\b(?:at|in|into|near|off|past|passing|passed|between|by|along|on|hugging|around|entering|inside|outside|close\s+to|closer\s+to|in\s+front\s+of)\b`, 'giu')],
+];
+
+/** The role of the place named at `start` in `text`, from the words before it in its clause and the word after it. */
+export function roleAt(text: string, start: number, end: number): Role {
+  const after = text.slice(end, end + 40);
+  if (/^[ \t]*(?:hydrophones?|webcams?|cams?|cameras?)\b/i.test(after)) return 'observer';
+  // the clause the mention is in: from the last sentence break, comma, bracket or dash, though not
+  // a bracket just before the place ("seen from (Carkeek)") or the full stop of a direction ("N. of")
+  const before = text.slice(0, start).replace(/[([]\s*$/, '');
+  const clauseStart = Math.max(...[...before.matchAll(/\.(?<!\b(?:[NSEW]|NE|NW|SE|SW)\.(?=\s*of\b))|[;!?\n,()[\]]|\s[-–—]\s/g)]
+    .map((m) => m.index! + m[0].length), 0);
+  const clause = before.slice(clauseStart);
+  // a spread names its ends: "spread from Clinton to Hat Island", "spread S Bainbridge to south of Blake"
+  // but not a place after the spread's ends that the clause says the animals were passing or at
+  const spread = /\bspread\b(?<rest>.*)$/i.exec(clause)?.groups!.rest;
+  const ends = spread === undefined ? -1 : Math.max(...[...spread.matchAll(/\b(?:from|to|between|back)\b/gi)].map((m) => m.index!), -1);
+  if (spread !== undefined && !/\b(?:towards?|heading|headed)\b/i.test(spread)
+    && (ends >= 0 || /^\s*(?:to|and)\b/i.test(after))
+    && !/\b(?:passing|past|passed|at|off|near)\b/i.test(spread.slice(Math.max(ends, 0)))) return 'extent';
+  // a clause that starts "From X," gives where the observer stood: "From Green Point, beyond
+  // midchannel"; "From Kingston heading south" is where the animals came from
+  if (/^\s*f[re]om\s+(?:the\s+)?(?:\S+\s+){0,3}$/i.test(clause) && /^[^,.;\n]{0,30}(?:[,.;]|$)/.test(after)
+    && !/\b(?:heading|headed|moving|travell?ing|swimming|going)\b/i.test(after.split(/[,.;]/)[0]!)) return 'observer';
+  let last: {role: Role, at: number} = {role: 'animals', at: -1};
+  for (const [role, re] of ROLE_CUES) for (const m of clause.matchAll(re)) {
+    const at = m.index! + m[0].length;
+    if (at > last.at) last = {role, at}; // at a tie, the role tried first: "viewed from" is the observer's, not an origin
+  }
+  return last.role;
+}

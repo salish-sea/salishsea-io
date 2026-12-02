@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { placeFinder, withinOneEdit, type FinderPlace } from './place-finder.ts';
+import { placeFinder, roleAt, withinOneEdit, type FinderPlace } from './place-finder.ts';
 
 const at = (lon: number, lat: number, zoom = 11) => (name: string, kind: string): FinderPlace => ({name, kind, lon, lat, zoom, otherNames: []});
 
@@ -312,5 +312,45 @@ describe('withinOneEdit', () => {
     test('one letter added, dropped, changed, or two neighbours swapped', () => {
         expect(withinOneEdit('elliot', 'elliott') && withinOneEdit('eglon', 'elgon') && withinOneEdit('harsteine', 'harstine')).toBe(true);
         expect(withinOneEdit('marine', 'marina park') || withinOneEdit('boston', 'bolton x')).toBe(false);
+    });
+});
+
+describe('roleAt', () => {
+    // the role of the place written in [brackets], which are taken out before the rule reads the text
+    const role = (written: string) => {
+        const start = written.indexOf('['), end = written.indexOf(']') - 1;
+        return roleAt(written.replace(/[[\]]/g, ''), start, end);
+    };
+    test('where the animals were, when nothing says otherwise', () => {
+        expect(['Orcas off [Kingston]', 'northbound passing [Kingston]', 'Biggs in [Port Susan]', 'NB into [Port Susan]', '[Whidbey] side of mid channel'].map(role))
+            .toEqual(['animals', 'animals', 'animals', 'animals', 'animals']);
+    });
+    test('where they were heading', () => {
+        expect(['southbound toward [Kingston]', 'heading into [Port Susan]', 'approaching [Kingston]', 'moving north to [Whidbey] side'].map(role))
+            .toEqual(['destination', 'destination', 'destination', 'destination']);
+        // but not where they are close to on the way
+        expect(role('moving south close to the [Harstine] shore')).toBe('animals');
+    });
+    test('where they came from, and where the observer was', () => {
+        expect(['southbound out of [Penn Cove]', 'headed south from [Hunter Point] into Eld Inlet', 'seen traveling NW from [Hat]'].map(role))
+            .toEqual(['origin', 'origin', 'origin']);
+        expect(['viewed and filmed from [Carkeek]', 'audible on [Bush Point] hydrophone', 'From [Green Point], beyond midchannel', 'passed near us on [Salmon Beach]'].map(role))
+            .toEqual(['observer', 'observer', 'observer', 'observer']);
+    });
+    test('a place measured from, and the ends of a spread', () => {
+        expect(role('Orcas 1 km from [Kingston]')).toBe('offset');
+        expect(['N of [Clinton]', 'N. of [Clinton]', '3-4 miles north of [Langley]', '1/2 mile SE [Yeomalt Pt]'].map(role)).toEqual(['offset', 'offset', 'offset', 'offset']);
+        expect(role('seen from ([Carkeek])')).toBe('observer');
+        expect(role('calls heard on the hydrophone at [Bush Point]')).toBe('observer');
+        expect(role('From [Kingston] heading south, mid channel')).toBe('origin');
+        expect(role('off [Bush Point]\nhydrophones are quiet')).toBe('animals');
+        expect(['spread from Clinton to [Hat Island]', 'spread S [Bainbridge] to south of Blake'].map(role)).toEqual(['extent', 'extent']);
+        // a spread with no ends named leaves the place where the animals were
+        expect(role('slightly spread NB past [Maxwelton]')).toBe('animals');
+        expect(role('spread from Clinton to Hat Island passing [Sandy Point]')).toBe('animals');
+    });
+    test('the last cue before the place wins: towards one place, then in another', () => {
+        expect(role('heading towards Possession, now in [Port Susan]')).toBe('animals');
+        expect(role('2 orcas heading northbound towards Bangor out from [Hazel Point]')).toBe('origin');
     });
 });
