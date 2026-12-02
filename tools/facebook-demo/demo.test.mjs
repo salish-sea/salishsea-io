@@ -89,6 +89,12 @@ test('clock times: three digits, seconds, ranges and corrections', () => {
   assert.equal(clockTime('3:15 AM [PM] heading south'), '15:15');
   assert.equal(clockTime('3:15 pm (am) heading south'), '03:15');
   assert.equal(clockTime('11:35 - 3 of them'), '11:35'); // a count after a dash is not a range end
+  // from review: a distance after a dash is no range end; mixed and worded ranges are ranges
+  assert.equal(clockTime('3:15 pm - 500 yards off the point'), '15:15');
+  assert.equal(clockTime('0636-06:53 passing Edmonds'), '06:36–06:53');
+  assert.equal(clockTime('11am-12:15pm off Alki'), '11:00–12:15');
+  assert.equal(clockTime('seen 0636 to 0653 off Edmonds'), '06:36–06:53');
+  assert.equal(clockTime('seen 0636 until 0653'), '06:36–06:53');
 });
 
 test('Facebook\'s relative times', () => {
