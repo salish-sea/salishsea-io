@@ -10,7 +10,7 @@ The rule that gives a mention its role (`roleAt` in the finder) was written with
 
 ## The columns
 
-`maplify_source` and `maplify_id` identify the report; `text` is its text as the staff-points set has it; `start` and `end` are the mention's offsets in `text`, and `mention` the words there. `name` and `kind` are the place the finder read. `stratum` is `cued` or `plain`, as above. `role` is the label, for what the words say even where the finder read the wrong place (*the south end of Hat Island*, read as a water named South End, is still where the animals came from):
+`maplify_source` and `maplify_id` identify the report; `text` is its text as the staff-points set has it; `start` and `end` are the mention's offsets in `text`, and `mention` the words there. `name` and `kind` are the place the finder read. `stratum` is `cued` or `plain`, as above, or `added` for a mention chosen by hand rather than drawn (two "closer to X than Y" mentions, 2026-12-02, salish-i1a.3.27), which an estimate weighted by stratum leaves out. `role` is the label, for what the words say even where the finder read the wrong place (*the south end of Hat Island*, read as a water named South End, is still where the animals came from):
 
 - `animals`: where the animals were. *At*, *in*, *off*, *near*, *past*, *between*, *close to X*, *on the X side*, and entering it (*northbound into Carr Inlet*).
 - `destination`: where they were heading, including *approaching X*, *nearing X* and *heading into X*.

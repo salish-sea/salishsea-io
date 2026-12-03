@@ -218,6 +218,8 @@ describe('placeFinder', () => {
         expect(pt('ORCAS OFF PT DEFIANCE').map(p => p.name)).not.toContain('Port Townsend');
         expect(pt('off PT. Defiance heading north').map(p => p.name)).not.toContain('Port Townsend');
         expect(pt('seen at 3:15 PM PT off Whidbey').map(p => p.name)).toEqual(['Whidbey Island']);
+        expect(pt('J pod passing Whidbey at 1pm PT').map(p => p.name)).toEqual(['Whidbey Island']);
+        expect(pt('J35 PT side of the inlet').map(p => p.name)).toEqual(['Port Townsend']);
         expect(pt('audible on PT hydrophone, near PT/COUP ferry lanes').map(p => p.name)).toEqual(['Port Townsend']);
         expect(names('Camano Island\nRichmond Beach')).toEqual(['Camano Island', 'Richmond Beach?']);
     });
@@ -358,8 +360,10 @@ describe('roleAt', () => {
         // the place a position is compared with is not where the animals were (salish-i1a.3.27)
         expect(['J pod heading southeast, closer to PT than [Whidbey]', 'Orcas nearer Edmonds than the [Kingston] side', 'Camano side rather than [Whidbey]', 'heading to Narrows vs [Carr]', 'heading to Narrows vs. [Carr]',
             'Orcas spread out closer to PT than [Whidbey]', 'closer to PT than to [Whidbey]', 'closer to PT than off [Whidbey]',
-            'Js further than [Whidbey]', 'heading to Narrows VS. [Carr]'].map(role))
-            .toEqual(['offset', 'offset', 'offset', 'offset', 'offset', 'offset', 'offset', 'offset', 'offset', 'offset']);
+            'heading to Narrows VS. [Carr]'].map(role))
+            .toEqual(['offset', 'offset', 'offset', 'offset', 'offset', 'offset', 'offset', 'offset', 'offset']);
+        // only "closer" and "nearer" compare places so: this compares speeds
+        expect(role('Js moving more slowly than at [Point No Point]')).toBe('animals');
         // but the place before "than" is, and "than" in other senses compares nothing
         expect(['J pod closer to [Whidbey] than the mark', 'more than 5 orcas off [Whidbey]', 'less than 3 miles from shore at [Whidbey]'].map(role))
             .toEqual(['animals', 'animals', 'animals']);
