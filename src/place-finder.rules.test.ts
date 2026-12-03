@@ -170,6 +170,11 @@ describe('placeFinder', () => {
             [{name: 'Kingston', route: 'Edmonds–Kingston', terminals: ['Edmonds', 'Kingston']}]);
         expect(more('seen from (Kingston Ferry)').map(p => p.name)).toEqual(['Edmonds–Kingston ferry']);
         expect(more('Orcas (from Stamm)').map(p => p.name)).toEqual(['Stamm Overlook Park']);
+        // a park's own word after its short name is still the park; a capitalised name or a word for another kind of place is not
+        expect(more('view from Stamm park').map(p => p.name)).toEqual(['Stamm Overlook Park']);
+        expect(more('from Stamm NB').map(p => p.name)).toEqual(['Stamm Overlook Park']);
+        expect(more('from Stamm Gate').map(p => p.name)).toEqual([]);
+        expect(more('from Stamm point').map(p => p.name)).toEqual(['Stamm point']);
         // square brackets are a place staff gloss
         expect(names('Tillicum Beach [Camano] heading south')).toEqual(['Tillicum Beach?', 'Camano Island']);
     });
@@ -271,6 +276,11 @@ describe('placeFinder', () => {
         expect(names('Two small orcas seen from Coho heading north')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('While on the Coho')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('SEEN FROM COHO')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('SEEN FROM COHO HEADING NORTH')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('seen from Coho NB')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('seen from Coho Heading north')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('off Coho point')).toEqual(['Coho point?']);
+        expect(names('OFF COHO POINT')).toEqual([]); // not the boat; a name in capitals the finder doesn't know is not read
         expect(names('visible from Black Ball ferry')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('off the Port Angeles ferry')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('feeding on coho off Port Angeles')).toEqual(['Port Angeles']);

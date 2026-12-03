@@ -222,14 +222,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       const names = twoRoutes ? pair : others ? `(?:${pair}|${escape(f.name)})` : pair;
       const re = new RegExp(`(?<![\\p{L}])${names}[ \\t]+ferr(?:y|ies)(?![ \\t]+(?:terminal|dock)(?![\\p{L}]))(?![\\p{L}])`, 'giu');
       // A boat's own name ("the Coho", "Black Ball") names its route without "ferry" after it:
-      // written as a name, capitalised, and not the salmon ("Coho salmon", "coho run"), the start
-      // of a longer name ("Coho Point"), or part of a ferry phrase already found (salish-i1a.3.18.6).
+      // written as a name ("Coho" or "COHO", not "coho"), and not the salmon ("Coho salmon"), the
+      // start of a longer name ("Coho Point"), or part of a ferry phrase already found (salish-i1a.3.18.6).
       const boat = f.boat
-        ? [...text.matchAll(new RegExp(`(?<![\\p{L}])${escape(f.name)}(?![\\p{L}])`, 'giu'))].filter((m) => {
-          const after = text.slice(m.index! + m[0].length);
-          if (!/^\p{Lu}/u.test(m[0])) return false; // "Coho" or "COHO", not "coho"
-          return !/^[ \t]+(?:salmon|run|ferr(?:y|ies))(?![\p{L}])/iu.test(after) && !/^[ \t]+\p{Lu}/u.test(after);
-        }) : [];
+        ? [...text.matchAll(new RegExp(`(?<![\\p{L}])${escape(f.name)}(?![\\p{L}])`, 'giu'))].filter((m) =>
+          /^\p{Lu}/u.test(m[0]) && !startsLongerName(text, m.index! + m[0].length, NOT_BOATS)) : [];
       const spans: [number, number][] = [];
       for (const [a, b] of [...text.matchAll(re), ...boat].map(span))
         if (!overlaps(a, b) && !spans.some(([c, d]) => a < d && c < b)) spans.push([a, b]);
@@ -348,8 +345,8 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       const spans = [...text.matchAll(mentionOf(key))]
         // A park's full name is capitalised as written ("Marine Park", not "a marine park"); a short form after a placing word needn't be.
         .filter((m) => ((key.includes(' ') && !parkName(key)) || /\p{Lu}/u.test(m[0][0]!)) && counts(key, m.index)
-          // and a short form followed by a capitalised word is part of a longer name: "Lions Gate".
-          && !(shortKeys.has(key) && /^[ \t]+(?!(?:[NSEW]|NE|NW|SE|SW|NB|SB|EB|WB|NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW)\b)\p{Lu}/u.test(text.slice(m.index + m[0].length))))
+          // and a short form may be the start of a longer name: "Lions Gate".
+          && !(shortKeys.has(key) && startsLongerName(text, m.index + m[0].length, undefined, PARK_WORDS)))
         .map(span)
         .filter(([a, b]) => !overlaps(a, b) && (key.includes(' ') || !inCredits(a, b)));
       if (!spans.length) continue;
@@ -434,6 +431,28 @@ const roughKm = (a: {lon: number, lat: number}, b: {lon: number, lat: number}) =
   Math.hypot((a.lon - b.lon) * 111.2 * Math.cos((a.lat + b.lat) / 2 * Math.PI / 180), (a.lat - b.lat) * 111.2);
 const COMPASS = /^(?:[NSEW]|NE|NW|SE|SW|NB|SB|EB|WB|NNE|NNW|SSE|SSW|ENE|ESE|WNW|WSW)$/;
 const KIND_WORD = new RegExp(`^(?:${KINDS})$`, 'i');
+// Words that may follow a name without being part of a longer one: where the animals went or how.
+const TRAVEL = new Set([...LEADING, ...MORE_PLACING, ...DIRECTION_WORDS, 'moving', 'travelling', 'traveling', 'going', 'swimming', 'milling', 'northbound',
+  'southbound', 'eastbound', 'westbound', 'side', 'shore', 'end', 'mid', 'channel', 'area', 'with', 'was', 'is', 'are', 'were', 'reported', 'today', 'this']);
+// What a fish or its season is called, which a boat named for it is not: "Coho salmon", "the coho run".
+const NOT_BOATS = /^(?:salmon|run|runs|ferry|ferries)$/i;
+
+/**
+ * Whether the word after a short name continues it into a longer one, as "Gate" does "Lions"
+ * (a park's short name) and "Point" does "Coho" (a boat's): a word for a kind of place in any case
+ * ("Coho point"), one of `also`, or a capitalised word that is no compass point, direction or word
+ * of travel ("Coho NB" and "Coho heading north" are the boat). In a line written in capitals,
+ * where every word is capitalised, only a word for a kind of place or one of `also` counts. A word
+ * of the place's own name (`own`: a park's "park" in "Emma Schmitz park") continues nothing.
+ */
+function startsLongerName(text: string, end: number, also?: RegExp, own?: ReadonlySet<string>): boolean {
+  const next = /^[ \t]+([\p{L}'’]+)/u.exec(text.slice(end))?.[1];
+  if (!next || own?.has(next.toLowerCase())) return false;
+  if (KIND_WORD.test(next) || also?.test(next)) return true;
+  const line = text.slice(text.lastIndexOf('\n', end - 1) + 1, (text.indexOf('\n', end) + 1 || text.length + 1) - 1);
+  const capitals = !/\p{Ll}/u.test(line);
+  return !capitals && /^\p{Lu}/u.test(next) && !COMPASS.test(next) && !TRAVEL.has(next.toLowerCase());
+}
 // The word for a kind of place that ends a name, as one spelling: "Pt" and "Pt." are "point".
 const kindWord = (name: string) => { const w = words(name).split(' ').at(-1)!; return w === 'pt' ? 'point' : w === 'harbour' ? 'harbor' : w; };
 
