@@ -39,6 +39,15 @@ export function finderCommunities(rows: readonly LandmarkRow[]): FinderPlace[] {
     }));
 }
 
+/**
+ * A basemap list's places for the finder. A community or a neighbourhood in a list (Vaughn, Magnolia:
+ * salish-sea/basemap#62) is read only where a word places it, as the communities from landmarks.tsv
+ * are, since such a name is often a person's ("Vaughn" is a surname as well as a place on Case Inlet).
+ */
+export function finderListed(list: PlaceList): FinderPlace[] {
+    return readPlaces(list).map(p => p.kind === 'community' || p.kind === 'neighbourhood' ? {...p, community: true} : p);
+}
+
 // A park's name without its generic words, as scripts/propose-landmarks.ts reads it: "Stamm"
 // and "Stamm Overlook" for Stamm Overlook Park, "Carkeek" for Carkeek Park.
 const PARK_GENERIC = /^(.+?) (?:(?:State|County|Beach|Waterfront|Marine|Overlook|Memorial|Regional|City) )?(?:Park|Preserve|Viewpoint|Overlook|Natural Area|Reserve)$/;
@@ -103,6 +112,6 @@ export async function loadFinderLists(fetchImpl: Fetch = fetch): Promise<[Finder
     const parksUrl: string | undefined = style.metadata?.['salishsea:places']?.parks;
     const rows = parseLandmarks(data('data/reference/landmarks.tsv'));
     const parks = parksUrl ? finderParks(rows, await get(parksUrl)) : [];
-    return [[...lists.flatMap(readPlaces), ...finderCommunities(rows), ...parks],
+    return [[...lists.flatMap(finderListed), ...finderCommunities(rows), ...parks],
         parseAbbreviations(data('data/abbreviations.tsv')), parseFerryRoutes(data('data/ferry-routes.tsv'))];
 }
