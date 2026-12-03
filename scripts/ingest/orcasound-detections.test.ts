@@ -2,30 +2,31 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { parseDetectionsPage, reconcile } from './orcasound-detections.ts';
+import { parseDetectionsPage } from './orcasound-detections.ts';
 
-/** A page orcasite returned on 2026-11-26 for 2026-11-24, trimmed to five detections (fixtures/orcasound-detections.json). */
-const raw = JSON.parse(readFileSync(path.join(import.meta.dirname, 'fixtures', 'orcasound-detections.json'), 'utf8'));
+/**
+ * Six detections orcasite's /changes returned on 2026-12-03, from 2026-12-02 and 03: two
+ * listeners', two of OrcaHello's and two hidden ones as tombstones
+ * (fixtures/orcasound-detection-changes.json).
+ */
+const raw = JSON.parse(readFileSync(path.join(import.meta.dirname, 'fixtures', 'orcasound-detection-changes.json'), 'utf8'));
+const copy = () => JSON.parse(JSON.stringify(raw));
 
 describe('parseDetectionsPage', () => {
-    it('reads every detection, its feed and the count', () => {
+    it('reads every detection and its feed', () => {
         const result = parseDetectionsPage(raw);
         if (!result.ok) throw new Error(result.error);
-        expect(result.detections).toHaveLength(5);
-        expect(result.total).toBe(5);
+        expect(result.detections).toHaveLength(6);
         expect(result.next).toBeNull();
-        expect(result.feeds.map(f => f.name).sort()).toEqual(['Andrews Bay', 'Beach Camp at Sunset Bay', 'Bush Point']);
-        const bush = result.feeds.find(f => f.name === 'Bush Point')!;
-        expect([bush.lon, bush.lat]).toEqual([-122.6040035, 48.0336664]);
+        expect(result.feeds).toHaveLength(3);
+        expect(result.detections[0]!.updatedAt).toBe('2026-12-02T00:34:30.450581Z');
     });
 
     it("keeps a machine detection's idempotency key as OrcaHello's id, and a listener's as none", () => {
         const result = parseDetectionsPage(raw);
         if (!result.ok) throw new Error(result.error);
-        const machine = result.detections.filter(d => d.source === 'machine');
-        expect(machine.map(d => d.orcahelloId)).toEqual([
-            '9e645e74-ae8d-4162-ab6b-953c0a62f473', '0eb7ac31-fa38-4735-87e8-a29c5b43a1fd', 'b782f093-5acc-4d0e-b1b1-718e794b1c38',
-        ]);
+        expect(result.detections.filter(d => d.source === 'machine').map(d => d.orcahelloId))
+            .toEqual(['d1c357d4-0e0e-456c-bddd-4608c9a37698', '1ce6a5e4-ffc8-40f1-97f8-e08d1acd08ba']);
         expect(result.detections.filter(d => d.source === 'human').map(d => d.orcahelloId)).toEqual([null, null]);
     });
 
@@ -33,11 +34,30 @@ describe('parseDetectionsPage', () => {
         const result = parseDetectionsPage(raw);
         if (!result.ok) throw new Error(result.error);
         expect(result.detections.map(d => [d.category, d.visible]))
-            .toEqual([['vessel', true], ['whale', false], ['whale', true], ['whale', true], ['whale', true]]);
+            .toEqual([['whale', true], ['whale', true], ['whale', true], ['other', true], [null, false], [null, false]]);
+    });
+
+    it('keeps a hidden detection as its tombstone: where and when, and nothing of what it was', () => {
+        const result = parseDetectionsPage(raw);
+        if (!result.ok) throw new Error(result.error);
+        expect(result.detections[4]).toEqual({
+            id: 'det_0357p7pGRV3JtmGiCTPF5a', feedId: 'feed_02u8r4ELz2xkCjPTc4yLWE', timestamp: '2026-12-02T17:36:32.000000Z',
+            updatedAt: '2026-12-03T06:24:52.346020Z', source: null, category: null, listenerCount: null, visible: false,
+            orcahelloId: null, candidateId: null,
+        });
+    });
+
+    it('fails the page on a visible detection that came without its source, rather than taking it for a tombstone', () => {
+        const page = copy();
+        delete page.data[0].attributes.source;
+        expect(parseDetectionsPage(page).ok).toBe(false);
+        const tombstone = copy();
+        tombstone.data[4].attributes.visible = true;
+        expect(parseDetectionsPage(tombstone).ok).toBe(false);
     });
 
     it('carries neither a description nor a source address, whatever the page says', () => {
-        const withExtras = JSON.parse(JSON.stringify(raw));
+        const withExtras = copy();
         withExtras.data[0].attributes.description = 'a listener wrote this';
         withExtras.data[0].attributes.source_ip = '192.0.2.1';
         const result = parseDetectionsPage(withExtras);
@@ -46,33 +66,17 @@ describe('parseDetectionsPage', () => {
     });
 
     it('fails the whole page on a detection it cannot account for', () => {
-        const noFeed = JSON.parse(JSON.stringify(raw));
+        const noFeed = copy();
         noFeed.included = [];
         expect(parseDetectionsPage(noFeed)).toMatchObject({ ok: false, error: expect.stringMatching(/is not in included/) });
-        const badCategory = JSON.parse(JSON.stringify(raw));
+        const badCategory = copy();
         badCategory.data[0].attributes.category = 'dolphin';
         expect(parseDetectionsPage(badCategory).ok).toBe(false);
-        const badId = JSON.parse(JSON.stringify(raw));
+        const badId = copy();
         badId.data[0].id = 'bout_nope';
         expect(parseDetectionsPage(badId).ok).toBe(false);
-    });
-
-    it('has no total when the page was not asked to count', () => {
-        const uncounted = JSON.parse(JSON.stringify(raw));
-        delete uncounted.meta;
-        const result = parseDetectionsPage(uncounted);
-        expect(result).toMatchObject({ ok: true, total: null });
-    });
-});
-
-describe('reconcile', () => {
-    const parsed = parseDetectionsPage(raw);
-    if (!parsed.ok) throw new Error(parsed.error);
-    const fetched = parsed.detections;
-
-    it('upserts each detection once and deletes what the fetch lacks', () => {
-        const plan = reconcile([...fetched, fetched[0]!], [fetched[1]!.id, 'det_gone']);
-        expect(plan.upsert.map(d => d.id)).toEqual(fetched.map(d => d.id));
-        expect(plan.delete).toEqual(['det_gone']);
+        const noUpdatedAt = copy();
+        delete noUpdatedAt.data[0].attributes.updated_at;
+        expect(parseDetectionsPage(noUpdatedAt).ok).toBe(false);
     });
 });

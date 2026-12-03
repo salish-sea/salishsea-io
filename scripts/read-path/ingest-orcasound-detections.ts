@@ -1,29 +1,34 @@
 /**
  * Orcasound's detections, ingested by the read-path build itself (salish-fizm.1,
- * decision 122), beside the bouts.
+ * salish-fizm.5.4, decision 122), beside the bouts.
  *
- *   node scripts/read-path/ingest-orcasound-detections.ts <orcasound-detections.sqlite> [<start> <end>]
+ *   node scripts/read-path/ingest-orcasound-detections.ts <orcasound-detections.sqlite> [--full]
  *
- * Fetches windows of orcasite's `/api/json/detections` with the shell and pure core in
- * scripts/ingest/ (fetch-orcasound-detections.ts, orcasound-detections.ts), and reconciles
- * each into a SQLite mirror as Maplify's are (ingest-maplify.ts): every detection fetched
- * is written, and every detection the mirror holds in the window that the fetch didn't
- * return is deleted. Given a curator's start and end (both inclusive 'YYYY-MM-DD'), that
- * one window. Otherwise two:
+ * Reads orcasite's `/api/json/detections/changes` with the shell and pure core in
+ * scripts/ingest/ (fetch-orcasound-detections.ts, orcasound-detections.ts) and writes each
+ * detection into a SQLite mirror as orcasite now states it. A detection a moderator hid
+ * arrives as a tombstone and replaces the row, so the mirror keeps only where and when it
+ * was. Which detections are occurrences is the derivation's (derive/detections.sql).
  *
- *   - the last 14 days, UTC, every run;
- *   - one older calendar month, for anti-entropy, chosen at random and weighted toward
- *     recent months (windows.ts).
+ * Two kinds of run:
  *
- * What makes a delete safe is stronger than Maplify's: orcasite counts what matches, and a
- * window is applied only when the fetch holds exactly that many detections
- * (fetch-orcasound-detections.ts). Maplify's floor on deletions stays on top of it.
+ *   - An incremental read, most runs: what changed since the newest `updated_at` the mirror
+ *     holds, less OVERLAP_MINUTES. orcasite sets `updated_at` before its transaction commits,
+ *     so a row can land a little after a later one; the overlap reads it anyway, and since a
+ *     row is written only when it differs, reading it twice changes nothing. Nothing is
+ *     deleted. An incremental read that returns nothing at all, not even the newest row the
+ *     mirror holds, means that row is gone or the filter broke, and the run reads in full.
+ *   - A full read: every detection, about 41 pages. The detections the mirror holds that
+ *     it didn't return are deleted: an admin deleted them, which `/changes` never reports.
+ *     Cursor paging makes that safe where offset paging was not (fetch-orcasound-detections.ts).
+ *     A scheduled run reads in full when the mirror has no `updated_at` yet (a new mirror,
+ *     or one in the shape before salish-fizm.5.4, which the full read rebuilds) and once a
+ *     day (FULL_READ_EVERY_HOURS). It refuses to delete more than a tenth of what the mirror
+ *     holds, as Maplify's ingest does, and refuses an answer with nothing in it. `--full`
+ *     reads in full now, with no such floor.
  *
- * The mirror holds what orcasite said, in every category, hidden or not; which detections
- * are occurrences is the derivation's (derive/detections.sql). It leaves out orcasite's
- * `description` and `source_ip`: not requested, never stored. The feeds the detections
- * name are kept with their position, and never deleted. The days a fetch covered are
- * recorded in `covered_days`. A backfill is this script over past windows, a month at a time.
+ * It leaves out orcasite's `description` and `source_ip`: not requested, never stored. The
+ * feeds the detections name are kept with their position, and never deleted.
  *
  * Under Stelis it also writes the boundary receipt (STELIS_BOUNDARY_RECEIPT).
  */
@@ -33,40 +38,46 @@ import { writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { cutoff, fetchDetectionsWindow, windowEnd, type DetectionsWindow, type DetectionsWindowBounds } from '../ingest/fetch-orcasound-detections.ts';
-import { reconcile, type NormalizedDetection } from '../ingest/orcasound-detections.ts';
-import { defaultWindow } from '../ingest/window.ts';
+import { fetchChanges, type DetectionChanges } from '../ingest/fetch-orcasound-detections.ts';
+import type { NormalizedDetection } from '../ingest/orcasound-detections.ts';
 import { boundaryReceipt, recordedRun } from './ingest-runs.ts';
-import { DELETE_FLOOR_MIN_STORED, DELETE_FLOOR_SHARE, type ReconcileOptions, type ReconcileResult } from './ingest-maplify.ts';
-import { addDays, antiEntropyWindow, curatorWindow, firstCoveredDay, windowDays } from './windows.ts';
+import { DELETE_FLOOR_MIN_STORED, DELETE_FLOOR_SHARE } from './ingest-maplify.ts';
 
-/** How many days the regular fetch reaches back. */
-export const REGULAR_DAYS = 14;
+/** How far before the newest change held an incremental read starts. */
+export const OVERLAP_MINUTES = 10;
+
+/** How often a scheduled run reads every detection, to drop the ones an admin deleted. */
+export const FULL_READ_EVERY_HOURS = 24;
 
 /** A detection as the mirror stores it. SQLite has no boolean. */
 export type MirrorRow = {
-    id: string, feed_id: string, timestamp: string, source: string, category: string | null,
+    id: string, feed_id: string, timestamp: string, updated_at: string, source: string | null, category: string | null,
     listener_count: number | null, visible: number, orcahello_id: string | null, candidate_id: string | null,
 };
 
 const COLUMNS = [
-    'id', 'feed_id', 'timestamp', 'source', 'category', 'listener_count', 'visible', 'orcahello_id', 'candidate_id',
+    'id', 'feed_id', 'timestamp', 'updated_at', 'source', 'category', 'listener_count', 'visible', 'orcahello_id', 'candidate_id',
 ] as const;
 
+/**
+ * `updated_at` is nullable so that the code before salish-fizm.5.4, which doesn't write it,
+ * could still write this shape if it were deployed again.
+ */
 const SCHEMA = `
     CREATE TABLE IF NOT EXISTS detections (
-        id TEXT PRIMARY KEY, feed_id TEXT NOT NULL, timestamp TEXT NOT NULL, source TEXT NOT NULL,
+        id TEXT PRIMARY KEY, feed_id TEXT NOT NULL, timestamp TEXT NOT NULL, updated_at TEXT, source TEXT,
         category TEXT, listener_count INTEGER, visible INTEGER NOT NULL, orcahello_id TEXT, candidate_id TEXT
     );
     CREATE INDEX IF NOT EXISTS detections_timestamp ON detections (timestamp);
     CREATE TABLE IF NOT EXISTS feeds (
         id TEXT PRIMARY KEY, name TEXT NOT NULL, lon REAL NOT NULL, lat REAL NOT NULL
     );
-    CREATE TABLE IF NOT EXISTS covered_days (day TEXT PRIMARY KEY);`;
+    CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);`;
 
 /**
  * Create the mirror's tables if it has none, so a derivation that attaches the file finds
- * them even when every fetch so far has failed.
+ * them even when every fetch so far has failed. A detections table in the shape before
+ * salish-fizm.5.4 is left as it is, for the derivation to read until a full read replaces it.
  */
 export function ensureMirror(path: string): void {
     mkdirSync(dirname(path), {recursive: true});
@@ -79,25 +90,77 @@ export function ensureMirror(path: string): void {
     }
 }
 
+/** Whether the detections table has `updated_at`: the shape since salish-fizm.5.4. */
+function currentShape(db: DatabaseSync): boolean {
+    return (db.prepare("SELECT name FROM pragma_table_info('detections')").all() as {name: string}[])
+        .some(c => c.name === 'updated_at');
+}
+
+export type MirrorState = {
+    /** The newest `updated_at` held; null in a mirror that has none (empty, or in the old shape). */
+    readonly latest: string | null;
+    /** When the last full read was applied. */
+    readonly lastFullRead: string | null;
+};
+
+export function readState(path: string): MirrorState {
+    const db = new DatabaseSync(path, {readOnly: true});
+    try {
+        const latest = currentShape(db)
+            ? (db.prepare('SELECT max(updated_at) AS v FROM detections').get() as {v: string | null}).v : null;
+        const lastFullRead = (db.prepare("SELECT value FROM state WHERE key = 'last_full_read'").get() as {value: string} | undefined)?.value ?? null;
+        return {latest, lastFullRead};
+    } finally {
+        db.close();
+    }
+}
+
+/** Whether a scheduled run at `now` reads every detection. */
+export function needsFullRead(state: MirrorState, now: Date): boolean {
+    return state.latest === null || state.lastFullRead === null
+        || now.getTime() - new Date(state.lastFullRead).getTime() >= FULL_READ_EVERY_HOURS * 3_600_000;
+}
+
+/** Where an incremental read starts: OVERLAP_MINUTES before `latest`, written as orcasite writes times. */
+export function readFrom(latest: string): string {
+    return new Date(new Date(latest).getTime() - OVERLAP_MINUTES * 60_000).toISOString().replace(/Z$/, '000Z');
+}
+
 /** The row the mirror stores for a normalized detection. */
 export function mirrorRow(d: NormalizedDetection): MirrorRow {
     return {
-        id: d.id, feed_id: d.feedId, timestamp: d.timestamp, source: d.source, category: d.category,
+        id: d.id, feed_id: d.feedId, timestamp: d.timestamp, updated_at: d.updatedAt, source: d.source, category: d.category,
         listener_count: d.listenerCount, visible: Number(d.visible), orcahello_id: d.orcahelloId, candidate_id: d.candidateId,
     };
 }
 
+const rowKey = (r: MirrorRow) => JSON.stringify(COLUMNS.map(c => r[c]));
+
+export type ApplyOptions = {
+    /** The read was of every detection, so what the mirror holds and the read lacks is deleted. */
+    readonly full: boolean;
+    /** The largest share of stored detections a full read may delete; null for none (a curator's run). */
+    readonly maxDeleteShare?: number | null;
+    readonly now?: Date;
+};
+
+export type ApplyResult = {
+    /** Detections written because they were new or differed, and detections deleted. */
+    readonly changed: number;
+    readonly deleted: number;
+};
+
 /**
- * Reconcile one window's complete fetch into the mirror at `path`, creating it if need be.
- * The window is timestamp ∈ [start, windowEnd): the next midnight after `end`, or `until`
- * when the window stops short of it. Only days wholly inside are recorded as covered. `changed` counts detections added,
- * altered or deleted; a window that changed nothing and whose days were already covered
- * writes nothing. Feeds are upserted, never deleted.
+ * Write what a read returned into the mirror at `path`, in one transaction, creating it if
+ * need be. Only rows that differ from what the mirror holds are written. A full read also
+ * deletes what it lacks and records itself in `state`; applied to a mirror in the shape
+ * before salish-fizm.5.4, it replaces the table with the current shape (and drops that
+ * shape's `covered_days`). An incremental read can't be applied to such a mirror.
  */
-export function reconcileWindow(
-    path: string, window: DetectionsWindowBounds, response: Pick<DetectionsWindow, 'detections' | 'feeds'>,
-    {maxDeleteShare = DELETE_FLOOR_SHARE}: ReconcileOptions = {},
-): ReconcileResult {
+export function applyChanges(
+    path: string, response: Pick<DetectionChanges, 'detections' | 'feeds'>,
+    {full, maxDeleteShare = DELETE_FLOOR_SHARE, now = new Date()}: ApplyOptions,
+): ApplyResult {
     mkdirSync(dirname(path), {recursive: true});
     const db = new DatabaseSync(path);
     try {
@@ -105,99 +168,92 @@ export function reconcileWindow(
         // last commit rather than waiting out this one (as ingest-maplify.ts).
         db.exec('PRAGMA journal_mode = WAL');
         db.exec(SCHEMA);
-        const stored = new Map(
-            (db.prepare('SELECT * FROM detections WHERE timestamp >= ? AND timestamp < ?')
-                .all(window.start, windowEnd(window)) as unknown as MirrorRow[])
-                .map(r => [r.id, JSON.stringify(COLUMNS.map(c => r[c]))]));
-        const plan = reconcile(response.detections, [...stored.keys()]);
-        if (maxDeleteShare !== null && stored.size >= DELETE_FLOOR_MIN_STORED
-            && plan.delete.length > maxDeleteShare * stored.size)
-            throw new Error(`orcasound detections ${window.start}..${window.end}: the response lacks ${plan.delete.length} of the `
-                + `${stored.size} detections the mirror holds for the window, more than the ${Math.round(maxDeleteShare * 100)}% `
-                + `a scheduled run may delete; nothing written. If orcasite really removed them, a backfill of the window applies it.`);
-        const rows = plan.upsert.map(mirrorRow);
-        const altered = rows.filter(r => stored.get(r.id) !== JSON.stringify(COLUMNS.map(c => r[c])));
-        // a day the window stops short of isn't covered: its later hours weren't asked for
-        const days = windowDays(window).filter(day => `${addDays(day, 1)}T00:00:00.000000Z` <= windowEnd(window));
-        const covered = days.length === 0 ? 0 : (db.prepare(`SELECT count(*) AS n FROM covered_days WHERE day >= ? AND day <= ?`)
-            .get(days[0]!, days[days.length - 1]!) as {n: number}).n;
+        const current = currentShape(db);
+        if (!current && !full) throw new Error('orcasound detections: the mirror has no updated_at yet, so only a full read can be applied');
+        // In the old shape nothing compares equal, so every row is written into the new table.
+        const stored = new Map(current
+            ? (db.prepare('SELECT * FROM detections').all() as unknown as MirrorRow[]).map(r => [r.id, rowKey(r)])
+            : (db.prepare('SELECT id FROM detections').all() as {id: string}[]).map(r => [r.id, '']));
+        const rows = [...new Map(response.detections.map(d => [d.id, mirrorRow(d)])).values()];
+        const altered = rows.filter(r => stored.get(r.id) !== rowKey(r));
+        const read = new Set(rows.map(r => r.id));
+        const deletes = full ? [...stored.keys()].filter(id => !read.has(id)) : [];
+        if (full && maxDeleteShare !== null && stored.size > 0) {
+            if (rows.length === 0)
+                throw new Error(`orcasound detections: a full read returned nothing, and the mirror holds ${stored.size}; nothing written`);
+            if (stored.size >= DELETE_FLOOR_MIN_STORED && deletes.length > maxDeleteShare * stored.size)
+                throw new Error(`orcasound detections: a full read lacks ${deletes.length} of the ${stored.size} detections the mirror holds, `
+                    + `more than the ${Math.round(maxDeleteShare * 100)}% a scheduled run may delete; nothing written. `
+                    + `If orcasite really deleted them, a run with --full applies it.`);
+        }
         const knownFeeds = new Map((db.prepare('SELECT * FROM feeds').all() as {id: string, name: string, lon: number, lat: number}[])
             .map(f => [f.id, JSON.stringify([f.name, f.lon, f.lat])]));
         const newFeeds = response.feeds.filter(f => knownFeeds.get(f.id) !== JSON.stringify([f.name, f.lon, f.lat]));
-        const changed = altered.length + plan.delete.length;
-        if (changed === 0 && covered === days.length && newFeeds.length === 0)
-            return {upserted: rows.length, deleted: 0, changed: 0, duplicates: response.detections.length - rows.length};
+        const changed = altered.length + deletes.length;
+        if (changed === 0 && newFeeds.length === 0 && !full) return {changed: 0, deleted: 0};
         db.exec('BEGIN');
         try {
+            if (!current) {
+                db.exec('DROP TABLE detections; DROP TABLE IF EXISTS covered_days');
+                db.exec(SCHEMA);
+            }
             const upsert = db.prepare(
                 `INSERT OR REPLACE INTO detections (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})`);
             for (const r of altered) upsert.run(...COLUMNS.map(c => r[c]));
             const remove = db.prepare('DELETE FROM detections WHERE id = ?');
-            for (const id of plan.delete) remove.run(id);
+            for (const id of deletes) remove.run(id);
             const feed = db.prepare('INSERT OR REPLACE INTO feeds (id, name, lon, lat) VALUES (?, ?, ?, ?)');
             for (const f of newFeeds) feed.run(f.id, f.name, f.lon, f.lat);
-            const cover = db.prepare('INSERT OR IGNORE INTO covered_days (day) VALUES (?)');
-            for (const day of days) cover.run(day);
+            if (full)
+                db.prepare("INSERT OR REPLACE INTO state (key, value) VALUES ('last_full_read', ?)").run(now.toISOString());
             db.exec('COMMIT');
         } catch (error) {
             db.exec('ROLLBACK');
             throw error;
         }
-        return {upserted: rows.length, deleted: plan.delete.length, changed, duplicates: response.detections.length - rows.length};
+        return {changed, deleted: deletes.length};
     } finally {
         db.close();
     }
 }
 
 export async function main(): Promise<void> {
-    const [path, start, end] = process.argv.slice(2);
-    if (!path || (start === undefined) !== (end === undefined)) {
-        console.error('usage: ingest-orcasound-detections.ts <orcasound-detections.sqlite> [<start> <end>]');
+    const [path, flag, ...rest] = process.argv.slice(2);
+    if (!path || (flag !== undefined && flag !== '--full') || rest.length > 0) {
+        console.error('usage: ingest-orcasound-detections.ts <orcasound-detections.sqlite> [--full]');
         process.exit(2);
     }
-    let windows: DetectionsWindowBounds[];
-    if (start !== undefined && end !== undefined) {
-        const window = curatorWindow(start, end);
-        if (!window) {
-            console.error(`not a window: ${start}..${end} (two days, 'YYYY-MM-DD', start first)`);
-            process.exit(2);
-        }
-        windows = [window];
-    } else {
-        const now = new Date();
-        const regular: DetectionsWindowBounds = {...defaultWindow(now, REGULAR_DAYS), until: cutoff(now)};
-        const earliest = firstCoveredDay(path);
-        const older = earliest === null ? null : antiEntropyWindow(earliest, regular.start, now, Math.random());
-        windows = older ? [regular, older] : [regular];
-    }
+    const manual = flag === '--full';
     // The tables exist before any fetch, so a derivation can attach the file even while orcasite is down.
     ensureMirror(path);
     const log = (msg: string, extra?: Record<string, unknown>) =>
         console.log(extra ? `${msg} ${JSON.stringify(extra)}` : msg);
-    const trigger = start !== undefined ? 'manual' : 'cron';
-    // Counted as windows land, so a failure after one still reports what it changed.
-    let changedInAll = 0;
-    const run = await recordedRun(path, 'orcasound-detections', trigger, async () => {
-        for (const window of windows) {
-            const response = await fetchDetectionsWindow(window, log);
-            // a curator's backfill applies what it fetched, floor or no floor (see reconcileWindow)
-            const {upserted, deleted, changed} = reconcileWindow(path, window, response,
-                trigger === 'manual' ? {maxDeleteShare: null} : {});
-            changedInAll += changed;
-            console.log(`orcasound detections ${window.start}..${window.end}: ${response.detections.length} fetched in ${response.pages} pages; `
-                + `${changed === 0 ? 'unchanged' : `${changed} changed (${deleted} deleted)`}; ${upserted} in the window`);
+    // where the read reached back to, for the receipt: null for a full read
+    let since: string | null = null;
+    const run = await recordedRun(path, 'orcasound-detections', manual ? 'manual' : 'cron', async () => {
+        const now = new Date();
+        const state = readState(path);
+        let full = manual || needsFullRead(state, now);
+        since = full ? null : readFrom(state.latest!);
+        let response = await fetchChanges(since, log);
+        if (!full && response.detections.length === 0) {
+            console.log(`orcasound detections: nothing changed since ${since}, not even the newest detection held; reading in full`);
+            full = true;
+            since = null;
+            response = await fetchChanges(null, log);
         }
-        return changedInAll;
+        const {changed, deleted} = applyChanges(path, response, {full, maxDeleteShare: manual ? null : DELETE_FLOOR_SHARE, now});
+        console.log(`orcasound detections ${full ? 'in full' : `since ${since}`}: ${response.detections.length} read in ${response.pages} pages; `
+            + `${changed === 0 ? 'unchanged' : `${changed} changed (${deleted} deleted)`}`);
+        return changed;
     });
     // A source that can't be reached leaves the mirror as it was, and the build goes on
-    // with it (ingest-runs.ts); a backfill run by hand fails loudly instead.
+    // with it (ingest-runs.ts); a run by hand fails loudly instead.
     if (!run.ok) {
         console.error(`orcasound detections: fetch failed; the mirror keeps its last good copy: ${String(run.error)}`);
-        if (trigger === 'manual') throw run.error;
+        if (manual) throw run.error;
     }
     const receipt = process.env['STELIS_BOUNDARY_RECEIPT'];
-    // `since` is where the fetch reached back to, the anti-entropy month when there is one.
-    const since = windows.map(w => w.start).sort()[0]!;
     if (receipt) await writeFile(receipt, boundaryReceipt(run, since));
 }
 

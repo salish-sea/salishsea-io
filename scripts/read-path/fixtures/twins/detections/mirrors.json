@@ -189,6 +189,18 @@
    "visible": 1,
    "orcahello_id": null,
    "candidate_id": "cand_T16"
+  },
+  {
+   "id": "det_T99",
+   "feed_id": "feed_02u8r4ELz2xkCjPTc4yLWE",
+   "timestamp": "2026-09-10T12:30:00.000000Z",
+   "updated_at": "2026-12-03T20:42:29.505394Z",
+   "source": null,
+   "category": null,
+   "listener_count": null,
+   "visible": 0,
+   "orcahello_id": null,
+   "candidate_id": null
   }
  ],
  "orcahello": [
