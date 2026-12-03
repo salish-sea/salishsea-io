@@ -267,7 +267,7 @@ describe('placeFinder', () => {
         const route = (name: string, boat = false) => ({name, route: 'Port Angeles–Victoria', terminals: ['Port Angeles', 'Victoria'], ...(boat ? {boat} : {})});
         const find = placeFinder([terminal('Port Angeles', -123.431, 48.122), terminal('Victoria', -123.372, 48.422), at(-123.43, 48.11, 12)('Port Angeles', 'town')], [],
             [route('Port Angeles'), route('Coho', true), route('Black Ball', true), {name: 'Orcas', route: 'Anacortes–Orcas', terminals: ['Anacortes', 'Orcas Island']}]);
-        const names = (t: string) => find(t).map(p => p.name);
+        const names = (t: string) => find(t).map(p => p.name + (p.unknown ? '?' : ''));
         expect(names('Two small orcas seen from Coho heading north')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('While on the Coho')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('visible from Black Ball ferry')).toEqual(['Port Angeles–Victoria ferry']);
@@ -275,6 +275,9 @@ describe('placeFinder', () => {
         expect(names('feeding on coho off Port Angeles')).toEqual(['Port Angeles']);
         expect(names('chasing Coho salmon off Port Angeles')).toEqual(['Port Angeles']);
         expect(names('the Coho run is late')).toEqual([]);
+        expect(names('chasing Coho Salmon off Port Angeles')).toEqual(['Port Angeles']);
+        expect(names('off Coho Point')).toEqual(['Coho Point?']);
+        expect(find('seen from Coho/Black Ball ferry').map(p => p.spans)).toEqual([[[10, 31]]]);
         // a terminal's name is no boat's, even where it names no place by itself
         expect(names('Orcas seen heading north')).toEqual([]);
     });

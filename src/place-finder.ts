@@ -222,10 +222,16 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       const names = twoRoutes ? pair : others ? `(?:${pair}|${escape(f.name)})` : pair;
       const re = new RegExp(`(?<![\\p{L}])${names}[ \\t]+ferr(?:y|ies)(?![ \\t]+(?:terminal|dock)(?![\\p{L}]))(?![\\p{L}])`, 'giu');
       // A boat's own name ("the Coho", "Black Ball") names its route without "ferry" after it:
-      // written as a name, capitalised, and not the salmon (salish-i1a.3.18.6).
+      // written as a name, capitalised, and not the salmon ("Coho salmon", "coho run"), the start
+      // of a longer name ("Coho Point"), or part of a ferry phrase already found (salish-i1a.3.18.6).
       const boat = f.boat
-        ? [...text.matchAll(new RegExp(`(?<![\\p{L}])${escape(f.name)}(?![\\p{L}])(?![ \\t]+(?:salmon|run|ferr(?:y|ies))(?![\\p{L}]))`, 'gu'))] : [];
-      const spans = [...text.matchAll(re), ...boat].map(span).filter(([a, b]) => !overlaps(a, b));
+        ? [...text.matchAll(new RegExp(`(?<![\\p{L}])${escape(f.name)}(?![\\p{L}])`, 'gu'))].filter((m) => {
+          const after = text.slice(m.index! + m[0].length);
+          return !/^[ \t]+(?:salmon|run|ferr(?:y|ies))(?![\p{L}])/iu.test(after) && !/^[ \t]+\p{Lu}/u.test(after);
+        }) : [];
+      const spans: [number, number][] = [];
+      for (const [a, b] of [...text.matchAll(re), ...boat].map(span))
+        if (!overlaps(a, b) && !spans.some(([c, d]) => a < d && c < b)) spans.push([a, b]);
       if (!spans.length) continue;
       taken.push(...spans); // every mention, even of a route already found by its other terminal
       const had = found.find((x) => x.route === f.route);
