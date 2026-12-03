@@ -142,5 +142,8 @@ describe('readingArea', () => {
         const a = {name: 'Point No Point', kind: 'point', lon: -122.527, lat: 47.912};
         expect(betweenArea(grid, a, {name: 'Somewhere', lon: -122.5, lat: 47.95}, shapeOf)).toBeNull();
         expect(betweenArea(grid, a, {name: 'Off the grid', kind: 'point', lon: -130, lat: 47.9}, shapeOf)).toBeNull();
+        // a shape that marks no cell
+        const empty = () => ({name: 'Empty', geometry: {type: 'MultiPolygon' as const, coordinates: []}, edge: null as never});
+        expect(betweenArea(grid, {name: 'Empty', kind: 'water', lon: -122.45, lat: 47.80}, a, empty)).toBeNull();
     });
 });

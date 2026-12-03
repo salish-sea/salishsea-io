@@ -324,7 +324,8 @@ export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, sha
  * B is at most the gap plus a margin, each distance taken to the place's shape (a water's region,
  * an island's outline with the islands joined to it) or else its point, as readingArea takes it.
  * So across a gap the lens is as wide as the margin allows, and it reaches at most half the margin
- * behind either place. Null when either place claims no area of its own (an unknown name, a kind
+ * behind either place. The distances are straight, as readingArea's are, not by sea: where land
+ * lies between the two places, the lens may take in water on its far side. Null when either place claims no area of its own (an unknown name, a kind
  * with no margin) or lies off the grid.
  */
 export function betweenArea(grid: WaterGrid, a: ShapedPlace, b: ShapedPlace, shapeOf: (place: ShapedPlace) => Shape | null,
@@ -342,6 +343,8 @@ export function betweenArea(grid: WaterGrid, a: ShapedPlace, b: ShapedPlace, sha
         if (!win) return null;
         const sa = seedsOf(grid, win, pa), sb = seedsOf(grid, win, pb);
         const da = distances(grid, win, sa.seeds), db = distances(grid, win, sb.seeds);
+        // a shape that marks no cell (an empty geometry) has no distance to measure across
+        if (!sa.seeds.includes(1) || !sb.seeds.includes(1)) return null;
         let gap = Infinity;
         for (let i = 0; i < sb.seeds.length; i++) if (sb.seeds[i] && da[i]! < gap) gap = da[i]!;
         gap = Math.sqrt(gap);
@@ -349,7 +352,7 @@ export function betweenArea(grid: WaterGrid, a: ShapedPlace, b: ShapedPlace, sha
         if (need > widen + 1e-9) { widen = need; continue; }
         const limit = gap + marginKm * 1000;
         return areaOf(grid, win, i => Math.sqrt(da[i]!) + Math.sqrt(db[i]!) <= limit, {
-            basis: 'between', joined: [...sa.joined, ...sb.joined], marginKm,
+            basis: 'between', joined: [...new Set([...sa.joined, ...sb.joined])], marginKm,
             between: [pa.shape?.name ?? a.name, pb.shape?.name ?? b.name],
         });
     }

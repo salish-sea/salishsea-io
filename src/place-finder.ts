@@ -475,11 +475,12 @@ const COMPARED_WITH = /\b(?:(?:closer|nearer|closest|nearest)\b.*\bthan|rather\s
 /** Two places a text says the animals were between: "between Point No Point and South Whidbey" (salish-i1a.3.18.3). */
 export type Between = {a: Found, b: Found};
 
-// "between" and up to two words before the first place ("between S Bainbridge", "between the"); and
+// "between" and up to two words without digits before the first place ("between S Bainbridge",
+// "between the", but not "between 3-4pm off"); and
 // "and" or "&" between the two, with up to two words on either side: the rest of the first place's
 // name, which the finder may read in part ("Tolmie state Park and"), and words before the second
 // ("and South Whidbey", "& the")
-const BETWEEN_BEFORE = /\bbetween[ \t]+(?:[^\s.,;!?()]+[ \t]+){0,2}$/i;
+const BETWEEN_BEFORE = /\bbetween[ \t]+(?:[^\s\d.,;!?()]+[ \t]+){0,2}$/i;
 const BETWEEN_JOIN = /^(?:[ \t]+[^\s.,;!?()]+){0,2}[ \t]*(?:and|&)[ \t]+(?:[^\s.,;!?()]+[ \t]+){0,2}$/i;
 
 /**
@@ -500,6 +501,7 @@ export function pairsBetween(text: string, found: readonly Found[]): Between[] {
     if (!BETWEEN_BEFORE.test(text.slice(Math.max(0, first.span[0] - 40), first.span[0]))) continue;
     if (!BETWEEN_JOIN.test(text.slice(first.span[1], second.span[0]))) continue;
     pairs.push({a: first.f, b: second.f});
+    k++; // the second place ends this pair; it starts no other ("between Kingston and Edmonds and later off Point No Point")
   }
   return pairs;
 }

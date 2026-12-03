@@ -396,5 +396,8 @@ describe('pairsBetween', () => {
         expect(pairs('J pod off Kingston and Edmonds')).toEqual([]);
         expect(pairs('between 12:38 and 12:51 off Kingston')).toEqual([]);
         expect(pairs('between Kingston, then north to Edmonds')).toEqual([]);
+        expect(pairs('Js seen between 3-4pm off Kingston and Edmonds')).toEqual([]);
+        // one "between" makes one pair
+        expect(pairs('Ts between Kingston and Edmonds and later off Point No Point')).toEqual([['Kingston', 'Edmonds']]);
     });
 });
