@@ -56,15 +56,16 @@ const ShownAttributes = z.object({
 });
 
 /**
- * A hidden detection's tombstone. A detection that is visible must parse as
- * ShownAttributes, so one that came without its source fails the page rather than
- * passing as a tombstone.
+ * A hidden detection's tombstone: no source. A detection that is visible, or that has a
+ * source, must parse as ShownAttributes, so one that is malformed fails the page rather
+ * than passing as a tombstone with its bad fields dropped.
  */
 const TombstoneAttributes = z.object({
     timestamp: z.iso.datetime(),
     updated_at: UpdatedAt,
     visible: z.literal(false),
     feed_id: z.string(),
+    source: z.undefined().optional(),
 });
 
 export const DetectionResourceSchema = z.object({
@@ -141,7 +142,7 @@ export function parseDetectionsPage(raw: unknown): ParseResult {
     for (const d of parsed.data.data) {
         const a = d.attributes;
         if (!feeds.has(a.feed_id)) return { ok: false, error: `detection ${d.id}: feed ${a.feed_id} is not in included` };
-        const shown = 'source' in a ? a : null;
+        const shown = a.source !== undefined ? a : null;
         detections.push({
             id: d.id,
             feedId: a.feed_id,

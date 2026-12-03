@@ -54,6 +54,10 @@ describe('parseDetectionsPage', () => {
         const tombstone = copy();
         tombstone.data[4].attributes.visible = true;
         expect(parseDetectionsPage(tombstone).ok).toBe(false);
+        // a hidden detection that has its source is a shown one, and a bad category fails it
+        const hiddenBad = copy();
+        Object.assign(hiddenBad.data[0].attributes, { visible: false, category: 'dolphin' });
+        expect(parseDetectionsPage(hiddenBad).ok).toBe(false);
     });
 
     it('carries neither a description nor a source address, whatever the page says', () => {
