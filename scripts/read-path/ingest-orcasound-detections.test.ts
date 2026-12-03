@@ -78,8 +78,8 @@ describe('the mirror of orcasite\'s detections', () => {
         expect(rowsIn(file).map(r => r['id'])).not.toContain(first.id);
     });
 
-    test('a scheduled full read that lacks more than a tenth writes what it read and keeps the rest; a curator\'s deletes', () => {
-        const file = path.join(dir, 'floor.sqlite');
+    test('a scheduled full read that would delete more than a tenth writes what it read and keeps the rest; a run by hand deletes', () => {
+        const file = path.join(dir, 'delete-limit.sqlite');
         applyChanges(file, {detections: many(30), feeds: response.feeds}, {full: true});
         const hidden = {...many(30)[0]!, updatedAt: '2026-12-03T22:00:00.000000Z', visible: false};
         const result = applyChanges(file, {detections: [hidden, ...many(30).slice(1, 20)], feeds: response.feeds}, {full: true});
@@ -92,7 +92,7 @@ describe('the mirror of orcasite\'s detections', () => {
         expect(rowsIn(file)).toHaveLength(20);
     });
 
-    test('a full read that returns nothing is refused whole, even by hand', () => {
+    test('a full read that returns nothing writes nothing, even by hand', () => {
         const file = path.join(dir, 'empty-read.sqlite');
         applyChanges(file, response, {full: true});
         for (const maxDeleteShare of [undefined, null])
@@ -100,8 +100,8 @@ describe('the mirror of orcasite\'s detections', () => {
         expect(rowsIn(file)).toHaveLength(6);
     });
 
-    test('a mirror in the shape before /changes is replaced by the first full read, and keeps its rows until then', () => {
-        const file = path.join(dir, 'old-shape.sqlite');
+    test('a table with the old layout is replaced by the first full read, and keeps its rows until then', () => {
+        const file = path.join(dir, 'old-layout.sqlite');
         const db = new DatabaseSync(file);
         db.exec(`
             CREATE TABLE detections (
@@ -131,8 +131,8 @@ describe('the mirror of orcasite\'s detections', () => {
         } finally { after.close(); }
     });
 
-    test('a mirror in the old shape whose full read lacks more than a tenth moves to the new shape and keeps those rows', () => {
-        const file = path.join(dir, 'old-shape-floor.sqlite');
+    test('a table with the old layout whose full read would delete more than a tenth is still replaced, and keeps those rows', () => {
+        const file = path.join(dir, 'old-layout-delete-limit.sqlite');
         const db = new DatabaseSync(file);
         db.exec(`
             CREATE TABLE detections (
@@ -245,7 +245,7 @@ describe('a run', () => {
         expect(await ingest(file, {manual: false, log, now, fetch: empty.fetch})).toMatchObject({since: null});
     });
 
-    test('a fallback whose full read is refused whole is tried again on the next run', async () => {
+    test('a fallback whose full read returned nothing is tried again on the next run', async () => {
         const file = path.join(dir, 'fallback-refused.sqlite');
         ensureMirror(file);
         const now = new Date('2026-12-03T21:00:00Z');
@@ -258,7 +258,7 @@ describe('a run', () => {
         expect(recovered.asked).toEqual(['2026-12-03T06:27:54.556000Z', null]);
     });
 
-    test('a run by hand reads in full with no floor', async () => {
+    test('a run by hand reads in full with no limit on deletions', async () => {
         const file = path.join(dir, 'manual.sqlite');
         ensureMirror(file);
         const now = new Date('2026-12-03T21:00:00Z');
@@ -268,7 +268,7 @@ describe('a run', () => {
         expect(asked).toEqual([null]);
     });
 
-    test('a scheduled full read the floor refuses writes what it read, then fails as refused', async () => {
+    test('a scheduled full read that would delete too much writes what it read, then fails as refused', async () => {
         const file = path.join(dir, 'refused.sqlite');
         ensureMirror(file);
         await ingest(file, {manual: false, log, now: new Date('2026-12-02T21:00:00Z'), fetch: scripted(() => answer(many(30))).fetch});

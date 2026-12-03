@@ -8,10 +8,10 @@
  * (scripts/read-path/ingest-orcasound-detections.ts), which writes nothing on a throw.
  *
  * `/changes` orders detections by `updated_at` and then id, and pages by a cursor: each
- * `links.next` asks for what comes after the last row of its page. That makes a read
- * complete without a count. A detection that exists throughout the read is returned, and
- * one that changes while it is read moves to the end and is returned again, later.
- * Only a deletion goes unreported (orcasite deletes none but an admin's).
+ * `links.next` asks for what comes after the last row of its page. So a read is complete
+ * without a count. A detection that exists throughout the read is returned, and one that
+ * changes while it is read moves to the end and is returned again, later. Only a deletion
+ * is never reported, and only an admin can delete a detection.
  */
 
 import { fetchJsonWithRetry, type Logger } from './fetch-json.ts';
@@ -19,7 +19,7 @@ import { parseDetectionsPage, type NormalizedDetection, type NormalizedFeed } fr
 
 const ORIGIN = 'https://live.orcasound.net';
 
-/** More pages than a read could plausibly need at 1000 a page (41 for every detection on 2026-12-03): a runaway `next` link. */
+/** More pages than a read could need at 1000 a page (every detection took 41 on 2026-12-03), so a `next` link that never ends fails the run. */
 const MAX_PAGES = 200;
 
 /**
@@ -43,10 +43,10 @@ export type DetectionChanges = {
 };
 
 /**
- * The detections that changed at or after `since`, or every one when it is null; or a
- * throw. Follows `links.next` until it is null, refusing to leave orcasite's origin and
- * refusing more than MAX_PAGES. Refuses a row that changed before `since`: the filter was
- * ignored, and the read is not what was asked for.
+ * The detections that changed at or after `since`, or every one when it is null. Follows
+ * `links.next` until it is null. Throws on a link off orcasite's site, on more than
+ * MAX_PAGES pages, and on a row that changed before `since`, which means orcasite ignored
+ * the filter.
  */
 export async function fetchChanges(since: string | null, log: Logger): Promise<DetectionChanges> {
     const byId = new Map<string, NormalizedDetection>();
