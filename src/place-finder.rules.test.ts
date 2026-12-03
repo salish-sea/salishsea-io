@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, test } from 'vitest';
-import { placeFinder, roleAt, withinOneEdit, type FinderPlace } from './place-finder.ts';
+import { pairsBetween, placeFinder, roleAt, withinOneEdit, type FinderPlace } from './place-finder.ts';
 
 const at = (lon: number, lat: number, zoom = 11) => (name: string, kind: string): FinderPlace => ({name, kind, lon, lat, zoom, otherNames: []});
 
@@ -374,5 +374,27 @@ describe('roleAt', () => {
     test('the last cue before the place wins: towards one place, then in another', () => {
         expect(role('heading towards Possession, now in [Port Susan]')).toBe('animals');
         expect(role('2 orcas heading northbound towards Bangor out from [Hazel Point]')).toBe('origin');
+    });
+});
+
+describe('pairsBetween', () => {
+    const place = at(-122.5, 47.9);
+    const find = placeFinder([place('Point No Point', 'point'), place('Whidbey Island', 'island'), place('Camano Head', 'point'), place('Hat Island', 'island'),
+        place('Kingston', 'town'), place('Edmonds', 'town'), place('Tolmie State Park', 'park'), place('Johnson Point', 'point'), place('McNeil Island', 'island'), place('Fox Island', 'island')]);
+    const pairs = (t: string) => pairsBetween(t, find(t)).map(p => [p.a.name, p.b.name]);
+
+    test('two places the animals were between, or a spread was between', () => {
+        expect(pairs('T99s southeast-bound between Point No Point and South Whidbey')).toEqual([['Point No Point', 'Whidbey Island']]);
+        expect(pairs('K pod SB mid channel between Kingston & Edmonds')).toEqual([['Kingston', 'Edmonds']]);
+        expect(pairs('Grays spread between Camano Head and Hat Island')).toEqual([['Camano Head', 'Hat Island']]);
+        // the finder reads "Tolmie" alone; the rest of the name comes before "and"
+        expect(pairs('seen between Tolmie state Park and Johnsons point')).toEqual([['Tolmie State Park', 'Johnson Point']]);
+    });
+
+    test('not a heading between two places, nor two places without "between"', () => {
+        expect(pairs('looking like could head between Mcneil and Fox island')).toEqual([]);
+        expect(pairs('J pod off Kingston and Edmonds')).toEqual([]);
+        expect(pairs('between 12:38 and 12:51 off Kingston')).toEqual([]);
+        expect(pairs('between Kingston, then north to Edmonds')).toEqual([]);
     });
 });

@@ -36,9 +36,21 @@ export const MARGIN_KM: Readonly<Record<string, number>> = {
     bay: 2.5,
 };
 
+/**
+ * The margin of the lens "between A and B" claims, in km: how much longer than the gap the way from
+ * A to the animals to B may be. Measured on 2026-12-02 over the staff-points set: of its 89 reports
+ * that say "between", the finder pairs 52, and 41 of those name two places with margins of their own.
+ * Nine in ten of the staff's points for those 41 lie within a 3 km lens (37; 2 km holds 35, 5 km 40),
+ * whose median area is 33 km². The first place's own area, what such a report claimed before, holds
+ * 36 of 47 at a median 43 km².
+ */
+export const BETWEEN_MARGIN_KM = 3;
+
 export type ReadingArea = {
     /** What the area is drawn round: a water's region, an island's outline (with the islands joined to it), or the place's point. */
-    basis: 'region' | 'outline' | 'point',
+    basis: 'region' | 'outline' | 'point' | 'between',
+    /** For an area between two places, the names of their shapes, or the places' names where they have only points. */
+    between?: [string, string],
     /** The region's or outline's name, and the smaller islands joined to the outline ("Maury Island" for Vashon). */
     shape?: string,
     joined: string[],
@@ -166,38 +178,43 @@ function envelope(f: Float64Array, step: number, out: Float64Array, v: Int32Arra
     }
 }
 
-/**
- * The area a reading of the place claims, or null when it claims none: a place not named as where
- * the animals were, a kind with no margin (a ferry route, an unknown name), or a place outside the grid.
- */
-export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, shapeOf: (place: ShapedPlace) => Shape | null,
-                            outlines: OutlineList | null = null): ReadingArea | null {
-    if (role !== 'animals' || place.lon === undefined || place.lat === undefined || !place.kind) return null;
-    const marginKm = MARGIN_KM[place.kind];
-    if (marginKm === undefined || !grid.contains(place.lon, place.lat)) return null;
+/** A place made ready for an area: its shape, the islands that may join it, and the boxes they cover. */
+type Prepared = {place: ShapedPlace & {lon: number, lat: number}, shape: Shape | null, candidates: OutlineList['features'], box: [number, number, number, number]};
+
+function prepare(grid: WaterGrid, place: ShapedPlace, shapeOf: (place: ShapedPlace) => Shape | null, outlines: OutlineList | null): Prepared | null {
+    if (place.lon === undefined || place.lat === undefined || !place.kind || !grid.contains(place.lon, place.lat)) return null;
     const shape = shapeOf(place);
     const candidates = shape && place.kind === 'island' && outlines ? joinCandidates(grid, shape, outlines) : [];
-    const boxes = shape ? [shape.geometry, ...candidates.map(f => f.geometry)].map(bboxOf) : [[place.lon, place.lat, place.lon, place.lat]];
-    const [w, s, e, n] = boxes.reduce((a, b) => [Math.min(a[0]!, b[0]!), Math.min(a[1]!, b[1]!), Math.max(a[2]!, b[2]!), Math.max(a[3]!, b[3]!)]);
-    // The window: the box of the shape and the islands that may join it, widened by the margin and a
-    // cell. It is not cut to the grid, so a shape just off the grid still widens into it; a cell off
-    // the grid is never in the area, since the grid counts it as land. A window that misses the grid
-    // has no area.
-    const dLat = (marginKm + 0.2) / 111.2, dLon = dLat / Math.cos((s! + n!) / 2 * Math.PI / 180);
-    const col0 = Math.floor(grid.colAt(w! - dLon)), col1 = Math.ceil(grid.colAt(e! + dLon));
-    const row0 = Math.floor(grid.rowAt(n! + dLat)), row1 = Math.ceil(grid.rowAt(s! - dLat));
+    const boxes = shape ? [shape.geometry, ...candidates.map(f => f.geometry)].map(bboxOf) : [[place.lon, place.lat, place.lon, place.lat] as [number, number, number, number]];
+    const box = boxes.reduce((a, b) => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])]);
+    return {place: place as Prepared['place'], shape, candidates, box};
+}
+
+/**
+ * The window over a box widened by `km` and a cell. It is not cut to the grid, so a shape just off
+ * the grid still widens into it; a cell off the grid is never in an area, since the grid counts it
+ * as land. A window that misses the grid is null.
+ */
+function windowAround(grid: WaterGrid, [w, s, e, n]: [number, number, number, number], km: number): Window | null {
+    const dLat = (km + 0.2) / 111.2, dLon = dLat / Math.cos((s + n) / 2 * Math.PI / 180);
+    const col0 = Math.floor(grid.colAt(w - dLon)), col1 = Math.ceil(grid.colAt(e + dLon));
+    const row0 = Math.floor(grid.rowAt(n + dLat)), row1 = Math.ceil(grid.rowAt(s - dLat));
     if (col1 < 0 || row1 < 0 || col0 >= grid.width || row0 >= grid.height) return null;
-    const win: Window = {col0, row0, width: col1 - col0 + 1, height: row1 - row0 + 1};
+    return {col0, row0, width: col1 - col0 + 1, height: row1 - row0 + 1};
+}
+
+/** The cells of the window a place covers (its shape, with the islands joined to it, or its point's cell), and the islands joined. */
+function seedsOf(grid: WaterGrid, win: Window, p: Prepared): {seeds: Uint8Array, joined: string[]} {
     const seeds = new Uint8Array(win.width * win.height);
     const joined: string[] = [];
-    if (shape) {
-        rasterize(grid, win, shape.geometry, seeds);
+    if (p.shape) {
+        rasterize(grid, win, p.shape.geometry, seeds);
         // A reading of an island covers the smaller islands joined to it, those whose outlines share a
         // cell with it: the basemap's outlines join Maury to Vashon at Portage, and an islet that
         // touches an island. Reporters name the larger for both ("Vashon" for Maury); a reading of
         // the smaller is itself.
         const own = seeds.slice(), scratch = new Uint8Array(seeds.length);
-        for (const f of candidates) {
+        for (const f of p.candidates) {
             scratch.fill(0);
             rasterize(grid, win, f.geometry, scratch);
             if (!scratch.some((v, i) => v === 1 && own[i] === 1)) continue;
@@ -205,12 +222,19 @@ export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, sha
             joined.push(f.properties.name);
         }
     } else {
-        seeds[(Math.floor(grid.rowAt(place.lat)) - row0) * win.width + Math.floor(grid.colAt(place.lon)) - col0] = 1;
+        const c = Math.floor(grid.colAt(p.place.lon)) - win.col0, r = Math.floor(grid.rowAt(p.place.lat)) - win.row0;
+        if (c >= 0 && r >= 0 && c < win.width && r < win.height) seeds[r * win.width + c] = 1;
     }
+    return {seeds, joined};
+}
 
-    // The distance from the nearest seed, in metres, exact between cell centres: down each column,
-    // then along each row (Felzenszwalb and Huttenlocher's distance transform, done in squares).
-    const [mx, my] = grid.metresPerCell(row0 + (win.height >> 1));
+/**
+ * The squared distance in metres from each cell of the window to the nearest seed, exact between
+ * cell centres: down each column, then along each row (Felzenszwalb and Huttenlocher's distance
+ * transform, done in squares).
+ */
+function distances(grid: WaterGrid, win: Window, seeds: Uint8Array): Float64Array {
+    const [mx, my] = grid.metresPerCell(win.row0 + (win.height >> 1));
     const at = (c: number, r: number) => r * win.width + c;
     const FAR = 1e20; // finite, so the envelope's arithmetic never meets Infinity minus Infinity
     const d = new Float64Array(seeds.length).map((_, i) => seeds[i] ? 0 : FAR);
@@ -228,16 +252,19 @@ export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, sha
         envelope(f, mx, o, v, z);
         for (let c = 0; c < win.width; c++) d[at(c, r)] = o[c]!;
     }
-    const limit = (marginKm * 1000) ** 2;
-    const cells = new Uint8Array(seeds.length);
+    return d;
+}
+
+/** An area of the window's water cells for which `within(i)` holds. */
+function areaOf(grid: WaterGrid, win: Window, within: (i: number) => boolean, about: Pick<ReadingArea, 'basis' | 'shape' | 'joined' | 'marginKm' | 'between'>): ReadingArea {
+    const {col0, row0} = win;
+    const at = (c: number, r: number) => r * win.width + c;
+    const cells = new Uint8Array(win.width * win.height);
     let size = 0;
     for (let r = 0; r < win.height; r++) for (let c = 0; c < win.width; c++)
-        if (d[at(c, r)]! <= limit && grid.isWaterCell(col0 + c, row0 + r)) { cells[at(c, r)] = 1; size++; }
-
+        if (within(at(c, r)) && grid.isWaterCell(col0 + c, row0 + r)) { cells[at(c, r)] = 1; size++; }
     return {
-        basis: shape ? (place.kind === 'water' ? 'region' : 'outline') : 'point',
-        ...(shape ? {shape: shape.name} : {}),
-        joined, marginKm, window: win, cells, size,
+        ...about, window: win, cells, size,
         contains(lon, lat) {
             const c = Math.floor(grid.colAt(lon)) - col0, r = Math.floor(grid.rowAt(lat)) - row0;
             return c >= 0 && r >= 0 && c < win.width && r < win.height && cells[at(c, r)] === 1;
@@ -266,4 +293,64 @@ export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, sha
             return {type: 'MultiPolygon', coordinates};
         },
     };
+}
+
+/**
+ * The area a reading of the place claims, or null when it claims none: a place not named as where
+ * the animals were, a kind with no margin (a ferry route, an unknown name), or a place outside the grid.
+ */
+export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, shapeOf: (place: ShapedPlace) => Shape | null,
+                            outlines: OutlineList | null = null): ReadingArea | null {
+    if (role !== 'animals' || !place.kind) return null;
+    const marginKm = MARGIN_KM[place.kind];
+    const p = marginKm === undefined ? null : prepare(grid, place, shapeOf, outlines);
+    if (!p) return null;
+    // the window: the box of the shape and the islands that may join it, widened by the margin
+    const win = windowAround(grid, p.box, marginKm!);
+    if (!win) return null;
+    const {seeds, joined} = seedsOf(grid, win, p);
+    const d = distances(grid, win, seeds);
+    const limit = (marginKm! * 1000) ** 2;
+    return areaOf(grid, win, i => d[i]! <= limit, {
+        basis: p.shape ? (place.kind === 'water' ? 'region' : 'outline') : 'point',
+        ...(p.shape ? {shape: p.shape.name} : {}),
+        joined, marginKm: marginKm!,
+    });
+}
+
+/**
+ * The area a reading of "between A and B" claims (salish-i1a.3.18.3): the water across the gap
+ * between the two places, a lens whose cells are those where the distance to A plus the distance to
+ * B is at most the gap plus a margin, each distance taken to the place's shape (a water's region,
+ * an island's outline with the islands joined to it) or else its point, as readingArea takes it.
+ * So across a gap the lens is as wide as the margin allows, and it reaches at most half the margin
+ * behind either place. Null when either place claims no area of its own (an unknown name, a kind
+ * with no margin) or lies off the grid.
+ */
+export function betweenArea(grid: WaterGrid, a: ShapedPlace, b: ShapedPlace, shapeOf: (place: ShapedPlace) => Shape | null,
+                            outlines: OutlineList | null = null, marginKm: number = BETWEEN_MARGIN_KM): ReadingArea | null {
+    if (!a.kind || !b.kind || MARGIN_KM[a.kind] === undefined || MARGIN_KM[b.kind] === undefined) return null;
+    const pa = prepare(grid, a, shapeOf, outlines), pb = prepare(grid, b, shapeOf, outlines);
+    if (!pa || !pb) return null;
+    const box: [number, number, number, number] = [Math.min(pa.box[0], pb.box[0]), Math.min(pa.box[1], pb.box[1]), Math.max(pa.box[2], pb.box[2]), Math.max(pa.box[3], pb.box[3])];
+    // A cell outside both places' boxes widened by r is at least r from each, so one in the lens is
+    // within half the gap and the margin of them; the gap is known only once both are seeded, so the
+    // window starts at half the margin and is widened once if the gap needs it.
+    let widen = marginKm / 2;
+    for (;;) {
+        const win = windowAround(grid, box, widen);
+        if (!win) return null;
+        const sa = seedsOf(grid, win, pa), sb = seedsOf(grid, win, pb);
+        const da = distances(grid, win, sa.seeds), db = distances(grid, win, sb.seeds);
+        let gap = Infinity;
+        for (let i = 0; i < sb.seeds.length; i++) if (sb.seeds[i] && da[i]! < gap) gap = da[i]!;
+        gap = Math.sqrt(gap);
+        const need = (gap / 1000 + marginKm) / 2;
+        if (need > widen + 1e-9) { widen = need; continue; }
+        const limit = gap + marginKm * 1000;
+        return areaOf(grid, win, i => Math.sqrt(da[i]!) + Math.sqrt(db[i]!) <= limit, {
+            basis: 'between', joined: [...sa.joined, ...sb.joined], marginKm,
+            between: [pa.shape?.name ?? a.name, pb.shape?.name ?? b.name],
+        });
+    }
 }

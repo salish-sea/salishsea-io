@@ -13,7 +13,7 @@ import { describe, expect, test } from 'vitest';
 
 import { WaterGrid } from '../../src/sea-distance.ts';
 import { placeShapes } from './place-shapes.ts';
-import { readingArea, MARGIN_KM } from './reading-area.ts';
+import { betweenArea, readingArea, BETWEEN_MARGIN_KM, MARGIN_KM } from './reading-area.ts';
 import { waterRegions, type RegionList } from './water-regions.ts';
 
 // A grid of 200 by 240 cells of the basemap's size (about 93 by 92 m), with land where a smooth
@@ -127,6 +127,42 @@ describe('readingArea against the obvious computation', () => {
                 const water = grid.isWaterCell(c, r), inArea = area?.contains(x, y) ?? false;
                 if (inArea && (!water || d > margin + TOLERANCE_KM)) failures.push(`seed ${seed}: cell ${c},${r} in the area, ${water ? `${d.toFixed(2)} km off` : 'land'}`);
                 else if (!inArea && water && d <= margin - TOLERANCE_KM) failures.push(`seed ${seed}: cell ${c},${r} ${d.toFixed(2)} km off on water, not in the area`);
+                if (failures.length >= 5) break;
+            }
+        }
+        expect(failures).toEqual([]);
+    });
+
+    test('the area between a shape and a point is where the two distances add up to at most the gap and the margin, for 80 random shapes', () => {
+        const place = {name: 'Shape', kind: 'water', lon: -122.875, lat: 47.1};
+        const margin = BETWEEN_MARGIN_KM;
+        const failures: string[] = [];
+        // the lens sums three distances measured from cell centres, so it may be off by three times as much
+        const tolerance = 3 * TOLERANCE_KM;
+        for (let seed = 1; seed <= 80 && failures.length < 5; seed++) {
+            const rand = random(2000 + seed);
+            const {kind, rings} = shape(rand);
+            const list: RegionList = {features: [{properties: {name: 'Shape'}, geometry: {type: 'Polygon', coordinates: rings}}]};
+            const reference = waterRegions(list);
+            const [w, s, e, n] = spec.bbox;
+            const lon = w + rand() * (e - w), lat = s + rand() * (n - s);
+            const straight = (x: number, y: number) => Math.hypot((x - lon) * 111.2 * Math.cos(lat * Math.PI / 180), (y - lat) * 111.2);
+            const gap = reference.distanceKm('Shape', lon, lat)!;
+            let area: ReturnType<typeof betweenArea>;
+            try {
+                area = betweenArea(grid, place, {name: 'Point', kind: 'point', lon, lat}, placeShapes(list, null));
+            } catch (e) {
+                failures.push(`seed ${seed} (${kind}): threw ${(e as Error).message}`);
+                continue;
+            }
+            for (let r = 0; r < spec.height; r++) for (let c = 0; c < spec.width; c++) {
+                const x = grid.lonOf(c), y = grid.latOf(r);
+                const excess = reference.distanceKm('Shape', x, y)! + straight(x, y) - gap;
+                const water = grid.isWaterCell(c, r), inArea = area?.contains(x, y) ?? false;
+                if (inArea && (!water || excess > margin + tolerance))
+                    failures.push(`seed ${seed} (${kind}): cell ${c},${r} is in the area but ${water ? `${excess.toFixed(2)} km beyond the gap` : 'land'}`);
+                else if (!inArea && water && excess <= margin - tolerance)
+                    failures.push(`seed ${seed} (${kind}): cell ${c},${r} is ${excess.toFixed(2)} km beyond the gap, on water, but not in the area`);
                 if (failures.length >= 5) break;
             }
         }

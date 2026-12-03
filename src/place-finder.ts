@@ -472,6 +472,38 @@ const CLOCK_TIME_BEFORE = /(?:\b\d{1,2}(?::\d{2})?[ \t]*[ap]\.?m\.?|\b\d{1,2}:\d
 // Edmonds takes the role of the cue before it, "from", and is wrongly an origin; no report writes it.
 const COMPARED_WITH = /\b(?:(?:closer|nearer|closest|nearest)\b.*\bthan|rather\s+than|instead\s+of|versus|vs\.?)\s+(?:(?:to|off|at|near|by)\s+)?(?:the\s+)?$/i;
 
+/** Two places a text says the animals were between: "between Point No Point and South Whidbey" (salish-i1a.3.18.3). */
+export type Between = {a: Found, b: Found};
+
+// "between" and up to two words before the first place ("between S Bainbridge", "between the"); and
+// "and" or "&" between the two, with up to two words on either side: the rest of the first place's
+// name, which the finder may read in part ("Tolmie state Park and"), and words before the second
+// ("and South Whidbey", "& the")
+const BETWEEN_BEFORE = /\bbetween[ \t]+(?:[^\s.,;!?()]+[ \t]+){0,2}$/i;
+const BETWEEN_JOIN = /^(?:[ \t]+[^\s.,;!?()]+){0,2}[ \t]*(?:and|&)[ \t]+(?:[^\s.,;!?()]+[ \t]+){0,2}$/i;
+
+/**
+ * The pairs of places the text says the animals were between: two mentions, one after the other,
+ * as "between X and Y", both read as where the animals were or both as the ends of a spread ("spread
+ * between Camano Head and Hat Island"). A heading between two places is not one ("could head between
+ * X and Y" makes them destinations), nor two places joined by "and" with no "between" ("Kingston and
+ * Edmonds"). Only places the finder read are paired, so in "between
+ * the buoy and Kingston" nothing is.
+ */
+export function pairsBetween(text: string, found: readonly Found[]): Between[] {
+  const mentions = found.flatMap((f) => f.spans.map((span, i) => ({f, span, role: f.roles[i]})))
+    .sort((x, y) => x.span[0] - y.span[0]);
+  const pairs: Between[] = [];
+  for (let k = 0; k + 1 < mentions.length; k++) {
+    const first = mentions[k]!, second = mentions[k + 1]!;
+    if (first.f === second.f || first.role !== second.role || (first.role !== 'animals' && first.role !== 'extent')) continue;
+    if (!BETWEEN_BEFORE.test(text.slice(Math.max(0, first.span[0] - 40), first.span[0]))) continue;
+    if (!BETWEEN_JOIN.test(text.slice(first.span[1], second.span[0]))) continue;
+    pairs.push({a: first.f, b: second.f});
+  }
+  return pairs;
+}
+
 /** The role of the place named at `start` in `text`, from the words before it in its clause and the word after it. */
 export function roleAt(text: string, start: number, end: number): Role {
   const after = text.slice(end, end + 40);
