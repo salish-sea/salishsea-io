@@ -384,26 +384,46 @@ export function betweenArea(grid: WaterGrid, a: ShapedPlace, b: ShapedPlace, sha
     }
 }
 
+/** A ferry route's lines in the basemap's list of routes (places-ferries.json): what routeArea measures from. */
+export type FerryList = {features: {geometry: {type: 'LineString', coordinates: number[][]} | {type: 'MultiLineString', coordinates: number[][][]},
+    properties: {name: string, terminals: [string, string] | null}}[]};
+
+/**
+ * The lines of a route from the list: every route there whose two landings are both among the
+ * route's terminals (data/ferry-routes.tsv names them as the OpenStreetMap list does). The Vashon
+ * triangle is its three legs, and Seattle to Bremerton both the car ferry and the fast ferry,
+ * which share Rich Passage.
+ */
+export function routeLines(list: FerryList, terminals: readonly string[]): number[][][] {
+    return list.features.filter(f => f.properties.terminals?.every(t => terminals.includes(t)))
+        .flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates);
+}
+
 /**
  * The area a reading of a ferry crossing claims (salish-i1a.3.18.4): the water within the margin of
- * the line from terminal to terminal, in the order the route lists them (Fauntleroy, Vashon,
- * Southworth). The line's cells are marked every quarter of a cell along it, and the distances are
- * straight, as readingArea's are. Null for a line of fewer than two points, or one off the grid.
+ * the route's lines as the basemap's list maps them, so Seattle to Bremerton runs through Rich
+ * Passage rather than across Bainbridge. Each line's cells are marked every quarter of a cell along
+ * it, and the distances are straight, as readingArea's are. Null for a route with no lines, or
+ * one off the grid.
  */
-export function routeArea(grid: WaterGrid, route: {route: string, line: readonly (readonly [number, number])[]},
+export function routeArea(grid: WaterGrid, route: {route: string, lines: readonly (readonly (readonly number[])[])[]},
                           marginKm: number = ROUTE_MARGIN_KM): ReadingArea | null {
-    const {line} = route;
-    if (line.length < 2) return null;
-    const box: [number, number, number, number] = [Math.min(...line.map(p => p[0])), Math.min(...line.map(p => p[1])), Math.max(...line.map(p => p[0])), Math.max(...line.map(p => p[1]))];
+    const points = route.lines.flat();
+    if (!points.length) return null;
+    const box: [number, number, number, number] = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
     const win = windowAround(grid, box, marginKm);
     if (!win) return null;
     const seeds = new Uint8Array(win.width * win.height);
-    for (let k = 1; k < line.length; k++) {
-        const [x0, y0] = [grid.colAt(line[k - 1]![0]), grid.rowAt(line[k - 1]![1])], [x1, y1] = [grid.colAt(line[k]![0]), grid.rowAt(line[k]![1])];
-        const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 4));
-        for (let t = 0; t <= steps; t++) {
-            const c = Math.floor(x0 + (x1 - x0) * t / steps) - win.col0, r = Math.floor(y0 + (y1 - y0) * t / steps) - win.row0;
-            if (c >= 0 && r >= 0 && c < win.width && r < win.height) seeds[r * win.width + c] = 1;
+    const mark = (x: number, y: number) => {
+        const c = Math.floor(x) - win.col0, r = Math.floor(y) - win.row0;
+        if (c >= 0 && r >= 0 && c < win.width && r < win.height) seeds[r * win.width + c] = 1;
+    };
+    for (const line of route.lines) {
+        if (line.length === 1) mark(grid.colAt(line[0]![0]!), grid.rowAt(line[0]![1]!));
+        for (let k = 1; k < line.length; k++) {
+            const [x0, y0] = [grid.colAt(line[k - 1]![0]!), grid.rowAt(line[k - 1]![1]!)], [x1, y1] = [grid.colAt(line[k]![0]!), grid.rowAt(line[k]![1]!)];
+            const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 4));
+            for (let t = 0; t <= steps; t++) mark(x0 + (x1 - x0) * t / steps, y0 + (y1 - y0) * t / steps);
         }
     }
     if (!seeds.includes(1)) return null;

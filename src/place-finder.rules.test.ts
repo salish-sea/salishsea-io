@@ -239,6 +239,29 @@ describe('placeFinder', () => {
         expect(find('the Kingston ferry')[0]!.line).toEqual([[-122.385, 47.813], [-122.495, 47.795]]);
     });
 
+    test('a crossing named by both its terminals is the route, and a name of two routes needs the other', () => {
+        const terminal = (name: string, lon: number, lat: number) => at(lon, lat, 13)(name, 'ferry_terminal');
+        const route = (name: string, r: string, terminals: string[]) => ({name, route: r, terminals});
+        const find = placeFinder([terminal('Mukilteo Ferry Terminal', -122.304, 47.949), terminal('Clinton', -122.351, 47.975), at(-122.30, 47.94, 12)('Mukilteo', 'town'),
+            terminal('Fauntleroy', -122.396, 47.523), terminal('Vashon Island', -122.464, 47.510), terminal('Tahlequah', -122.507, 47.333), terminal('Point Defiance', -122.514, 47.306),
+            at(-122.46, 47.43, 10)('Vashon Island', 'island')], [],
+            [route('Mukilteo', 'Mukilteo–Clinton', ['Mukilteo Ferry Terminal', 'Clinton']), route('Clinton', 'Mukilteo–Clinton', ['Mukilteo Ferry Terminal', 'Clinton']),
+             route('Fauntleroy', 'Fauntleroy–Vashon', ['Fauntleroy', 'Vashon Island']), route('Vashon', 'Fauntleroy–Vashon', ['Fauntleroy', 'Vashon Island']),
+             route('Tahlequah', 'Point Defiance–Tahlequah', ['Point Defiance', 'Tahlequah']), route('Vashon', 'Point Defiance–Tahlequah', ['Point Defiance', 'Tahlequah'])]);
+        const names = (t: string) => find(t).map(p => p.name);
+        // the first terminal is part of the route's mention, not a town of its own
+        expect(names('J pod in the Mukilteo/Clinton ferry lanes')).toEqual(['Mukilteo–Clinton ferry']);
+        expect(names('Trailing group Mukilteo Clinton ferry traffic lanes')).toEqual(['Mukilteo–Clinton ferry']);
+        expect(names('seen from the Clinton to Mukilteo ferry')).toEqual(['Mukilteo–Clinton ferry']);
+        expect(names('off Mukilteo, near the Clinton ferry')).toEqual(['Mukilteo', 'Mukilteo–Clinton ferry']);
+        // Vashon has a crossing at each end: alone it names neither, so it is the island
+        expect(names('passing Vashon ferry lane westbound')).toEqual(['Vashon Island']);
+        expect(names('crossing the Vashon-Fauntleroy ferry lane')).toEqual(['Fauntleroy–Vashon ferry']);
+        expect(names('just past Fauntleroy/Vashon ferry lanes')).toEqual(['Fauntleroy–Vashon ferry']);
+        expect(names('off the Tahlequah/Vashon ferry')).toEqual(['Point Defiance–Tahlequah ferry']);
+        expect(names('the Tahlequah ferry')).toEqual(['Point Defiance–Tahlequah ferry']);
+    });
+
     test('the place a reading chose comes first among the places of its name', () => {
         const island = at(-122.88, 48.5, 12)('Lopez Island', 'island'), terminal = at(-122.68, 48.57, 13)('Lopez Island', 'ferry_terminal');
         const find = placeFinder([island, terminal], [{abbreviation: 'LPZ', place: 'Lopez Island', terminal: true}]);
