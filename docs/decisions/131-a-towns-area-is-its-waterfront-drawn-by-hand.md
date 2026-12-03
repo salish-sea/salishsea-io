@@ -1,6 +1,6 @@
 # 131 — A town's area is its waterfront, drawn by hand
 
-**Status:** accepted, not yet built · **Decided:** 2026-12-02, by Peter · **Work:** bd `salish-i1a.3.18.2` · **Amends:** [124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (simple readings that curators correct)
+**Status:** accepted; built here, waiting on a basemap version that publishes the waterfronts · **Decided:** 2026-12-02, by Peter · **Work:** bd `salish-i1a.3.18.2` · **Amends:** [124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (simple readings that curators correct)
 
 ## Context
 
@@ -11,6 +11,8 @@ A reading of a named place claims an area: the place's shape, widened by a margi
 A reading of a town claims the town's waterfront, drawn by hand, widened by a margin and kept to water as other shapes are. The waterfront is the stretch of shore a reporter means by the town's name: Edmonds's downtown waterfront and ferry landing, not the city's limits. They are drawn for the towns the reports name often first; a town not yet drawn keeps its point and margin. Its margin is measured as the other kinds' were, on the staff-points set, once the waterfronts exist and once reports that say the animals were between two places are read as such (124, amended 2026-12-02), since those are many of the reports that sit mid channel and pulled the town's margin outward.
 
 **Where and who** (Peter, 2026-12-02): the waterfronts are kept in the basemap ([salish-sea/basemap#58](https://github.com/salish-sea/basemap/issues/58)), which has the shore and the tools to trace it. Each is a hand-kept entry giving its two ends on the shore, with who asked and why. The basemap's build traces the shore between them and publishes the waterfronts with the place outlines, as kind `waterfront`, and `scripts/read-path/place-shapes.ts` finds a town's waterfront as it finds an island's outline. Peter reviews the waterfronts on a map before a basemap version publishes them. Neighbourhoods that reports name, such as Magnolia, are kept the same way.
+
+**Its margin is 2 km** (Peter, 2026-12-02), chosen from maps of the first nine waterfronts' areas at 1 to 3.5 km, as the margin of "between" was, not by the nine-in-ten rule. Nine in ten of the staff's points for those towns lie within 3.6 km of the waterfront (against 6.2 km of the town's point), but an area that wide reaches across Possession Sound from Mukilteo into Clinton's water. At 2 km the areas hold 37 of the 57 points. Many of the points outside are for reports that name a ferry crossing rather than the town ("in the Mukilteo/Clinton ferry lanes"), which the staff place mid crossing; that is a reading of its own. `scripts/read-path/place-shapes.ts` finds a town's waterfront by its name and by its own point, the town's, lying within 5 km of the place's, never by the place's point lying in a waterfront, since a neighbour on the shore can lie in another town's (Ruston, on Tacoma's). A town with no waterfront keeps its point and the town's margin, 6.1 km.
 
 ## Rejected
 

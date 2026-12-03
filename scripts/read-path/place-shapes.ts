@@ -20,7 +20,14 @@ export type OutlineList = {features: {properties: {name: string, kind: string, l
 export type ShapedPlace = {name: string, kind?: string, lon?: number, lat?: number};
 
 /** A shape: its name in the list it came from, its geometry, and a WaterRegions over it alone, to measure to its edge. */
-export type Shape = {name: string, geometry: Geometry, edge: WaterRegions};
+export type Shape = {name: string, geometry: Geometry, edge: WaterRegions, kind?: string};
+
+/**
+ * The kinds of place that have a waterfront in place of an outline (decision 131): the stretch of
+ * shore a report means by the town's name, which the basemap keeps by hand as two ends on the shore
+ * and publishes as a band about 100 m wide across the shore, kind `waterfront` (salish-sea/basemap#58).
+ */
+export const WATERFRONT_KINDS: ReadonlySet<string> = new Set(['town', 'city', 'village', 'hamlet', 'neighbourhood']);
 
 /** How far an outline's own point may be from the place the finder read for the two to be taken as one. */
 const SAME_PLACE_KM = 5;
@@ -42,6 +49,11 @@ const shapeOf = (name: string, geometry: Geometry): Shape => ({name, geometry, e
  * a large island's two points can be 17 km apart, as Whidbey's are); else one of the same kind and
  * name (as words() reads it) that its point lies within 2 km of, or whose own point is within 5 km
  * of it. Otherwise null, and the place keeps its point.
+ *
+ * A town (any of WATERFRONT_KINDS) has its waterfront: the one of its name whose own point, the
+ * town's, is within 5 km of the place's. Never the waterfront its point lies in or beside, since
+ * the town's point is inland and a neighbour's on the shore can lie in another town's band (Ruston,
+ * on Tacoma's waterfront).
  */
 export function outlineFinder(list: OutlineList): (place: ShapedPlace) => Shape | null {
     const byName = new Map<string, (Shape & {lon: number, lat: number, kind: string})[]>();
@@ -52,6 +64,9 @@ export function outlineFinder(list: OutlineList): (place: ShapedPlace) => Shape 
     const all = [...byName.values()].flat();
     return place => {
         if (place.lon === undefined || place.lat === undefined) return null;
+        const near = (kind: string) => (byName.get(`${kind}\t${norm(place.name)}`) ?? [])
+            .map(o => ({o, d: km(place.lon!, place.lat!, o.lon, o.lat)})).filter(x => x.d <= SAME_PLACE_KM).sort((a, b) => a.d - b.d)[0]?.o ?? null;
+        if (place.kind && WATERFRONT_KINDS.has(place.kind)) return near('waterfront');
         const toEdge = (o: Shape) => o.edge.distanceKm(o.name, place.lon!, place.lat!)!;
         const inside = all.find(o => o.kind === place.kind && toEdge(o) === 0);
         if (inside) return inside;
@@ -59,14 +74,14 @@ export function outlineFinder(list: OutlineList): (place: ShapedPlace) => Shape 
         const sameName = byName.get(`${place.kind}\t${norm(place.name)}`) ?? [];
         const beside = sameName.map(o => ({o, d: toEdge(o)})).filter(x => x.d <= BESIDE_KM).sort((a, b) => a.d - b.d)[0];
         if (beside) return beside.o;
-        const near = sameName.map(o => ({o, d: km(place.lon!, place.lat!, o.lon, o.lat)})).filter(x => x.d <= SAME_PLACE_KM).sort((a, b) => a.d - b.d);
-        return near[0]?.o ?? null;
+        return near(place.kind!);
     };
 }
 
 /**
  * The shape of a place: a water's region (by regionOf, so "The Narrows" is Tacoma Narrows), or an
- * island's outline when the outlines are given; null for any other place, or one with no shape.
+ * island's outline or a town's waterfront when the outlines are given; null for any other place, or
+ * one with no shape.
  * The islands an outline is joined to are reading-area.ts's to add, since it needs the other outlines.
  */
 export function placeShapes(regionList: RegionList, outlineList: OutlineList | null): (place: ShapedPlace) => Shape | null {
@@ -79,7 +94,7 @@ export function placeShapes(regionList: RegionList, outlineList: OutlineList | n
             const name = regions.regionOf(place.name, place.lon, place.lat);
             return name ? shapeOf(name, geometryOf.get(name)!) : null;
         }
-        if (place.kind === 'island' && outline) return outline(place);
+        if ((place.kind === 'island' || WATERFRONT_KINDS.has(place.kind ?? '')) && outline) return outline(place);
         return null;
     };
 }
