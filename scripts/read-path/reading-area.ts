@@ -34,6 +34,12 @@ export const MARGIN_KM: Readonly<Record<string, number>> = {
     town: 6.1, village: 6.1, hamlet: 6.1, city: 6.1,
     // Andrews Bay and the other bays from GNIS (decision 119): a water with only a point
     bay: 2.5,
+    // A town measured from its waterfront, not its point (decision 131). Chosen by Peter on 2026-12-02
+    // from maps of nine towns' areas at 1 to 3.5 km, as the margin of "between" was: 2 km holds 37 of
+    // the staff's 57 points for those towns (3.5 km, nine in ten, holds 49 but reaches across
+    // Possession Sound from Mukilteo to Clinton). Many of the points outside name a ferry crossing,
+    // not the town ("in the Mukilteo/Clinton ferry lanes"), which is a reading of its own.
+    waterfront: 2,
 };
 
 /**
@@ -305,10 +311,11 @@ function areaOf(grid: WaterGrid, win: Window, within: (i: number) => boolean, ab
  */
 export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, shapeOf: (place: ShapedPlace) => Shape | null,
                             outlines: OutlineList | null = null): ReadingArea | null {
-    if (role !== 'animals' || !place.kind) return null;
-    const marginKm = MARGIN_KM[place.kind];
-    const p = marginKm === undefined ? null : prepare(grid, place, shapeOf, outlines);
+    if (role !== 'animals' || !place.kind || MARGIN_KM[place.kind] === undefined) return null;
+    const p = prepare(grid, place, shapeOf, outlines);
     if (!p) return null;
+    // a town with a waterfront is measured from the shore, so it has the waterfront's margin
+    const marginKm = MARGIN_KM[p.shape?.kind === 'waterfront' ? 'waterfront' : place.kind];
     // the window: the box of the shape and the islands that may join it, widened by the margin
     const win = windowAround(grid, p.box, marginKm!);
     if (!win) return null;

@@ -146,4 +146,23 @@ describe('readingArea', () => {
         const empty = () => ({name: 'Empty', geometry: {type: 'MultiPolygon' as const, coordinates: []}, edge: null as never});
         expect(betweenArea(grid, {name: 'Empty', kind: 'water', lon: -122.45, lat: 47.80}, a, empty)).toBeNull();
     });
+
+    test("a town claims the water within the waterfront's margin of its waterfront, not round its inland point", () => {
+        // Edmonds's waterfront as a band about 100 m wide across the shore, its town point 1.3 km inland
+        const waterfronts: OutlineList = {features: [...outlines.features,
+            {properties: {name: 'Edmonds', kind: 'waterfront', lon: -122.37, lat: 47.81}, geometry: {type: 'Polygon', coordinates: [box(-122.3897, 47.795, -122.3884, 47.83)]}}]};
+        const withWaterfronts = placeShapes(regions, waterfronts);
+        const area = readingArea(grid, {name: 'Edmonds', kind: 'town', lon: -122.372, lat: 47.811}, 'animals', withWaterfronts, waterfronts)!;
+        expect(area.basis).toBe('outline');
+        expect(area.shape).toBe('Edmonds');
+        expect(area.marginKm).toBe(MARGIN_KM.waterfront);
+        expect(area.contains(-122.409, 47.81)).toBe(true);   // 1.5 km off the waterfront
+        expect(area.contains(-122.429, 47.81)).toBe(false);  // 3 km off
+        // a neighbour whose point lies on Edmonds's waterfront doesn't take it: it keeps its point
+        const neighbour = readingArea(grid, {name: 'Shoreside', kind: 'village', lon: -122.389, lat: 47.80}, 'animals', withWaterfronts, waterfronts)!;
+        expect(neighbour.basis).toBe('point');
+        expect(neighbour.marginKm).toBe(MARGIN_KM.village);
+        // nor does a town of the same name far off
+        expect(readingArea(grid, {name: 'Edmonds', kind: 'town', lon: -122.37, lat: 47.90}, 'animals', withWaterfronts, waterfronts)!.basis).toBe('point');
+    });
 });
