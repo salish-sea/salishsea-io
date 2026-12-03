@@ -1,6 +1,6 @@
 # 131 — A town's area is its waterfront, drawn by hand
 
-**Status:** accepted; built here, waiting on a basemap version that publishes the waterfronts · **Decided:** 2026-12-02, by Peter · **Work:** bd `salish-i1a.3.18.2` · **Amends:** [124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (simple readings that curators correct)
+**Status:** accepted; in effect from basemap 2026.12.1, which publishes the first nine waterfronts · **Decided:** 2026-12-02, by Peter · **Work:** bd `salish-i1a.3.18.2` · **Amends:** [124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (simple readings that curators correct)
 
 ## Context
 
