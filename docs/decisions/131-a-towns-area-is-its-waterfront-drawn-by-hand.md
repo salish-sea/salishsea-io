@@ -10,9 +10,7 @@ A reading of a named place claims an area: the place's shape, widened by a margi
 
 A reading of a town claims the town's waterfront, drawn by hand, widened by a margin and kept to water as other shapes are. The waterfront is the stretch of shore a reporter means by the town's name: Edmonds's downtown waterfront and ferry landing, not the city's limits. They are drawn for the towns the reports name often first; a town not yet drawn keeps its point and margin. Its margin is measured as the other kinds' were, on the staff-points set, once the waterfronts exist and once reports that say the animals were between two places are read as such (124, amended 2026-12-02), since those are many of the reports that sit mid channel and pulled the town's margin outward.
 
-## Undecided
-
-Where the waterfronts are kept, and who draws them.
+**Where and who** (Peter, 2026-12-02): the waterfronts are kept in the basemap ([salish-sea/basemap#58](https://github.com/salish-sea/basemap/issues/58)), which has the shore and the tools to trace it. Each is a hand-kept entry giving its two ends on the shore, with who asked and why. The basemap's build traces the shore between them and publishes the waterfronts with the place outlines, as kind `waterfront`, and `scripts/read-path/place-shapes.ts` finds a town's waterfront as it finds an island's outline. Peter reviews the waterfronts on a map before a basemap version publishes them. Neighbourhoods that reports name, such as Magnolia, are kept the same way.
 
 ## Rejected
 
