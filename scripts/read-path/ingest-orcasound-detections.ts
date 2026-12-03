@@ -107,7 +107,7 @@ export type MirrorState = {
     readonly latest: string | null;
     /** When the last full read was applied. */
     readonly lastFullRead: string | null;
-    /** When the last run fell back to a full read because its incremental read was empty; cleared by one that wasn't. */
+    /** When the last run that applied a read fell back to a full read because its incremental read was empty; null when it didn't. */
     readonly emptyReadFallback: string | null;
 };
 
@@ -244,7 +244,7 @@ function setState(db: DatabaseSync, key: string, value: string | null): void {
     else db.prepare('INSERT OR REPLACE INTO state (key, value) VALUES (?, ?)').run(key, value);
 }
 
-/** Record or clear that a run fell back to a full read because the incremental one was empty. */
+/** Record that the last run fell back to a full read because its incremental read was empty, or (null) that it didn't. */
 export function recordFallback(path: string, at: Date | null): void {
     const db = new DatabaseSync(path);
     try { setState(db, 'empty_read_fallback', at?.toISOString() ?? null); } finally { db.close(); }
@@ -269,23 +269,20 @@ export async function ingest(
     let since = full ? null : readFrom(state.latest!);
     let response = await fetch(since, log);
     let fellBack = false;
-    if (!full) {
-        if (response.detections.length > 0) {
-            if (state.emptyReadFallback !== null) recordFallback(path, null);
-        } else if (state.emptyReadFallback !== null) {
+    if (!full && response.detections.length === 0) {
+        if (state.emptyReadFallback !== null)
             throw new Error(`orcasound detections: nothing changed since ${since}, not even the newest detection held, `
                 + `for the second run running; orcasite's updated_at filter may be broken`);
-        } else {
-            log(`orcasound detections: nothing changed since ${since}, not even the newest detection held; reading in full`);
-            full = true;
-            since = null;
-            response = await fetch(null, log);
-            fellBack = true;
-        }
+        log(`orcasound detections: nothing changed since ${since}, not even the newest detection held; reading in full`);
+        full = true;
+        since = null;
+        response = await fetch(null, log);
+        fellBack = true;
     }
     const {changed, deleted, refused} = applyChanges(path, response, {full, maxDeleteShare: manual ? null : DELETE_FLOOR_SHARE, now});
-    // only once the full read is applied: one that was refused whole leaves the fallback to try again
-    if (fellBack) recordFallback(path, now);
+    // Whether this run fell back, recorded once what it read is applied: a full read refused
+    // whole leaves the last run's answer, so the fallback is tried again.
+    if (fellBack || state.emptyReadFallback !== null) recordFallback(path, fellBack ? now : null);
     log(`orcasound detections ${full ? 'in full' : `since ${since}`}: ${response.detections.length} read in ${response.pages} pages; `
         + `${changed === 0 ? 'unchanged' : `${changed} changed (${deleted} deleted)`}`);
     if (refused) throw refused;

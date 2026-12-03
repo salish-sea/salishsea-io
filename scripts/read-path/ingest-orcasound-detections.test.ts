@@ -232,6 +232,19 @@ describe('a run', () => {
         expect(readState(file).emptyReadFallback).toBeNull();
     });
 
+    test('a full read that was not a fallback clears the last one, so a later empty read falls back again', async () => {
+        const file = path.join(dir, 'fallback-cleared.sqlite');
+        ensureMirror(file);
+        const now = new Date('2026-12-03T21:00:00Z');
+        await ingest(file, {manual: false, log, now, fetch: scripted(() => answer(response.detections)).fetch});
+        const empty = scripted(since => answer(since === null ? response.detections : []));
+        await ingest(file, {manual: false, log, now, fetch: empty.fetch});
+        expect(readState(file).emptyReadFallback).not.toBeNull();
+        await ingest(file, {manual: true, log, now, fetch: scripted(() => answer(response.detections)).fetch});
+        expect(readState(file).emptyReadFallback).toBeNull();
+        expect(await ingest(file, {manual: false, log, now, fetch: empty.fetch})).toMatchObject({since: null});
+    });
+
     test('a fallback whose full read is refused whole is tried again on the next run', async () => {
         const file = path.join(dir, 'fallback-refused.sqlite');
         ensureMirror(file);
