@@ -232,6 +232,18 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       if (had) mention(had, spans);
       else found.push({ key, ...known(t, byName.get(key) ?? [t], spans) });
     }
+    // An abbreviation that is also how a word of a name or a time zone is written is not the place
+    // there: "PT DEFIANCE" and "OFF PT. WILSON" (reports in capitals) are the points, and "1pm PT"
+    // is Pacific Time. None of Maplify's 21,605 published reports wrote PT so (2026-12-02): all 16
+    // are Port Townsend, mostly its hydrophone.
+    const namesAWord = (abbreviation: string, from: number, to: number): boolean => {
+      const word = NAME_WORDS[abbreviation.toLowerCase()];
+      if (word) {
+        const next = /^[ \t]*\.?[ \t]*((?:\p{L}+[ \t]*){1,3})/u.exec(text.slice(to))?.[1]?.trim().split(/[ \t]+/) ?? [];
+        if (next.some((_, i) => byName.has(words(`${word} ${next.slice(0, i + 1).join(' ')}`)))) return true;
+      }
+      return TIME_ZONES.has(abbreviation) && CLOCK_TIME_BEFORE.test(text.slice(Math.max(0, from - 16), from));
+    };
     // A confirmed abbreviation, in capitals as written: "PNP" for Point No Point.
     // A code in capitals must be written so ("LPZ"); one with lower case is a phrase, in any case ("the hook").
     for (const a of abbreviations) {
@@ -245,6 +257,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       if (!p) continue;
       const flags = /\p{Ll}/u.test(abbreviation) ? 'giu' : 'gu';
       const spans = [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escape(abbreviation)}(?![\\p{L}\\p{N}])`, flags))]
+        .filter((m) => !namesAWord(abbreviation, m.index, m.index + m[0].length))
         .map(span).filter(([a, b]) => !overlaps(a, b));
       if (!spans.length) continue;
       taken.push(...spans);
@@ -423,7 +436,11 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * The role a place plays where the text names it (salish-i1a.3.13): where the animals were, where
  * they were heading, where they came from, where the observer, a webcam or a hydrophone was, a
  * place a direction or distance is measured from ("N of Clinton"), or one end of a spread group.
- * Scored against hand-labelled mentions in scripts/read-path/fixtures/place-roles/.
+ *
+ * 'offset' also covers the place a report compares the animals' position with: in "closer to PT than
+ * Whidbey" the animals are nearer PT, and Whidbey only says how near, so it claims no area for them.
+ * That is the same use as "N of Clinton", a place the position is given relative to, so no sixth
+ * role was added (salish-i1a.3.27). Scored against hand-labelled mentions in scripts/read-path/fixtures/place-roles/.
  */
 export type Role = 'animals' | 'destination' | 'origin' | 'observer' | 'offset' | 'extent';
 
@@ -442,16 +459,35 @@ const ROLE_CUES: [Role, RegExp][] = [
   ['animals', new RegExp(String.raw`\b(?:at|in|into|near|off|past|passing|passed|between|by|along|on|hugging|around|entering|inside|outside|close\s+to|closer\s+to|in\s+front\s+of)\b`, 'giu')],
 ];
 
+// Words of names that reports shorten, and the time zones written as letters an abbreviation may share.
+const NAME_WORDS: Record<string, string> = { pt: 'Point', mt: 'Mount', st: 'Saint', ft: 'Fort' };
+const TIME_ZONES = new Set(['PT', 'PST', 'PDT']);
+// A clock time just before: "1pm ", "3:15 PM ", "14:30 ", but not a designation such as "J35 ".
+const CLOCK_TIME_BEFORE = /(?:\b\d{1,2}(?::\d{2})?[ \t]*[ap]\.?m\.?|\b\d{1,2}:\d{2})[ \t]*$/i;
+
+// The end of a clause that holds a comparison with a place still to come, allowing "the" or a
+// preposition between: "closer to PT than Whidbey", "than to Whidbey". Only the forms Maplify's
+// reports use are read (closer, nearer, rather than, instead of, vs; 2026-12-02). "More slowly than
+// at Point No Point" compares no places. "Further from Kingston than Edmonds" isn't read either, so
+// Edmonds takes the role of the cue before it, "from", and is wrongly an origin; no report writes it.
+const COMPARED_WITH = /\b(?:(?:closer|nearer|closest|nearest)\b.*\bthan|rather\s+than|instead\s+of|versus|vs\.?)\s+(?:(?:to|off|at|near|by)\s+)?(?:the\s+)?$/i;
+
 /** The role of the place named at `start` in `text`, from the words before it in its clause and the word after it. */
 export function roleAt(text: string, start: number, end: number): Role {
   const after = text.slice(end, end + 40);
   if (/^[ \t]*(?:hydrophones?|webcams?|cams?|cameras?)\b/i.test(after)) return 'observer';
   // the clause the mention is in: from the last sentence break, comma, bracket or dash, though not
-  // a bracket just before the place ("seen from (Carkeek)") or the full stop of a direction ("N. of")
+  // a bracket just before the place ("seen from (Carkeek)"), the full stop of a direction ("N. of")
+  // or of "vs." ("Narrows vs. Carr")
   const before = text.slice(0, start).replace(/[([]\s*$/, '');
-  const clauseStart = Math.max(...[...before.matchAll(/\.(?<!\b(?:[NSEW]|NE|NW|SE|SW)\.(?=\s*of\b))|[;!?\n,()[\]]|\s[-–—]\s/g)]
+  const clauseStart = Math.max(...[...before.matchAll(/\.(?<!\b(?:[NSEW]|NE|NW|SE|SW)\.(?=\s*of\b))(?<!\b[vV][sS]\.)|[;!?\n,()[\]]|\s[-–—]\s/g)]
     .map((m) => m.index! + m[0].length), 0);
   const clause = before.slice(clauseStart);
+  // "closer to PT than Whidbey", "Camano side rather than Whidbey": the place after the "than" is
+  // what the position is compared with, not where the animals were. "than" needs a comparative before
+  // it in the clause, as "more than 5 orcas" and "less than 3 mph" aren't comparisons of places. Before
+  // the spread's ends, since "spread out closer to PT than Whidbey" compares, and names no end.
+  if (COMPARED_WITH.test(clause)) return 'offset';
   // a spread names its ends: "spread from Clinton to Hat Island", "spread S Bainbridge to south of Blake"
   // but not a place after the spread's ends that the clause says the animals were passing or at
   const spread = /\bspread\b(?<rest>.*)$/i.exec(clause)?.groups!.rest;
