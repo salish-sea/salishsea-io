@@ -79,6 +79,11 @@ describe('fetchChanges', () => {
         await expect(fetchChanges(since, noopLog)).rejects.toThrow(/changed at 2019-08-30.* nothing written/);
     });
 
+    it('refuses a detection that changed before since on a later page too', async () => {
+        stubFetch({ [changesUrl(since)]: page([detection('det_1')], second), [second]: page([detection('det_2', '2026-12-03T20:29:59.999999Z')], null) });
+        await expect(fetchChanges(since, noopLog)).rejects.toThrow(/det_2, changed at 2026-12-03T20:29:59.999999Z/);
+    });
+
     it('refuses a next link that leaves orcasite', async () => {
         stubFetch({ [changesUrl(since)]: page([detection('det_1')], 'https://example.org/detections/changes?page[after]=x') });
         await expect(fetchChanges(since, noopLog)).rejects.toThrow(/left its origin/);

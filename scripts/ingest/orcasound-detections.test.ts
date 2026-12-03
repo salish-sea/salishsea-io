@@ -78,5 +78,9 @@ describe('parseDetectionsPage', () => {
         const noUpdatedAt = copy();
         delete noUpdatedAt.data[0].attributes.updated_at;
         expect(parseDetectionsPage(noUpdatedAt).ok).toBe(false);
+        // a time that would not compare as text does as a time
+        const shortUpdatedAt = copy();
+        shortUpdatedAt.data[0].attributes.updated_at = '2026-12-02T00:34:30Z';
+        expect(parseDetectionsPage(shortUpdatedAt).ok).toBe(false);
     });
 });

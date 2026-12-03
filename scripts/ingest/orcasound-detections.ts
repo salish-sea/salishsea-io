@@ -28,6 +28,13 @@ import { z } from 'zod';
 export const DETECTION_CATEGORIES = ['whale', 'vessel', 'other'] as const;
 export type DetectionCategory = (typeof DETECTION_CATEGORIES)[number];
 
+/**
+ * When orcasite last changed a detection: always six decimals and a Z, so that the text
+ * compares as the time does, which the fetch's check and the mirror's max(updated_at) rely on.
+ * Another form fails the page.
+ */
+const UpdatedAt = z.iso.datetime().regex(/\.\d{6}Z$/, 'not six decimals and a Z');
+
 /** orcasite's prefixed ids. */
 const DETECTION_ID = /^det_[0-9A-Za-z]+$/;
 
@@ -38,7 +45,7 @@ const DETECTION_ID = /^det_[0-9A-Za-z]+$/;
  */
 const ShownAttributes = z.object({
     timestamp: z.iso.datetime(),
-    updated_at: z.iso.datetime(),
+    updated_at: UpdatedAt,
     source: z.enum(['human', 'machine']),
     category: z.enum(DETECTION_CATEGORIES).nullish(),
     listener_count: z.number().int().nullish(),
@@ -55,7 +62,7 @@ const ShownAttributes = z.object({
  */
 const TombstoneAttributes = z.object({
     timestamp: z.iso.datetime(),
-    updated_at: z.iso.datetime(),
+    updated_at: UpdatedAt,
     visible: z.literal(false),
     feed_id: z.string(),
 });
