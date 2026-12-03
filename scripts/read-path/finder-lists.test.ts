@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 
-import { finderCommunities, finderListed, finderParks, parseAbbreviations, parseFerryRoutes } from './finder-lists.ts';
+import { ferryOtherNames, finderCommunities, finderListed, finderParks, parseAbbreviations, parseFerryRoutes } from './finder-lists.ts';
 import { placeFinder } from '../../src/place-finder.ts';
 import { parseLandmarks } from './landmarks.ts';
 
@@ -50,6 +50,20 @@ describe('the place finder\'s lists', () => {
         expect(confirmed.some(a => a.abbreviation === 'HB')).toBe(false);
         expect(confirmed.find(a => a.abbreviation === 'FAU')).toMatchObject({terminal: true});
         expect(confirmed).toContainEqual({abbreviation: 'IVO', placing: true});
+    });
+
+    test("the names a route in the basemap's list is called by are a boat's, for our route with its terminals", () => {
+        const routes = parseFerryRoutes(data('data/ferry-routes.tsv'));
+        const list = {features: [
+            {properties: {name: 'Port Angeles ↔ Victoria', terminals: ['Victoria', 'Port Angeles'] as [string, string], other_names: ['Coho', 'Black Ball']}},
+            {properties: {name: 'Edmonds - Kingston Ferry', terminals: ['Kingston', 'Edmonds'] as [string, string], other_names: []}},
+            {properties: {name: 'Somewhere Ferry', terminals: ['Nowhere', 'Elsewhere'] as [string, string], other_names: ['Ghost']}},
+            {properties: {name: 'Herron Island Ferry', terminals: null}},
+        ]};
+        expect(ferryOtherNames(list, routes)).toEqual([
+            {name: 'Coho', route: 'Port Angeles–Victoria', terminals: ['Port Angeles', 'Victoria'], boat: true},
+            {name: 'Black Ball', route: 'Port Angeles–Victoria', terminals: ['Port Angeles', 'Victoria'], boat: true},
+        ]);
     });
 
     test('the ferry routes reporters name by a terminal', () => {

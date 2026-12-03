@@ -170,6 +170,11 @@ describe('placeFinder', () => {
             [{name: 'Kingston', route: 'Edmonds–Kingston', terminals: ['Edmonds', 'Kingston']}]);
         expect(more('seen from (Kingston Ferry)').map(p => p.name)).toEqual(['Edmonds–Kingston ferry']);
         expect(more('Orcas (from Stamm)').map(p => p.name)).toEqual(['Stamm Overlook Park']);
+        // a park's own word after its short name is still the park; a capitalised name or a word for another kind of place is not
+        expect(more('view from Stamm park').map(p => p.name)).toEqual(['Stamm Overlook Park']);
+        expect(more('from Stamm NB').map(p => p.name)).toEqual(['Stamm Overlook Park']);
+        expect(more('from Stamm Gate').map(p => p.name)).toEqual([]);
+        expect(more('from Stamm point').map(p => p.name)).toEqual(['Stamm point']);
         // square brackets are a place staff gloss
         expect(names('Tillicum Beach [Camano] heading south')).toEqual(['Tillicum Beach?', 'Camano Island']);
     });
@@ -260,6 +265,33 @@ describe('placeFinder', () => {
         expect(names('just past Fauntleroy/Vashon ferry lanes')).toEqual(['Fauntleroy–Vashon ferry']);
         expect(names('off the Tahlequah/Vashon ferry')).toEqual(['Point Defiance–Tahlequah ferry']);
         expect(names('the Tahlequah ferry')).toEqual(['Point Defiance–Tahlequah ferry']);
+    });
+
+    test("a boat's own name is its route without 'ferry', but not the salmon", () => {
+        const terminal = (name: string, lon: number, lat: number) => at(lon, lat, 13)(name, 'ferry_terminal');
+        const route = (name: string, boat = false) => ({name, route: 'Port Angeles–Victoria', terminals: ['Port Angeles', 'Victoria'], ...(boat ? {boat} : {})});
+        const find = placeFinder([terminal('Port Angeles', -123.431, 48.122), terminal('Victoria', -123.372, 48.422), at(-123.43, 48.11, 12)('Port Angeles', 'town')], [],
+            [route('Port Angeles'), route('Coho', true), route('Black Ball', true), {name: 'Orcas', route: 'Anacortes–Orcas', terminals: ['Anacortes', 'Orcas Island']}]);
+        const names = (t: string) => find(t).map(p => p.name + (p.unknown ? '?' : ''));
+        expect(names('Two small orcas seen from Coho heading north')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('While on the Coho')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('SEEN FROM COHO')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('SEEN FROM COHO HEADING NORTH')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('seen from Coho NB')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('seen from Coho Heading north')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('off Coho point')).toEqual(['Coho point?']);
+        expect(names('off Coho-Point')).not.toContain('Port Angeles–Victoria ferry');
+        expect(names('OFF COHO POINT')).toEqual([]); // not the boat; a name in capitals the finder doesn't know is not read
+        expect(names('visible from Black Ball ferry')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('off the Port Angeles ferry')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('feeding on coho off Port Angeles')).toEqual(['Port Angeles']);
+        expect(names('chasing Coho salmon off Port Angeles')).toEqual(['Port Angeles']);
+        expect(names('the Coho run is late')).toEqual([]);
+        expect(names('chasing Coho Salmon off Port Angeles')).toEqual(['Port Angeles']);
+        expect(names('off Coho Point')).toEqual(['Coho Point?']);
+        expect(find('seen from Coho/Black Ball ferry').map(p => p.spans)).toEqual([[[10, 31]]]);
+        // a terminal's name is no boat's, even where it names no place by itself
+        expect(names('Orcas seen heading north')).toEqual([]);
     });
 
     test('the place a reading chose comes first among the places of its name', () => {

@@ -95,6 +95,22 @@ export function parseFerryRoutes(tsv: string): FerryRoute[] {
     return parseTsv(tsv, FERRY_ROUTE_COLUMNS).map(([name, route, terminals]) => ({name: name!, route: route!, terminals: terminals!.split('|')}));
 }
 
+/** The basemap's list of ferry routes (places-ferries.json): each route's landings and the names people call it by. */
+type FerryList = {features: {properties: {name: string, terminals: [string, string] | null, other_names?: string[]}}[]};
+
+/**
+ * The names a route in the basemap's list is called by besides its terminals' ("Coho" and "Black
+ * Ball" for Port Angeles to Victoria), as names of the route of data/ferry-routes.tsv with the same
+ * terminals. They are the boat's own, so they name the route without "ferry" after them.
+ */
+export function ferryOtherNames(list: FerryList, routes: readonly FerryRoute[]): FerryRoute[] {
+    return list.features.flatMap(f => {
+        const ends = f.properties.terminals;
+        const ours = ends && routes.find(r => ends.every(t => r.terminals.includes(t)));
+        return ours ? (f.properties.other_names ?? []).map(name => ({name, route: ours.route, terminals: ours.terminals, boat: true})) : [];
+    });
+}
+
 const data = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
 
 type Fetch = (url: string) => Promise<{ok: boolean, status: number, json(): Promise<unknown>}>;
@@ -112,6 +128,9 @@ export async function loadFinderLists(fetchImpl: Fetch = fetch): Promise<[Finder
     const parksUrl: string | undefined = style.metadata?.['salishsea:places']?.parks;
     const rows = parseLandmarks(data('data/reference/landmarks.tsv'));
     const parks = parksUrl ? finderParks(rows, await get(parksUrl)) : [];
+    const routes = parseFerryRoutes(data('data/ferry-routes.tsv'));
+    const ferriesUrl: string | undefined = style.metadata?.['salishsea:places']?.ferries;
+    const boats = ferriesUrl ? ferryOtherNames(await get(ferriesUrl) as unknown as FerryList, routes) : [];
     return [[...lists.flatMap(finderListed), ...finderCommunities(rows), ...parks],
-        parseAbbreviations(data('data/abbreviations.tsv')), parseFerryRoutes(data('data/ferry-routes.tsv'))];
+        parseAbbreviations(data('data/abbreviations.tsv')), [...routes, ...boats]];
 }
