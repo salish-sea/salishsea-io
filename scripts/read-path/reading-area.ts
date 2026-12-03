@@ -201,6 +201,14 @@ function prepare(grid: WaterGrid, place: ShapedPlace, shapeOf: (place: ShapedPla
 }
 
 /**
+ * The margin of a place made ready: a town (or a neighbourhood) with a waterfront is measured from
+ * the shore, so it has the waterfront's margin; any other place has its kind's, if any.
+ */
+function marginOf(p: Prepared): number | undefined {
+    return MARGIN_KM[p.shape?.kind === 'waterfront' ? 'waterfront' : p.place.kind!];
+}
+
+/**
  * The window over a box widened by `km` and a cell. It is not cut to the grid, so a shape just off
  * the grid still widens into it; a cell off the grid is never in an area, since the grid counts it
  * as land. A window that misses the grid is null.
@@ -311,11 +319,10 @@ function areaOf(grid: WaterGrid, win: Window, within: (i: number) => boolean, ab
  */
 export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, shapeOf: (place: ShapedPlace) => Shape | null,
                             outlines: OutlineList | null = null): ReadingArea | null {
-    if (role !== 'animals' || !place.kind || MARGIN_KM[place.kind] === undefined) return null;
+    if (role !== 'animals') return null;
     const p = prepare(grid, place, shapeOf, outlines);
-    if (!p) return null;
-    // a town with a waterfront is measured from the shore, so it has the waterfront's margin
-    const marginKm = MARGIN_KM[p.shape?.kind === 'waterfront' ? 'waterfront' : place.kind];
+    const marginKm = p ? marginOf(p) : undefined;
+    if (!p || marginKm === undefined) return null;
     // the window: the box of the shape and the islands that may join it, widened by the margin
     const win = windowAround(grid, p.box, marginKm!);
     if (!win) return null;
@@ -342,9 +349,8 @@ export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, sha
  */
 export function betweenArea(grid: WaterGrid, a: ShapedPlace, b: ShapedPlace, shapeOf: (place: ShapedPlace) => Shape | null,
                             outlines: OutlineList | null = null, marginKm: number = BETWEEN_MARGIN_KM): ReadingArea | null {
-    if (!a.kind || !b.kind || MARGIN_KM[a.kind] === undefined || MARGIN_KM[b.kind] === undefined) return null;
     const pa = prepare(grid, a, shapeOf, outlines), pb = prepare(grid, b, shapeOf, outlines);
-    if (!pa || !pb) return null;
+    if (!pa || !pb || marginOf(pa) === undefined || marginOf(pb) === undefined) return null;
     const box: [number, number, number, number] = [Math.min(pa.box[0], pb.box[0]), Math.min(pa.box[1], pb.box[1]), Math.max(pa.box[2], pb.box[2]), Math.max(pa.box[3], pb.box[3])];
     // A cell outside both places' boxes widened by r is at least r from each, so one in the lens is
     // within half the gap and the margin of them; the gap is known only once both are seeded, so the

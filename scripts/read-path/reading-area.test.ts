@@ -162,6 +162,12 @@ describe('readingArea', () => {
         const neighbour = readingArea(grid, {name: 'Shoreside', kind: 'village', lon: -122.389, lat: 47.80}, 'animals', withWaterfronts, waterfronts)!;
         expect(neighbour.basis).toBe('point');
         expect(neighbour.marginKm).toBe(MARGIN_KM.village);
+        // a neighbourhood has no margin of its own, so it claims an area only by its waterfront
+        const magnolia: OutlineList = {features: [...waterfronts.features,
+            {properties: {name: 'Magnolia', kind: 'waterfront', lon: -122.40, lat: 47.86}, geometry: {type: 'Polygon', coordinates: [box(-122.3897, 47.85, -122.3884, 47.87)]}}]};
+        const withMagnolia = placeShapes(regions, magnolia);
+        expect(readingArea(grid, {name: 'Magnolia', kind: 'neighbourhood', lon: -122.40, lat: 47.86}, 'animals', withMagnolia, magnolia)!.marginKm).toBe(MARGIN_KM.waterfront);
+        expect(readingArea(grid, {name: 'Magnolia', kind: 'neighbourhood', lon: -122.40, lat: 47.86}, 'animals', withWaterfronts, waterfronts)).toBeNull();
         // nor does a town of the same name far off
         expect(readingArea(grid, {name: 'Edmonds', kind: 'town', lon: -122.37, lat: 47.90}, 'animals', withWaterfronts, waterfronts)!.basis).toBe('point');
     });
