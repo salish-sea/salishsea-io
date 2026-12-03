@@ -195,26 +195,26 @@ const STAFF_TODAY = {
     placed: 1835,
     farOver20Km: 102,
     byKind: [
-        {kind: 'water', reports: 579, medianKm: 0.3, within1: 0.63, within5: 0.89},
+        {kind: 'water', reports: 578, medianKm: 0.3, within1: 0.62, within5: 0.89},
         {kind: 'island', reports: 412, medianKm: 1.3, within1: 0.4, within5: 0.91},
         {kind: 'point', reports: 355, medianKm: 1.9, within1: 0.24, within5: 0.82},
         {kind: 'community', reports: 126, medianKm: 2.2, within1: 0.25, within5: 0.81},
         {kind: 'town', reports: 105, medianKm: 2.5, within1: 0.21, within5: 0.79},
         {kind: 'park', reports: 70, medianKm: 1.6, within1: 0.31, within5: 0.86},
         {kind: 'village', reports: 52, medianKm: 2.6, within1: 0.27, within5: 0.67},
-        {kind: 'city', reports: 37, medianKm: 2.8, within1: 0.27, within5: 0.62},
+        {kind: 'city', reports: 36, medianKm: 2.8, within1: 0.28, within5: 0.64},
+        {kind: 'ferry route', reports: 33, medianKm: 2.4, within1: 0.18, within5: 0.73},
         {kind: 'ferry_terminal', reports: 31, medianKm: 1.3, within1: 0.45, within5: 0.9},
-        {kind: 'ferry route', reports: 31, medianKm: 2.4, within1: 0.19, within5: 0.74},
         {kind: 'nature_reserve', reports: 21, medianKm: 2.9, within1: 0.05, within5: 0.76},
         {kind: 'bay', reports: 14, medianKm: 2.6, within1: 0.21, within5: 1},
         {kind: 'neighbourhood', reports: 2, medianKm: 1.6, within1: 0.5, within5: 1},
     ],
     byRole: [
         {role: 'animals', reports: 997, medianKm: 1, within2_5: 0.78, within5: 0.89},
-        {role: 'destination', reports: 474, medianKm: 2, within2_5: 0.59, within5: 0.82},
+        {role: 'destination', reports: 473, medianKm: 2, within2_5: 0.59, within5: 0.82},
         {role: 'offset', reports: 137, medianKm: 1.6, within2_5: 0.66, within5: 0.86},
         {role: 'origin', reports: 88, medianKm: 0.9, within2_5: 0.72, within5: 0.82},
-        {role: 'observer', reports: 78, medianKm: 3.2, within2_5: 0.38, within5: 0.74},
+        {role: 'observer', reports: 79, medianKm: 3.2, within2_5: 0.38, within5: 0.73},
         {role: 'extent', reports: 61, medianKm: 2.6, within2_5: 0.46, within5: 0.77},
     ],
 };
@@ -234,7 +234,7 @@ const STAFF_TODAY = {
  * readings measures the finder's errors more than the staff's offset.
  */
 const MARGINS_TODAY = [
-    {kind: 'water', chosenOn: 200, marginKm: 4.5, testedOn: 116, within: 0.88, within2_5: 0.81, over20: 10},
+    {kind: 'water', chosenOn: 200, marginKm: 4.5, testedOn: 115, within: 0.88, within2_5: 0.81, over20: 10},
     {kind: 'island', chosenOn: 194, marginKm: 4, testedOn: 87, within: 0.91, within2_5: 0.85, over20: 1},
     {kind: 'point', chosenOn: 108, marginKm: 105.5, testedOn: 60, within: 0.97, within2_5: 0.83, over20: 4},
     {kind: 'town', chosenOn: 37, marginKm: 5.5, testedOn: 18, within: 0.94, within2_5: 0.56, over20: 0},
@@ -242,8 +242,8 @@ const MARGINS_TODAY = [
     {kind: 'park', chosenOn: 20, marginKm: 2, testedOn: 13, within: 0.38, within2_5: 0.77, over20: 0},
     {kind: 'city', chosenOn: 17, marginKm: 6.5, testedOn: 3, within: 0.67, within2_5: 0.67, over20: 1},
     {kind: 'village', chosenOn: 17, marginKm: 283.5, testedOn: 3, within: 1, within2_5: 0.67, over20: 0},
+    {kind: 'ferry route', chosenOn: 7, marginKm: 5, testedOn: 7, within: 0.57, within2_5: 0.43, over20: 0},
     {kind: 'ferry_terminal', chosenOn: 9, marginKm: 7, testedOn: 4, within: 1, within2_5: 0.75, over20: 0},
-    {kind: 'ferry route', chosenOn: 7, marginKm: 5, testedOn: 6, within: 0.5, within2_5: 0.33, over20: 0},
     {kind: 'nature_reserve', chosenOn: 8, marginKm: 5, testedOn: 0, within: NaN, within2_5: NaN, over20: 0},
     // Magnolia, a neighbourhood from basemap 2026.12.1
     {kind: 'neighbourhood', chosenOn: 2, marginKm: 2.5, testedOn: 0, within: NaN, within2_5: NaN, over20: 0},

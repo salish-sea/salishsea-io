@@ -27,7 +27,7 @@ export type FinderPlace = Place & {
 export type Abbreviation = {abbreviation: string, place: string, terminal: boolean} | {abbreviation: string, placing: true};
 
 /** A ferry route reporters name by one of its terminals (data/ferry-routes.tsv). */
-export type FerryRoute = {name: string, route: string, terminals: string[]};
+export type FerryRoute = {name: string, route: string, terminals: string[], /** The boat's own name ("Coho"), which names the route without "ferry". */ boat?: boolean};
 
 /** A place the text names: a listed one with its position, a ferry route, or a name no list holds. */
 export type Found = {
@@ -221,7 +221,11 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       const pair = others ? `(?:(?:${others})${join}${escape(f.name)}|${escape(f.name)}${join}(?:${others}))` : escape(f.name);
       const names = twoRoutes ? pair : others ? `(?:${pair}|${escape(f.name)})` : pair;
       const re = new RegExp(`(?<![\\p{L}])${names}[ \\t]+ferr(?:y|ies)(?![ \\t]+(?:terminal|dock)(?![\\p{L}]))(?![\\p{L}])`, 'giu');
-      const spans = [...text.matchAll(re)].map(span).filter(([a, b]) => !overlaps(a, b));
+      // A boat's own name ("the Coho", "Black Ball") names its route without "ferry" after it:
+      // written as a name, capitalised, and not the salmon (salish-i1a.3.18.6).
+      const boat = f.boat
+        ? [...text.matchAll(new RegExp(`(?<![\\p{L}])${escape(f.name)}(?![\\p{L}])(?![ \\t]+(?:salmon|run|ferr(?:y|ies))(?![\\p{L}]))`, 'gu'))] : [];
+      const spans = [...text.matchAll(re), ...boat].map(span).filter(([a, b]) => !overlaps(a, b));
       if (!spans.length) continue;
       taken.push(...spans); // every mention, even of a route already found by its other terminal
       const had = found.find((x) => x.route === f.route);

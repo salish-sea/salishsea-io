@@ -262,6 +262,23 @@ describe('placeFinder', () => {
         expect(names('the Tahlequah ferry')).toEqual(['Point Defiance–Tahlequah ferry']);
     });
 
+    test("a boat's own name is its route without 'ferry', but not the salmon", () => {
+        const terminal = (name: string, lon: number, lat: number) => at(lon, lat, 13)(name, 'ferry_terminal');
+        const route = (name: string, boat = false) => ({name, route: 'Port Angeles–Victoria', terminals: ['Port Angeles', 'Victoria'], ...(boat ? {boat} : {})});
+        const find = placeFinder([terminal('Port Angeles', -123.431, 48.122), terminal('Victoria', -123.372, 48.422), at(-123.43, 48.11, 12)('Port Angeles', 'town')], [],
+            [route('Port Angeles'), route('Coho', true), route('Black Ball', true), {name: 'Orcas', route: 'Anacortes–Orcas', terminals: ['Anacortes', 'Orcas Island']}]);
+        const names = (t: string) => find(t).map(p => p.name);
+        expect(names('Two small orcas seen from Coho heading north')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('While on the Coho')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('visible from Black Ball ferry')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('off the Port Angeles ferry')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('feeding on coho off Port Angeles')).toEqual(['Port Angeles']);
+        expect(names('chasing Coho salmon off Port Angeles')).toEqual(['Port Angeles']);
+        expect(names('the Coho run is late')).toEqual([]);
+        // a terminal's name is no boat's, even where it names no place by itself
+        expect(names('Orcas seen heading north')).toEqual([]);
+    });
+
     test('the place a reading chose comes first among the places of its name', () => {
         const island = at(-122.88, 48.5, 12)('Lopez Island', 'island'), terminal = at(-122.68, 48.57, 13)('Lopez Island', 'ferry_terminal');
         const find = placeFinder([island, terminal], [{abbreviation: 'LPZ', place: 'Lopez Island', terminal: true}]);

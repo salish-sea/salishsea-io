@@ -88,11 +88,14 @@ export function parseAbbreviations(tsv: string): Abbreviation[] {
         });
 }
 
-const FERRY_ROUTE_COLUMNS = ['name', 'route', 'terminals', 'source'] as const;
+const FERRY_ROUTE_COLUMNS = ['name', 'route', 'terminals', 'boat', 'source'] as const;
 
-/** The ferry routes of data/ferry-routes.tsv: a name reporters use ("Kingston ferry") and the route's terminals. */
+/** The ferry routes of data/ferry-routes.tsv: a name reporters use ("Kingston ferry", or a boat's own, "the Coho") and the route's terminals. */
 export function parseFerryRoutes(tsv: string): FerryRoute[] {
-    return parseTsv(tsv, FERRY_ROUTE_COLUMNS).map(([name, route, terminals]) => ({name: name!, route: route!, terminals: terminals!.split('|')}));
+    return parseTsv(tsv, FERRY_ROUTE_COLUMNS).map(([name, route, terminals, boat]) => {
+        if (boat && boat !== 'yes') throw new Error(`ferry-routes.tsv: boat is "yes" or empty, not "${boat}" (${name})`);
+        return {name: name!, route: route!, terminals: terminals!.split('|'), ...(boat === 'yes' ? {boat: true} : {})};
+    });
 }
 
 const data = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
