@@ -270,6 +270,7 @@ describe('placeFinder', () => {
         const names = (t: string) => find(t).map(p => p.name + (p.unknown ? '?' : ''));
         expect(names('Two small orcas seen from Coho heading north')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('While on the Coho')).toEqual(['Port Angeles–Victoria ferry']);
+        expect(names('SEEN FROM COHO')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('visible from Black Ball ferry')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('off the Port Angeles ferry')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('feeding on coho off Port Angeles')).toEqual(['Port Angeles']);

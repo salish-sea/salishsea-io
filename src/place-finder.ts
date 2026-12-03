@@ -225,8 +225,9 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       // written as a name, capitalised, and not the salmon ("Coho salmon", "coho run"), the start
       // of a longer name ("Coho Point"), or part of a ferry phrase already found (salish-i1a.3.18.6).
       const boat = f.boat
-        ? [...text.matchAll(new RegExp(`(?<![\\p{L}])${escape(f.name)}(?![\\p{L}])`, 'gu'))].filter((m) => {
+        ? [...text.matchAll(new RegExp(`(?<![\\p{L}])${escape(f.name)}(?![\\p{L}])`, 'giu'))].filter((m) => {
           const after = text.slice(m.index! + m[0].length);
+          if (!/^\p{Lu}/u.test(m[0])) return false; // "Coho" or "COHO", not "coho"
           return !/^[ \t]+(?:salmon|run|ferr(?:y|ies))(?![\p{L}])/iu.test(after) && !/^[ \t]+\p{Lu}/u.test(after);
         }) : [];
       const spans: [number, number][] = [];
