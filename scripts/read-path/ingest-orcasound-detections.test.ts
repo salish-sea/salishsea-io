@@ -232,6 +232,19 @@ describe('a run', () => {
         expect(readState(file).emptyReadFallback).toBeNull();
     });
 
+    test('a fallback whose full read is refused whole is tried again on the next run', async () => {
+        const file = path.join(dir, 'fallback-refused.sqlite');
+        ensureMirror(file);
+        const now = new Date('2026-12-03T21:00:00Z');
+        await ingest(file, {manual: false, log, now, fetch: scripted(() => answer(response.detections)).fetch});
+        const nothing = scripted(() => answer([]));
+        await expect(ingest(file, {manual: false, log, now, fetch: nothing.fetch})).rejects.toThrow(/returned nothing/);
+        expect(readState(file).emptyReadFallback).toBeNull();
+        const recovered = scripted(since => answer(since === null ? response.detections : []));
+        expect(await ingest(file, {manual: false, log, now, fetch: recovered.fetch})).toMatchObject({since: null});
+        expect(recovered.asked).toEqual(['2026-12-03T06:27:54.556000Z', null]);
+    });
+
     test('a run by hand reads in full with no floor', async () => {
         const file = path.join(dir, 'manual.sqlite');
         ensureMirror(file);

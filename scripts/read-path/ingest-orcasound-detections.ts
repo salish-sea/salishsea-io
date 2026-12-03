@@ -268,6 +268,7 @@ export async function ingest(
     let full = manual || needsFullRead(state, now);
     let since = full ? null : readFrom(state.latest!);
     let response = await fetch(since, log);
+    let fellBack = false;
     if (!full) {
         if (response.detections.length > 0) {
             if (state.emptyReadFallback !== null) recordFallback(path, null);
@@ -279,10 +280,12 @@ export async function ingest(
             full = true;
             since = null;
             response = await fetch(null, log);
-            recordFallback(path, now);
+            fellBack = true;
         }
     }
     const {changed, deleted, refused} = applyChanges(path, response, {full, maxDeleteShare: manual ? null : DELETE_FLOOR_SHARE, now});
+    // only once the full read is applied: one that was refused whole leaves the fallback to try again
+    if (fellBack) recordFallback(path, now);
     log(`orcasound detections ${full ? 'in full' : `since ${since}`}: ${response.detections.length} read in ${response.pages} pages; `
         + `${changed === 0 ? 'unchanged' : `${changed} changed (${deleted} deleted)`}`);
     if (refused) throw refused;
