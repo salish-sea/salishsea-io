@@ -190,12 +190,12 @@ describe('finding places in sighting text', () => {
  * they likely placed the point near it, and these shares overstate how close a destination is.
  */
 const STAFF_TODAY = {
-    placed: 1794,
+    placed: 1796,
     farOver20Km: 104,
     byKind: [
-        {kind: 'water', reports: 562, medianKm: 0.3, within1: 0.63, within5: 0.89},
-        {kind: 'island', reports: 404, medianKm: 1.3, within1: 0.41, within5: 0.9},
-        {kind: 'point', reports: 343, medianKm: 1.9, within1: 0.24, within5: 0.81},
+        {kind: 'water', reports: 566, medianKm: 0.3, within1: 0.62, within5: 0.89},
+        {kind: 'island', reports: 403, medianKm: 1.3, within1: 0.41, within5: 0.91},
+        {kind: 'point', reports: 342, medianKm: 1.9, within1: 0.24, within5: 0.82},
         {kind: 'community', reports: 116, medianKm: 2.1, within1: 0.25, within5: 0.81},
         {kind: 'town', reports: 115, medianKm: 4.1, within1: 0.09, within5: 0.65},
         {kind: 'park', reports: 73, medianKm: 1.6, within1: 0.3, within5: 0.86},
@@ -207,11 +207,11 @@ const STAFF_TODAY = {
         {kind: 'bay', reports: 14, medianKm: 2.6, within1: 0.21, within5: 1},
     ],
     byRole: [
-        {role: 'animals', reports: 976, medianKm: 1, within2_5: 0.76, within5: 0.87},
-        {role: 'destination', reports: 461, medianKm: 2.1, within2_5: 0.57, within5: 0.8},
-        {role: 'offset', reports: 132, medianKm: 1.9, within2_5: 0.62, within5: 0.83},
+        {role: 'animals', reports: 978, medianKm: 1, within2_5: 0.76, within5: 0.87},
+        {role: 'destination', reports: 462, medianKm: 2.2, within2_5: 0.57, within5: 0.8},
+        {role: 'offset', reports: 131, medianKm: 1.9, within2_5: 0.63, within5: 0.84},
         {role: 'origin', reports: 87, medianKm: 0.8, within2_5: 0.72, within5: 0.82},
-        {role: 'observer', reports: 77, medianKm: 3.5, within2_5: 0.39, within5: 0.74},
+        {role: 'observer', reports: 77, medianKm: 3.4, within2_5: 0.39, within5: 0.75},
         {role: 'extent', reports: 61, medianKm: 2.8, within2_5: 0.44, within5: 0.72},
     ],
 };
@@ -230,7 +230,7 @@ const STAFF_TODAY = {
  * readings measures the finder's errors more than the staff's offset.
  */
 const MARGINS_TODAY = [
-    {kind: 'water', chosenOn: 197, marginKm: 5, testedOn: 111, within: 0.88, within2_5: 0.82, over20: 10},
+    {kind: 'water', chosenOn: 198, marginKm: 5, testedOn: 112, within: 0.88, within2_5: 0.81, over20: 10},
     {kind: 'island', chosenOn: 195, marginKm: 4, testedOn: 88, within: 0.91, within2_5: 0.85, over20: 1},
     {kind: 'point', chosenOn: 103, marginKm: 105.5, testedOn: 58, within: 0.97, within2_5: 0.84, over20: 4},
     {kind: 'town', chosenOn: 39, marginKm: 6.5, testedOn: 19, within: 0.89, within2_5: 0.32, over20: 0},

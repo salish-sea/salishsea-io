@@ -33,6 +33,7 @@ describe('the place finder\'s lists', () => {
     test('confirmed abbreviations: places and placing words, and a terminal code is marked so', () => {
         const confirmed = parseAbbreviations(data('data/abbreviations.tsv'));
         expect(confirmed).toContainEqual({abbreviation: 'PNP', place: 'Point No Point', terminal: false});
+        expect(confirmed).toContainEqual({abbreviation: 'PT', place: 'Port Townsend', terminal: false});
         expect(confirmed.some(a => a.abbreviation === 'HB')).toBe(false);
         expect(confirmed.find(a => a.abbreviation === 'FAU')).toMatchObject({terminal: true});
         expect(confirmed).toContainEqual({abbreviation: 'IVO', placing: true});

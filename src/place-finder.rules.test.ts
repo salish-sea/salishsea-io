@@ -209,6 +209,11 @@ describe('placeFinder', () => {
         const names = (t: string) => find(t).map(p => p.name + (p.abbreviation ? ` (${p.abbreviation})` : '') + (p.unknown ? '?' : ''));
         expect(names('Humpbacks N of PNP SE bound')).toEqual(['Point No Point (PNP)']);
         expect(names('pnp is not it')).toEqual([]);
+        // PT is Port Townsend in capitals only: "Pt" is short for Point (salish-i1a.3.27)
+        const pt = placeFinder([place('Port Townsend', 'town'), place('Whidbey Island', 'island'), place('Point Defiance', 'point')],
+            [{abbreviation: 'PT', place: 'Port Townsend', terminal: false}]);
+        expect(pt('J pod heading southeast, closer to PT than Whidbey').map(p => `${p.name} ${p.roles}`)).toEqual(['Port Townsend animals', 'Whidbey Island offset']);
+        expect(pt('off Pt Defiance, near Pt. Wilson').map(p => p.name)).not.toContain('Port Townsend');
         expect(names('Camano Island\nRichmond Beach')).toEqual(['Camano Island', 'Richmond Beach?']);
     });
 
@@ -346,8 +351,9 @@ describe('roleAt', () => {
         expect(role('off [Bush Point]\nhydrophones are quiet')).toBe('animals');
         expect(['spread from Clinton to [Hat Island]', 'spread S [Bainbridge] to south of Blake'].map(role)).toEqual(['extent', 'extent']);
         // the place a position is compared with is not where the animals were (salish-i1a.3.27)
-        expect(['J pod heading southeast, closer to PT than [Whidbey]', 'Orcas nearer Edmonds than the [Kingston] side', 'Camano side rather than [Whidbey]', 'heading to Narrows vs [Carr]'].map(role))
-            .toEqual(['offset', 'offset', 'offset', 'offset']);
+        expect(['J pod heading southeast, closer to PT than [Whidbey]', 'Orcas nearer Edmonds than the [Kingston] side', 'Camano side rather than [Whidbey]', 'heading to Narrows vs [Carr]', 'heading to Narrows vs. [Carr]',
+            'Orcas spread out closer to PT than [Whidbey]'].map(role))
+            .toEqual(['offset', 'offset', 'offset', 'offset', 'offset', 'offset']);
         // but the place before "than" is, and "than" in other senses compares nothing
         expect(['J pod closer to [Whidbey] than the mark', 'more than 5 orcas off [Whidbey]', 'less than 3 miles from shore at [Whidbey]'].map(role))
             .toEqual(['animals', 'animals', 'animals']);
