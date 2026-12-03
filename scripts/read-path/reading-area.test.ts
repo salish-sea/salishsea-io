@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { loadWaterGrid } from './water-mask.ts';
 import { placeShapes, type OutlineList } from './place-shapes.ts';
-import { readingArea, MARGIN_KM } from './reading-area.ts';
+import { betweenArea, readingArea, BETWEEN_MARGIN_KM, MARGIN_KM } from './reading-area.ts';
 import type { RegionList } from './water-regions.ts';
 
 const fixture = (name: string) => new URL(`fixtures/water-mask/${name}`, import.meta.url).pathname;
@@ -121,5 +121,29 @@ describe('readingArea', () => {
         }, 0);
         expect(cells).toBe(area.size);
         expect(area.size).toBeGreaterThan(0);
+    });
+
+    test('"between" two places claims the water across the gap, not round either place', () => {
+        // two points about 9 km apart across Puget Sound, off Kingston and off Edmonds
+        const a = {name: 'West', kind: 'point', lon: -122.50, lat: 47.80}, b = {name: 'East', kind: 'point', lon: -122.38, lat: 47.80};
+        const area = betweenArea(grid, a, b, shapeOf)!;
+        expect(area.basis).toBe('between');
+        expect(area.between).toEqual(['West', 'East']);
+        expect(area.marginKm).toBe(BETWEEN_MARGIN_KM);
+        expect(area.contains(-122.44, 47.80)).toBe(true);    // the middle
+        expect(area.contains(-122.44, 47.8135)).toBe(true);  // 1.5 km north of it: 0.5 km longer than the gap
+        expect(area.contains(-122.44, 47.827)).toBe(false);  // 3 km north of it: 1.8 km longer
+        // the middle is 4.5 km from each, beyond a point's own margin, so neither alone claims it
+        expect(readingArea(grid, a, 'animals', shapeOf)!.contains(-122.44, 47.80)).toBe(false);
+        expect(readingArea(grid, b, 'animals', shapeOf)!.contains(-122.44, 47.80)).toBe(false);
+    });
+
+    test('"between" a place with no margin and another claims nothing', () => {
+        const a = {name: 'Point No Point', kind: 'point', lon: -122.527, lat: 47.912};
+        expect(betweenArea(grid, a, {name: 'Somewhere', lon: -122.5, lat: 47.95}, shapeOf)).toBeNull();
+        expect(betweenArea(grid, a, {name: 'Off the grid', kind: 'point', lon: -130, lat: 47.9}, shapeOf)).toBeNull();
+        // a shape that marks no cell
+        const empty = () => ({name: 'Empty', geometry: {type: 'MultiPolygon' as const, coordinates: []}, edge: null as never});
+        expect(betweenArea(grid, {name: 'Empty', kind: 'water', lon: -122.45, lat: 47.80}, a, empty)).toBeNull();
     });
 });
