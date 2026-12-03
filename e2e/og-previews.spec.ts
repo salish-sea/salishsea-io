@@ -1,9 +1,6 @@
 import { test, expect } from '@playwright/test';
 
 const BOT_UA = { 'User-Agent': 'facebookexternalhit/1.1' };
-// How often the map-link wait below asks again, and how long it gives each request.
-const READY_INTERVAL_MS = 10_000;
-const PROBE_TIMEOUT_MS = 15_000;
 
 // Decision 034: a profile URL keys on the register identifier's seven-digit
 // local part, with the designation as a slug that is never read. T065A is
@@ -15,16 +12,11 @@ const CANONICAL_BIGGS = '/populations/0000002/Biggs';
 const CANONICAL_T065AS = '/matrilines/0002163/T065As';
 const HUMAN_UA = { 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36' };
 
-// Map links as anyone asks for them (decision 129). Since step 3 no edge function stands in
-// front of the map page, so a listed preview crawler and a person both get the page the preview
-// handler on the Fly machine wrote, through CloudFront's behaviour for `/index.html` that keys
-// on the link's query. A change to a distribution can still be propagating when `cdk deploy`
-// returns, so one wait precedes the assertions, which are then as strict as ever. The wait asks
-// as a crawler: until the change reaches an edge, a crawler there still gets the edge function's
-// small page, which has no `<salish-sea>` element. A sighting is found at run time, in the newest
-// day file the site has published, because an id fixed here would age out of the files; a day
-// link uses a fixed past date, as the card tests below do.
-const MAP_LINK_WAIT_MS = 3 * 60_000;
+// Map links as anyone asks for them (decision 129). A preview crawler and a person both get the
+// page the preview handler on the Fly machine wrote, through CloudFront's behaviour for
+// `/index.html` that keys on the link's query. A sighting is found at run time, in the newest day
+// file the site has published, because an id fixed here would age out of the files; a day link
+// uses a fixed past date, as the card tests below do.
 const DAY_LINK = '/?d=2026-07-26';
 
 const titleOf = (html: string) => /<title>([^<]*)<\/title>/.exec(html)?.[1];
@@ -33,10 +25,8 @@ const ogTitleOf = (html: string) => /<meta property="og:title" content="([^"]*)"
 test.describe('a map link, asked for as anyone would', () => {
   let genericTitle: string | undefined;
   let sightingLink: string | undefined;
-  let sightingTitle: string | undefined;
 
   test.beforeAll(async ({ playwright }) => {
-    test.setTimeout(MAP_LINK_WAIT_MS + 120_000);
     const api = await playwright.request.newContext({ baseURL: test.info().project.use.baseURL, extraHTTPHeaders: HUMAN_UA });
     try {
       genericTitle = titleOf(await (await api.get('/')).text());
@@ -47,25 +37,6 @@ test.describe('a map link, asked for as anyone would', () => {
         const response = await api.get(`/read-path/days/${day}.json`);
         const sightings = response.ok() ? await response.json() as { id: string }[] : [];
         if (Array.isArray(sightings) && sightings.length > 0) sightingLink = `/?o=${encodeURIComponent(sightings[0].id)}`;
-      }
-      if (!sightingLink) return;
-      const started = Date.now();
-      for (let attempt = 1; ; attempt++) {
-        try {
-          // Ready means the map page itself with the sighting's own title: an error page has
-          // a title too, or none, and neither says the change has reached this edge.
-          const response = await api.get(sightingLink, { headers: BOT_UA, timeout: PROBE_TIMEOUT_MS });
-          const html = await response.text();
-          sightingTitle = titleOf(html);
-          if (response.ok() && html.includes('<salish-sea') && sightingTitle !== undefined && sightingTitle !== genericTitle) return;
-        } catch (err) {
-          console.warn(`map link probe ${attempt} failed: ${String(err)}`);
-        }
-        if (Date.now() - started > MAP_LINK_WAIT_MS) {
-          console.warn(`map link still not the full page with its title, asked as a crawler, after ${attempt} probes; asserting anyway`);
-          return;
-        }
-        await new Promise(resolve => setTimeout(resolve, READY_INTERVAL_MS));
       }
     } finally {
       await api.dispose();

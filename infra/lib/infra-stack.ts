@@ -45,29 +45,6 @@ export function cardRendererSource(bundleExists: boolean, stubAllowed: boolean):
   );
 }
 
-/**
- * Whether the edge handler has been compiled, or the synth should refuse.
- *
- * The same shape as {@link cardRendererSource} and for the same reason, found
- * while writing the asset test (salish-7iu). `Code.fromAsset` points at the
- * handler's SOURCE directory and excludes `*.ts`, so on a tree where `tsc` has
- * not run there is no `index.js` to ship — and the asset still stages happily,
- * empty. CDK does not mind. CloudFront does not mind. Every viewer request then hits a
- * Lambda@Edge function with no handler.
- *
- * Unlike the card renderer there is no stub worth deploying: a viewer-request
- * function that fails is not a degraded preview, it is the site. So this only
- * refuses.
- */
-export function assertEdgeHandlerBuilt(handlerExists: boolean): void {
-  if (handlerExists) return;
-  throw new Error(
-    'edge handler not compiled: lib/edge-handler/index.js is missing. Run `pnpm run build` ' +
-    'in infra/ first (the CDK deploy step in .github/workflows/deploy.yml does this, and ' +
-    "infra's `pnpm test` does the `tsc` half so the asset test sees what a deploy would ship).",
-  );
-}
-
 /** Holds the Postgres backups, the final one among them (final/postgres-2026-10-09/, salish-9uu.14). */
 export const BACKUP_BUCKET_NAME = 'salishsea-io-backups';
 
@@ -112,46 +89,9 @@ export class InfraStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
-    // Log group for the Lambda@Edge function. The named group below is the
-    // CFN-managed one, but Lambda@Edge REPLICAS auto-create a group with this
-    // same NAME in whichever region executed the request (us-east-2 for an ORD
-    // hit, etc.) — to read edge logs, search for this name in the region
-    // nearest the POP, not (only) here. Auto-created twins default to
-    // never-expire retention; the setting below governs only this group.
-    const ogLogGroup = new logs.LogGroup(this, 'OgMetaFunctionLogGroup', {
-      logGroupName: '/salishsea/edge-og-meta',
-      retention: logs.RetentionDays.THREE_MONTHS,
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
-    });
-
-    // Lambda@Edge function — automatically provisioned in us-east-1 regardless of stack region.
-    // Attached to no behavior since decision 129's step 3. It stays defined until step 4, a day
-    // or more later, so that CloudFront can remove its replicas before anything is deleted.
-    assertEdgeHandlerBuilt(fs.existsSync(path.join(__dirname, 'edge-handler', 'index.js')));
-    new cloudfront.experimental.EdgeFunction(this, 'OgMetaFunction', {
-      runtime: lambda.Runtime.NODEJS_24_X,
-      handler: 'index.handler',
-      // Ship only the runtime .js — a test-file edit must not republish the
-      // edge function (each publish is a CloudFront distribution update).
-      code: lambda.Code.fromAsset(path.join(__dirname, 'edge-handler'), {
-        exclude: ['*.ts', '*.test.*'],
-      }),
-      // DO NOT set environment — Lambda@Edge does not support environment variables
-      // 5s is the maximum for viewer-request; the handler's own fetch deadline
-      // (FETCH_TIMEOUT_MS) must stay comfortably below it (salish-g9e)
-      timeout: cdk.Duration.seconds(5),
-      logGroup: ogLogGroup,
-      // Keep each published version when the next replaces it. CloudFormation's
-      // delete of the old one fails while CloudFront still holds its replicas,
-      // and it retried for six minutes on every deploy before giving up
-      // (salish-v6xq). Old versions are pruned by hand once the replicas clear.
-      currentVersionOptions: { removalPolicy: cdk.RemovalPolicy.RETAIN },
-    });
-
     // --- Card renderer: map images for link previews (decision 020) ---
-    // A regional Lambda, not another edge function: it needs sharp, ~18 tile
-    // fetches and a second of CPU, none of which fit the 128MB/5s viewer-request
-    // budget. The edge handler only names the URL; this renders it.
+    // A regional Lambda: it needs sharp, ~18 tile fetches and a second of CPU.
+    // The preview handler on the Fly machine names a card's URL; this renders it.
     // Built by `npm run build` (scripts/bundle-card-renderer.mjs), which pins
     // sharp's native binary to linux/x64/glibc to match `architecture` below.
     // The bundle is gitignored, so a clean checkout has none until that runs.
@@ -393,8 +333,8 @@ export class InfraStack extends cdk.Stack {
     });
 
     // What the site's pages are answered with: the Fly app, the security headers and
-    // compression. No edge function: since decision 129's step 3 a crawler gets the same page
-    // as a person, with a map link's tags written in by the preview handler on the Fly machine.
+    // compression. A crawler gets the same page as a person, with a map link's tags written in
+    // by the preview handler on the Fly machine (decision 129).
     // The default behavior and the map page's behavior below both start from this, and differ
     // only in their cache policy, so they cannot drift apart.
     const sitePages = {
@@ -448,11 +388,8 @@ export class InfraStack extends cdk.Stack {
       additionalBehaviors: {
         // The Darwin Core archive (/dwca/*) has no behavior of its own since
         // 2026-10-04: the read-path build writes it and the Fly app serves it under
-        // the default behavior, whose edge function passes every path but / through
-        // untouched, so a crawler still gets the bytes.
-        // Preview card images. No edge function here: the OG handler's whole job
-        // is to name these URLs, and letting it intercept its own images is the
-        // bug that broke previews once already.
+        // the default behavior.
+        // Preview card images, rendered by the card renderer Lambda (decision 020).
         '/cards/*': {
           origin: cardOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -513,8 +450,7 @@ export class InfraStack extends cdk.Stack {
             queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
           }),
         },
-        // Users' photos, from their bucket (decision 065). No edge function: the OG
-        // handler names pages, not images. JPEG is already compressed.
+        // Users' photos, from their bucket (decision 065). JPEG is already compressed.
         '/media/*': {
           origin: origins.S3BucketOrigin.withOriginAccessControl(mediaBucket),
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -555,8 +491,8 @@ export class InfraStack extends cdk.Stack {
     //
     // Read-only by construction. /api/* is GET and HEAD only, with no cookies forwarded,
     // so /api/me answers "nobody" and nothing can be written; the API would refuse a
-    // write from this origin anyway (DEFAULT_ORIGINS in api/server.ts). No edge function,
-    // so no preview cards, and no behavior for `/index.html` either: production's (decision
+    // write from this origin anyway (DEFAULT_ORIGINS in api/server.ts). No preview
+    // cards, and no behavior for `/index.html` either: production's (decision
     // 129, step 2) exists to reach the preview handler on the Fly machine, and this app
     // comes from a bucket, which has no handler. No profile pages: Fly prerenders them
     // around its own build's hashed assets, which this bucket doesn't have.
