@@ -280,6 +280,7 @@ describe('placeFinder', () => {
         expect(names('seen from Coho NB')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('seen from Coho Heading north')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('off Coho point')).toEqual(['Coho point?']);
+        expect(names('off Coho-Point')).not.toContain('Port Angeles–Victoria ferry');
         expect(names('OFF COHO POINT')).toEqual([]); // not the boat; a name in capitals the finder doesn't know is not read
         expect(names('visible from Black Ball ferry')).toEqual(['Port Angeles–Victoria ferry']);
         expect(names('off the Port Angeles ferry')).toEqual(['Port Angeles–Victoria ferry']);

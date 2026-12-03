@@ -446,7 +446,7 @@ const NOT_BOATS = /^(?:salmon|run|runs|ferry|ferries)$/i;
  * of the place's own name (`own`: a park's "park" in "Emma Schmitz park") continues nothing.
  */
 function startsLongerName(text: string, end: number, also?: RegExp, own?: ReadonlySet<string>): boolean {
-  const next = /^[ \t]+([\p{L}'’]+)/u.exec(text.slice(end))?.[1];
+  const next = /^(?:[ \t]+|-)([\p{L}'’]+)/u.exec(text.slice(end))?.[1]; // "Coho Point" or "Coho-Point"
   if (!next || own?.has(next.toLowerCase())) return false;
   if (KIND_WORD.test(next) || also?.test(next)) return true;
   const line = text.slice(text.lastIndexOf('\n', end - 1) + 1, (text.indexOf('\n', end) + 1 || text.length + 1) - 1);
