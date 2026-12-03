@@ -223,10 +223,10 @@
 ;; under the source's name.
 (define orcasound-relations '(orcasound.bouts orcasound.bout_entities))
 ;; Orcasound's detections, attached as orcasound_detections beside the bouts' `orcasound'.
-;; OrcaHello's windows and state tables are not relations: they change on every fetch, and
-;; no derivation reads them.
+;; OrcaHello's windows and state tables, and the detections mirror's state table, are not
+;; relations: they change on every fetch, and no derivation reads them.
 (define orcasound-detections-relations
-  '(orcasound_detections.detections orcasound_detections.feeds orcasound_detections.covered_days))
+  '(orcasound_detections.detections orcasound_detections.feeds))
 (define orcahello-relations '(orcahello.detections))
 ;; Maplify's mirror is attached as maplify_mirror, not maplify: the snapshot named
 ;; Postgres's copy maplify.sightings while both ingested, and the twin test still does.
@@ -849,9 +849,10 @@
               #:invoke (node-script/code "scripts/read-path/ingest-orcasound.ts"
                                  '()
                                  (list (path->string orcasound-mirror))))
-   ;; Orcasound's detections (salishsea decision 122, salish-fizm.1): the last 14 days and one
-   ;; older month reconciled into a SQLite mirror, each window applied only when orcasite's own
-   ;; count says the fetch holds every detection in it. Nothing published reads them yet.
+   ;; Orcasound's detections (salishsea decision 122, salish-fizm.5.4): what changed on
+   ;; orcasite since the newest change the SQLite mirror holds, written as orcasite now states
+   ;; it, a hidden detection as its tombstone; once a day every detection, deleting what an
+   ;; admin deleted.
    (make-task 'ingest-orcasound-detections 'boundary
               #:outputs orcasound-detections-relations
               #:invoke (node-script/code "scripts/read-path/ingest-orcasound-detections.ts"
