@@ -232,7 +232,18 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       if (had) mention(had, spans);
       else found.push({ key, ...known(t, byName.get(key) ?? [t], spans) });
     }
-    // A confirmed abbreviation, in capitals as written: "PNP" for Point No Point.
+    // An abbreviation that is also how a word of a name or a time zone is written is not the place
+  // there: "PT DEFIANCE" and "OFF PT. WILSON" (reports in capitals) are the points, and
+  // "3:15 PM PT" is Pacific Time, while "PT hydrophone" and "PT/COUP ferry" are Port Townsend.
+  const namesAWord = (abbreviation: string, text: string, from: number, to: number): boolean => {
+    const word = NAME_WORDS[abbreviation.toLowerCase()];
+    if (word) {
+      const next = /^[ \t]*\.?[ \t]*((?:\p{L}+[ \t]*){1,3})/u.exec(text.slice(to))?.[1]?.trim().split(/[ \t]+/) ?? [];
+      if (next.some((_, i) => byName.has(words(`${word} ${next.slice(0, i + 1).join(' ')}`)))) return true;
+    }
+    return TIME_ZONES.has(abbreviation) && /(?:\d|\b[ap]\.?m\.?)[ \t]*$/i.test(text.slice(Math.max(0, from - 12), from));
+  };
+  // A confirmed abbreviation, in capitals as written: "PNP" for Point No Point.
     // A code in capitals must be written so ("LPZ"); one with lower case is a phrase, in any case ("the hook").
     for (const a of abbreviations) {
       if ('placing' in a) continue;
@@ -245,6 +256,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       if (!p) continue;
       const flags = /\p{Ll}/u.test(abbreviation) ? 'giu' : 'gu';
       const spans = [...text.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${escape(abbreviation)}(?![\\p{L}\\p{N}])`, flags))]
+        .filter((m) => !namesAWord(abbreviation, text, m.index, m.index + m[0].length))
         .map(span).filter(([a, b]) => !overlaps(a, b));
       if (!spans.length) continue;
       taken.push(...spans);
@@ -446,8 +458,13 @@ const ROLE_CUES: [Role, RegExp][] = [
   ['animals', new RegExp(String.raw`\b(?:at|in|into|near|off|past|passing|passed|between|by|along|on|hugging|around|entering|inside|outside|close\s+to|closer\s+to|in\s+front\s+of)\b`, 'giu')],
 ];
 
-// The end of a clause that holds a comparison with a place still to come, allowing a word such as "the" between.
-const COMPARED_WITH = /\b(?:(?:closer|nearer|closest|nearest|(?:more|further|farther)\s+\w+)\b.*\bthan|rather\s+than|instead\s+of|versus|vs\.?)\s+(?:the\s+)?$/i;
+// Words of names that reports shorten, and the time zones written as letters an abbreviation may share.
+const NAME_WORDS: Record<string, string> = { pt: 'Point', mt: 'Mount', st: 'Saint', ft: 'Fort' };
+const TIME_ZONES = new Set(['PT', 'PST', 'PDT']);
+
+// The end of a clause that holds a comparison with a place still to come, allowing "the" or a
+// preposition between: "closer to PT than Whidbey", "than to Whidbey", "further than the Narrows".
+const COMPARED_WITH = /\b(?:(?:closer|nearer|closest|nearest|further|farther|more\s+\w+)\b.*\bthan|rather\s+than|instead\s+of|versus|vs\.?)\s+(?:(?:to|off|at|from|near|by)\s+)?(?:the\s+)?$/i;
 
 /** The role of the place named at `start` in `text`, from the words before it in its clause and the word after it. */
 export function roleAt(text: string, start: number, end: number): Role {
@@ -457,7 +474,7 @@ export function roleAt(text: string, start: number, end: number): Role {
   // a bracket just before the place ("seen from (Carkeek)"), the full stop of a direction ("N. of")
   // or of "vs." ("Narrows vs. Carr")
   const before = text.slice(0, start).replace(/[([]\s*$/, '');
-  const clauseStart = Math.max(...[...before.matchAll(/\.(?<!\b(?:[NSEW]|NE|NW|SE|SW)\.(?=\s*of\b))(?<!\bvs\.)|[;!?\n,()[\]]|\s[-–—]\s/g)]
+  const clauseStart = Math.max(...[...before.matchAll(/\.(?<!\b(?:[NSEW]|NE|NW|SE|SW)\.(?=\s*of\b))(?<!\b[vV][sS]\.)|[;!?\n,()[\]]|\s[-–—]\s/g)]
     .map((m) => m.index! + m[0].length), 0);
   const clause = before.slice(clauseStart);
   // "closer to PT than Whidbey", "Camano side rather than Whidbey": the place after the "than" is

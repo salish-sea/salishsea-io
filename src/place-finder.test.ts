@@ -362,8 +362,9 @@ describe('where the finder says each place is mentioned', () => {
  * where the animals were, where they were heading, where they came from, where the observer, a
  * webcam or a hydrophone was, a place a direction or distance is measured from, or one end of a
  * spread group. Mentions labelled as no place or as a place in another role (the ferry the observer
- * rode) are left out. The rule was written from the first 200 and tested on 100 drawn after it, by
- * the `set` of each mention; it gets 193 of 199 and 94 of 99 (93 before a fix a review found, for a
+ * rode) are left out. The rule was written from the first 200, with two "closer to X than Y" mentions added on
+ * 2026-12-02 (salish-i1a.3.27; see the fixtures' README), and tested on 100 drawn after it, by the
+ * `set` of each mention; it gets 193 of 199 and 94 of 99 (93 before a fix a review found, for a
  * spread's place the animals were passing, which also corrected one tested on). Each mention it gets wrong, as
  * "row: label→rule".
  */
