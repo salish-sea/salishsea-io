@@ -345,6 +345,12 @@ describe('roleAt', () => {
         expect(role('From [Kingston] heading south, mid channel')).toBe('origin');
         expect(role('off [Bush Point]\nhydrophones are quiet')).toBe('animals');
         expect(['spread from Clinton to [Hat Island]', 'spread S [Bainbridge] to south of Blake'].map(role)).toEqual(['extent', 'extent']);
+        // the place a position is compared with is not where the animals were (salish-i1a.3.27)
+        expect(['J pod heading southeast, closer to PT than [Whidbey]', 'Orcas nearer Edmonds than the [Kingston] side', 'Camano side rather than [Whidbey]', 'heading to Narrows vs [Carr]'].map(role))
+            .toEqual(['offset', 'offset', 'offset', 'offset']);
+        // but the place before "than" is, and "than" in other senses compares nothing
+        expect(['J pod closer to [Whidbey] than the mark', 'more than 5 orcas off [Whidbey]', 'less than 3 miles from shore at [Whidbey]'].map(role))
+            .toEqual(['animals', 'animals', 'animals']);
         // a spread with no ends named leaves the place where the animals were
         expect(role('slightly spread NB past [Maxwelton]')).toBe('animals');
         expect(role('spread from Clinton to Hat Island passing [Sandy Point]')).toBe('animals');

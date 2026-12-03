@@ -4498,5 +4498,35 @@
   "role": "animals",
   "note": null,
   "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 181155,
+  "start": 80,
+  "end": 87,
+  "mention": "Whidbey",
+  "name": "Whidbey Island",
+  "kind": "island",
+  "stratum": "cued",
+  "text": "J pod at least heading southeast, spread out and moving fast, closer to PT than Whidbey (Kevin Phillips)",
+  "set": "written from",
+  "role": "offset",
+  "note": "the place a position is compared with (closer to PT than Whidbey), added 2026-12-02 for salish-i1a.3.27; the staff put the report mid Admiralty Inlet towards Port Townsend",
+  "checked": false
+ },
+ {
+  "maplify_source": "whale_alert",
+  "maplify_id": 181004,
+  "start": 65,
+  "end": 72,
+  "mention": "Whidbey",
+  "name": "Whidbey Island",
+  "kind": "island",
+  "stratum": "plain",
+  "text": "Biggs T109A2s heading northwest. T109A2A, B, and C are closer to Whidbey than the mark. 109A2 and 109A2D are spread out from the others to the NE of the mark (Bart Rulon)",
+  "set": "written from",
+  "role": "animals",
+  "note": "closer to Whidbey than the mark: the place before 'than' is where the animals were; added 2026-12-02 for salish-i1a.3.27",
+  "checked": false
  }
 ]

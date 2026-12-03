@@ -1,12 +1,12 @@
 # The roles of places that reports name
 
-[`mentions.json`](mentions.json) holds 200 mentions of places in Orca Network reports, each labelled by hand with the role the place plays in the report: where the animals were, where they were heading, where the observer stood, and so on (`salish-i1a.3.13`). A rule that gives each mention a role is scored against these labels.
+[`mentions.json`](mentions.json) holds 202 mentions of places in Orca Network reports, each labelled by hand with the role the place plays in the report: where the animals were, where they were heading, where the observer stood, and so on (`salish-i1a.3.13`). A rule that gives each mention a role is scored against these labels.
 
 ## How the mentions were drawn
 
 By [`scripts/gold/place-roles.ts`](../../../gold/place-roles.ts), on 2026-12-01, from the [staff-points reports](../staff-points/README.md). A mention is one place the place finder ([`src/place-finder.ts`](../../../../src/place-finder.ts)) placed in a report, at one of the places in the text where it names it: 2,164 mentions. They are split by whether the clause before the mention holds a word that often gives a place another role (*to*, *towards*, *from*, *of*, *on*, *for*, *via*, *past*, *passing*, *cam*, *webcam*, *hydrophone*): 120 are drawn from the 1,285 that do and 80 from the 879 that don't, seeded (20261201). The first draw is weighted so that the rarer roles are labelled often enough to count. Estimates for all mentions weight each stratum by its size.
 
-The rule that gives a mention its role (`roleAt` in the finder) was written with those 200 labels in view, so its score on them overstates how well it reads new text. A further 60 and 40 were then drawn from the same two shuffles and labelled before the rule was run on them; `set` says which mentions the rule was `written from` and which it was `tested on`. The mentions are never redrawn, and the rule is not tuned on the second set: a mistake found there is fixed only with a new set to test the fix on. Two of the 100 come from reports that also have a mention in the first 200, as mentions of one report were drawn independently.
+The rule that gives a mention its role (`roleAt` in the finder) was written with those 200 labels in view, so its score on them overstates how well it reads new text. A further 60 and 40 were then drawn from the same two shuffles and labelled before the rule was run on them; `set` says which mentions the rule was `written from` and which it was `tested on`. Two mentions were added on 2026-12-02 (`salish-i1a.3.27`) from the two reports in the staff-points set that write *closer to X than Y* (in one a place follows *than*, in the other *the mark*); they are not a draw, and the rule was written from them. The mentions are never redrawn, and the rule is not tuned on the second set: a mistake found there is fixed only with a new set to test the fix on. Two of the 100 come from reports that also have a mention in the first 200, as mentions of one report were drawn independently.
 
 ## The columns
 
@@ -16,7 +16,7 @@ The rule that gives a mention its role (`roleAt` in the finder) was written with
 - `destination`: where they were heading, including *approaching X*, *nearing X* and *heading into X*.
 - `origin`: where they came from or were earlier (*out of Stretch Island*, *exiting Penn Cove*).
 - `observer`: where the observer, a webcam or a hydrophone was.
-- `offset`: a place that a direction or a distance is measured from (*N of Clinton*, *3-4 miles north of Langley*).
+- `offset`: a place that a direction or a distance is measured from (*N of Clinton*, *3-4 miles north of Langley*), or that a position is compared with (*closer to PT than Whidbey*: Whidbey says only how near).
 - `extent`: one end of a spread group (*spread from Clinton to Hat Island*).
 - `not_a_place`: the finder read words that don't name this place (*Delta* the whale).
 - `other`: a real place in another role (*the Coho ferry heading to Victoria*).

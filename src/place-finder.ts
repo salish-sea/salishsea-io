@@ -423,7 +423,11 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * The role a place plays where the text names it (salish-i1a.3.13): where the animals were, where
  * they were heading, where they came from, where the observer, a webcam or a hydrophone was, a
  * place a direction or distance is measured from ("N of Clinton"), or one end of a spread group.
- * Scored against hand-labelled mentions in scripts/read-path/fixtures/place-roles/.
+ *
+ * 'offset' also covers the place a report compares the animals' position with: in "closer to PT than
+ * Whidbey" the animals are nearer PT, and Whidbey only says how near, so it claims no area for them.
+ * That is the same use as "N of Clinton", a place the position is given relative to, so no sixth
+ * role was added (salish-i1a.3.27). Scored against hand-labelled mentions in scripts/read-path/fixtures/place-roles/.
  */
 export type Role = 'animals' | 'destination' | 'origin' | 'observer' | 'offset' | 'extent';
 
@@ -441,6 +445,9 @@ const ROLE_CUES: [Role, RegExp][] = [
   // where the animals are, when it comes after any of those: "towards Y, now in X"
   ['animals', new RegExp(String.raw`\b(?:at|in|into|near|off|past|passing|passed|between|by|along|on|hugging|around|entering|inside|outside|close\s+to|closer\s+to|in\s+front\s+of)\b`, 'giu')],
 ];
+
+// The end of a clause that holds a comparison with a place still to come, allowing a word such as "the" between.
+const COMPARED_WITH = /\b(?:(?:closer|nearer|closest|nearest|(?:more|further|farther)\s+\w+)\b.*\bthan|rather\s+than|instead\s+of|versus|vs\.?)\s+(?:the\s+)?$/i;
 
 /** The role of the place named at `start` in `text`, from the words before it in its clause and the word after it. */
 export function roleAt(text: string, start: number, end: number): Role {
@@ -463,6 +470,10 @@ export function roleAt(text: string, start: number, end: number): Role {
   // midchannel"; "From Kingston heading south" is where the animals came from
   if (/^\s*f[re]om\s+(?:the\s+)?(?:\S+\s+){0,3}$/i.test(clause) && /^[^,.;\n]{0,30}(?:[,.;]|$)/.test(after)
     && !/\b(?:heading|headed|moving|travell?ing|swimming|going)\b/i.test(after.split(/[,.;]/)[0]!)) return 'observer';
+  // "closer to PT than Whidbey", "Camano side rather than Whidbey": the place after the "than" is
+  // what the position is compared with, not where the animals were. "than" needs a comparative before
+  // it in the clause, as "more than 5 orcas" and "less than 3 mph" aren't comparisons of places.
+  if (COMPARED_WITH.test(clause)) return 'offset';
   let last: {role: Role, at: number} = {role: 'animals', at: -1};
   for (const [role, re] of ROLE_CUES) for (const m of clause.matchAll(re)) {
     const at = m.index! + m[0].length;
