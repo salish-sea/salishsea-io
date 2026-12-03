@@ -131,8 +131,8 @@ describe('readingArea', () => {
         expect(area.between).toEqual(['West', 'East']);
         expect(area.marginKm).toBe(BETWEEN_MARGIN_KM);
         expect(area.contains(-122.44, 47.80)).toBe(true);    // the middle
-        expect(area.contains(-122.44, 47.827)).toBe(true);   // 3 km north of it: 1.8 km longer than the gap
-        expect(area.contains(-122.44, 47.845)).toBe(false);  // 5 km north of it: 4.5 km longer
+        expect(area.contains(-122.44, 47.8135)).toBe(true);  // 1.5 km north of it: 0.5 km longer than the gap
+        expect(area.contains(-122.44, 47.827)).toBe(false);  // 3 km north of it: 1.8 km longer
         // the middle is 4.5 km from each, beyond a point's own margin, so neither alone claims it
         expect(readingArea(grid, a, 'animals', shapeOf)!.contains(-122.44, 47.80)).toBe(false);
         expect(readingArea(grid, b, 'animals', shapeOf)!.contains(-122.44, 47.80)).toBe(false);

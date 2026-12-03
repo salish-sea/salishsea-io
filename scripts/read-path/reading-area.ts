@@ -38,13 +38,17 @@ export const MARGIN_KM: Readonly<Record<string, number>> = {
 
 /**
  * The margin of the lens "between A and B" claims, in km: how much longer than the gap the way from
- * A to the animals to B may be. Measured on 2026-12-02 over the staff-points set: of its 89 reports
- * that say "between", the finder pairs 52, and 41 of those name two places with margins of their own.
- * Nine in ten of the staff's points for those 41 lie within a 3 km lens (37; 2 km holds 35, 5 km 40),
- * whose median area is 33 km². The first place's own area, what such a report claimed before, holds
- * 36 of 47 at a median 43 km².
+ * A to the animals to B may be. Chosen by Peter on 2026-12-02 from maps of the lens at 0.5 to 3 km,
+ * not by the nine-in-ten rule the kinds' margins follow: at 3 km the lenses were far bigger than
+ * what the reports say, and spilled into water off the way between the places ("between Tolmie
+ * State Park and Johnsons Point" took in Henderson Inlet). Of the staff-points set's 89 reports that
+ * say "between", the finder pairs 52, and 41 of those name two places with margins of their own. A
+ * 1 km lens holds the staff's points for 31 of the 41 (3 km: 37), at a median area of 14 km² (3 km:
+ * 33); the first place's own area, which stood for such a report before, holds 33 of the same 41.
+ * Some of the staff's points are not where the text puts the animals but a guess between two
+ * groups ("one orca off NE tip Vashon, 3 orcas still milling between Vashon and Southworth").
  */
-export const BETWEEN_MARGIN_KM = 3;
+export const BETWEEN_MARGIN_KM = 1;
 
 export type ReadingArea = {
     /** What the area is drawn round: a water's region, an island's outline (with the islands joined to it), or the place's point. */
@@ -323,8 +327,9 @@ export function readingArea(grid: WaterGrid, place: ShapedPlace, role: Role, sha
  * between the two places, a lens whose cells are those where the distance to A plus the distance to
  * B is at most the gap plus a margin, each distance taken to the place's shape (a water's region,
  * an island's outline with the islands joined to it) or else its point, as readingArea takes it.
- * So across a gap the lens is as wide as the margin allows, and it reaches at most half the margin
- * behind either place. The distances are straight, as readingArea's are, not by sea: where land
+ * Between two facing shores the lens is the water between them; between two points it is an oval
+ * across the gap, as wide as the margin allows, reaching at most half the margin behind either
+ * place; between two places on one shore it runs along the shore between them. The distances are straight, as readingArea's are, not by sea: where land
  * lies between the two places, the lens may take in water on its far side. Null when either place claims no area of its own (an unknown name, a kind
  * with no margin) or lies off the grid.
  */
