@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 
-import { finderCommunities, finderParks, parseAbbreviations, parseFerryRoutes } from './finder-lists.ts';
+import { finderCommunities, finderListed, finderParks, parseAbbreviations, parseFerryRoutes } from './finder-lists.ts';
+import { placeFinder } from '../../src/place-finder.ts';
 import { parseLandmarks } from './landmarks.ts';
 
 const data = (path: string) => readFileSync(new URL(`../../${path}`, import.meta.url), 'utf8');
@@ -16,6 +17,18 @@ describe('the place finder\'s lists', () => {
         expect(communities.filter(r => ['Frost Island', 'Andrews Bay'].includes(r.name)).map(r => [r.name, !!r.community]))
             .toEqual([['Andrews Bay', false], ['Frost Island', false]]);
         expect(communities.filter(r => ['South Beach', 'West Beach', 'Waldron', 'Birchwood'].includes(r.name))).toEqual([]);
+    });
+
+    test("a list's community or neighbourhood is read only where a word places it", () => {
+        const list = {columns: ['name', 'kind', 'lon', 'lat', 'zoom', 'other_names'], places: [
+            ['Vaughn', 'community', -122.77, 47.34, 13, []], ['Magnolia', 'neighbourhood', -122.40, 47.64, 13, ['Magnolia Bluff']], ['Case Inlet', 'water', -122.80, 47.30, 11, []]]};
+        const places = finderListed(list);
+        expect(places.map(p => [p.name, !!p.community])).toEqual([['Vaughn', true], ['Magnolia', true], ['Case Inlet', false]]);
+        const find = placeFinder(places);
+        expect(find('Thanks Vaughn for the call').map(p => p.name)).toEqual([]);
+        expect(find('orcas off Vaughn in Case Inlet').map(p => p.name)).toEqual(['Vaughn', 'Case Inlet']);
+        expect(find('Magnolia reported them').map(p => p.name)).toEqual([]);
+        expect(find('southbound off Magnolia').map(p => p.name)).toEqual(['Magnolia']);
     });
 
     test('a shore park takes what reporters call it, and short forms of its name', () => {
