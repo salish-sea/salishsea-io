@@ -56,11 +56,19 @@ export const MARGIN_KM: Readonly<Record<string, number>> = {
  */
 export const BETWEEN_MARGIN_KM = 1;
 
+/**
+ * How far a ferry crossing's area reaches from the line between its terminals (salish-i1a.3.18.4):
+ * a report "in the Mukilteo/Clinton ferry lanes" places the animals somewhere along the crossing.
+ */
+export const ROUTE_MARGIN_KM = 1;
+
 export type ReadingArea = {
     /** What the area is drawn round: a water's region, an island's outline (with the islands joined to it), or the place's point. */
-    basis: 'region' | 'outline' | 'point' | 'between',
+    basis: 'region' | 'outline' | 'point' | 'between' | 'route',
     /** For an area between two places, the names of their shapes, or the places' names where they have only points. */
     between?: [string, string],
+    /** For a ferry crossing, the route's name ("Mukilteo–Clinton"). */
+    route?: string,
     /** The region's or outline's name, and the smaller islands joined to the outline ("Maury Island" for Vashon). */
     shape?: string,
     joined: string[],
@@ -274,7 +282,7 @@ function distances(grid: WaterGrid, win: Window, seeds: Uint8Array): Float64Arra
 }
 
 /** An area of the window's water cells for which `within(i)` holds. */
-function areaOf(grid: WaterGrid, win: Window, within: (i: number) => boolean, about: Pick<ReadingArea, 'basis' | 'shape' | 'joined' | 'marginKm' | 'between'>): ReadingArea {
+function areaOf(grid: WaterGrid, win: Window, within: (i: number) => boolean, about: Pick<ReadingArea, 'basis' | 'shape' | 'joined' | 'marginKm' | 'between' | 'route'>): ReadingArea {
     const {col0, row0} = win;
     const at = (c: number, r: number) => r * win.width + c;
     const cells = new Uint8Array(win.width * win.height);
@@ -374,4 +382,52 @@ export function betweenArea(grid: WaterGrid, a: ShapedPlace, b: ShapedPlace, sha
             between: [pa.shape?.name ?? a.name, pb.shape?.name ?? b.name],
         });
     }
+}
+
+/** A ferry route's lines in the basemap's list of routes (places-ferries.json): what routeArea measures from. */
+export type FerryList = {features: {geometry: {type: 'LineString', coordinates: number[][]} | {type: 'MultiLineString', coordinates: number[][][]},
+    properties: {name: string, terminals: [string, string] | null}}[]};
+
+/**
+ * The lines of a route from the list: every route there whose two landings are both among the
+ * route's terminals (data/ferry-routes.tsv names them as the OpenStreetMap list does). The Vashon
+ * triangle is its three legs, and Seattle to Bremerton both the car ferry and the fast ferry,
+ * which share Rich Passage.
+ */
+export function routeLines(list: FerryList, terminals: readonly string[]): number[][][] {
+    return list.features.filter(f => f.properties.terminals?.every(t => terminals.includes(t)))
+        .flatMap(f => f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.coordinates);
+}
+
+/**
+ * The area a reading of a ferry crossing claims (salish-i1a.3.18.4): the water within the margin of
+ * the route's lines as the basemap's list maps them, so Seattle to Bremerton runs through Rich
+ * Passage rather than across Bainbridge. Each line's cells are marked every quarter of a cell along
+ * it, and the distances are straight, as readingArea's are. Null for a route with no lines, or
+ * one off the grid.
+ */
+export function routeArea(grid: WaterGrid, route: {route: string, lines: readonly (readonly (readonly number[])[])[]},
+                          marginKm: number = ROUTE_MARGIN_KM): ReadingArea | null {
+    const points = route.lines.flat();
+    if (!points.length) return null;
+    const box: [number, number, number, number] = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
+    const win = windowAround(grid, box, marginKm);
+    if (!win) return null;
+    const seeds = new Uint8Array(win.width * win.height);
+    const mark = (x: number, y: number) => {
+        const c = Math.floor(x) - win.col0, r = Math.floor(y) - win.row0;
+        if (c >= 0 && r >= 0 && c < win.width && r < win.height) seeds[r * win.width + c] = 1;
+    };
+    for (const line of route.lines) {
+        if (line.length === 1) mark(grid.colAt(line[0]![0]!), grid.rowAt(line[0]![1]!));
+        for (let k = 1; k < line.length; k++) {
+            const [x0, y0] = [grid.colAt(line[k - 1]![0]!), grid.rowAt(line[k - 1]![1]!)], [x1, y1] = [grid.colAt(line[k]![0]!), grid.rowAt(line[k]![1]!)];
+            const steps = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) * 4));
+            for (let t = 0; t <= steps; t++) mark(x0 + (x1 - x0) * t / steps, y0 + (y1 - y0) * t / steps);
+        }
+    }
+    if (!seeds.includes(1)) return null;
+    const d = distances(grid, win, seeds);
+    const limit = (marginKm * 1000) ** 2;
+    return areaOf(grid, win, i => d[i]! <= limit, {basis: 'route', route: route.route, joined: [], marginKm});
 }

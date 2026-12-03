@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { loadWaterGrid } from './water-mask.ts';
 import { placeShapes, type OutlineList } from './place-shapes.ts';
-import { betweenArea, readingArea, BETWEEN_MARGIN_KM, MARGIN_KM } from './reading-area.ts';
+import { betweenArea, readingArea, routeArea, routeLines, BETWEEN_MARGIN_KM, MARGIN_KM, ROUTE_MARGIN_KM, type FerryList } from './reading-area.ts';
 import type { RegionList } from './water-regions.ts';
 
 const fixture = (name: string) => new URL(`fixtures/water-mask/${name}`, import.meta.url).pathname;
@@ -170,5 +170,30 @@ describe('readingArea', () => {
         expect(readingArea(grid, {name: 'Magnolia', kind: 'neighbourhood', lon: -122.40, lat: 47.86}, 'animals', withWaterfronts, waterfronts)).toBeNull();
         // nor does a town of the same name far off
         expect(readingArea(grid, {name: 'Edmonds', kind: 'town', lon: -122.37, lat: 47.90}, 'animals', withWaterfronts, waterfronts)!.basis).toBe('point');
+    });
+
+    test('a ferry crossing claims the water along its route as mapped, not the straight line between its ends', () => {
+        // an L-shaped route in mid Puget Sound: north, then east
+        const area = routeArea(grid, {route: 'Somewhere', lines: [[[-122.46, 47.76], [-122.46, 47.84], [-122.42, 47.84]]]})!;
+        expect(area.basis).toBe('route');
+        expect(area.marginKm).toBe(ROUTE_MARGIN_KM);
+        expect(area.contains(-122.4533, 47.80)).toBe(true);   // 0.5 km east of the first leg
+        expect(area.contains(-122.44, 47.8467)).toBe(true);   // 0.7 km north of the second leg
+        expect(area.contains(-122.44, 47.80)).toBe(false);    // on the straight line from end to end, 1.5 km from either leg
+        expect(routeArea(grid, {route: 'None', lines: []})).toBeNull();
+    });
+
+    test("a route's lines are the list's routes between its terminals", () => {
+        const line = (name: string, terminals: [string, string] | null, coordinates: number[][]) =>
+            ({properties: {name, terminals}, geometry: {type: 'LineString' as const, coordinates}});
+        const list: FerryList = {features: [
+            line('Fauntleroy - Vashon Island Ferry', ['Vashon Island', 'Fauntleroy'], [[-122.46, 47.51], [-122.40, 47.52]]),
+            line('Fauntleroy - Southworth Ferry', ['Southworth', 'Fauntleroy'], [[-122.50, 47.51], [-122.40, 47.52]]),
+            {properties: {name: 'Vashon Island - Southworth Ferry', terminals: ['Southworth', 'Vashon Island']}, geometry: {type: 'MultiLineString', coordinates: [[[-122.50, 47.51], [-122.48, 47.51]], [[-122.48, 47.51], [-122.46, 47.51]]]}},
+            line('Vashon Island Water Taxi', ['Vashon Island', 'Seattle'], [[-122.46, 47.51], [-122.34, 47.60]]),
+            line('Herron Island Ferry', null, [[-122.83, 47.26], [-122.82, 47.26]]),
+        ]};
+        expect(routeLines(list, ['Fauntleroy', 'Vashon Island', 'Southworth'])).toHaveLength(4);
+        expect(routeLines(list, ['Seattle', 'Bremerton'])).toEqual([]);
     });
 });

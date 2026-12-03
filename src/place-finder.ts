@@ -209,9 +209,18 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
     const known = (p: FinderPlace, where: readonly FinderPlace[], spans: [number, number][], extra: Partial<Found> = {}): Omit<Found, 'roles'> =>
       ({ name: p.name, kind: p.kind, lon: p.lon, lat: p.lat, href: placeHref(p), alike: where.length, ...extra, spans: [...spans], places: [p, ...where.filter((x) => x !== p)] });
     // "Kingston ferry" is the boat on the Edmonds–Kingston route, so somewhere along that
-    // crossing, not the town; "Kingston ferry terminal" or "dock" is the terminal itself.
+    // crossing, not the town; "Kingston ferry terminal" or "dock" is the terminal itself. Another
+    // name of the same route beside it is part of the mention: "Mukilteo/Clinton ferry lanes",
+    // "Kingston Edmonds ferry run", "Edmonds to Kingston ferry" (salish-i1a.3.18.4). A name of two
+    // routes ("Vashon", at each end of the island) names one only beside the other's: "Vashon
+    // ferry" alone is read as the island, whose area takes in both crossings.
     for (const f of routes) {
-      const re = new RegExp(`(?<![\\p{L}])${escape(f.name)}[ \\t]+ferr(?:y|ies)(?![ \\t]+(?:terminal|dock)(?![\\p{L}]))(?![\\p{L}])`, 'giu');
+      const others = routes.filter((g) => g.route === f.route && g.name !== f.name).map((g) => escape(g.name)).join('|');
+      const twoRoutes = routes.some((g) => g.name === f.name && g.route !== f.route);
+      const join = `[ \\t]*(?:[/&–-]|and(?![\\p{L}])|to(?![\\p{L}]))?[ \\t]*`;
+      const pair = others ? `(?:(?:${others})${join}${escape(f.name)}|${escape(f.name)}${join}(?:${others}))` : escape(f.name);
+      const names = twoRoutes ? pair : others ? `(?:${pair}|${escape(f.name)})` : pair;
+      const re = new RegExp(`(?<![\\p{L}])${names}[ \\t]+ferr(?:y|ies)(?![ \\t]+(?:terminal|dock)(?![\\p{L}]))(?![\\p{L}])`, 'giu');
       const spans = [...text.matchAll(re)].map(span).filter(([a, b]) => !overlaps(a, b));
       if (!spans.length) continue;
       taken.push(...spans); // every mention, even of a route already found by its other terminal
