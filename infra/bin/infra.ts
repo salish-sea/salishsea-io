@@ -2,8 +2,6 @@
 // Deploy with: cdk deploy --context edgeSecret=<EDGE_SECRET>
 // (the deploy workflow does; a synth or diff without edgeSecret is refused, see
 // edgeSecretFromContext in lib/infra-stack.ts).
-// us-east-1 bootstrap required before first deploy:
-//   cdk bootstrap aws://648183724555/us-east-1
 import * as cdk from 'aws-cdk-lib';
 import { InfraStack } from '../lib/infra-stack';
 

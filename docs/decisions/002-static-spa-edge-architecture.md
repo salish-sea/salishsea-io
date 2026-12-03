@@ -6,6 +6,8 @@
 
 *Amended 2026-10-12 ([061](061-ingest-and-derivation-move-into-the-build.md)):* the site is no longer served from S3. Since 2026-10-03 CloudFront sends every request to the `salishsea-io` Fly app except `/cards/*` (the preview-card renderer) and `/media/*` (users' photos, from their own bucket, [065](065-the-store-and-write-api.md)), and nothing it answers comes from the S3 site bucket. The Lambda@Edge function still answers crawlers, but only on the map page (`/`), and it looks a sighting up in the build's files and the write API, so the bullet below about baking Supabase's settings into its bundle describes the arrangement as it was. What stands: the app is a static SPA, crawler previews fail open, and a share link carries only the occurrence id. Peter plans to retire the edge function too (bd `salish-2ljo`); the record that chooses its replacement will amend this one.
 
+*Amended 2026-12-03 by [129](129-a-map-links-preview-is-in-the-page-itself-and-the-edge-function-goes.md):* the Lambda@Edge function is deleted. The Fly app writes a map link's tags into the map page itself, and crawlers get the same page as people. Previews still fail open: when the handler is down, the page has the generic tags.
+
 ## Decision
 
 The app is a static SPA (Lit + Vite) on S3 + CloudFront with a Supabase backend. Server-side behavior is added only at the edge: a Lambda@Edge function intercepts crawler requests to serve OG meta tags for rich link previews.

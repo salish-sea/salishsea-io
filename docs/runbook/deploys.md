@@ -1,10 +1,10 @@
-# Runbook: Deploys & CloudFront/Lambda@Edge gotchas
+# Runbook: Deploys & CloudFront gotchas
 
 How production deploys work, and the recurring surprises they produce. Audience: anyone (human or agent) running or debugging a deploy.
 
 ## How it deploys
 
-Push to `main` → GitHub Actions [`deploy.yml`](../../.github/workflows/deploy.yml) → CDK (`infra/`, synthed via `ts-node`) updates the stack. A map link's preview is made by the preview handler on the Fly machine, which CloudFront reaches through its `/index.html` behaviour ([read-path-build.md](read-path-build.md#map-links-through-cloudfront), decision 129). Crawlers get the same page as people. The Lambda@Edge function that used to answer the listed preview crawlers ([decision 002](../decisions/002-static-spa-edge-architecture.md)) is attached to no behaviour since step 3; it is still defined in [`infra/lib/infra-stack.ts`](../../infra/lib/infra-stack.ts), with its code in [`infra/lib/edge-handler/index.ts`](../../infra/lib/edge-handler/index.ts), until step 4 deletes both.
+Push to `main` → GitHub Actions [`deploy.yml`](../../.github/workflows/deploy.yml) → CDK (`infra/`, synthed via `ts-node`) updates the stack. A map link's preview is made by the preview handler on the Fly machine, which CloudFront reaches through its `/index.html` behaviour ([read-path-build.md](read-path-build.md#map-links-through-cloudfront), decision 129). Crawlers get the same page as people. The Lambda@Edge function that used to answer a list of preview crawlers ([decision 002](../decisions/002-static-spa-edge-architecture.md)) was deleted in December 2026, so no code runs at CloudFront's edge.
 
 A pull request merges into `main` only once the **build** check has passed on it: the [Build workflow](../../.github/workflows/build.yml), which builds the site and runs the site's, the read-path graphs' and `infra/`'s tests on the pull request. A repository ruleset requires it ("main: tests pass before merge", under Settings → Rules), with no one allowed to bypass it. So `gh pr merge --auto` waits for the check, and a commit pushed straight to `main` is refused, since nothing has checked it; even a one-line bookkeeping change goes through a pull request. After the merge, the Deploy workflow runs the same tests again on the commit that landed on `main` (its *Test* job) before it changes production. Before 2026-11-25 nothing was required, and an automatic merge happened at once, before the tests had finished.
 
@@ -62,7 +62,7 @@ The run is these jobs ([decision 024](../decisions/024-deploy-gating-and-alertin
 | **Fly image** | `fly/deploy.sh build`: builds the image on Fly's remote builder and pushes it, tagged with the commit and the Stelis pin, alongside Test (`salish-t3g.10`). Nothing in production changes. The build uploads the bundle's source maps to Sentry. An image that won't build, or a `FLY_API_TOKEN` that can't, stops the run here, before anything changes. |
 | **Deploy** | `cdk deploy`. Waits for both Test and Fly image. |
 | **Fly app** | `fly/deploy.sh switch` after the deploy job: takes the machine's locks, then deploys the pushed image (decisions 066 and 091). A failure here leaves the previous image serving behind the newly deployed stacks; `fly/deploy.sh switch` from that commit retries it. |
-| **Smoke** | Calls [`smoke.yml`](../../.github/workflows/smoke.yml) against `https://salishsea.io`, after the Fly app job, or after the deploy job alone if the Fly job failed: the previous image behind new infrastructure is what most needs checking. A production that doesn't answer correctly fails the deploy run. The map-link specs first wait up to three minutes for a change to the distribution to reach the edge, asking for a sighting link as a preview crawler would, and then ask both as a crawler and as an ordinary browser (decision 129). |
+| **Smoke** | Calls [`smoke.yml`](../../.github/workflows/smoke.yml) against `https://salishsea.io`, after the Fly app job, or after the deploy job alone if the Fly job failed: the previous image behind new infrastructure is what most needs checking. A production that doesn't answer correctly fails the deploy run. The map-link specs ask for a sighting link both as a preview crawler and as an ordinary browser, and expect the same page (decision 129). |
 | **Watch** | Watches the jobs that bind the `production` environment (Deploy, Fly app). When one waits fifteen minutes with no runner, GitHub has lost it: see [gotcha 4](#gotcha-4--a-deploy-stuck-waiting-holds-every-later-one). |
 | **Alert / Resolve** | On failure, opens or updates the single `deploy-failed` issue; on a fully green run, closes it. |
 
@@ -75,17 +75,9 @@ Two things to know when reading a red run:
 
 An open `deploy-failed` issue means a run failed and has not been followed by a green one. **Read its first bold line before assuming production is broken** — the issue states whether the run got past the deploy job's point of no return (`Production may be partially updated`) or failed before it (`Production was not touched`). Either way the next green deploy closes it, so it should not need manual triage-and-close.
 
-## Gotcha 1 — `DELETE_FAILED` on an old Lambda@Edge version (fixed)
+## Gotcha 1 — `DELETE_FAILED` on an old Lambda@Edge version (retired)
 
-Every change to the edge handler publishes a new version of the function, and CloudFront replicates it to its edge locations. Lambda refuses to delete the *old* version until those replicas drain, which takes a few hours after nothing references it. CloudFormation used to try the delete straight away, in the update's cleanup phase. It retried for about six minutes, then gave up with `DELETE_FAILED … because it is a replicated function` and left the stack `UPDATE_COMPLETE`, so the deploy was slower but not broken.
-
-Since `salish-v6xq` the version has a `Retain` removal policy ([`infra/lib/infra-stack.ts`](../../infra/lib/infra-stack.ts)), so CloudFormation never attempts the delete. The first deploy with it may still hit the failure once, because the version it replaces was created under the old template, without the policy. Old versions now pile up, as they did before. Prune them now and then, keeping the newest few. A delete fails while replicas remain, which is harmless:
-
-```sh
-aws lambda list-versions-by-function --function-name <edge-lambda-stack-…-OgMetaFunction…> \
-  --region us-east-1 --profile orcasound --query 'Versions[].Version' --output text
-aws lambda delete-function --function-name <…> --qualifier <N> --region us-east-1 --profile orcasound
-```
+This was about the Lambda@Edge function that answered preview crawlers. Each change to it published a version that CloudFront copied to its edge locations, and CloudFormation's delete of the old version failed until those copies drained, hours later (`salish-v6xq`). The function was deleted in decision 129's step 4. The heading stays so later gotchas keep their numbers.
 
 ## Gotcha 2 — "Cannot update bucket policy of an imported bucket" (retired)
 
@@ -131,7 +123,7 @@ A dispatched run doesn't dispatch another if it is lost too. That case, and a ca
 
 ## `/cards/*` is not S3
 
-Preview card images come from a **regional Lambda behind a Function URL**, not from the site bucket ([decision 020](../decisions/020-map-preview-cards.md)). A 5xx there is a Lambda problem: logs are in `/salishsea/card-renderer` in **us-west-2**, not in the edge log group, and not in S3 access logs. The function is reachable only through CloudFront (IAM auth + OAC), so it cannot be curled directly to test — go through `https://salishsea.io/cards/...`.
+Preview card images come from a **regional Lambda behind a Function URL**, not from the site bucket ([decision 020](../decisions/020-map-preview-cards.md)). A 5xx there is a Lambda problem: logs are in `/salishsea/card-renderer` in **us-west-2**, not in S3 access logs. The function is reachable only through CloudFront (IAM auth + OAC), so it cannot be curled directly to test — go through `https://salishsea.io/cards/...`.
 
 To render a card locally without deploying: `cd infra && pnpm install && pnpm build && node lib/card-renderer/cli.js point <lon> <lat> out.jpg` (no credentials needed), or `occurrence <id>` / `day <YYYY-MM-DD>`, which read the published files from salishsea.io.
 

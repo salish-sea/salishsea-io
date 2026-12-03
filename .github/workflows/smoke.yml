@@ -44,13 +44,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Room for og-previews.spec.ts to wait out a change to the distribution (up
-      # to three minutes, decision 129) on top of the specs themselves. A failed
-      # test restarts the worker, which runs that wait again: against a production
-      # whose crawlers still got the edge function's page, the file took 9.6
-      # minutes, so this leaves a failing run room to report its assertions.
       - name: Run smoke test
-        timeout-minutes: 10
+        timeout-minutes: 4
         run: pnpm exec playwright test
         env:
           # Public production URL, a literal: reading it from the `production`

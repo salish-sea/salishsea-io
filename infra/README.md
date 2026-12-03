@@ -1,6 +1,6 @@
 # CDK infrastructure
 
-CloudFront, the Lambda@Edge OG/preview handler, and the card renderer. CloudFront's default origin is the `salishsea-io` Fly app, which serves the site, the read-path build's files and the Darwin Core archive ([decision 061](../docs/decisions/061-ingest-and-derivation-move-into-the-build.md)); the S3 bucket serves nothing any more. The Fly app deploys by hand (`fly/deploy.sh`) and rolls back by image; the S3 site is a degraded fallback, not a rollback — see the [deploys runbook](../docs/runbook/deploys.md#since-2026-10-03-the-site-people-see-is-the-fly-app-and-main-does-not-deploy-it).
+CloudFront, the card renderer that draws link-preview images, and the buckets around them. CloudFront's default origin is the `salishsea-io` Fly app, which serves the site, the read-path build's files and the Darwin Core archive, and writes a map link's preview tags into the page ([decisions 061](../docs/decisions/061-ingest-and-derivation-move-into-the-build.md) and [129](../docs/decisions/129-a-map-links-preview-is-in-the-page-itself-and-the-edge-function-goes.md)). A push to `main` deploys both this stack and the Fly app; see the [deploys runbook](../docs/runbook/deploys.md#the-site-people-see-is-the-fly-app-and-the-same-workflow-deploys-it).
 The `cdk.json` file tells the CDK Toolkit how to execute this app.
 
 This is a **separate pnpm project** from the repo root, not a workspace member:
