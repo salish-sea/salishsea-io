@@ -466,9 +466,10 @@ const TIME_ZONES = new Set(['PT', 'PST', 'PDT']);
 const CLOCK_TIME_BEFORE = /(?:\b\d{1,2}(?::\d{2})?[ \t]*[ap]\.?m\.?|\b\d{1,2}:\d{2})[ \t]*$/i;
 
 // The end of a clause that holds a comparison with a place still to come, allowing "the" or a
-// preposition between: "closer to PT than Whidbey", "than to Whidbey". Only "closer" and "nearer"
-// compare places so: "further from Kingston than Edmonds" puts the animals nearer Edmonds, and
-// "more slowly than at Point No Point" compares no places, so neither is read here.
+// preposition between: "closer to PT than Whidbey", "than to Whidbey". Only the forms Maplify's
+// reports use are read (closer, nearer, rather than, instead of, vs; 2026-12-02). "More slowly than
+// at Point No Point" compares no places. "Further from Kingston than Edmonds" isn't read either, so
+// Edmonds takes the role of the cue before it, "from", and is wrongly an origin; no report writes it.
 const COMPARED_WITH = /\b(?:(?:closer|nearer|closest|nearest)\b.*\bthan|rather\s+than|instead\s+of|versus|vs\.?)\s+(?:(?:to|off|at|near|by)\s+)?(?:the\s+)?$/i;
 
 /** The role of the place named at `start` in `text`, from the words before it in its clause and the word after it. */

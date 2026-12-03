@@ -1,6 +1,6 @@
 # The roles of places that reports name
 
-[`mentions.json`](mentions.json) holds 202 mentions of places in Orca Network reports, each labelled by hand with the role the place plays in the report: where the animals were, where they were heading, where the observer stood, and so on (`salish-i1a.3.13`). A rule that gives each mention a role is scored against these labels.
+[`mentions.json`](mentions.json) holds 302 mentions of places in Orca Network reports, each labelled by hand with the role the place plays in the report: where the animals were, where they were heading, where the observer stood, and so on (`salish-i1a.3.13`). A rule that gives each mention a role is scored against these labels.
 
 ## How the mentions were drawn
 
