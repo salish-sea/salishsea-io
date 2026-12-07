@@ -239,7 +239,11 @@ export default class SalishSea extends LitElement {
       flex-direction: row;
       flex-grow: 1;
       min-height: 0;
-      overflow: hidden;
+      /* Clip, not hidden: a box with overflow: hidden can still be scrolled by script.
+         Mobile Safari counts the list's content in this box's height, so a card's
+         scrollIntoView scrolled it too, sliding the map up behind the header and leaving
+         a blank gap under the list (salish-r3rw). A clipped box can't be scrolled. */
+      overflow: clip;
     }
     obs-panel {
       border-left: 1px solid var(--color-border);
