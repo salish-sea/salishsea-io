@@ -1,6 +1,6 @@
 # 118 — The rule that joins reports into segments is measured against hand-labelled days
 
-**Status:** accepted; the labels are a draft awaiting Peter's review · **Decided:** 2026-11-10, by Peter · **Work:** bd `salish-2rki.1` (epic `salish-2rki`, a report is a region in space and time) · **Builds on:** [063](063-segments-join-by-space-and-time-and-never-across-ecotypes.md) (the rule), [111](111-the-build-decides-a-days-travel-segments-and-the-day-file-carries-them.md) (the build runs it) · **Follows the pattern of:** [102](102-reading-sighting-text-is-measured-against-a-gold-set.md)
+**Status:** accepted; the labels are a draft awaiting Peter's review · **Amended by:** [133](133-where-a-group-divides-its-track-forks-and-curators-can-link-or-separate-reports.md) (where a group divides) · **Decided:** 2026-11-10, by Peter · **Work:** bd `salish-2rki.1` (epic `salish-2rki`, a report is a region in space and time) · **Builds on:** [063](063-segments-join-by-space-and-time-and-never-across-ecotypes.md) (the rule), [111](111-the-build-decides-a-days-travel-segments-and-the-day-file-carries-them.md) (the build runs it) · **Follows the pattern of:** [102](102-reading-sighting-text-is-measured-against-a-gold-set.md)
 
 ## Context
 

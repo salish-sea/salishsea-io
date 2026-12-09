@@ -1,6 +1,6 @@
 # 062 — An edit to a travel segment is a claim about two sightings, not a stored segment
 
-**Status:** accepted · **Decided:** 2026-09-30 · **Extends:** [014](014-trust-and-curation-model.md) · **Relates:** [059](059-the-end-state-is-a-build-graph-with-a-small-authoritative-store.md), [029](029-map-symbology.md) · **Context:** GitHub [#445](https://github.com/salish-sea/salishsea-io/issues/445), bd `salish-71m7`
+**Status:** accepted · **Amended by:** [133](133-where-a-group-divides-its-track-forks-and-curators-can-link-or-separate-reports.md) (where a group divides) · **Decided:** 2026-09-30 · **Extends:** [014](014-trust-and-curation-model.md) · **Relates:** [059](059-the-end-state-is-a-build-graph-with-a-small-authoritative-store.md), [029](029-map-symbology.md) · **Context:** GitHub [#445](https://github.com/salish-sea/salishsea-io/issues/445), bd `salish-71m7`
 
 ## Context
 
