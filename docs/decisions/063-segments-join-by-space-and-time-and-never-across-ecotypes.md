@@ -14,7 +14,7 @@ The candidates were measured with [`scripts/segments/compare.ts`](../../scripts/
 
 Every segment stays open at once. Each sighting, in time order, is offered to every segment that admits it under the existing test, and goes to the one with the lowest score:
 
-- **Score:** the distance from the segment's latest point, plus the distance the species usually travels in the time since then (6.8 km per hour for orcas, [`constants.ts`](../../src/constants.ts)). A segment seen recently beats a slightly nearer one seen hours ago.
+- **Score:** the distance from the segment's latest point, plus the distance the species usually travels in the time since then (6.8 km per hour for orcas, [`constants.ts`](../../src/constants.ts)). A segment seen recently beats a slightly nearer one seen hours ago. *Amended by [133](133-where-a-group-divides-its-track-forks-and-curators-can-link-or-separate-reports.md), decided and not yet built: a sighting is measured against the segment's recent reports, not only its latest point, and may follow a report that already has a successor, so that a segment forks where a group divides; a fork has a cost in the score. Until that is built, the rule is as written here. Why: on 7 Dec 2026, K and L pods divided in Dalco Passage, and the part that went south through the Narrows could not join the report where the groups divided, because the segment's latest point was by then with the other part in Commencement Bay.*
 - **Ecotype:** a report that names an ecotype (by taxon, or by a J, K, L or T designation) may not join a segment that names a different one and none of its own. A report that names no ecotype may join any segment.
 
 If no segment admits the sighting, it starts a new one.
