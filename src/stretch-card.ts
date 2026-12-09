@@ -273,7 +273,7 @@ export class StretchCard extends LitElement {
   }
 
   protected updated(changed: PropertyValues<this>): void {
-    if (changed.has('focused') && this.focused) revealCard(this);
+    if (changed.has('focused') && this.focused) revealCard(this, () => this.focused);
   }
 
   protected render() {

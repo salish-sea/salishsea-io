@@ -654,7 +654,7 @@ export class ObsSummary extends LitElement {
   }
 
   protected updated(changedProperties: PropertyValues): void {
-    if (changedProperties.has('focused') && this.focused) revealCard(this);
+    if (changedProperties.has('focused') && this.focused) revealCard(this, () => this.focused);
   }
 
   private async onClone(e: Event) {
