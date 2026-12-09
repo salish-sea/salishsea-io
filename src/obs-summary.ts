@@ -18,6 +18,7 @@ import { injectPartnerLinks } from './partner-links.ts';
 import { catalogCodes, catalogLookups, injectIndividualLinks, loadCatalogCodes, namedAnimals, populationCodes, populationPage } from './individual-links.ts';
 import { openAnimalLinkInSidebar } from './subject.ts';
 import { linkStyles } from './icons.ts';
+import { revealCard } from './reveal.ts';
 import { placeLine } from './place.ts';
 import { observedClock, observedDate } from './constants.ts';
 
@@ -653,9 +654,7 @@ export class ObsSummary extends LitElement {
   }
 
   protected updated(changedProperties: PropertyValues): void {
-    // Optional because jsdom, which the tests run in, has no scrollIntoView; every browser does.
-    if (changedProperties.has('focused') && this.focused)
-      this.scrollIntoView?.({block: 'center'});
+    if (changedProperties.has('focused') && this.focused) revealCard(this);
   }
 
   private async onClone(e: Event) {

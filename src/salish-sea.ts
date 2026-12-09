@@ -248,7 +248,10 @@ export default class SalishSea extends LitElement {
     obs-panel {
       border-left: 1px solid var(--color-border);
       border-top: 0;
-      padding: 0.5rem 0.5rem 5.5rem 0.5rem;
+      /* Room under the last card for it to scroll to the middle, where a card the map
+         selects is put (salish-6mxa): about half the panel, which is the page's height
+         less the header's. */
+      padding: 0.5rem 0.5rem max(5.5rem, calc(50svh - 4rem)) 0.5rem;
       width: 25rem;
     }
     /* The sidebar's view of one animal or matriline, in the panel's place (salish-7ds1.1). */
@@ -281,6 +284,10 @@ export default class SalishSea extends LitElement {
         min-height: 0;
         overflow: auto;
         width: 100%;
+      }
+      /* Here the panel has the half of the page under the map. */
+      obs-panel {
+        padding-bottom: max(5.5rem, calc(25svh - 4rem));
       }
     }
 

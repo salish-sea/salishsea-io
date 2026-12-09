@@ -1,6 +1,7 @@
 import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { linkStyles } from './icons.ts';
+import { revealCard } from './reveal.ts';
 import {
   axisLabels, axisZoneName, DEFAULT_TRACK_PX, speciesColour, speciesName, stripSpan, stretchClock, taxonLabel, taxonParts,
   type Names,
@@ -272,9 +273,7 @@ export class StretchCard extends LitElement {
   }
 
   protected updated(changed: PropertyValues<this>): void {
-    // Optional because jsdom, which the tests run in, has no scrollIntoView; every browser does.
-    if (changed.has('focused') && this.focused)
-      this.scrollIntoView?.({block: 'center'});
+    if (changed.has('focused') && this.focused) revealCard(this);
   }
 
   protected render() {
