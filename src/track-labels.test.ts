@@ -2,7 +2,9 @@
  * The join rule against the hand-labelled days (salish-2rki.1): for each day, the
  * parties it splits across tracks and the tracks on which it mixes parties, today.
  * The labels are the truth; this list changes when the rule does, as a reviewed edit.
- * The rule runs as the build runs it, measuring by sea on the water mask.
+ * The rule runs as the build runs it, measuring by sea on the water mask. Where a day's
+ * labels record a party as divided (divisions.json, decision 133), a track holding two of
+ * its parts while it was divided is mixed.
  */
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
@@ -11,14 +13,16 @@ import { segmentIds } from './segments.ts';
 import { seaDistanceFor } from './sea-distance.ts';
 import type { Occurrence } from './types.ts';
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
-import { partyOf, scoreDay, type DayScore, type Labelled } from '../scripts/gold/tracks.ts';
+import { partyOf, scoreDay, type DayScore, type Division, type Labelled } from '../scripts/gold/tracks.ts';
 
 const at = (name: string) => new URL(`../scripts/read-path/fixtures/${name}`, import.meta.url).pathname;
 const bySea = seaDistanceFor(loadWaterGrid(at('water-mask/water-mask.png'), at('water-mask/water-mask.json')));
 
 type Row = Labelled & {observed_at: string, note: string | null};
-const days = fs.readdirSync(at('tracks')).filter(f => f.endsWith('.json')).sort()
+const days = fs.readdirSync(at('tracks')).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort()
     .map(f => ({day: f.slice(0, -5), rows: JSON.parse(fs.readFileSync(at(`tracks/${f}`), 'utf-8')) as Row[]}));
+// When a party divided into its parts, or its parts met (decision 133).
+const divisions = JSON.parse(fs.readFileSync(at('tracks/divisions.json'), 'utf-8')) as Record<string, Division[]>;
 
 const WRONG_TODAY: Record<string, DayScore> = {
     // A report 25 km by sea from the last, past the rule's 20 km; two humpbacks named again 37 km on.
@@ -33,6 +37,11 @@ const WRONG_TODAY: Record<string, DayScore> = {
     // The day that began this (salish-2rki): leaders and trailers, a bout placed at its hydrophone,
     // and one report filed twice at two places.
     '2026-11-10': {split: {JK: 3, 'JK/possession-sound': 2}, mixed: []},
+    // K and L pods divide at 12:18 and the rule keeps K and L apart after; but a Bigg's report
+    // that names K pod starts L pod's track, a report at the Narrows that names Bigg's joins the
+    // Bigg's track, and a ferry's report of the Bigg's joins the morning's leaders, 20 km by sea
+    // from the Bigg's track's last report.
+    '2026-12-07': {split: {KL: 3, 'KL/L': 2, 'biggs-colvos': 3}, mixed: [['KL', 'biggs-colvos'], ['KL', 'biggs-colvos'], ['KL', 'biggs-colvos']]},
 };
 
 describe('the join rule on the hand-labelled days', () => {
@@ -40,14 +49,14 @@ describe('the join rule on the hand-labelled days', () => {
         const wrong: Record<string, DayScore> = {};
         for (const {day, rows} of days) {
             const occurrences = rows.map(row => ({...row, observed_at_ms: Date.parse(row.observed_at)}) as unknown as Occurrence);
-            const score = scoreDay(rows, segmentIds(occurrences, bySea));
+            const score = scoreDay(rows, segmentIds(occurrences, bySea), divisions[day]);
             if (Object.keys(score.split).length || score.mixed.length) wrong[day] = score;
         }
         expect(wrong).toEqual(WRONG_TODAY);
     });
 
     test('the labels are well formed', () => {
-        expect(days.map(d => d.day)).toHaveLength(11);
+        expect(days.map(d => d.day)).toHaveLength(12);
         for (const {day, rows} of days) {
             expect(new Set(rows.map(r => r.id)).size, day).toBe(rows.length);
             for (const row of rows) {
@@ -60,6 +69,16 @@ describe('the join rule on the hand-labelled days', () => {
             for (const label of labels) if (label.includes('/'))
                 expect([...labels].filter(l => l !== label && partyOf(l) === partyOf(label)).length, `${day} ${label}`).toBeGreaterThan(0);
         }
+        // A division names a labelled day, a party that has at least two parts that day, and a time.
+        for (const [day, list] of Object.entries(divisions)) {
+            const labels = new Set(days.find(d => d.day === day)?.rows.flatMap(r => r.track ?? []));
+            expect(labels.size, day).toBeGreaterThan(0);
+            for (const d of list) {
+                expect([...labels].filter(l => l.startsWith(`${d.party}/`)).length, `${day} ${d.party}`).toBeGreaterThan(1);
+                expect(d.from !== null || d.until !== null, `${day} ${d.party}`).toBe(true);
+                for (const t of [d.from, d.until]) if (t !== null) expect(Number.isNaN(Date.parse(t)), `${day} ${t}`).toBe(false);
+            }
+        }
     });
 });
 
@@ -71,6 +90,27 @@ describe('scoreDay', () => {
     test('a label on two tracks is split; a part on another track is not', () => {
         expect(scoreDay(rows, new Map([['a', '1'], ['b', '2'], ['c', '3'], ['d', '4'], ['e', '1']])))
             .toEqual({split: {J: 2}, mixed: []});
+    });
+    test('while a party is divided, a track with two of its parts mixes them; before, it does not', () => {
+        const parted: Labelled[] = [
+            {id: 'a', track: 'KL', observed_at: '2026-12-07T19:00:00Z'},
+            {id: 'b', track: 'KL/K', observed_at: '2026-12-07T19:30:00Z'},
+            {id: 'c', track: 'KL/L', observed_at: '2026-12-07T19:40:00Z'},
+            {id: 'd', track: 'KL/K', observed_at: '2026-12-07T21:00:00Z'},
+            {id: 'e', track: 'KL/L', observed_at: '2026-12-07T21:10:00Z'},
+        ];
+        const oneTrack = new Map(parted.map(r => [r.id, '1']));
+        const division: Division = {party: 'KL', from: '2026-12-07T20:18:00Z', until: null};
+        expect(scoreDay(parted, oneTrack)).toEqual({split: {}, mixed: []});
+        expect(scoreDay(parted, oneTrack, [division])).toEqual({split: {}, mixed: [['KL/K', 'KL/L']]});
+        // The whole party's track carried on by one part, and the other part on its own track: no fault.
+        const fork = new Map([['a', '1'], ['b', '1'], ['c', '1'], ['d', '1'], ['e', '2']]);
+        expect(scoreDay(parted, fork, [division])).toEqual({split: {'KL/L': 2}, mixed: []});
+        // Two parts meeting: apart until the time they met, together after.
+        expect(scoreDay(parted, oneTrack, [{party: 'KL', from: null, until: '2026-12-07T20:00:00Z'}]))
+            .toEqual({split: {}, mixed: [['KL/K', 'KL/L']]});
+        expect(scoreDay(parted.slice(3), oneTrack, [{party: 'KL', from: null, until: '2026-12-07T20:00:00Z'}]))
+            .toEqual({split: {}, mixed: []});
     });
     test('a track with two parties is mixed; an unlabelled report mixes nothing', () => {
         expect(scoreDay(rows, new Map([['a', '1'], ['b', '1'], ['c', '1'], ['d', '1'], ['e', '1']])))
