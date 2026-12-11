@@ -79,18 +79,15 @@ export function scoreDay(rows: readonly Labelled[], segmentOf: ReadonlyMap<strin
     for (const [segment, parties] of partiesOfSegment) {
         const units = unitsOf(parties);
         if (units.length < 2) continue;
-        // A report counts for its part where its party's parts are told apart on this track, and
-        // for its party otherwise. A report of the whole party, or of a part before the party
-        // divided, on a track where the parts are told apart counts for neither: it belongs with both.
-        const counts = new Map<string, number>();
-        for (const {track, apart: isApart} of rowsOfSegment.get(segment)!) {
-            const told = parties.get(partyOf(track))!.size > 1;
-            if (told && !isApart) continue;
-            const unit = told ? track : partyOf(track);
-            counts.set(unit, (counts.get(unit) ?? 0) + 1);
-        }
-        const all = [...counts.values()];
-        misjoined += all.reduce((a, b) => a + b, 0) - Math.max(...all);
+        // Every report counts in the total. The largest group is a party, or where a party's parts
+        // are told apart on this track, a part; a report of the whole party (or of a part before the
+        // party divided) belongs with every part, so it counts towards each part's size.
+        const rows = rowsOfSegment.get(segment)!;
+        const sizes = units.map(unit => rows.filter(({track, apart: isApart}) => {
+            if (!unit.includes('/')) return partyOf(track) === unit;
+            return track === unit && isApart || partyOf(track) === partyOf(unit) && !isApart;
+        }).length);
+        misjoined += rows.length - Math.max(...sizes);
     }
     return {split, mixed, misjoined};
 }

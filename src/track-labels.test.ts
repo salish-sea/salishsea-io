@@ -123,6 +123,18 @@ describe('scoreDay', () => {
         expect(scoreDay(day, new Map(day.map(r => [r.id, '1']))))
             .toEqual({split: {}, mixed: [['K', 'L', 'Ts']], misjoined: 4});
     });
+    test('a report of the whole party counts with each of its parts, and against another party', () => {
+        const day: Labelled[] = [
+            {id: 'a', track: 'KL', observed_at: '2026-12-07T19:00:00Z'},
+            {id: 'b', track: 'KL', observed_at: '2026-12-07T19:10:00Z'},
+            {id: 'k', track: 'KL/K', observed_at: '2026-12-07T21:00:00Z'},
+            {id: 'l', track: 'KL/L', observed_at: '2026-12-07T21:10:00Z'},
+            {id: 't1', track: 'Ts'}, {id: 't2', track: 'Ts'}, {id: 't3', track: 'Ts'},
+        ];
+        const division: Division = {party: 'KL', from: '2026-12-07T20:18:00Z', until: null};
+        // The largest group is KL/K with the two whole-party reports, or KL/L with them, or the Ts: 3 of 7.
+        expect(scoreDay(day, new Map(day.map(r => [r.id, '1'])), [division]).misjoined).toBe(4);
+    });
     test('a track with two parties is mixed; an unlabelled report mixes nothing', () => {
         expect(scoreDay(rows, new Map([['a', '1'], ['b', '1'], ['c', '1'], ['d', '1'], ['e', '1']])))
             .toEqual({split: {}, mixed: [['J', 'T18s']], misjoined: 1});
