@@ -19,13 +19,18 @@ console.info(`${source.meta.title}, fetched by Orca Network ${source.meta.fetche
 // The file also marks hydrophones (kind "hydrophone"). They are not places to watch from, and
 // the hydrophone layer draws the ones that stream (src/fetch-hydrophones.ts).
 const viewpoints = source.features.filter(f => f.properties.kind === 'viewpoint');
-const features: Feature[] = viewpoints.map(({geometry, properties}) => ({
-  id: `orcanetworkviewinglocation:${properties.name}`,
-  geometry: {type: 'Point', coordinates: [geometry.coordinates[0]!, geometry.coordinates[1]!]},
-  // The map labels a point with its name, without the place in parentheses after it.
-  properties: {name: properties.name.replace(/ \(.+\).*$/, '')},
-  type: 'Feature',
-}));
+const features: Feature[] = viewpoints.map(({geometry, properties}) => {
+  const [longitude, latitude] = geometry?.type === 'Point' ? geometry.coordinates : [];
+  if (!Number.isFinite(longitude) || !Number.isFinite(latitude))
+    throw new Error(`${properties.name} in ${remoteUrl} has no usable position; not overwriting ${assetPath}`);
+  return {
+    id: `orcanetworkviewinglocation:${properties.name}`,
+    geometry: {type: 'Point', coordinates: [longitude!, latitude!]},
+    // The map labels a point with its name, without the place in parentheses after it.
+    properties: {name: properties.name.replace(/ \(.+\).*$/, '')},
+    type: 'Feature',
+  };
+});
 if (features.length < 100)
   throw new Error(`Only ${features.length} viewpoints in ${remoteUrl}; not overwriting ${assetPath}`);
 const collection: FeatureCollection = {
