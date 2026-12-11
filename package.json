@@ -27,7 +27,6 @@
     "@turf/distance": "^7.4.0",
     "dompurify": "^3.5.0",
     "exifreader": "^4.50.0",
-    "fast-xml-parser": "5.12.1",
     "geo-coordinates-parser": "^1.7.4",
     "linkedom": "0.18.15",
     "lit": "^3.3.3",

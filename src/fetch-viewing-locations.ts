@@ -1,55 +1,44 @@
-import { XMLParser } from 'fast-xml-parser';
-import type { Feature, FeatureCollection } from 'geojson';
+import type { Feature, FeatureCollection, Point } from 'geojson';
 import {writeFileSync} from 'node:fs';
 
-
-// https://www.google.com/maps/d/u/0/kml?mid=1xIsepZY5h_8oA2nd6IwJN-Y7lhk
+// Orca Network's "Whale Sighting View Points" began as a Google My Maps map
+// (https://www.google.com/maps/d/viewer?mid=1xIsepZY5h_8oA2nd6IwJN-Y7lhk), by Thorsten Lisker
+// and Alisa Lemire Brooks. Since 2026-12 Orca Network also publishes it as GeoJSON, for its own
+// page at orcanetwork.org/viewpoints, with corrections the Google map lacks (its `meta.corrections`
+// names the points they fixed). We take that file, so their corrections reach our map too.
 const assetPath = 'src/assets/orcanetwork-viewing-locations.geojson';
-const remoteMapUrl = 'https://www.google.com/maps/d/kml?forcekml=1&mid=1xIsepZY5h_8oA2nd6IwJN-Y7lhk';
-const parser = new XMLParser();
+const remoteUrl = 'https://orcanetwork.org/wp-content/uploads/on-maps/data/viewpoints.json';
 
-console.debug(`Fetching map from ${remoteMapUrl}`);
-const mapResponse = await fetch(remoteMapUrl);
-const map: Kml = parser.parse(await mapResponse.text());
-const attribution = map.kml.Document.description;
-console.info(`Attribution line is:\n${attribution}`);
+console.debug(`Fetching viewpoints from ${remoteUrl}`);
+const response = await fetch(remoteUrl);
+if (!response.ok)
+  throw new Error(`${remoteUrl} answered ${response.status}`);
+const source = await response.json() as Source;
+console.info(`${source.meta.title}, fetched by Orca Network ${source.meta.fetched}: ${source.meta.credit}`);
 
-// Orca Network's map also marks hydrophones ("Hydrophone - Orcasound Lab"). They are not
-// places to watch from, and the hydrophone layer draws the ones that stream
-// (src/fetch-hydrophones.ts). Its "Seattle Aquarium Hydrophone" is not among Orcasound's
-// feeds as of 2026-10.
-const viewpoints = map.kml.Document.Folder.Placemark.filter(placemark => !/hydrophone/i.test(placemark.name));
-const features: Feature[] = viewpoints.map(placemark => {
-  const [longitude, latitude] = placemark.Point.coordinates.split(',').map(parseFloat);
-  const name = placemark.name.replace(/ \(.+\).*$/, '');
-  return {
-    id: `orcanetworkviewinglocation:${placemark.name}`,
-    geometry: {type: 'Point', coordinates: [longitude!, latitude!]},
-    properties: {name},
-    type: 'Feature',
-  };
-});
+// The file also marks hydrophones (kind "hydrophone"). They are not places to watch from, and
+// the hydrophone layer draws the ones that stream (src/fetch-hydrophones.ts).
+const viewpoints = source.features.filter(f => f.properties.kind === 'viewpoint');
+const features: Feature[] = viewpoints.map(({geometry, properties}) => ({
+  id: `orcanetworkviewinglocation:${properties.name}`,
+  geometry: {type: 'Point', coordinates: [geometry.coordinates[0]!, geometry.coordinates[1]!]},
+  // The map labels a point with its name, without the place in parentheses after it.
+  properties: {name: properties.name.replace(/ \(.+\).*$/, '')},
+  type: 'Feature',
+}));
+if (features.length < 100)
+  throw new Error(`Only ${features.length} viewpoints in ${remoteUrl}; not overwriting ${assetPath}`);
 const collection: FeatureCollection = {
   type: 'FeatureCollection',
   features,
-}
-writeFileSync(assetPath, JSON.stringify(collection) + '\n');
-
-type Kml = {
-  kml: {
-    Document: {
-      description: string;
-      Folder: {
-        Placemark: Placemark[];
-      };
-    };
-  };
 };
+writeFileSync(assetPath, JSON.stringify(collection) + '\n');
+console.info(`Wrote ${features.length} viewpoints to ${assetPath}`);
 
-type Placemark = {
-  name: string;
-  description: string;
-  Point: {
-    coordinates: string; // e.g. '-123.154163,48.514671,0'
-  };
+type Source = {
+  meta: {title: string; credit: string; fetched: string};
+  features: {
+    geometry: Point;
+    properties: {name: string; kind: 'viewpoint' | 'hydrophone'};
+  }[];
 };
