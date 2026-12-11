@@ -43,5 +43,15 @@ The hand-labelled days (118) can't measure this either. A label can name part of
 
 ## Open
 
-- Which pod the northern part was on 7 December. The reports don't say; Scott may know.
+- ~~Which pod the northern part was on 7 December. The reports don't say; Scott may know.~~ Answered 2026-12-11 (below).
 - 062's own open questions still stand: whether a validated claim is a hard constraint, whether claims may link reports on different days, and recording whether a claim rests on direct evidence or on circumstance.
+
+## Amendment, 2026-12-11: which pod went where, and a report that was Bigg's
+
+Orca Network's Facebook threads for the day, sent through the demo (130), answer the question this record left open. Orca Network keeps one thread for each group of animals, and its staff move a report to another thread when it turns out to be about other animals.
+
+- **The northern part was K pod.** The Southern Resident thread was edited to say that after the split its group was K pod, confirmed with a photo. It follows the group to Point Robinson.
+- **The southern part was L pod.** Orca Network opened a third thread for the group heading to the Narrows, and a comment there says it was all of L pod, citing a video posted elsewhere.
+- **The 10:00 report the southern track starts from was probably Bigg's.** Orca Network's copy of it on Facebook now says it was "originally presumed to be K pod leaders, but likely were Ts", and it sits in their Bigg's thread with the reports at 10:55 (Sunrise Beach, heading for Colvos Passage), 12:07 (the Ts went up Colvos) and 14:28 (3–4 orcas northbound off Vashon Head). The Cascadia Web Map's copy still names K pod, so the rule took it as K pod. The southern track therefore mixes Bigg's with L pod. The ban on mixing ecotypes (063) can't catch this, because the mistake is in the report itself.
+
+The decision above is unchanged. The last point is one more reason for curators' claims. A corrected identification naming Bigg's would have kept the 10:00 report off L pod's track, because the ecotype ban forbids the join. A cannot-link between it and L pod's reports could have done the same, if validated claims turn out to be hard constraints, which is still open (062).
