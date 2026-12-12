@@ -53,7 +53,13 @@ for (const [path, heading] of [
   test(`${path} is an animals page`, async ({ page }) => {
     const response = await page.goto(path, { waitUntil: 'load' });
     expect(response?.status()).toBe(200);
-    await expect(page.locator('h1')).toHaveText(new RegExp(`^(${heading}|Animals of the Salish Sea)$`));
+    // The shell's heading is the overview's, so on a group's path it counts only from the
+    // shell, which says the pages aren't ready; a built /animals in its place fails.
+    const h1 = (await page.locator('h1').textContent())?.trim();
+    if (h1 !== heading) {
+      expect(h1).toBe('Animals of the Salish Sea');
+      await expect(page.locator('p.placeholder')).toContainText("aren't ready yet");
+    }
     await expect(page.locator('nav.site-nav a[aria-current="page"], nav.site-nav a[aria-current="true"]'))
       .toHaveAttribute('href', /^\/(animals|whales)$/);
   });
