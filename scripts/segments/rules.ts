@@ -14,7 +14,7 @@
  */
 import {distance} from '@turf/distance';
 import {travelSpeedFor} from '../../src/constants.ts';
-import {ecotypesOf, occurrences2segments} from '../../src/segments.ts';
+import {branchingTracks, ecotypesOf, occurrences2segments, type BranchingOptions, type BranchingTracks} from '../../src/segments.ts';
 import {seaDistanceFor} from '../../src/sea-distance.ts';
 import {loadWaterGrid} from '../read-path/water-mask.ts';
 import type {Occurrence} from '../../src/types.ts';
@@ -29,6 +29,10 @@ export type Sighting = {
   identifiers: string[];
   /** Registered animals the sighting names, with matrilines expanded to their members. */
   animals: Set<number>;
+  /** As the day file has them: a bout's range (`area_m`), the hydrophone a relayed report relays (`relays`), and a dead animal. */
+  area_m?: number;
+  relays?: string;
+  vitality?: Occurrence['vitality'];
 };
 export type Track = Sighting[];
 export type Rule = (sightings: Sighting[]) => Track[];
@@ -49,6 +53,26 @@ export function seaDistanceRule(base: string): Rule {
   const distanceM = seaDistanceFor(loadWaterGrid(`${base}.png`, `${base}.json`));
   return sightings =>
     occurrences2segments(sightings as unknown as Occurrence[], distanceM).map(s => s.occurrences as unknown as Track);
+}
+
+/**
+ * The rule that lets tracks branch, separate and meet (`branchingTracks`, decision 134), by sea
+ * as `seaDistanceRule` measures, with its whole answer for a day: groups, forks, meets and
+ * separations. `tracks` turns the answer into the groups, for the measures every rule gets.
+ */
+export function branchingRule(base: string, options: BranchingOptions = {}): (sightings: Sighting[]) => BranchingTracks {
+  const distanceM = seaDistanceFor(loadWaterGrid(`${base}.png`, `${base}.json`));
+  return sightings => branchingTracks(sightings as unknown as Occurrence[], distanceM, options);
+}
+
+/** A day's sightings grouped as `branchingRule`'s answer groups them, oldest group first. */
+export function groupsOf(sightings: Sighting[], answer: BranchingTracks): Track[] {
+  const groups = new Map<string, Track>();
+  for (const s of sightings.toSorted((a, b) => a.observed_at_ms - b.observed_at_ms || (a.id < b.id ? -1 : 1))) {
+    const g = answer.reports.get(s.id)!.segment;
+    groups.set(g, [...groups.get(g) ?? [], s]);
+  }
+  return [...groups.values()];
 }
 
 /**
