@@ -151,10 +151,10 @@ export type BranchingOptions = {
   cannotLinks?: readonly CannotLink[];
   /**
    * The registered animals each report names: a matriline stands for its living members, and a pod
-   * or population names none. Given, names choose between links: a fork does not win over a branch's
-   * newest report that would take the report where that branch names one of its animals and the
-   * fork's branch names animals but none of them, and no meet joins a sighting and a quiet branch
-   * that each name animals and share none. The build passes them (decision 134).
+   * or population names none. Given, names choose between links: where a branch's newest report
+   * would take the report and that branch names one of its animals, no fork wins whose branch names
+   * none of them (or nobody), and no meet joins a sighting and a quiet branch that each name animals
+   * and share none. The build passes them (decision 134).
    */
   animals?: (report: Occurrence) => Iterable<number | string>;
   /**
@@ -210,9 +210,9 @@ type Meet = {x: Occurrence, m: Occurrence, score: number, joinsTracks: boolean, 
  * and 8 km away that passes the same test, if that scores lower than any newest report: a fork,
  * which starts a branch of the same track. Bouts, relayed reports and baleen whales join only the
  * first way. The ecotype ban looks at a branch and the branches it descends from, up to each fork.
- * With `animals`, a fork does not win over a newest report that takes the report where the newest's
- * branch, and those it descends from, name one of the report's animals and the fork's name animals
- * but none of them.
+ * With `animals`, where a newest report that would take the report has a branch (with those it
+ * descends from) naming one of the report's animals, no fork wins whose branch names none of them,
+ * or nobody; among what is left, the scores decide.
  *
  * Then, over the day so far:
  * - a fork whose two sides came to name different ecotypes is undone;
@@ -289,33 +289,35 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
 
   // Each report, oldest first: a branch's newest, or a fork, or a new track.
   for (const report of sorted) {
-    let best: Branch | null = null, bestScore = Infinity;
-    let fork: {branch: Branch, from: Occurrence} | null = null, forkScore = Infinity;
+    // Every branch end that may take the report, and every earlier sighting it may fork from, in the order found.
+    const ends: {branch: Branch, score: number}[] = [];
+    const forks: {branch: Branch, from: Occurrence, score: number}[] = [];
     const dead = report.vitality === 'dead';
-    const mayFork = !dead && branchable(report);
     for (const branch of dead ? [] : branches) {
       if (!branch.speed || !sameSpecies(branch.reports[0]!, report)) continue;
       if (ecotypesConflict(report, lineage(branch))) continue;
       const newest = branch.reports[branch.reports.length - 1]!;
       const score = barred(report, newest) ? Infinity : hop(newest, report, branch.speed);
-      if (score < bestScore) { best = branch; bestScore = score; }
-      if (score !== Infinity || !mayFork) continue;
+      if (score !== Infinity) { ends.push({branch, score}); continue; }
+      if (!branchable(report)) continue;
       for (const from of branch.reports) {
         if (from === newest || report.observed_at_ms - from.observed_at_ms > BRANCH_WINDOW_MS || !branchable(from) || barred(report, from)) continue;
-        const f = hop(from, report, branch.speed, BRANCH_REACH_M);
-        if (f < forkScore) { fork = {branch, from}; forkScore = f; }
+        const score = hop(from, report, branch.speed, BRANCH_REACH_M);
+        if (score !== Infinity) forks.push({branch, from, score});
       }
     }
-    // Names choose between links: a fork loses to a newest report that takes the report where that
-    // branch shares an animal with it and the fork's branch names animals and shares none.
+    // Names choose between links: where a branch end that may take the report shares a registered
+    // animal with it, no fork wins whose branch shares none (naming nobody included). Otherwise, and
+    // among what is left, the scores decide.
     const theirs = named([report]);
-    const namesPreferBest = !!fork && !!best && bestScore !== Infinity &&
-      [...named(lineage(best))].some(x => theirs.has(x)) && disjoint(theirs, named(lineage(fork.branch)));
-    if (fork && forkScore < bestScore && !namesPreferBest) {
+    const shares = (branch: Branch) => [...named(lineage(branch))].some(x => theirs.has(x));
+    const allowed = ends.some(e => shares(e.branch)) ? forks.filter(f => shares(f.branch)) : forks;
+    const best = lowest(ends), fork = lowest(allowed);
+    if (fork && (!best || fork.score < best.score)) {
       const branch: Branch = {reports: [], speed: travelSpeedFor(report.taxon.scientific_name) || null, parent: fork.branch, from: fork.from, linked: true, separated: false};
       branches.push(branch);
       add(branch, report);
-    } else if (best) add(best, report);
+    } else if (best) add(best.branch, report);
     else {
       const branch: Branch = {reports: [], speed: dead ? null : travelSpeedFor(report.taxon.scientific_name) || null, linked: true, separated: false};
       branches.push(branch);
@@ -530,6 +532,11 @@ export function daySegments(occurrences: Occurrence[]): Segment[] {
     best.taxon = last.taxon;
   }
   return segments.toSorted((a, b) => oldestFirst(a.occurrences[0]!, b.occurrences[0]!));
+}
+
+/** The first of `options` with the lowest score, or null if there are none. */
+function lowest<T extends {score: number}>(options: readonly T[]): T | null {
+  return options.reduce<T | null>((best, o) => !best || o.score < best.score ? o : best, null);
 }
 
 /** Oldest first; at the same instant, by id, compared by code unit. */

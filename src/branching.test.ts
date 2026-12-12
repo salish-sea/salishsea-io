@@ -188,6 +188,29 @@ describe('names choose between links, given the registered animals each report n
     expect(answer.forks).toEqual([{report: 'c', follows: 'a', reports: 1}]);
   });
 
+  test("a fork whose branch names nobody loses too", () => {
+    const answer = run(day, {animals: naming({q: [1], c: [1]})});
+    expect(place(answer, 'c')).toEqual({segment: 'q', follows: 'q'});
+  });
+
+  test('any branch end naming one of its animals counts, not only the lowest-scoring, and then the scores decide among the ends', () => {
+    // n1, naming nobody, is 9 km from c, nearer than q's 10 km, so it scores lowest of the ends; the fork from a scores lower still.
+    const answer = run([...day, report('n1', 0, -9, -7.5)], {animals: naming({a: [2], b: [2], q: [1], c: [1]})});
+    expect(place(answer, 'c')).toEqual({segment: 'n1', follows: 'n1'});
+    expect(answer.forks).toEqual([]);
+  });
+
+  test('every fork is considered: one whose branch names one of its animals may still win', () => {
+    // u1 names c's animal; the fork from it (7.8 km) scores lower than q's end (10 km), though higher than a's (7.5 km).
+    // u2 is u's newest, 15 km from c five minutes before it, so it refuses c.
+    const forkingFromU = [...day, report('u1', 0, -7.8, -7.5), report('u2', 45, -7.8, 5.5)];
+    const answer = run(forkingFromU, {animals: naming({a: [2], b: [2], q: [1], c: [1], u1: [1]})});
+    expect(place(answer, 'c')).toEqual({segment: 'u1', follows: 'u1'});
+    expect(answer.forks).toEqual([{report: 'c', follows: 'u1', reports: 1}]);
+    // Where u names nobody, neither fork may win, and q's end takes c.
+    expect(place(run(forkingFromU, {animals: naming({q: [1], c: [1]})}), 'c')).toEqual({segment: 'q', follows: 'q'});
+  });
+
   // As in 'a meet': m joins q, and p's quiet end would meet it.
   const p1 = report('p1', 0, 0, 0), p2 = report('p2', 20, 0, 2);
   const q1 = report('q1', 10, 12, 2), m = report('m', 50, 8, 2);
