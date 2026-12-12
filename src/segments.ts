@@ -221,9 +221,10 @@ type Meet = {x: Occurrence, m: Occurrence, score: number, joinsTracks: boolean, 
 export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM = straightLine, options: BranchingOptions = {}): BranchingTracks {
   const sorted = occurrences.toSorted(oldestFirst);
   const memo = new Map<string, number | null>();
-  // Each pair measured once, the lower id first, so the answer is the same whichever asks.
+  // Each pair measured once, and from the later report to the earlier, as today's join asks it: the distance
+  // by sea can differ with the direction near its search limit, and a pair must get one answer.
   const metres = (a: Occurrence, b: Occurrence): number | null => {
-    const [p, q] = a.id < b.id ? [a, b] : [b, a];
+    const [p, q] = oldestFirst(a, b) > 0 ? [a, b] : [b, a];
     const key = `${p.id}\u0000${q.id}`;
     if (!memo.has(key)) memo.set(key, distanceM(coord(p), coord(q)));
     return memo.get(key)!;

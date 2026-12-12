@@ -1,0 +1,258 @@
+/**
+ * The rule that lets a day's tracks branch, separate and meet (`branchingTracks`, decision 134),
+ * one rule at a time. Most cases are laid out on a flat plane where a report's `lon` and `lat`
+ * are kilometres east and north, so the distances are plain to read; 7 December 2026 is the
+ * labelled day, measured by sea as the build would.
+ */
+import { describe, expect, test } from 'vitest';
+import fs from 'node:fs';
+import { branchingTracks, segmentIds, type DistanceM } from './segments.ts';
+import { seaDistanceFor } from './sea-distance.ts';
+import { areaRadiusM } from './segments.ts';
+import { relaysHydrophone } from './relayed.ts';
+import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
+import type { Occurrence } from './types.ts';
+
+/** Distance on the plane, coordinates read as kilometres. */
+const flat: DistanceM = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 1000;
+
+const ORCA = {scientific_name: 'Orcinus orca', vernacular_name: 'Killer whale', species_id: 41521, entity_id: null};
+const HUMPBACK = {scientific_name: 'Megaptera novaeangliae', vernacular_name: 'Humpback whale', species_id: 41244, entity_id: null};
+const T0 = Date.parse('2026-12-07T18:00:00Z');
+
+/** A report `minutes` after T0, `east` and `north` kilometres from the origin. */
+function report(id: string, minutes: number, east: number, north: number, extra: Partial<Occurrence> = {}): Occurrence {
+  const observed_at_ms = T0 + minutes * 60_000;
+  return {
+    id, url: null, attribution: null, body: null, count: null, direction: null,
+    location: {lon: east, lat: north}, accuracy: null, photos: [],
+    observed_at: new Date(observed_at_ms).toISOString(), observed_at_ms,
+    observed_from: null, observed_until: null, certainty: null, confirmation: null, disagreements: null,
+    vitality: null, taxon: ORCA, identifiers: [], contributor_id: null, observer: null,
+    collection: null, source_url: null, organization: null, organization_url: null,
+    provider: 'test', provider_slug: 'test',
+    ...extra,
+  } as Occurrence;
+}
+
+const run = (reports: Occurrence[], options = {}, distance: DistanceM = flat) => branchingTracks(reports, distance, options);
+const place = (answer: ReturnType<typeof run>, id: string) => answer.reports.get(id)!;
+
+// A track heading north fast, a at the origin and b 13 km north 45 minutes on; then c, 7.5 km south
+// of a five minutes after b. b is 20.5 km from c, past the join's 20 km, so it refuses c; a is
+// 7.5 km away and 50 minutes back, within the fork's 8 km and hour.
+const a = report('a', 0, 0, 0), b = report('b', 45, 0, 13);
+const forkingAt = (minutes: number, north: number, extra: Partial<Occurrence> = {}) => report('c', minutes, 0, north, extra);
+
+describe('a fork', () => {
+  test('a sighting the newest report refuses follows an earlier sighting of the branch', () => {
+    const answer = run([a, b, forkingAt(50, -7.5)]);
+    expect(place(answer, 'c')).toEqual({segment: 'a', follows: 'a'});
+    expect(place(answer, 'b')).toEqual({segment: 'a', follows: 'a'});
+    expect(answer.forks).toEqual([{report: 'c', follows: 'a', reports: 1}]);
+  });
+
+  test('not where the newest report takes it, even when an older one is nearer', () => {
+    // From b: 4 km in 10 minutes; from a, 1 km in 30 minutes, which scores lower, but b takes it.
+    const answer = run([report('a', 0, 0, 0), report('b', 20, 0, 5), report('c', 30, 0, 1)]);
+    expect(place(answer, 'c')).toEqual({segment: 'a', follows: 'b'});
+    expect(answer.forks).toEqual([]);
+  });
+
+  test('no further back than 8 km and 60 minutes', () => {
+    expect(place(run([a, b, forkingAt(50, -8.5)]), 'c')).toEqual({segment: 'c'});
+    expect(place(run([a, b, forkingAt(61, -7.5)]), 'c')).toEqual({segment: 'c'});
+    expect(place(run([a, b, forkingAt(60, -7.5)]), 'c')).toEqual({segment: 'a', follows: 'a'});
+  });
+
+  test('killer whales only', () => {
+    const humpbacks = [a, b, forkingAt(50, -7.5)].map(r => ({...r, taxon: HUMPBACK}));
+    expect(run(humpbacks).forks).toEqual([]);
+    expect(place(run(humpbacks), 'c')).toEqual({segment: 'c'});
+  });
+
+  test('never to or from a bout or a relayed report', () => {
+    expect(run([a, b, forkingAt(50, -7.5, {relays: 'orcasound-lab'})]).forks).toEqual([]);
+    expect(run([a, b, forkingAt(50, -7.5, {area_m: 2000})]).forks).toEqual([]);
+    expect(run([{...a, area_m: 2000}, b, forkingAt(50, -7.5)]).forks).toEqual([]);
+  });
+});
+
+describe('a meet', () => {
+  // Two tracks: p heading north, then quiet; q 12 km east of it. m is 8 km from p's last report
+  // and 4 km from q's, so it joins q, and p's quiet end meets it.
+  const p1 = report('p1', 0, 0, 0), p2 = report('p2', 20, 0, 2);
+  const q1 = report('q1', 10, 12, 2), m = report('m', 50, 8, 2);
+
+  test("where a branch is quiet for an hour after a sighting, the next sighting of another within reach follows it too", () => {
+    const answer = run([p1, p2, q1, m]);
+    expect(place(answer, 'm')).toEqual({segment: 'p1', follows: 'q1', meets: 'p2'});
+    expect(answer.meets).toEqual([{report: 'm', meets: 'p2', joinsTracks: true, resumes: false}]);
+    expect(place(answer, 'q1')).toEqual({segment: 'p1'});
+  });
+
+  test('not where the branch goes on within the hour', () => {
+    const answer = run([p1, p2, q1, m, report('p3', 70, -1, 2)]);
+    expect(place(answer, 'p3')).toEqual({segment: 'p1', follows: 'p2'});
+    expect(answer.meets).toEqual([]);
+    expect(place(answer, 'm').segment).toBe('q1');
+  });
+
+  test('not at a bout or a relayed report', () => {
+    expect(run([p1, p2, q1, {...m, relays: 'orcasound-lab'}]).meets).toEqual([]);
+    expect(run([p1, {...p2, area_m: 2000}, q1, m]).meets).toEqual([]);
+  });
+
+  test('a sighting meets one quiet branch, the one with the lowest score', () => {
+    // s is a second quiet track, 7 km west of p's end; n is between the two, and its own track (r, which
+    // the plane's distance cuts off from the others, as land would) takes it. From p2, n scores
+    // 3.5 km + 30 minutes; from s2, 3.5 km + 29 minutes.
+    const s1 = report('s1', 0, -12, 2), s2 = report('s2', 21, -7, 2);
+    const r1 = report('r1', 45, -3.5, 2.5), n = report('n', 50, -3.5, 2);
+    // No route by sea between r1 and any report but n.
+    const land: DistanceM = (x, y) => {
+      const r1At = (z: readonly number[]) => z[0] === -3.5 && z[1] === 2.5;
+      const nAt = (z: readonly number[]) => z[0] === -3.5 && z[1] === 2;
+      return r1At(x) !== r1At(y) && !nAt(x) && !nAt(y) ? null : flat(x, y);
+    };
+    const answer = run([p1, p2, s1, s2, r1, n], {}, land);
+    expect(place(answer, 'n')).toEqual({segment: 's1', follows: 'r1', meets: 's2'});
+    expect(answer.meets).toEqual([{report: 'n', meets: 's2', joinsTracks: true, resumes: false}]);
+    expect(place(answer, 'p1').segment).toBe('p1');
+  });
+});
+
+describe('a separation by distance', () => {
+  // After the fork at c, the track goes on north and the branch south. From 30 minutes after the
+  // fork, each of the branch's reports is paired with the track's nearest in time, within 20 minutes.
+  const sides = (south: number) => [
+    a, b, forkingAt(50, -7.5),
+    report('b2', 80, 0, 15), report('c2', 80, 0, -9),
+    report('b3', 112, 0, 17), report('c3', 115, 0, south),
+  ];
+
+  test('a branch whose reports stay 10 km and more from the rest for over 30 minutes is a group of its own', () => {
+    const answer = run(sides(-11));
+    expect(['c', 'c2', 'c3'].map(id => place(answer, id).segment)).toEqual(['c', 'c', 'c']);
+    expect(['a', 'b', 'b2', 'b3'].map(id => place(answer, id).segment)).toEqual(['a', 'a', 'a', 'a']);
+    // It still follows the report it forked from: the line is drawn from there.
+    expect(place(answer, 'c').follows).toBe('a');
+    expect(answer.separations).toEqual([{report: 'c', why: 'distance'}]);
+  });
+
+  test('not while a pair is closer than 10 km, nor before the pairs span more than 30 minutes', () => {
+    expect(run(sides(-11).map(r => r.id === 'c3' ? {...r, location: {lon: 0, lat: 8}} : r)).separations).toEqual([]);
+    expect(run(sides(-11).filter(r => r.id !== 'c3' && r.id !== 'b3')).separations).toEqual([]);
+  });
+
+  test('7 December 2026: L pod, forking at 13:01 from the 12:18 report, is apart once the 14:40 report is in', () => {
+    const at = (name: string) => new URL(`../scripts/read-path/fixtures/${name}`, import.meta.url).pathname;
+    const bySea = seaDistanceFor(loadWaterGrid(at('water-mask/water-mask.png'), at('water-mask/water-mask.json')));
+    const rows = (JSON.parse(fs.readFileSync(at('tracks/2026-12-07.json'), 'utf-8')) as Record<string, unknown>[]).map(row => {
+      const area = areaRadiusM(row), relays = area === null ? relaysHydrophone(row) : null;
+      return {...row, observed_at_ms: Date.parse(row['observed_at'] as string), ...(area !== null && {area_m: area}), ...(relays !== null && {relays})} as unknown as Occurrence;
+    }).sort((x, y) => x.observed_at_ms - y.observed_at_ms);
+    const fork = 'maplify:whale_alert:263945', from = 'maplify:whale_alert:263941', at1440 = rows.findIndex(r => r.id === 'maplify:whale_alert:263958');
+    const day = branchingTracks(rows, bySea);
+    expect(place(day, fork)).toMatchObject({segment: fork, follows: from});
+    expect(day.separations).toEqual([{report: fork, why: 'distance'}]);
+    const before = branchingTracks(rows.slice(0, at1440), bySea);
+    expect(place(before, fork).segment).toBe(place(before, from).segment);
+    expect(before.separations).toEqual([]);
+    expect(branchingTracks(rows.slice(0, at1440 + 1), bySea).separations).toEqual([{report: fork, why: 'distance'}]);
+  });
+});
+
+describe('a separation by registered animals, an option', () => {
+  // The two sides stay within 10 km, so only the names can separate them.
+  const named = [a, b, forkingAt(50, -7.5), report('b2', 80, 0, 6), report('c2', 80, 0, -1)];
+  const animals = new Map<string, number[]>([['b', [1]], ['b2', [1, 2]], ['c', [3]], ['c2', [3]]]);
+  const namesSeparation = (r: Occurrence) => animals.get(r.id) ?? [];
+
+  test('off unless asked for', () => {
+    expect(run(named).separations).toEqual([]);
+    expect(place(run(named), 'c2').segment).toBe('a');
+  });
+
+  test('a branch naming registered animals the rest do not, where both sides name some, is a group of its own', () => {
+    const answer = run(named, {namesSeparation});
+    expect(answer.separations).toEqual([{report: 'c', why: 'names'}]);
+    expect(place(answer, 'c2').segment).toBe('c');
+  });
+
+  test('not where the sides share one', () => {
+    animals.set('c2', [3, 2]);
+    expect(run(named, {namesSeparation}).separations).toEqual([]);
+    animals.set('c2', [3]);
+  });
+});
+
+describe('a cannot-link (decision 062)', () => {
+  // a, then x following a, then b following x: one chain.
+  const chain = [report('a', 10, 0, 0), report('x', 20, 0, 1), report('b', 30, 0, 2)];
+
+  test('bars b from following a or any report after a on its branch', () => {
+    expect(place(run(chain), 'b')).toEqual({segment: 'a', follows: 'x'});
+    const answer = run(chain, {cannotLinks: [['a', 'b']]});
+    expect(place(answer, 'b')).toEqual({segment: 'b'});
+    expect(place(answer, 'x')).toEqual({segment: 'a', follows: 'a'});
+  });
+
+  test('b may follow a report before a, and then their branches are separate groups', () => {
+    // From r, 3 km south of b's place and 25 minutes before it; r's branch went on to a and x.
+    const answer = run([report('r', 5, 0, -1), ...chain], {cannotLinks: [['b', 'a']]});
+    expect(place(answer, 'b')).toEqual({segment: 'b', follows: 'r'});
+    expect(place(answer, 'a').segment).toBe('r');
+    expect(answer.separations).toEqual([{report: 'b', why: 'cannot-link'}]);
+  });
+});
+
+describe('the ecotype ban along a branch and those it descends from', () => {
+  test("a report naming one ecotype joins no branch whose ancestors, up to the fork, name the other", () => {
+    const answer = run([{...a, identifiers: ["Bigg's"]}, b, forkingAt(50, -7.5), report('z', 60, 0, -8, {identifiers: ['J pod']})]);
+    expect(place(answer, 'z')).toEqual({segment: 'z'});
+  });
+
+  test("a fork whose two sides come to name different ecotypes is undone", () => {
+    // b names Bigg's after the fork; the branch, which saw only a before it, takes a report naming J pod.
+    const answer = run([a, {...b, identifiers: ["Bigg's"]}, forkingAt(50, -7.5), report('z', 60, 0, -8, {identifiers: ['J pod']})]);
+    expect(place(answer, 'z')).toEqual({segment: 'c', follows: 'c'});
+    expect(place(answer, 'c')).toEqual({segment: 'c'});
+    expect(answer.unlinked).toEqual([{report: 'c', follows: 'a'}]);
+    expect(answer.forks).toEqual([]);
+  });
+});
+
+describe('against today\'s rule, on random days', () => {
+  // A small seeded generator, so a failure can be replayed.
+  const random = (seed: number) => () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
+  const day = (next: () => number, taxon: typeof ORCA, n: number) => Array.from({length: n}, (_, i) =>
+    report(`r${i}`, Math.floor(next() * 600), next() * 40, next() * 40, {taxon, identifiers: next() < 0.15 ? [next() < 0.5 ? 'J pod' : "Bigg's"] : []}));
+
+  test('a day of baleen whales is grouped as today', () => {
+    const next = random(1);
+    for (let i = 0; i < 200; i++) {
+      const reports = day(next, HUMPBACK, 2 + Math.floor(next() * 30));
+      const today = segmentIds(reports, flat);
+      const groups = run(reports).reports;
+      expect(reports.map(r => groups.get(r.id)!.segment), `day ${i}`).toEqual(reports.map(r => today.get(r.id)));
+    }
+  });
+
+  test("every link runs back in time, and a group's id is its oldest report", () => {
+    const next = random(2);
+    for (let i = 0; i < 200; i++) {
+      const reports = day(next, ORCA, 2 + Math.floor(next() * 30));
+      const byId = new Map(reports.map(r => [r.id, r]));
+      const answer = run(reports, {cannotLinks: next() < 0.5 ? [[reports[0]!.id, reports[reports.length - 1]!.id]] : []});
+      const oldest = new Map<string, Occurrence>();
+      for (const r of reports.toSorted((x, y) => x.observed_at_ms - y.observed_at_ms || (x.id < y.id ? -1 : 1))) {
+        const {segment, follows, meets} = answer.reports.get(r.id)!;
+        if (!oldest.has(segment)) oldest.set(segment, r);
+        for (const earlier of [follows, meets]) if (earlier) expect(byId.get(earlier)!.observed_at_ms, `day ${i} ${r.id}`).toBeLessThanOrEqual(r.observed_at_ms);
+        if (meets) expect(follows, `day ${i} ${r.id}`).toBeDefined();
+      }
+      for (const [segment, first] of oldest) expect(segment, `day ${i}`).toBe(first.id);
+    }
+  });
+});
