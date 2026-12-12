@@ -343,6 +343,42 @@ test('a permalink for a sighting we do not have stays quiet, as it always has', 
   expect(await toastText(el)).toBeNull();
 });
 
+// The lookup and the day's fetch can take seconds, and the page may change under them.
+// SALISHSEA-IO-51: something took the page off the document while a link's day loaded,
+// Lit emptied the map's reference, and centring the map threw.
+async function holdLinkOpen() {
+  occurrenceQuery.single = {data: occurrenceFixture('abc', '2025-03-10T20:00:00Z'), error: null};
+  const el = document.createElement('salish-sea') as SalishSea;
+  document.body.appendChild(el);
+  await el.updateComplete;
+  let land!: () => void;
+  occurrenceQuery.gate = new Promise<void>(resolve => { land = resolve; });
+  const opened = (el as unknown as {hydrateFromOccurrenceId(id: string): Promise<boolean>}).hydrateFromOccurrenceId('abc');
+  // Until the day's fetch has been asked for, the link has not taken the focus.
+  await vi.waitFor(() => expect((el as unknown as {focusedOccurrenceId: string | null}).focusedOccurrenceId).toBe('abc'));
+  return {el, opened, land};
+}
+
+test('a link whose page is taken off the document while its day loads does nothing more', async () => {
+  const {el, opened, land} = await holdLinkOpen();
+  el.remove();
+  land();
+  await expect(opened).resolves.toBe(false);
+});
+
+test('a link whose day loads after the visitor has picked another day leaves them there', async () => {
+  window.history.replaceState({}, '', '/?o=abc');
+  try {
+    const {el, opened, land} = await holdLinkOpen();
+    el.date = '2025-01-01';
+    land();
+    await expect(opened).resolves.toBe(false);
+    expect(el.date).toBe('2025-01-01');
+  } finally {
+    window.history.replaceState({}, '', '/');
+  }
+});
+
 /** A contributor's own sighting as GET /api/sightings answers (decision 065). */
 const ownSighting = (id: string, observedAt: string) => ({
   id, observed_at: observedAt, location: {lon: -123.0, lat: 48.5}, observed_from: null, body: 'Two orcas heading north',

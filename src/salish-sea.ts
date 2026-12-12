@@ -1041,8 +1041,16 @@ export default class SalishSea extends LitElement {
    *
    * Rejects when the lookup fails; resolves false, having done nothing, when the id
    * names no sighting we have, and true once it has moved to the sighting.
+   *
+   * The lookup and the day's fetch can take seconds. If the visitor has moved on in
+   * the meantime (another day, another sighting), the link no longer speaks for what
+   * they are looking at, and it resolves false without moving them back. The same
+   * goes if the page has been taken off the document (SALISHSEA-IO-51): Lit then
+   * empties the map's reference, and there is no map to move.
    */
   private async hydrateFromOccurrenceId(id: string): Promise<boolean> {
+    const focusedBefore = this.focusedOccurrenceId;
+    const stillWanted = () => this.isConnected && this.focusedOccurrenceId === focusedBefore;
     // From the read-path files: the id index says which day, and the day's file has
     // the sighting (decision 056). An error throws; an id we don't have resolves to null.
     let occurrence = await findOccurrence<Occurrence>(id);
@@ -1053,6 +1061,7 @@ export default class SalishSea extends LitElement {
     if (!occurrence && !id.includes(':'))
       occurrence = await fetchPublicSighting(id);
     if (!occurrence) return false; // not found — silent fallback per decisions
+    if (!stillWanted()) return false;
 
     const date = observedDate(occurrence.observed_at).toString();
     // Set before fetching: the fetch's own response is the first one that has
@@ -1068,11 +1077,15 @@ export default class SalishSea extends LitElement {
     // Bypass the date setter to avoid writing ?d= to history
     this.#date = date;
     await this.fetchOccurrences(date);
+    // The day's fetch, like the lookup, leaves time to move on: a day picked meanwhile
+    // clears the focus, and a sighting picked replaces it.
+    const map = this.mapRef.value;
+    if (!map || !this.isConnected || this.focusedOccurrenceId !== occurrence.id) return false;
 
     // Center map on occurrence location
     const {lon, lat} = occurrence.location as {lon: number; lat: number};
     const coord = fromLonLat([lon, lat]);
-    this.mapRef.value!.setView(coord[0]!, coord[1]!, 12, {skipEvent: true});
+    map.setView(coord[0]!, coord[1]!, 12, {skipEvent: true});
     // The link is rewritten to the current form so that one shared again carries it.
     if (occurrence.id !== id && new URLSearchParams(window.location.search).get('o') === id)
       setQueryParams({o: occurrence.id}, {replace: true});
