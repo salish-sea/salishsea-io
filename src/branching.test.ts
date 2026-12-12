@@ -140,9 +140,32 @@ describe('a separation by distance', () => {
     expect(answer.separations).toEqual([{report: 'c', why: 'distance'}]);
   });
 
-  test('not while a pair is closer than 10 km, nor before the pairs span more than 30 minutes', () => {
-    expect(run(sides(-11).map(r => r.id === 'c3' ? {...r, location: {lon: 0, lat: 8}} : r)).separations).toEqual([]);
+  test('not before the pairs span more than 30 minutes', () => {
     expect(run(sides(-11).filter(r => r.id !== 'c3' && r.id !== 'b3')).separations).toEqual([]);
+  });
+
+  // Two sides heading north side by side: the trunk t along x = 0, and the branch s, forking at s1 from t0,
+  // `west2` and `west3` km west of it. Each report keeps to its own side. Pairs: s2 with t2, s3 with t3.
+  const abreast = (west2: number, west3: number, t3: [number, number] = [0, 10], s3: [number, number] = [-west3, 10]) => [
+    report('t0', 0, 0, 0), report('t1', 30, 0, 6), report('s1', 35, -7.5, 0),
+    report('t2', 70, 0, 8), report('s2', 70, -west2, 8),
+    report('t3', 100, ...t3), report('s3', 102, ...s3),
+  ];
+  test("a meet with a third track doesn't join the two sides", () => {
+    // t, a track to the south-east, falls quiet at t2; c3, 6 km from it a quarter of an hour on, meets it.
+    const answer = run([...sides(-11), report('t1', 60, 6, -16), report('t2', 100, 5, -14)]);
+    expect(answer.meets).toEqual([{report: 'c3', meets: 't2', joinsTracks: true, resumes: false}]);
+    expect(answer.separations).toEqual([{report: 'c', why: 'distance'}]);
+    expect(['c', 'c2', 'c3', 't1', 't2'].map(id => place(answer, id).segment)).toEqual(['c', 'c', 'c', 'c', 'c']);
+    expect(['a', 'b', 'b2', 'b3'].map(id => place(answer, id).segment)).toEqual(['a', 'a', 'a', 'a']);
+  });
+
+  test('a meet between the two sides joins them', () => {
+    // t4 is 7 km from s3, the branch's quiet end, 28 minutes after it: too late to pair with it, near enough to meet it.
+    const answer = run([...abreast(11, 11), report('t4', 130, -4, 12)]);
+    expect(place(answer, 't4').follows).toBe('t3');
+    expect(answer.meets).toEqual([{report: 't4', meets: 's3', joinsTracks: false, resumes: false}]);
+    expect(answer.separations).toEqual([]);
   });
 
   test('7 December 2026: L pod, forking at 13:01 from the 12:18 report, is apart once the 14:40 report is in', () => {

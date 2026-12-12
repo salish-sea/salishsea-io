@@ -348,13 +348,14 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
     }
   }
 
-  // Groups: branches joined by forks not undone or separated, and by meets not separated.
+  // Groups: branches joined by forks not undone or separated, and by meets not separated; `without`, a
+  // fork whose link is left out.
   const meets: Meet[] = [];
-  const groups = (): Map<Branch, Branch> => {
+  const groups = (without?: Branch): Map<Branch, Branch> => {
     const parent = new Map(branches.map(b => [b, b]));
     const find = (b: Branch): Branch => { while (parent.get(b) !== b) b = parent.get(b)!; return b; };
     const join = (a: Branch, b: Branch) => { const [x, y] = [find(a), find(b)]; if (x !== y) parent.set(x, y); };
-    for (const b of branches) if (b.parent && b.linked && !b.separated) join(b, b.parent);
+    for (const b of branches) if (b.parent && b.linked && !b.separated && b !== without) join(b, b.parent);
     for (const m of meets) if (!m.separated) join(branchOf.get(m.x.id)!, branchOf.get(m.m.id)!);
     return new Map(branches.map(b => [b, find(b)]));
   };
@@ -392,22 +393,21 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
     }
   }
 
-  // Separations, oldest fork first.
+  // Separations, oldest fork first. Without the fork's link, its two sides are what is left on either
+  // side; where other links (a meet) still join them, they are one group.
   const separations: BranchingTracks['separations'] = [];
   for (const branch of branches) {
     if (!branch.parent || !branch.linked) continue;
-    const group = groups();
-    const first = branch.reports[0]!, from = branch.from!, g = group.get(branch);
-    const mine = reportsOf(subtree(branch).filter(b => group.get(b) === g)).sort(oldestFirst);
-    const ids = new Set(mine.map(r => r.id));
-    const others = reportsOf(branches.filter(b => group.get(b) === g)).filter(r => !ids.has(r.id) && r.observed_at_ms > from.observed_at_ms).sort(oldestFirst);
-    if (others.length === 0) continue;
-    const rejoined = meets.some(m => !m.separated && ids.has(m.x.id) !== ids.has(m.m.id));
-    if (rejoined) continue;
-    // From 30 minutes after the fork, each of the branch's reports with the other side's nearest in time, within 20 minutes.
+    const parts = groups(branch);
+    const [mySide, theirSide] = [parts.get(branch), parts.get(branch.parent)];
+    if (mySide === theirSide) continue;
+    const first = branch.reports[0]!, from = branch.from!, after = first.observed_at_ms + SEPARATION_AFTER_MS;
+    const mine = reportsOf(branches.filter(b => parts.get(b) === mySide));
+    const others = reportsOf(branches.filter(b => parts.get(b) === theirSide)).filter(r => r.observed_at_ms > from.observed_at_ms);
+    // From 30 minutes after the fork, each of the forked side's reports with the other side's nearest in time, within 20 minutes.
     const pairs: {at: number, m: number | null}[] = [];
-    for (const x of mine) {
-      if (x.observed_at_ms - first.observed_at_ms < SEPARATION_AFTER_MS) continue;
+    for (const x of mine.toSorted(oldestFirst)) {
+      if (x.observed_at_ms < after) continue;
       let near: Occurrence | undefined;
       for (const y of others) {
         const dt = Math.abs(y.observed_at_ms - x.observed_at_ms);
@@ -415,9 +415,11 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
       }
       if (near) pairs.push({at: x.observed_at_ms, m: metres(x, near)});
     }
+    // The span is measured on the forked side's reports, as 7 December's 14:40 was found.
+    const times = pairs.map(p => p.at);
     let why: 'distance' | 'names' | null = null;
     // A pair with no route between them by sea is as far apart as can be.
-    if (pairs.length >= 2 && pairs[pairs.length - 1]!.at - pairs[0]!.at > SEPARATION_SPAN_MS && pairs.every(p => p.m === null || p.m >= SEPARATION_M))
+    if (pairs.length > 0 && Math.max(...times) - Math.min(...times) > SEPARATION_SPAN_MS && pairs.every(p => p.m === null || p.m >= SEPARATION_M))
       why = 'distance';
     else if (options.namesSeparation && disjoint(named(mine), named(others))) why = 'names';
     if (!why) continue;
