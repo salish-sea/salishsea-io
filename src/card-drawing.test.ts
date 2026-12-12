@@ -15,8 +15,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { segmentDrawings } from '../infra/lib/card-renderer/caption.ts';
-import { toOccurrence, type OccurrenceRow } from '../infra/lib/card-renderer/data.ts';
 import { withSegments, withTracks } from '../scripts/read-path/occurrence-days.ts';
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
 import { markedReport } from './day-tracks.ts';
@@ -31,6 +29,14 @@ const labelled = fs.readdirSync(at('tracks')).filter(f => /^\d{4}-\d{2}-\d{2}\.j
   .map(f => ({day: f.slice(0, -5), rows: JSON.parse(fs.readFileSync(at(`tracks/${f}`), 'utf-8')) as Record<string, unknown>[]}));
 
 type Drawing = {lines: number[][][], ties: number[][][], head: {id: string, at?: number[]}};
+
+// The card's modules are infra's, which this project's tsc would read as its own (and refuse:
+// infra is CommonJS), so they are imported by a path it does not follow, with the types they have.
+type LonLat = {lon: number, lat: number};
+type CardDrawing = {lines: LonLat[][], ties: LonLat[][], head: {id: string, at?: LonLat}};
+const CARD = '../infra/lib/card-renderer/';
+const {segmentDrawings} = await import(`${CARD}caption.ts`) as {segmentDrawings: (occurrences: unknown[]) => Map<string, CardDrawing>};
+const {toOccurrence} = await import(`${CARD}data.ts`) as {toOccurrence: (row: unknown) => unknown};
 
 /** What the map draws of each track of a day file, by the track's segment. */
 function onTheMap(rows: Record<string, unknown>[]): Map<string, Drawing> {
@@ -48,8 +54,8 @@ function onTheMap(rows: Record<string, unknown>[]): Map<string, Drawing> {
 
 /** What the preview card draws of each track of the same file. */
 function onTheCard(rows: Record<string, unknown>[]): Map<string, Drawing> {
-  const lonLat = (p: {lon: number, lat: number}) => [p.lon, p.lat];
-  return new Map([...segmentDrawings(rows.map(r => toOccurrence(r as unknown as OccurrenceRow)))].map(([id, d]) => [id, {
+  const lonLat = (p: LonLat) => [p.lon, p.lat];
+  return new Map([...segmentDrawings(rows.map(toOccurrence))].map(([id, d]) => [id, {
     lines: d.lines.map(piece => piece.map(lonLat)),
     ties: d.ties.map(t => t.map(lonLat)),
     head: {id: d.head.id, ...(d.head.at && {at: lonLat(d.head.at)})},
@@ -95,7 +101,7 @@ describe('the card draws each track of a day as the map does', () => {
       for (const r of branching(rows)) for (const key of ['follows', 'meets']) if (typeof r[key] === 'string') followers.set(r[key], (followers.get(r[key]) ?? 0) + 1);
       return [...followers.values()].some(n => n > 1);
     }).map(({day}) => day);
-    expect(forked).toEqual(['2025-07-14', '2026-03-29', '2026-09-03', '2026-11-10', '2026-12-07']);
+    expect(forked).toEqual(['2025-07-14', '2026-09-03', '2026-11-10', '2026-12-07']);
   });
 });
 

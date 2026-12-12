@@ -44,7 +44,7 @@ import { access, readdir, rename, rm, writeFile } from 'node:fs/promises';
 
 import type { Occurrence } from '../../src/types.ts';
 import { dayTracks } from '../../src/day-tracks.ts';
-import { chainsOf, isArea, isRelayed, linksOf, sightingBefore, tieAreas, type DistanceM } from '../../src/segments.ts';
+import { chainsOf, isArea, isRelayed, linksOf, sightingBefore, tieAreas, type DistanceM, type Segment } from '../../src/segments.ts';
 import { nearestEdgePoint, reachesRange, type LegOf, type TieOf } from '../../src/sea-distance.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { dayOf } from './pacific-day.ts';
@@ -236,7 +236,15 @@ export async function* dayFiles(
  * them only and not written. Which reports join is the join's alone: none of this changes a segment.
  */
 export function withSegments(list: Record<string, unknown>[], distanceM?: DistanceM, legOf?: LegOf, tieOf?: TieOf): Record<string, unknown>[] {
-    const segments = dayTracks(list, distanceM);
+    return withTracks(list, dayTracks(list, distanceM), legOf, tieOf);
+}
+
+/**
+ * The day's documents with the fields of `withSegments`, from tracks already decided: `segments`
+ * as `tracksFrom` (src/segments.ts) gives them, from any rule's places, so that a test can hand it
+ * the branching rule's (decision 134) before the build does.
+ */
+export function withTracks(list: Record<string, unknown>[], segments: readonly Segment[], legOf?: LegOf, tieOf?: TieOf): Record<string, unknown>[] {
     const reports = new Map(segments.flatMap(s => s.occurrences.map(o => [o.id, o] as const)));
     const legs = new Map<string, [number, number][]>();
     const meetLegs = new Map<string, [number, number][]>();

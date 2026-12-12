@@ -383,7 +383,8 @@ const cases = shared as unknown as {cases: SharedCase[]};
 /** The links the build writes under today's rule: each published report follows the one before it in its segment, oldest first and then by id. */
 function withTodaysLinks(reports: SharedReport[]): SharedReport[] {
   const before = new Map<string, string>();
-  const bySegment = Map.groupBy(reports.filter(r => !r.own), r => r.segment ?? 's');
+  const bySegment = new Map<string, SharedReport[]>();
+  for (const r of reports) if (!r.own) bySegment.set(r.segment ?? 's', [...bySegment.get(r.segment ?? 's') ?? [], r]);
   for (const members of bySegment.values()) {
     const sorted = members.toSorted((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     sorted.forEach((r, i) => { if (i > 0) before.set(r.id, sorted[i - 1]!.id); });
