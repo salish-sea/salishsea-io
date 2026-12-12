@@ -281,10 +281,12 @@
                    "the presence table's newest year is the snapshot's, so that year is an input")
   (check-false (memq 'snapshot-meta (inputs-of pages))
                "but not the moment it was taken, which moves every build: a no-op build skips the pages"))
-;; The whales page reads every occurrence, and the register's lineage to know a cetacean.
+;; The whales page reads every occurrence, the register's lineage to know a cetacean, and
+;; what lists killer whale as its ecotypes (decision 135).
 (check-equal? (sort (inputs-of 'whales-page) symbol<?)
-              '(animal-names-snapshot build.occurrences register.ancestor register.classification
-                register.entities register.taxon_ancestor social-groups-snapshot)
+              '(animal-names-snapshot build.ecotype_occurrences build.occurrences register.ancestor
+                register.classification register.deprecations register.entities register.group_ranks
+                register.names register.taxon_ancestor social-groups-snapshot)
               "the whales page's inputs are what whales.ts reads")
 (check-not-false (memq 'register.taxon_ancestor
                        (task-outputs (hash-ref (graph-tasks salishsea-ingest-graph) 'ingest-register)))
