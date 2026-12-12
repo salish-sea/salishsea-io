@@ -115,18 +115,22 @@ function speciesName(reports: readonly Occurrence[]): string {
 const plural = (name: string) => (name.endsWith('s') ? name : `${name}s`);
 
 /**
- * What the map draws for each travel segment (src/segments.ts, decision 126), worked out the
- * same way, since this bundle cannot import it (it needs turf and the map's modules): the line
- * through the segment's sightings, a report that is an area (`areaM`) or only relays a hydrophone
- * (`relays`, decision 128) left out; the build's
- * legs by sea between consecutive sightings; a tie from the last sighting to the edge of the
- * range of the bout at the track's end, and one at its start, where the build published them
- * and they still join the sightings; and the head, which is the bout at the end of a tie,
- * drawn at the tie's end, else the last sighting. test/track-drawing.json holds the cases that
- * src/areas.test.ts and caption.test.ts both run, which keeps the two in step.
+ * What the map draws for each travel segment (src/segments.ts, decisions 126 and 134), worked
+ * out the same way, since this bundle cannot import it (it needs turf and the map's modules):
+ * the line along the reports' links (`follows`, and `meets` where two branches meet), from each
+ * sighting to the nearest sighting back along what it follows, a report that is an area
+ * (`areaM`) or only relays a hydrophone (`relays`, decision 128) passed over; the build's legs by
+ * sea along those hops; on each chain of the track (from a report nothing in the track follows,
+ * back to where the track begins), a tie from the last sighting to the edge of the range of the
+ * bout at the chain's end, and one at its start, where the build published them and they still
+ * join the sightings; and the head, on the chain whose newest sighting is the track's latest,
+ * which is the bout at the end of a tie, drawn at the tie's end, else the last sighting. A track
+ * whose reports carry no links, or whose links lead to a report the day lacks, is linked in time
+ * order. test/track-drawing.json holds the cases that src/areas.test.ts and caption.test.ts both
+ * run, and src/card-drawing.test.ts gives the two the same days, which keeps them in step.
  */
 export interface SegmentDrawing {
-  /** The line through the sightings, in pieces where a gap cuts it (decision 126); none with fewer than two sightings. */
+  /** The line along the links, in pieces where a gap or a fork starts one (decisions 126 and 134); none with no hop. */
   lines: LonLat[][];
   ties: LonLat[][];
   /** The report the label is on and its dot at the head's mark; `at` is the tie's end where the head is drawn away from the report. */
@@ -138,45 +142,131 @@ const ms = (o: Occurrence) => Date.parse(o.observedAt);
 const oldestFirst = (a: Occurrence, b: Occurrence) => ms(a) - ms(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 const isArea = (o: Occurrence) => (o.areaM ?? 0) > 0;
 const isRelayed = (o: Occurrence) => !!o.relays;
+const isSighting = (o: Occurrence) => !isArea(o) && !isRelayed(o);
 const at = (p: [number, number]): LonLat => ({ lon: p[0], lat: p[1] });
 
-/** One segment's drawing; `reports` are all its reports, in any order. */
-export function drawSegment(reports: readonly Occurrence[]): SegmentDrawing {
-  const sorted = reports.filter(o => o.location).sort(oldestFirst);
-  const sightings = sorted.filter(o => !isArea(o) && !isRelayed(o));
-  const lines: LonLat[][] = [];
-  const ties: LonLat[][] = [];
-  let tieEnd: LonLat | undefined;
-  let endArea: Occurrence | undefined;
-  if (sightings.length >= 2) {
-    let line: LonLat[] = [];
-    sightings.forEach((r, i) => {
-      // No line from the sighting before: start a new piece.
-      if (i > 0 && r.gap) { lines.push(line); line = []; }
-      // A leg runs from the sighting before this one; one that starts elsewhere is drawn straight.
-      else if (i > 0 && r.leg && r.leg.length > 2 && near(r.leg[0]!, sightings[i - 1]!.location!))
-        line.push(...r.leg.slice(1, -1).map(at));
-      line.push(r.location!);
+type Link = { follows?: Occurrence; meets?: Occurrence };
+/** A day's links by report id, and how many reports follow or meet each one (more than one: a fork). */
+interface Links { of: Map<string, Link>; followers: Map<string, number> }
+
+function timeOrder(reports: readonly Occurrence[]): [string, Link][] {
+  const sorted = [...reports].sort(oldestFirst);
+  return sorted.map((r, i) => [r.id, i > 0 ? { follows: sorted[i - 1]! } : {}]);
+}
+
+/**
+ * The links of a day's tracks, as src/segments.ts's dayLinks makes them: a track's reports' own,
+ * where some report has one and every link names a report of the day that is older (by time,
+ * then by id), else its reports in time order.
+ */
+function dayLinks(tracks: readonly (readonly Occurrence[])[]): Links {
+  const byId = new Map(tracks.flatMap(t => t.map(o => [o.id, o] as const)));
+  const older = (o: Occurrence, id: string | undefined) => {
+    if (id === undefined) return true;
+    const target = byId.get(id);
+    return target !== undefined && oldestFirst(target, o) < 0;
+  };
+  const of = new Map<string, Link>();
+  for (const reports of tracks) {
+    if (!reports.some(o => o.follows !== undefined) || !reports.every(o => older(o, o.follows) && older(o, o.meets))) {
+      for (const [id, link] of timeOrder(reports)) of.set(id, link);
+      continue;
+    }
+    for (const o of reports) of.set(o.id, {
+      ...(o.follows !== undefined && { follows: byId.get(o.follows)! }),
+      ...(o.meets !== undefined && { meets: byId.get(o.meets)! }),
     });
-    lines.push(line);
-    for (let i = lines.length - 1; i >= 0; i--) if (lines[i]!.length < 2) lines.splice(i, 1);
-    const first = sightings[0]!, last = sightings[sightings.length - 1]!;
-    const areas = sorted.filter(isArea);
-    endArea = areas.filter(o => endsAt(o) > ms(last))
-      .reduce<Occurrence | undefined>((best, o) => !best || endsAt(o) > endsAt(best) || (endsAt(o) === endsAt(best) && o.id > best.id) ? o : best, undefined);
-    const startArea = areas.filter(o => ms(o) < ms(first))
-      .reduce<Occurrence | undefined>((best, o) => !best || ms(o) < ms(best) || (ms(o) === ms(best) && o.id < best.id) ? o : best, undefined);
-    if (startArea?.tieStart && startArea.tieStart.length >= 2 && near(startArea.tieStart.at(-1)!, first.location!))
-      ties.push(startArea.tieStart.map(at));
-    if (endArea?.tie && endArea.tie.length >= 2 && near(endArea.tie[0]!, last.location!)) {
-      ties.push(endArea.tie.map(at));
-      tieEnd = at(endArea.tie.at(-1)!);
+  }
+  const followers = new Map<string, number>();
+  for (const { follows, meets } of of.values())
+    for (const t of [follows, meets]) if (t) followers.set(t.id, (followers.get(t.id) ?? 0) + 1);
+  return { of, followers };
+}
+
+/** The nearest sighting back along a report's `follows` (or `meets`), past areas and relayed reports. */
+function sightingBefore(report: Occurrence, links: Links, via: 'follows' | 'meets'): Occurrence | undefined {
+  let cur = links.of.get(report.id)?.[via];
+  while (cur && !isSighting(cur)) cur = links.of.get(cur.id)?.follows;
+  return cur;
+}
+
+/** A track's chains, oldest first within each, cut at the track's edge, with the areas at or before the chain's last fork, which end neither branch. */
+function chainsOf(reports: readonly Occurrence[], links: Links): { reports: Occurrence[]; notEnd: Set<string> }[] {
+  const members = new Set(reports.map(o => o.id));
+  const followed = new Set<string>();
+  for (const o of reports) {
+    const before = links.of.get(o.id)?.follows;
+    if (before && members.has(before.id)) followed.add(before.id);
+  }
+  return reports.filter(o => !followed.has(o.id)).map(tip => {
+    const chain: Occurrence[] = [];
+    for (let cur: Occurrence | undefined = tip; cur && members.has(cur.id); cur = links.of.get(cur.id)?.follows) chain.unshift(cur);
+    let lastFork = -1;
+    chain.forEach((r, i) => { if ((links.followers.get(r.id) ?? 0) > 1) lastFork = i; });
+    return { reports: chain, notEnd: new Set(chain.slice(0, lastFork + 1).filter(isArea).map(r => r.id)) };
+  });
+}
+
+/** One chain's ties, as the map keeps them, and its end area when that has a tie. */
+function chainTies({ reports: chain, notEnd }: { reports: Occurrence[]; notEnd: Set<string> }) {
+  const sightings = chain.filter(isSighting);
+  if (sightings.length < 2) return {};
+  const first = sightings[0]!, last = sightings[sightings.length - 1]!;
+  const areas = chain.filter(isArea);
+  const endArea = areas.filter(o => endsAt(o) > ms(last) && !notEnd.has(o.id))
+    .reduce<Occurrence | undefined>((best, o) => !best || endsAt(o) > endsAt(best) || (endsAt(o) === endsAt(best) && o.id > best.id) ? o : best, undefined);
+  const startArea = areas.filter(o => ms(o) < ms(first))
+    .reduce<Occurrence | undefined>((best, o) => !best || ms(o) < ms(best) || (ms(o) === ms(best) && o.id < best.id) ? o : best, undefined);
+  return {
+    ...(startArea?.tieStart && startArea.tieStart.length >= 2 && near(startArea.tieStart.at(-1)!, first.location!) && { start: { area: startArea, tie: startArea.tieStart } }),
+    ...(endArea?.tie && endArea.tie.length >= 2 && near(endArea.tie[0]!, last.location!) && { end: { area: endArea, tie: endArea.tie } }),
+  };
+}
+
+/** One segment's drawing; `reports` are all its reports, in any order; `links`, the day's, else its reports in time order. */
+export function drawSegment(reports: readonly Occurrence[], links: Links = dayLinks([reports.filter(o => o.location)])): SegmentDrawing {
+  const sorted = reports.filter(o => o.location).sort(oldestFirst);
+  // The line: a hop to each sighting from the nearest sighting back along each link. A hop continues
+  // the piece that ends at its first report, if none has yet; at a meet, the `follows` hop's piece goes on.
+  const lines: LonLat[][] = [];
+  const open = new Map<string, LonLat[]>();
+  for (const to of sorted.filter(isSighting)) {
+    for (const via of ['follows', 'meets'] as const) {
+      if (via === 'follows' && to.gap) continue;
+      const from = sightingBefore(to, links, via);
+      if (!from?.location) continue;
+      const route = via === 'follows' ? to.leg : to.meetLeg;
+      // A leg runs from the hop's first sighting; one that starts elsewhere is drawn straight.
+      const hop = [from.location, ...(route && route.length > 2 && near(route[0]!, from.location) ? route.slice(1, -1).map(at) : []), to.location!];
+      let line = open.get(from.id);
+      if (line) { line.push(...hop.slice(1)); open.delete(from.id); }
+      else { line = [...hop]; lines.push(line); }
+      if (via === 'follows') open.set(to.id, line);
     }
   }
-  const lastSighting = sightings.at(-1);
+  const chains = chainsOf(sorted, links);
+  const all = chains.map(chainTies);
+  const once = (list: ({ area: Occurrence; tie: [number, number][] } | undefined)[]) =>
+    [...new Map(list.flatMap(t => t ? [[t.area.id, t] as const] : [])).values()].map(t => t.tie.map(at));
+  const ties = [...once(all.map(t => t.start)), ...once(all.map(t => t.end))];
+  // The head's chain: the one whose newest sighting is the track's latest (else whose newest report not relayed is, else whose newest report is).
+  const key = (c: Occurrence[]) => [c.filter(isSighting).at(-1), c.filter(o => !isRelayed(o)).at(-1), c.at(-1)];
+  const later = (a: Occurrence[], b: Occurrence[]) => {
+    const [x, y] = [key(a), key(b)];
+    for (let i = 0; i < x.length; i++) {
+      if (x[i] === y[i]) continue;
+      if (!x[i]) return false;
+      if (!y[i]) return true;
+      return oldestFirst(x[i]!, y[i]!) > 0;
+    }
+    return false;
+  };
+  const headAt = chains.reduce((best, c, i) => later(c.reports, chains[best]!.reports) ? i : best, 0);
+  const chain = chains[headAt]!.reports;
+  const endTie = all[headAt]!.end;
   // With no sighting: the latest report that is not relayed (a bout), and the last only when every report is relayed.
-  const fallback = [...sorted].reverse().find(o => !isRelayed(o)) ?? sorted.at(-1)!;
-  const head = tieEnd && endArea ? { id: endArea.id, at: tieEnd } : { id: (lastSighting ?? fallback).id };
+  const head = endTie ? { id: endTie.area.id, at: at(endTie.tie.at(-1)!) }
+    : { id: (chain.filter(isSighting).at(-1) ?? [...chain].reverse().find(o => !isRelayed(o)) ?? chain.at(-1)!).id };
   return { lines, ties, head };
 }
 
@@ -186,7 +276,8 @@ function drawings(occurrences: readonly Occurrence[]): SegmentDrawing[] {
     if (o.segment === undefined || !o.location) continue;
     bySegment.set(o.segment, [...bySegment.get(o.segment) ?? [], o]);
   }
-  return [...bySegment.values()].map(drawSegment);
+  const links = dayLinks([...bySegment.values()]);
+  return [...bySegment.values()].map(reports => drawSegment(reports, links));
 }
 
 /** Each segment's line and its ties, as the map draws them: sightings only. */
