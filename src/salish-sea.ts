@@ -10,7 +10,7 @@ import { classMap } from "lit/directives/class-map.js";
 import { sightingDraftsContext, type SightingDrafts } from "./sighting-drafts.ts";
 import { markFor, type LayersChangeDetail, type MapMoveDetail, type ObsMap, type SubjectSighting } from "./obs-map.ts";
 import { GROUPS } from './symbology.ts';
-import { daySegments } from './segments.ts';
+import { daySegments, type Links } from './segments.ts';
 import { SEGMENT_CARD_MIN } from './segment-summary.ts';
 import './segment-summary.ts';
 import { LAYERS_PARAM, layersParam, parseLayersParam, type ReferenceLayer } from "./reference-layers.ts";
@@ -47,7 +47,7 @@ import { parseSubject, readableSubject, sameSubject, SUBJECT_PARAM, subjectParam
  * the map's own segments (salish-fwyt.5), and every other sighting as its own. Keyed by
  * a segment's oldest report, which stays its oldest as later reports join it.
  */
-type DayItem = {key: string, at: number, ms: number} & ({reports: Occurrence[], sighting?: never} | {sighting: Occurrence, reports?: never});
+type DayItem = {key: string, at: number, ms: number} & ({reports: Occurrence[], links?: Links, sighting?: never} | {sighting: Occurrence, reports?: never});
 /** A stretch's card among the day's (decision 125): placed by its last detection, as a segment is by its newest report. */
 type StretchItem = {stretch: Stretch, ms: number};
 
@@ -56,7 +56,7 @@ function dayList(sightings: Occurrence[], stretches: readonly Stretch[] = []): (
   const items = daySegments(sightings).flatMap((segment): DayItem[] => {
     const reports = segment.occurrences;
     return reports.length >= SEGMENT_CARD_MIN
-      ? [{key: `segment-${reports[0]!.id}`, at: Math.min(...reports.map(r => position.get(r.id)!)), ms: Math.max(...reports.map(r => r.observed_at_ms)), reports}]
+      ? [{key: `segment-${reports[0]!.id}`, at: Math.min(...reports.map(r => position.get(r.id)!)), ms: Math.max(...reports.map(r => r.observed_at_ms)), reports, ...(segment.links && {links: segment.links})}]
       : reports.map(sighting => ({key: sighting.id, at: position.get(sighting.id)!, ms: sighting.observed_at_ms, sighting}));
   }).sort((a, b) => a.at - b.at);
   return insertStretches(items, stretches);
@@ -735,7 +735,7 @@ export default class SalishSea extends LitElement {
                 .names=${this.stretchNames}></stretch-card>`;
             }
             if (item.reports)
-              return html`<segment-summary .sightings=${item.reports} .focusedId=${this.focusedOccurrenceId}></segment-summary>`;
+              return html`<segment-summary .sightings=${item.reports} .links=${item.links} .focusedId=${this.focusedOccurrenceId}></segment-summary>`;
             const id = item.sighting.id;
             const classes = {focused: id === this.focusedOccurrenceId};
             return html`
