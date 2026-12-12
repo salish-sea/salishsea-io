@@ -252,6 +252,17 @@ describe('a separation by distance', () => {
     expect(['a', 'b', 'b2', 'b3'].map(id => place(answer, id).segment)).toEqual(['a', 'a', 'a', 'a']);
   });
 
+  test('a fork whose sides only meets joined is tested again once the meets are cut', () => {
+    // The sides abreast, 11 km apart: apart by distance. u, a track between them, starts at u0, which the claim
+    // keeps off both sides; s3 meets u1, and t3 meets u2, so the sides are joined and the test is skipped.
+    // The claim between t0 and u0 cuts both meets, and then the sides are apart.
+    const day = [...abreast(11, 11), report('u0', 104, -5.5, 10), report('u1', 112, -7.5, 10), report('u2', 120, -3.5, 10)];
+    const answer = run(day, {cannotLinks: [['t0', 'u0']]});
+    expect(['u1', 'u2'].map(id => place(answer, id))).toEqual([{segment: 'u0', follows: 'u0', meets: 's3'}, {segment: 'u0', follows: 'u1', meets: 't3'}]);
+    expect(answer.separations).toEqual([{report: 'u2', why: 'cannot-link'}, {report: 'u1', why: 'cannot-link'}, {report: 's1', why: 'distance'}]);
+    expect(['s1', 's2', 's3', 't3'].map(id => place(answer, id).segment)).toEqual(['s1', 's1', 's1', 't0']);
+  });
+
   test('a meet between the two sides joins them', () => {
     // t4 is 7 km from s3, the branch's quiet end, 28 minutes after it: too late to pair with it, near enough to meet it.
     const answer = run([...abreast(11, 11), report('t4', 130, -4, 12)]);

@@ -411,12 +411,13 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
 
   // Separations, oldest fork first. Without the fork's link, its two sides are what is left on either
   // side; where other links (a meet) still join them, they are one group.
+  // A fork whose sides a meet joins is skipped, and tested again once cannot-links have cut links.
   const separations: BranchingTracks['separations'] = [];
-  for (const branch of branches) {
-    if (!branch.parent || !branch.linked) continue;
+  const joined: Branch[] = [];
+  const separate = (branch: Branch): void => {
     const parts = groups(branch);
-    const [mySide, theirSide] = [parts.get(branch), parts.get(branch.parent)];
-    if (mySide === theirSide) continue;
+    const [mySide, theirSide] = [parts.get(branch), parts.get(branch.parent!)];
+    if (mySide === theirSide) { joined.push(branch); return; }
     const first = branch.reports[0]!, from = branch.from!, after = first.observed_at_ms + SEPARATION_AFTER_MS;
     const mine = reportsOf(branches.filter(b => parts.get(b) === mySide));
     const others = reportsOf(branches.filter(b => parts.get(b) === theirSide)).filter(r => r.observed_at_ms > from.observed_at_ms);
@@ -433,12 +434,14 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
     if (pairs.length > 0 && Math.max(...times) - Math.min(...times) > SEPARATION_SPAN_MS && pairs.every(p => p.m === null || p.m >= SEPARATION_M))
       why = 'distance';
     else if (options.namesSeparation && disjoint(named(mine), named(others))) why = 'names';
-    if (!why) continue;
+    if (!why) return;
     branch.separated = true;
     separations.push({report: first.id, why});
-  }
+  };
+  for (const branch of branches) if (branch.parent && branch.linked) separate(branch);
 
   // Cannot-links: while a pair shares a group, cut the latest link on the way between them.
+  let cut = false;
   for (const [a, b] of options.cannotLinks ?? []) {
     const [ra, rb] = [byId.get(a), byId.get(b)];
     if (!ra || !rb) continue;
@@ -448,8 +451,11 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
       const latest = path.reduce((x, y) => oldestFirst(linkTime(x), linkTime(y)) >= 0 ? x : y);
       if ('branch' in latest) { latest.branch.separated = true; separations.push({report: latest.branch.reports[0]!.id, why: 'cannot-link'}); }
       else { latest.meet.separated = true; separations.push({report: latest.meet.m.id, why: 'cannot-link'}); }
+      cut = true;
     }
   }
+  // A fork skipped because a meet joined its sides is tested again where cuts may have removed that meet.
+  if (cut) for (const branch of joined.splice(0)) if (!branch.separated) separate(branch);
   type Link = {branch: Branch} | {meet: Meet};
   function linkTime(link: Link): Occurrence { return 'branch' in link ? link.branch.reports[0]! : link.meet.m; }
   /** The links on a shortest way from one branch to another through links not cut, or null if there is none. */
