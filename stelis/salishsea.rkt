@@ -663,7 +663,7 @@
               #:inputs whales-page-relations
               #:outputs '(whales.html)
               #:invoke (node-script/code "scripts/read-path/whales.ts"
-                                 '("dist/whales.html"
+                                 '("dist/whales.html" "scripts/read-path/derive/shared.sql"
                                    ;; which names the search field's island, the page's one script
                                    "dist/.vite/manifest.json")
                                  (list SNAPSHOT-DB (path->string (in-checkout "dist")))))

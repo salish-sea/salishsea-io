@@ -57,20 +57,6 @@ export type Inputs = {
     populations: {taxon_entity_id: string, ecotype_entity_id: string | null, entity_id: string, designation: string}[],
 };
 
-/**
- * An entity's taxon: itself, if it is one, or the nearest taxon above it, which for an
- * ecotype or a population is its species. A deprecated entity has its replacement's, as
- * the derivation's `taxon_entity` view has it.
- */
-const ENTITY_TAXON = `
-    WITH resolved AS (
-        SELECT e.entity_id AS asked, coalesce(d.replaced_by, e.entity_id) AS entity_id
-        FROM register.entities e LEFT JOIN register.deprecations d ON d.entity_id = e.entity_id)
-    SELECT r.asked AS entity_id,
-           CASE WHEN e.kind = 'taxon' THEN e.entity_id
-                ELSE (SELECT arg_min(a.ancestor_id, a.depth) FROM register.ancestor a
-                      WHERE a.entity_id = r.entity_id AND a.ancestor_kind = 'taxon') END AS taxon_entity_id
-    FROM resolved r JOIN register.entities e ON e.entity_id = r.entity_id`;
 
 /** The register's taxa under Cetacea, Cetacea included, with their rank. */
 const CETACEAN_TAXA = `
@@ -91,19 +77,18 @@ const ECOTYPES = `
       AND e.entity_id NOT IN (SELECT entity_id FROM register.deprecations)`;
 
 /**
- * Each entity that is an ecotype or lies beneath one, with that ecotype; a deprecated
- * entity has its replacement's, as the derivation's lookups follow a deprecation (a report
- * still filed as the old Southern Resident ecotype, SSA:0000001, is a resident's).
+ * Each entity that is an ecotype or lies beneath one, with that ecotype. A deprecated
+ * entity has its replacement's, through derive/shared.sql's `entity_replacement`, as its
+ * taxon does through `taxon_entity`: a report still filed as the old Southern Resident
+ * ecotype, SSA:0000001, is a resident's.
  */
 const ENTITY_ECOTYPE = `
     WITH beneath AS (
         SELECT entity_id, entity_id AS ecotype_entity_id FROM ecotypes
         UNION
         SELECT a.entity_id, a.ancestor_id FROM register.ancestor a JOIN ecotypes x ON x.entity_id = a.ancestor_id)
-    SELECT * FROM beneath
-    UNION
-    SELECT d.entity_id, b.ecotype_entity_id
-    FROM register.deprecations d JOIN beneath b ON b.entity_id = d.replaced_by`;
+    SELECT r.asked AS entity_id, b.ecotype_entity_id
+    FROM entity_replacement r JOIN beneath b ON b.entity_id = r.entity_id`;
 
 export async function readInputs(snapshot: string): Promise<Inputs> {
     // Measured on 64,000 occurrences with documents of 1.3 KB on average (production's
@@ -111,7 +96,9 @@ export async function readInputs(snapshot: string): Promise<Inputs> {
     // with the page's rendering. The first production build ran out at 64.
     return withSnapshot(snapshot, {memory: '128MB'}, async conn => {
         await attachRegister(conn, registerFile(snapshot));
-        await conn.run(`CREATE TEMP TABLE entity_taxon AS ${ENTITY_TAXON}`);
+        // An entity's taxon, and its replacement, as the derivations find them.
+        await conn.run(await readFile(new URL('./derive/shared.sql', import.meta.url), 'utf8'));
+        await conn.run('CREATE TEMP TABLE entity_taxon AS SELECT entity_id, taxon_entity_id FROM taxon_entity');
         await conn.run(`CREATE TEMP TABLE cetacean_taxa AS ${CETACEAN_TAXA}`);
         await conn.run(`CREATE TEMP TABLE ecotypes AS ${ECOTYPES}`);
         await conn.run(`CREATE TEMP TABLE entity_ecotype AS ${ENTITY_ECOTYPE}`);
