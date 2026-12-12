@@ -338,6 +338,9 @@ export default class SalishSea extends LitElement {
   @state()
   protected contributor: Contributor | undefined;
 
+  /** Counts the sightings {@link hydrateFromOccurrenceId} has started to open. */
+  #openings = 0;
+
   #date: string = initialParams.date;
   @property({type: String, reflect: true})
   get date() { return this.#date }
@@ -515,8 +518,9 @@ export default class SalishSea extends LitElement {
   #goToOccurrence = (evt: Event) => {
     const {occurrenceId} = (evt as CustomEvent<OccurrenceTarget>).detail;
     this.hydrateFromOccurrenceId(occurrenceId)
-      .then(found => {
-        if (!found) {
+      .then(result => {
+        if (result === 'moved-on') return;
+        if (result === 'missing') {
           reportError(this, "That sighting is no longer on the map.", {capture: false});
           return;
         }
@@ -1039,10 +1043,23 @@ export default class SalishSea extends LitElement {
    * active region may well exclude it, which is what {@link #permalinkOccurrence}
    * is for.
    *
-   * Rejects when the lookup fails; resolves false, having done nothing, when the id
-   * names no sighting we have, and true once it has moved to the sighting.
+   * Rejects when the lookup fails. Resolves `missing`, having done nothing, when
+   * the id names no sighting we have, and `opened` once it has moved to the sighting.
+   *
+   * The lookup and the day's fetch can take seconds. It resolves `moved-on`, and
+   * leaves the screen alone, if in the meantime the visitor has picked another day
+   * or sighting, another link has started opening, or the page has been taken off
+   * the document (SALISHSEA-IO-51: Lit then empties the map's reference, and there
+   * is no map to move). The caller says nothing then: nothing went wrong.
    */
-  private async hydrateFromOccurrenceId(id: string): Promise<boolean> {
+  private async hydrateFromOccurrenceId(id: string): Promise<'opened' | 'missing' | 'moved-on'> {
+    // What the screen showed when this started, and which opening this is. Only the
+    // newest opening acts, so an older one finishing first can't cancel it.
+    const opening = ++this.#openings;
+    let focused = this.focusedOccurrenceId;
+    let day = this.#date;
+    const stillWanted = () => opening === this.#openings && this.isConnected
+      && this.focusedOccurrenceId === focused && this.#date === day;
     // From the read-path files: the id index says which day, and the day's file has
     // the sighting (decision 056). An error throws; an id we don't have resolves to null.
     let occurrence = await findOccurrence<Occurrence>(id);
@@ -1052,7 +1069,8 @@ export default class SalishSea extends LitElement {
     // comes with the build or not at all.
     if (!occurrence && !id.includes(':'))
       occurrence = await fetchPublicSighting(id);
-    if (!occurrence) return false; // not found — silent fallback per decisions
+    if (!stillWanted()) return 'moved-on';
+    if (!occurrence) return 'missing'; // not found — silent fallback per decisions
 
     const date = observedDate(occurrence.observed_at).toString();
     // Set before fetching: the fetch's own response is the first one that has
@@ -1064,19 +1082,22 @@ export default class SalishSea extends LitElement {
     // The occurrence's own id, set before the fetch: an old-form Maplify link (decision 112)
     // found it under another id, and receiveOccurrences merges the pinned row only when
     // its id is the focused one.
-    this.focusedOccurrenceId = occurrence.id;
+    this.focusedOccurrenceId = focused = occurrence.id;
     // Bypass the date setter to avoid writing ?d= to history
-    this.#date = date;
+    this.#date = day = date;
     await this.fetchOccurrences(date);
+    // The day's fetch, like the lookup, leaves time to move on.
+    const map = this.mapRef.value;
+    if (!map || !stillWanted()) return 'moved-on';
 
     // Center map on occurrence location
     const {lon, lat} = occurrence.location as {lon: number; lat: number};
     const coord = fromLonLat([lon, lat]);
-    this.mapRef.value!.setView(coord[0]!, coord[1]!, 12, {skipEvent: true});
+    map.setView(coord[0]!, coord[1]!, 12, {skipEvent: true});
     // The link is rewritten to the current form so that one shared again carries it.
     if (occurrence.id !== id && new URLSearchParams(window.location.search).get('o') === id)
       setQueryParams({o: occurrence.id}, {replace: true});
-    return true;
+    return 'opened';
   }
 }
 
