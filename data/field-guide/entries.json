@@ -1,0 +1,790 @@
+{
+  "entries": [
+    {
+      "key": "resident",
+      "group": "cetaceans",
+      "entity_id": "SSA:0000003",
+      "name": "Resident killer whale",
+      "scientific": "*Orcinus orca ater*",
+      "lengths_of": "SSA:0000010",
+      "marks": "Eats fish: salmon, Chinook above all, and also coho, chum and bottom fish such as halibut, sole and lingcod. Travels in large family groups that call to each other often. The tip of the dorsal fin is usually rounded, and the grey saddle behind it often has black swirls or an open patch in it. An adult male’s fin is tall and straight; a female’s or a young one’s is shorter and curved. Southern Residents are in the Salish Sea mostly from spring to fall, and in winter range along the outer coast from central California to Haida Gwaii.",
+      "photos": [
+        {
+          "observation": 387779332,
+          "photo": 710125644,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/710125644/medium.jpg",
+          "view": "Dorsal fin and saddle",
+          "credit": "kelpadelpian",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 202173008,
+          "photo": 357014364,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/357014364/medium.jpg",
+          "view": "A family group",
+          "credit": "greenwoods",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 226450425,
+          "photo": 401614825,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/401614825/medium.jpg",
+          "view": "Breaching",
+          "credit": "Marley",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 225849871,
+          "photo": 400475414,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/400475414/medium.jpg",
+          "view": "Spyhopping",
+          "credit": "Marley",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "biggs",
+      "group": "cetaceans",
+      "entity_id": "SSA:0000002",
+      "name": "Bigg’s killer whale",
+      "scientific": "*Orcinus orca rectipinnus*",
+      "lengths_of": "SSA:0000002",
+      "marks": "Eats marine mammals, mostly harbour seals, and also sea lions, harbour and Dall’s porpoises, minke whales and seabirds. Travels in small groups, often silently while hunting, and goes into shallower water, bays and inlets more than residents do. The tip of the dorsal fin is usually pointed, and the saddle is usually plain grey. Also called transient killer whales.",
+      "photos": [
+        {
+          "observation": 341584996,
+          "photo": 621867412,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/621867412/medium.jpg",
+          "view": "Dorsal fin and saddle",
+          "credit": "Tobin Sparling (he/him)",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 263406377,
+          "photo": 473197157,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/473197157/medium.jpg",
+          "view": "A male and a female",
+          "credit": "vancouver_island_whale_watch",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 263406377,
+          "photo": 473197158,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/473197158/medium.jpg",
+          "view": "Spyhopping",
+          "credit": "vancouver_island_whale_watch",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 304566279,
+          "photo": 549066055,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/549066055/medium.jpg",
+          "view": "A small group travelling",
+          "credit": "kelpadelpian",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "humpback",
+      "group": "cetaceans",
+      "entity_id": "SSA:0000901",
+      "name": "Humpback whale",
+      "scientific": "*Megaptera novaeangliae*",
+      "encyclopedia": "megaptera-novaeangliae",
+      "marks": "Dark, with a small, stubby dorsal fin on a hump. Arches its back and often lifts its tail to dive, showing the black-and-white underside, which is different for every whale. A tall, bushy blow.",
+      "photos": [
+        {
+          "observation": 3672958,
+          "photo": 4254175,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/4254175/medium.JPG",
+          "view": "At the surface",
+          "credit": "Josh Cantor",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 405384729,
+          "photo": 744598711,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/744598711/medium.jpg",
+          "view": "Diving, tail raised",
+          "credit": "Liam Steele",
+          "license": "cc-by"
+        },
+        {
+          "observation": 253074234,
+          "photo": 453077814,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/453077814/medium.jpg",
+          "view": "Breaching",
+          "credit": "vancouver_island_whale_watch",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 405384729,
+          "photo": 744598676,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/744598676/medium.jpg",
+          "view": "Back and blow",
+          "credit": "Liam Steele",
+          "license": "cc-by"
+        }
+      ]
+    },
+    {
+      "key": "gray",
+      "group": "cetaceans",
+      "entity_id": "SSA:0000905",
+      "name": "Gray whale",
+      "scientific": "*Eschrichtius robustus*",
+      "encyclopedia": "eschrichtius-robustus",
+      "marks": "Mottled grey with pale patches of barnacles. No dorsal fin, only a low hump and a row of knuckles toward the tail. Feeds in shallow bays in spring, so it is often seen close to shore.",
+      "photos": [
+        {
+          "observation": 270269933,
+          "photo": 486036392,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/486036392/medium.jpg",
+          "view": "At the surface",
+          "credit": "Rod McLatchy",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 418983948,
+          "photo": 772044985,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/772044985/medium.jpg",
+          "view": "Blowing",
+          "credit": "jareddodson",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 416483791,
+          "photo": 767029163,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/767029163/medium.jpg",
+          "view": "Head, with barnacles",
+          "credit": "jmoulton44",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 397218083,
+          "photo": 728512235,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/728512235/medium.jpg",
+          "view": "Spyhopping",
+          "credit": "Serena Tierra",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "harbour-porpoise",
+      "group": "cetaceans",
+      "entity_id": "SSA:0000912",
+      "name": "Harbour porpoise",
+      "scientific": "*Phocoena phocoena*",
+      "encyclopedia": "phocoena-phocoena",
+      "marks": "Small, dark grey, with a low triangular fin. Rolls quietly at the surface with little splash and rarely comes near boats. Often seen from shore as a fin that shows for a moment and is gone.",
+      "photos": [
+        {
+          "observation": 256116786,
+          "photo": 459123390,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/459123390/medium.jpg",
+          "view": "At the surface",
+          "credit": "kelpadelpian",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 254358621,
+          "photo": 455586517,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/455586517/medium.jpg",
+          "view": "From the shore",
+          "credit": "Ed Wiebe",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 96959619,
+          "photo": 161151224,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/161151224/medium.jpg",
+          "view": "The low triangular fin",
+          "credit": "John D Reynolds",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 206858388,
+          "photo": 365832199,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/365832199/medium.jpeg",
+          "view": "Two at the surface",
+          "credit": "Frank Lin",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "minke",
+      "group": "cetaceans",
+      "entity_id": "SSA:0000915",
+      "name": "Minke whale",
+      "scientific": "*Balaenoptera acutorostrata*",
+      "encyclopedia": "balaenoptera-acutorostrata",
+      "marks": "Sleek, dark grey, with a pointed head and a curved dorsal fin that shows at about the same moment as the blowhole. The blow is seldom seen. Often alone, and feeds where gulls gather.",
+      "photos": [
+        {
+          "observation": 124201421,
+          "photo": 210491803,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/210491803/medium.jpeg",
+          "view": "At the surface",
+          "credit": "T. Abe Lloyd",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 99993964,
+          "photo": 166823575,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/166823575/medium.jpg",
+          "view": "Surfacing",
+          "credit": "Liam Singh",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 394494694,
+          "photo": 723219986,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/723219986/medium.jpg",
+          "view": "Lunge feeding",
+          "credit": "Liam Singh",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 97213669,
+          "photo": 161632754,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/161632754/medium.jpg",
+          "view": "Feeding among gulls",
+          "credit": "eliselipinski",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "pwsd",
+      "group": "cetaceans",
+      "entity_id": "SSA:0000914",
+      "name": "Pacific white-sided dolphin",
+      "scientific": "*Aethalodelphis obliquidens*",
+      "encyclopedia": "lagenorhynchus-obliquidens",
+      "marks": "A tall, curved fin, dark in front and pale behind. Travels in groups, often fast, and leaps clear of the water. The only dolphin seen here regularly.",
+      "photos": [
+        {
+          "observation": 321507941,
+          "photo": 581463870,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/581463870/medium.jpg",
+          "view": "A group at the surface",
+          "credit": "halfmoon13",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 235953806,
+          "photo": 419702348,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/419702348/medium.jpeg",
+          "view": "Leaping",
+          "credit": "loicbaud",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 9037481,
+          "photo": 12193901,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/12193901/medium.jpeg",
+          "view": "Travelling fast",
+          "credit": "Vanessa",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 279802798,
+          "photo": 502477460,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/502477460/medium.jpeg",
+          "view": "From above",
+          "credit": "Jack Bindernagel",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "dalls",
+      "group": "cetaceans",
+      "entity_id": "SSA:0000913",
+      "name": "Dall’s porpoise",
+      "scientific": "*Phocoenoides dalli*",
+      "encyclopedia": "phocoenoides-dalli",
+      "marks": "Black with a white patch on each side and a white-tipped fin. Swims fast enough to throw a plume of spray, a “rooster tail”, and rides the bow waves of boats.",
+      "photos": [
+        {
+          "observation": 298172538,
+          "photo": 537060301,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/537060301/medium.jpg",
+          "view": "A rooster tail of spray",
+          "credit": "Abby Sesselberg",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 108223019,
+          "photo": 182171247,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/182171247/medium.jpg",
+          "view": "From above",
+          "credit": "Steve Ansell",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 225173500,
+          "photo": 454955468,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/454955468/medium.jpeg",
+          "view": "White-tipped fin",
+          "credit": "Liam Ragan",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 225173500,
+          "photo": 454955470,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/454955470/medium.jpeg",
+          "view": "Two at the surface",
+          "credit": "Liam Ragan",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "harbour-seal",
+      "group": "pinnipeds",
+      "entity_id": "SSA:0000904",
+      "name": "Harbour seal",
+      "scientific": "*Phoca vitulina*",
+      "encyclopedia": "phoca-vitulina",
+      "marks": "No ear flaps. A spotted coat, grey to brown. Often only the round head shows, like a dog’s, and it sinks rather than dives. Hauled out, it lies on its belly, often bent like a banana.",
+      "photos": [
+        {
+          "observation": 344894030,
+          "photo": 628462029,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/628462029/medium.jpg",
+          "view": "In the water",
+          "credit": "Marcel_Pepin",
+          "license": "cc-by"
+        },
+        {
+          "observation": 6009752,
+          "photo": 7517880,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/7517880/medium.png",
+          "view": "Hauled out",
+          "credit": "David Badke",
+          "license": "cc-by-sa"
+        },
+        {
+          "observation": 323544397,
+          "photo": 585448567,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/585448567/medium.jpg",
+          "view": "The spotted coat",
+          "credit": "zimmwisdom",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 384764382,
+          "photo": 704353729,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/704353729/medium.jpg",
+          "view": "Hauled out together",
+          "credit": "ben142",
+          "license": "cc0"
+        }
+      ]
+    },
+    {
+      "key": "ca-sea-lion",
+      "group": "pinnipeds",
+      "entity_id": "SSA:0000903",
+      "name": "California sea lion",
+      "scientific": "*Zalophus californianus*",
+      "encyclopedia": "zalophus-californianus",
+      "marks": "Small ear flaps and a dog-like face. Males dark brown with a bump on the forehead; females tan. Rests at the surface with a flipper raised, props itself up on its front flippers, and barks.",
+      "photos": [
+        {
+          "observation": 397999605,
+          "photo": 730050577,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/730050577/medium.jpg",
+          "view": "In the water",
+          "credit": "ben142",
+          "license": "cc0"
+        },
+        {
+          "observation": 253672780,
+          "photo": 454257136,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/454257136/medium.jpg",
+          "view": "Resting, flippers up",
+          "credit": "Marcel_Pepin",
+          "license": "cc-by"
+        },
+        {
+          "observation": 399796176,
+          "photo": 733540418,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/733540418/medium.jpg",
+          "view": "Hauled out",
+          "credit": "Em Lim",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 71767381,
+          "photo": 616962195,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/616962195/medium.jpg",
+          "view": "An adult male",
+          "credit": "Liam Steele",
+          "license": "cc-by"
+        }
+      ]
+    },
+    {
+      "key": "steller",
+      "group": "pinnipeds",
+      "entity_id": "SSA:0000902",
+      "name": "Steller sea lion",
+      "scientific": "*Eumetopias jubatus*",
+      "encyclopedia": "eumetopias-jubatus",
+      "marks": "The largest sea lion: tawny to blond, with a thick neck on the males. Growls and roars rather than barks. Often hauled out with California sea lions on buoys and rocks.",
+      "photos": [
+        {
+          "observation": 150081901,
+          "photo": 258718651,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/258718651/medium.jpg",
+          "view": "In the water",
+          "credit": "Deborah Freeman",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 909965,
+          "photo": 1160127,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/1160127/medium.jpg",
+          "view": "Hauled out",
+          "credit": "L Pittman",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 131461869,
+          "photo": 223723516,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/223723516/medium.jpg",
+          "view": "On a buoy",
+          "credit": "Jeffrey Jackson",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 326532646,
+          "photo": 591403718,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/591403718/medium.jpg",
+          "view": "A male roaring",
+          "credit": "Amir Said",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "elephant-seal",
+      "group": "pinnipeds",
+      "entity_id": "SSA:0000917",
+      "name": "Northern elephant seal",
+      "scientific": "*Mirounga angustirostris*",
+      "encyclopedia": "mirounga-angustirostris",
+      "marks": "No ear flaps. Very large, grey to brown. Adult males have a trunk-like nose. Young ones haul out on beaches for weeks to moult, shedding skin in patches, and are often reported as sick.",
+      "photos": [
+        {
+          "observation": 343134964,
+          "photo": 624986412,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/624986412/medium.jpg",
+          "view": "In the water",
+          "credit": "Chris LeBoutillier",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 170906543,
+          "photo": 296497070,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/296497070/medium.jpg",
+          "view": "Hauled out",
+          "credit": "bluebrightly",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 343134964,
+          "photo": 624986428,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/624986428/medium.jpg",
+          "view": "Hauled out, from the front",
+          "credit": "Chris LeBoutillier",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 267358253,
+          "photo": 480456531,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/480456531/medium.jpg",
+          "view": "Head, close up",
+          "credit": "bluebrightly",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "fur-seal",
+      "group": "pinnipeds",
+      "entity_id": "SSA:0000933",
+      "name": "Northern fur seal",
+      "scientific": "*Callorhinus ursinus*",
+      "encyclopedia": "callorhinus-ursinus",
+      "marks": "Rare inside the Salish Sea. Ear flaps, a short pointed snout and very long front flippers. Rests on its side at the surface with its flippers held up in a loop.",
+      "photos": [
+        {
+          "observation": 186369622,
+          "photo": 325682067,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/325682067/medium.jpg",
+          "view": "Resting at the surface",
+          "credit": "Liam Hutcheson",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 230238581,
+          "photo": 408790988,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/408790988/medium.jpeg",
+          "view": "In the water",
+          "credit": "Steve Ansell",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 186369617,
+          "photo": 325682012,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/325682012/medium.jpg",
+          "view": "Flippers held up",
+          "credit": "Liam Hutcheson",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 55202542,
+          "photo": 87882698,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/87882698/medium.jpg",
+          "view": "Head, from the front",
+          "credit": "jroderick",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "sea-otter",
+      "group": "otters",
+      "entity_id": "SSA:0000918",
+      "name": "Sea otter",
+      "scientific": "*Enhydra lutris*",
+      "encyclopedia": "enhydra-lutris",
+      "marks": "Floats on its back and eats from its chest. Adults have a pale head. Seldom comes ashore. Uncommon here: most live off the outer coasts of Vancouver Island and the Olympic Peninsula.",
+      "photos": [
+        {
+          "observation": 320538426,
+          "photo": 579557967,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/579557967/medium.jpg",
+          "view": "On its back",
+          "credit": "Chris",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 61638129,
+          "photo": 98652008,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/98652008/medium.jpeg",
+          "view": "In the water",
+          "credit": "Brian Starzomski",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "river-otter",
+      "group": "otters",
+      "entity_id": "SSA:0000906",
+      "name": "River otter",
+      "scientific": "*Lontra canadensis*",
+      "encyclopedia": "lontra-canadensis",
+      "marks": "Swims belly down with only its head showing, and a long tapering tail. Often on docks, logs and beaches. Most otters seen around Puget Sound are river otters, though they’re often called sea otters.",
+      "photos": [
+        {
+          "observation": 70066602,
+          "photo": 113834891,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/113834891/medium.jpg",
+          "view": "In the water",
+          "credit": "Paul Steeves",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 381140916,
+          "photo": 697361379,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/697361379/medium.jpg",
+          "view": "On land",
+          "credit": "kelpadelpian",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "salmon",
+      "group": "fish",
+      "entity_id": null,
+      "name": "Salmon",
+      "scientific": "Chinook, coho and chum: *Oncorhynchus tshawytscha*, *O. kisutch* and *O. keta*",
+      "encyclopedia": "custom-lists/438",
+      "marks": "In a 2026 study of the fat in Southern Residents’ blubber, Chinook made up about 28% of their diet, coho 22% and chum 9%. Salmon are silver at sea, and turn the colours of the spawning fish shown here when they return to their rivers.",
+      "photos": [
+        {
+          "observation": 328877507,
+          "photo": 596042142,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/596042142/medium.jpg",
+          "view": "Chinook, a silver adult",
+          "credit": "mateoking",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 236390154,
+          "photo": 420545349,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/420545349/medium.jpeg",
+          "view": "Chinook returning to spawn",
+          "credit": "Orrin Spiess",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 250300222,
+          "photo": 447621235,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/447621235/medium.jpeg",
+          "view": "Coho returning to spawn",
+          "credit": "KDyke",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 346550132,
+          "photo": 631728691,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/631728691/medium.jpg",
+          "view": "Chum returning to spawn",
+          "credit": "Luke Gordon",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "bottom-fish",
+      "group": "fish",
+      "entity_id": null,
+      "name": "Bottom fish",
+      "scientific": "Halibut, sole, lingcod and others",
+      "encyclopedia": "custom-lists/377",
+      "marks": "The same study found that fish of the bottom, such as halibut, sole and lingcod, made up about 40% of the Southern Residents’ diet, far more than watching them hunt had suggested.",
+      "photos": [
+        {
+          "observation": 279339592,
+          "photo": 501607604,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/501607604/medium.jpg",
+          "view": "Pacific halibut",
+          "credit": "stephbrulot",
+          "license": "cc0"
+        },
+        {
+          "observation": 176864264,
+          "photo": 307535781,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/307535781/medium.jpg",
+          "view": "Rock sole",
+          "credit": "IHUNTA",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 342344282,
+          "photo": 623406394,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/623406394/medium.jpg",
+          "view": "Lingcod",
+          "credit": "Neil McDaniel",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 225989440,
+          "photo": 400725881,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/400725881/medium.jpg",
+          "view": "Lingcod, face on",
+          "credit": "Justin Chan",
+          "license": "cc-by-nc"
+        }
+      ]
+    },
+    {
+      "key": "pacific-herring",
+      "group": "fish",
+      "entity_id": null,
+      "name": "Pacific herring",
+      "scientific": "*Clupea pallasii*",
+      "encyclopedia": "clupea-pallasii",
+      "marks": "A small silver fish that travels in large schools and spawns near shore on eelgrass and seaweed in late winter and spring. Food for Chinook salmon, seals, sea lions, porpoises and seabirds.",
+      "photos": [
+        {
+          "observation": 300484745,
+          "photo": 541417125,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/541417125/medium.jpg",
+          "view": "In the hand",
+          "credit": "monkey3productions",
+          "license": "cc-by-nc"
+        },
+        {
+          "observation": 122591430,
+          "photo": 207577734,
+          "image": "https://inaturalist-open-data.s3.amazonaws.com/photos/207577734/medium.jpg",
+          "view": "A school",
+          "credit": "Karolle Wall",
+          "license": "cc-by-nc"
+        }
+      ]
+    }
+  ],
+  "group_photos": {
+    "cetaceans": [
+      {
+        "entry": "resident",
+        "photo": 357014364,
+        "label": "Resident killer whales"
+      },
+      {
+        "entry": "biggs",
+        "photo": 621867412,
+        "label": "Bigg’s killer whale"
+      },
+      {
+        "entry": "humpback",
+        "photo": 744598711,
+        "label": "Humpback whale"
+      },
+      {
+        "entry": "harbour-porpoise",
+        "photo": 459123390,
+        "label": "Harbour porpoise"
+      }
+    ],
+    "pinnipeds": [
+      {
+        "entry": "harbour-seal",
+        "photo": 628462029,
+        "label": "Harbour seal"
+      },
+      {
+        "entry": "ca-sea-lion",
+        "photo": 454257136,
+        "label": "California sea lions"
+      },
+      {
+        "entry": "steller",
+        "photo": 1160127,
+        "label": "Steller sea lion"
+      },
+      {
+        "entry": "elephant-seal",
+        "photo": 296497070,
+        "label": "Northern elephant seal"
+      }
+    ]
+  },
+  "encyclopedia": {
+    "SSA:0000916": "balaenoptera-physalus",
+    "SSA:0000919": "balaenoptera-musculus",
+    "SSA:0000930": "stenella-coeruleoalba",
+    "SSA:0000953": "delphinapterus-leucas",
+    "SSA:0000928": "delphinus-delphis",
+    "SSA:0000929": "lissodelphis-borealis",
+    "SSA:0000924": "berardius-bairdii",
+    "SSA:0000926": "grampus-griseus",
+    "SSA:0000927": "tursiops-truncatus",
+    "SSA:0000925": "ziphius-cavirostris",
+    "SSA:0000920": "balaenoptera-borealis",
+    "SSA:0000931": "globicephala-macrorhynchus"
+  }
+}
