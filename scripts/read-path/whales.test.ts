@@ -77,6 +77,8 @@ const OCCURRENCES: [string, string, string, boolean][] = [
     ['orca-absent', '2026-06-02T18:00:00+00:00', 'SSA:0000900', true],
     ['orca-rejected', '2026-06-03T18:00:00+00:00', 'SSA:0000900', true],
     ['orca-1', '2026-06-04T18:00:00+00:00', 'SSA:0000900', true],
+    // Named only as a cetacean, but its text names T065A: the Bigg's page counts it.
+    ['cetacean-t065a', '2026-03-01T18:00:00+00:00', 'SSA:0000934', true],
     ['baleen-1', '2026-05-01T18:00:00+00:00', 'SSA:0000935', true],
     ['cetacean-1', '2026-04-01T18:00:00+00:00', 'SSA:0000934', true],
     ['seal-1', '2026-09-20T18:00:00+00:00', 'SSA:0000904', true],
@@ -117,7 +119,7 @@ beforeAll(async () => {
         await conn.run(`INSERT INTO store.snapshot.social_groups VALUES (${q(JSON.stringify(g))})`);
     // The Bigg's page's rows: what derive/profile-links.sql writes for a group under it.
     await conn.run('CREATE TABLE store.build.ecotype_occurrences (doc VARCHAR)');
-    for (const [occurrence_id, is_present, status] of [['orca-t065a', true, 'candidate'],
+    for (const [occurrence_id, is_present, status] of [['orca-t065a', true, 'candidate'], ['cetacean-t065a', true, 'candidate'],
         ['orca-absent', false, 'confirmed'], ['orca-rejected', true, 'rejected']] as const)
         await conn.run(`INSERT INTO store.build.ecotype_occurrences VALUES (${q(JSON.stringify({ecotype_id: 10000002,
             occurrence_id, is_present, status, certainty: null, observed_at: '2026-06-01T18:00:00+00:00', location: null}))})`);
@@ -147,11 +149,20 @@ describe('the whales page', () => {
     test('killer whale is its ecotypes and the reports that name neither, which follow them (decision 134)', () => {
         const {species} = assembleWhales(inputs);
         expect(species.map(s => [s.kind, s.common_name, s.scientific_name, s.reports.map(r => r.occurrence_id)])).toEqual([
-            ['ecotype', "Bigg's killer whale", 'Orcinus orca rectipinnus', ['biggs-1', 'orca-t065a']],
+            ['ecotype', "Bigg's killer whale", 'Orcinus orca rectipinnus', ['biggs-1', 'orca-t065a', 'cetacean-t065a']],
             ['species', 'Humpback whale', 'Megaptera novaeangliae', ['hump-1', 'hump-2']],
             ['ecotype', 'Resident killer whale', 'Orcinus orca ater', ['srkw-1']],
             ['unstated', 'Killer whale, kind not stated', 'Orcinus orca', ['orca-1', 'orca-rejected', 'orca-absent']],
         ]);
+    });
+
+    test('a species whose reports name none of its ecotypes is placed by its count', () => {
+        const only = {...inputs, reports: inputs.reports.filter(r => r.occurrence_id !== 'biggs-1' && r.occurrence_id !== 'srkw-1'),
+            ecotype_links: []};
+        expect(assembleWhales(only).species.map(s => [s.common_name, s.reports.length])).toEqual([
+            ['Killer whale, kind not stated', 4], ['Humpback whale', 2]]);
+        const one = {...only, reports: only.reports.filter(r => !r.occurrence_id.startsWith('orca-') || r.occurrence_id === 'orca-1')};
+        expect(assembleWhales(one).species.map(s => s.common_name)).toEqual(['Humpback whale', 'Killer whale, kind not stated']);
     });
 
     // An ecotype's page and a community's are peers (decision 070); the Resident ecotype has none.

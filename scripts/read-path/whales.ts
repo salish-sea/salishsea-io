@@ -172,17 +172,6 @@ const byCount = (a: WhaleEntry, b: WhaleEntry) =>
  * right after the later of them, its reports that name none of them (decision 134).
  */
 export function assembleWhales({species, reports, ecotypes, ecotype_links, populations}: Inputs): WhalesData {
-    const bySpecies = new Map<string, MapDot[]>();
-    const named = new Map<string, Set<string>>();  // occurrence -> the ecotypes its taxon names
-    let unidentified = 0;
-    for (const r of reports) {
-        if (!r.species) { unidentified++; continue; }
-        let dots = bySpecies.get(r.taxon_entity_id);
-        if (!dots) bySpecies.set(r.taxon_entity_id, dots = []);
-        dots.push({occurrence_id: r.occurrence_id, observed_at: r.observed_at,
-            location: r.lon === null || r.lat === null ? null : {lon: r.lon, lat: r.lat}});
-        if (r.ecotype_entity_id) named.set(r.occurrence_id, new Set([r.ecotype_entity_id]));
-    }
     // What each population page counts, by the ecotype its group is or lies under.
     const linked = new Map<string, Set<string>>();  // ecotype -> occurrences
     const byGroup = new Map<number, typeof ecotype_links>();
@@ -196,6 +185,21 @@ export function assembleWhales({species, reports, ecotypes, ecotype_links, popul
         let set = linked.get(ecotype);
         if (!set) linked.set(ecotype, set = new Set());
         for (const link of dedupeOccurrenceLinks(rows)) set.add(link.occurrence_id);
+    }
+    const bySpecies = new Map<string, MapDot[]>();
+    const named = new Map<string, Set<string>>();  // occurrence -> the ecotypes its taxon names
+    let unidentified = 0;
+    for (const r of reports) {
+        // A report named only above species ("Cetacea") that its population page counts is
+        // that ecotype's, and so its species'; any other is counted apart.
+        const species = r.species ? r.taxon_entity_id
+            : ecotypes.find(e => linked.get(e.entity_id)?.has(r.occurrence_id))?.species_entity_id;
+        if (!species) { unidentified++; continue; }
+        let dots = bySpecies.get(species);
+        if (!dots) bySpecies.set(species, dots = []);
+        dots.push({occurrence_id: r.occurrence_id, observed_at: r.observed_at,
+            location: r.lon === null || r.lat === null ? null : {lon: r.lon, lat: r.lat}});
+        if (r.ecotype_entity_id) named.set(r.occurrence_id, new Set([r.ecotype_entity_id]));
     }
     const populationLinks = (keep: (p: Inputs['populations'][number]) => boolean) =>
         populations.filter(keep).map(p => ({
@@ -234,8 +238,10 @@ export function assembleWhales({species, reports, ecotypes, ecotype_links, popul
     // Most-reported first; a species' reports that name none of its ecotypes follow the later of them.
     const sorted = entries.filter(e => e.kind !== 'unstated').sort(byCount);
     for (const u of entries.filter(e => e.kind === 'unstated')) {
-        const last = sorted.findLastIndex(e => e.kind === 'ecotype' && ecotypes.some(x => x.entity_id === e.entity_id && x.species_entity_id === u.entity_id));
-        sorted.splice(last + 1, 0, u);
+        const last = sorted.findLastIndex(e => e.kind === 'ecotype' && e.species_entity_id === u.species_entity_id);
+        // With no ecotype entry to follow, it goes where its count puts it.
+        const at = last >= 0 ? last + 1 : sorted.findIndex(e => byCount(u, e) < 0);
+        sorted.splice(at >= 0 ? at : sorted.length, 0, u);
     }
     return {species: sorted, unidentified};
 }
