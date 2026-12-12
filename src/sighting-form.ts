@@ -21,6 +21,7 @@ import { fetchAnimalNames } from "./read-path.ts";
 import { saveSighting } from "./write-api.ts";
 import { reportError } from "./report-error.ts";
 import { reportGeolocationError } from "./geolocation-message.ts";
+import { watchLocation } from "./watch-location.ts";
 import {
   accuracyValidator, ENTITY_OPTIONS, latLonInBoundsValidator, newSighting, OFFERED_ENTITIES, parseAccuracy, parseLonLat,
   rememberEntityChoice, rememberPhotoLicense, sightingPayload, type SightingFormData,
@@ -110,6 +111,17 @@ export default class SightingForm extends LitElement {
 
   /** This sighting's observer and subject on the map. */
   #draft: SightingDraft | undefined
+
+  /**
+   * Stops the search "My location" started, while it is still looking. The
+   * rule for how long to look is the map's locate button's (`watch-location.ts`):
+   * a single 5 s request gave up on a desktop whose browser was merely slow
+   * (SALISHSEA-IO-53, bd salish-7tgi).
+   */
+  #stopLocating: (() => void) | undefined
+
+  @state()
+  private locating = false
 
   /**
    * True while the accuracy field holds our suggestion rather than the author's value:
@@ -202,6 +214,13 @@ export default class SightingForm extends LitElement {
       resize: vertical;
       min-height: 3rem;
       grid-column: 1 / -1;
+    }
+    /* Looking for a position: the map's locate button's pulse (obs-map.ts), held
+       still for anyone who has asked for less motion. */
+    button.locating svg { animation: locate-pulse 1.2s ease-in-out infinite alternate; color: var(--color-primary); }
+    @keyframes locate-pulse { from { opacity: 1; } to { opacity: 0.3; } }
+    @media (prefers-reduced-motion: reduce) {
+      button.locating svg { animation: none; opacity: 0.5; }
     }
     .inline-icon {
       height: 1rem;
@@ -457,7 +476,7 @@ export default class SightingForm extends LitElement {
                   this.onObserverInputChange(value);
                 }}>
                 <button @click=${this.placeObserver} title="Locate on map" type="button"><svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">${clickTargetIcon}</svg></button>
-                <button @click=${this.locateMe} ?disabled=${!('geolocation' in navigator)} title="My location" type="button"><svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">${locateMeIcon}</svg></button>
+                <button @click=${this.locateMe} ?disabled=${!('geolocation' in navigator)} class=${this.locating ? 'locating' : ''} title=${this.locating ? 'Finding your location…' : 'My location'} aria-label=${this.locating ? 'Finding your location…' : 'My location'} aria-busy=${this.locating ? 'true' : 'false'} type="button"><svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">${locateMeIcon}</svg></button>
               </div>
               ${field.state.meta.errors.map(err => html`<div class="field-error">${err}</div>`)}
             </div>
@@ -593,19 +612,32 @@ export default class SightingForm extends LitElement {
   }
 
   private locateMe() {
-    const geo = navigator.geolocation;
-    geo.getCurrentPosition(({coords: {latitude, longitude}}) => {
-      this.#draft?.set('observer', [longitude, latitude]);
-    }, error => {
+    // On and off, as the map's button is: a tap while looking stops looking.
+    if (this.#stopLocating) {
+      this.#stopLocating();
+      this.#stopLocating = undefined;
+      this.locating = false;
+      return;
+    }
+    this.locating = true;
+    const stop = watchLocation({
+      // One position is all the marker needs.
+      onPosition: ({latitude, longitude}) => {
+        stop();
+        this.#stopLocating = undefined;
+        this.locating = false;
+        this.#draft?.set('observer', [longitude, latitude]);
+      },
       // The button offers to place the observer marker for you; when it can't,
       // the marker simply stays put, which is indistinguishable from a slow
       // fix. Say which of the two it is, and why.
-      reportGeolocationError(this, error, {action: 'place your marker', control: 'report-form'});
-    }, {
-      maximumAge: 1000 * 10,
-      timeout: 1000 * 5,
-      enableHighAccuracy: false,
+      onGiveUp: (error, {waitedMs}) => {
+        this.#stopLocating = undefined;
+        this.locating = false;
+        reportGeolocationError(this, error, {action: 'place your marker', control: 'report-form', waitedMs});
+      },
     });
+    this.#stopLocating = stop;
   }
 
   private onDragOver(e: DragEvent) {
@@ -831,6 +863,9 @@ export default class SightingForm extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#stopLocating?.();
+    this.#stopLocating = undefined;
+    this.locating = false;
     this.#draft?.remove();
     this.#draft = undefined;
   }
