@@ -162,6 +162,12 @@ export type BranchingOptions = {
    * its own. Off unless asked for: its cases haven't been read.
    */
   namesSeparation?: boolean;
+  /**
+   * The build's clock, in epoch milliseconds. A meet waits until a branch has been quiet for an hour by
+   * this clock, or by a later report of the day, so a meet once written is not withdrawn when the branch
+   * goes on. Absent, a past day replayed whole: every branch's end has been quiet long enough.
+   */
+  now?: number;
 };
 
 /** Where a report sits among a day's branching tracks. */
@@ -216,8 +222,9 @@ type Meet = {x: Occurrence, m: Occurrence, score: number, joinsTracks: boolean, 
  *
  * Then, over the day so far:
  * - a fork whose two sides came to name different ecotypes is undone;
- * - where a branch of two or more reports is quiet for an hour after a sighting (or ends there),
- *   the first sighting of another branch within that hour and the fork's limits may meet it, and
+ * - where a branch of two or more reports is quiet for an hour after a sighting (or ends there, and
+ *   an hour has passed by `now` or a later report), the first sighting of another branch within that
+ *   hour and the fork's limits may meet it, and
  *   so follows it too. A sighting meets at most one such branch, the one with the lowest score. A
  *   meet may join two tracks, unless they name different ecotypes, nor, with `animals`, where the
  *   sighting and the quiet branch each name registered animals and share none;
@@ -361,8 +368,13 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
   };
 
   // Meets: each quiet branch's end is offered the first sighting of another branch in reach;
-  // each sighting so offered meets the branch with the lowest score.
+  // each sighting so offered meets the branch with the lowest score. A branch's end is quiet only once
+  // an hour has passed, by the build's clock or a later report. Sightings are met oldest first, and none
+  // is met while a branch end not yet quiet would offer it one, nor any after it: so a meet, once
+  // written, is not withdrawn for a lower score found later.
+  const clock = Math.max(options.now ?? Infinity, sorted.at(-1)?.observed_at_ms ?? -Infinity);
   const offers = new Map<Occurrence, {x: Occurrence, score: number, resumes: boolean}[]>();
+  const pending = new Set<Occurrence>();
   for (const branch of branches) {
     if (!branch.speed) continue;
     const speed = branch.speed;
@@ -373,12 +385,15 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
       const m = sorted.find(r => r.observed_at_ms > x.observed_at_ms && r.observed_at_ms - x.observed_at_ms <= BRANCH_WINDOW_MS &&
         sameSpecies(branch.reports[0]!, r) && branchOf.get(r.id) !== branch && r.vitality !== 'dead' && branchable(r) &&
         hop(x, r, speed, BRANCH_REACH_M) !== Infinity);
-      if (!m || ecotypesClash(branch.reports, branchOf.get(m.id)!.reports)) continue;
-      if (disjoint(named([m]), named(branch.reports))) continue;
-      offers.set(m, [...offers.get(m) ?? [], {x, score: hop(x, m, speed, BRANCH_REACH_M), resumes: !!next}]);
+      // Names as the branch stood at x, so that a report after it does not withdraw the meet.
+      if (!m || disjoint(named([m]), named(branch.reports.slice(0, i + 1)))) continue;
+      if (!next && clock - x.observed_at_ms <= BRANCH_WINDOW_MS) pending.add(m);
+      else offers.set(m, [...offers.get(m) ?? [], {x, score: hop(x, m, speed, BRANCH_REACH_M), resumes: !!next}]);
     }
   }
+  const firstPending = [...pending].reduce<Occurrence | null>((p, m) => !p || oldestFirst(m, p) < 0 ? m : p, null);
   for (const [m, list] of [...offers].sort(([a], [b]) => oldestFirst(a, b))) {
+    if (firstPending && oldestFirst(m, firstPending) >= 0) break;
     const group = groups();
     for (const {x, score, resumes} of list.toSorted((a, b) => a.score - b.score || oldestFirst(a.x, b.x))) {
       if (barred(m, x)) continue;

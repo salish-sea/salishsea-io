@@ -6,7 +6,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
-import { branchingTracks, segmentIds, type DistanceM } from './segments.ts';
+import { branchingTracks, ecotypesOf, segmentIds, type DistanceM } from './segments.ts';
 import { seaDistanceFor } from './sea-distance.ts';
 import { areaRadiusM } from './segments.ts';
 import { relaysHydrophone } from './relayed.ts';
@@ -333,8 +333,8 @@ describe('the ecotype ban along a branch and those it descends from', () => {
 describe('against today\'s rule, on random days', () => {
   // A small seeded generator, so a failure can be replayed.
   const random = (seed: number) => () => { seed = (seed * 1103515245 + 12345) % 2 ** 31; return seed / 2 ** 31; };
-  const day = (next: () => number, taxon: typeof ORCA, n: number) => Array.from({length: n}, (_, i) =>
-    report(`r${i}`, Math.floor(next() * 600), next() * 40, next() * 40, {taxon, identifiers: next() < 0.15 ? [next() < 0.5 ? 'J pod' : "Bigg's"] : []}));
+  const day = (next: () => number, taxon: typeof ORCA, n: number, km = 40, minutes = 600) => Array.from({length: n}, (_, i) =>
+    report(`r${i}`, Math.floor(next() * minutes), next() * km, next() * km, {taxon, identifiers: next() < 0.15 ? [next() < 0.5 ? 'J pod' : "Bigg's"] : []}));
 
   test('a day of baleen whales is grouped as today', () => {
     const next = random(1);
@@ -361,5 +361,45 @@ describe('against today\'s rule, on random days', () => {
       }
       for (const [segment, first] of oldest) expect(segment, `day ${i}`).toBe(first.id);
     }
+  });
+
+  test('built report by report, as the build sees a day, nothing once written is withdrawn but by a separation or an undone link', () => {
+    // Denser days than above, so that forks and meets are common. Each moment's answer is worked out
+    // from the reports so far, with the build's clock at the latest of them. Besides a separation or an
+    // undone fork, a meet is withdrawn where a later report gives its two sides different ecotypes.
+    const next = random(3);
+    let meetsSeen = 0;
+    const ecotypesOfGroup = (reports: Occurrence[], answer: ReturnType<typeof run>, id: string) =>
+      new Set(reports.filter(r => answer.reports.get(r.id)?.segment === answer.reports.get(id)!.segment).flatMap(r => [...ecotypesOf(r)]));
+    const undoneMeet = (reports: Occurrence[], before: ReturnType<typeof run>, answer: ReturnType<typeof run>) =>
+      before.meets.some(m => !answer.meets.some(n => n.report === m.report && n.meets === m.meets) && (() => {
+        const [x, y] = [ecotypesOfGroup(reports, answer, m.meets), ecotypesOfGroup(reports, answer, m.report)];
+        return x.size > 0 && y.size > 0 && ![...x].some(e => y.has(e));
+      })());
+    for (let i = 0; i < 150; i++) {
+      const reports = day(next, ORCA, 5 + Math.floor(next() * 30), 15, 300).toSorted((x, y) => x.observed_at_ms - y.observed_at_ms || (x.id < y.id ? -1 : 1));
+      let before: ReturnType<typeof run> | null = null;
+      for (let k = 1; k <= reports.length; k++) {
+        const now = reports[k - 1]!.observed_at_ms;
+        if (k < reports.length && reports[k]!.observed_at_ms === now) continue;
+        const answer = run(reports.slice(0, k), {now});
+        meetsSeen += answer.meets.length;
+        if (before && JSON.stringify([before.separations, before.unlinked]) === JSON.stringify([answer.separations, answer.unlinked]) &&
+          !undoneMeet(reports.slice(0, k), before, answer)) {
+          const at = `day ${i}, at ${reports[k - 1]!.id}`;
+          // Whether the quiet branch went on after (`resumes`) may change; the meet may not.
+          const written = (x: ReturnType<typeof run>) => x.meets.map(({report, meets, joinsTracks}) => ({report, meets, joinsTracks}));
+          expect(written(answer), at).toEqual(expect.arrayContaining(written(before)));
+          for (const [id, {segment, follows}] of before.reports) {
+            // Groups only merge: whatever shared a group still does, and what each report follows stays.
+            const mates = [...before.reports].filter(([, p]) => p.segment === segment).map(([other]) => answer.reports.get(other)!.segment);
+            expect(new Set(mates).size, at).toBe(1);
+            if (follows) expect(answer.reports.get(id)!.follows, at).toBe(follows);
+          }
+        }
+        before = answer;
+      }
+    }
+    expect(meetsSeen).toBeGreaterThan(100);
   });
 });
