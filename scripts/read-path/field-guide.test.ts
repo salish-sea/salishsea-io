@@ -256,7 +256,7 @@ describe('the pages', () => {
         expect(doc).toMatch(/<a class="animals-link" href="\/animals" aria-current="true" aria-label="Animals" title="Animals">.*?<span class="nav-label">Animals<\/span><\/a>/s);
         expect(doc).not.toContain('<script');
         expect(doc).toContain('<p class="vitals">2 species, and two kinds of killer whale, reported in the Salish Sea</p>');
-        expect(doc).toMatch(/<h2>Sizes<\/h2>.*<svg class="lengths".*Southern Resident killer whale.*<h2>Killer whales<\/h2>.*<h3>Resident killer whale<\/h3>.*<h3>Bigg’s killer whale<\/h3>.*<h3>Killer whale, kind not stated<\/h3>.*<h2>Other whales, dolphins and porpoises<\/h2>.*<h3>Humpback whale<\/h3>/s);
+        expect(doc).toMatch(/<h2>Sizes<\/h2>.*<svg class="lengths wide".*Southern Resident killer whale.*<svg class="lengths narrow".*Southern Resident killer whale.*<h2>Killer whales<\/h2>.*<h3>Resident killer whale<\/h3>.*<h3>Bigg’s killer whale<\/h3>.*<h3>Killer whale, kind not stated<\/h3>.*<h2>Other whales, dolphins and porpoises<\/h2>.*<h3>Humpback whale<\/h3>/s);
         expect(doc).toContain('Females 6–6.4 m; males 6.9–7.2 m, as measured in Southern Resident killer whales');
         expect(doc).toContain('<a href="/populations/0000010/Southern-Resident">Southern Residents</a>');
         expect(doc).toContain('aria-label="Map of where killer whales of a kind not stated have been reported"');

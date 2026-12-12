@@ -57,6 +57,25 @@ export const lengthChartStyles = css`
     max-width: 45rem;
     width: 100%;
   }
+  /* Drawn at about its own size, so its text stays at the scale's sizes (rule 5): the wide
+     chart where the column holds its 720 units, the narrow one, its names above its bars,
+     on a phone. */
+  svg.lengths.narrow {
+    display: none;
+    max-width: 22.5rem;
+  }
+  /* A name lies across the grid's lines when stacked above its bars, so it is edged in the
+     page's colour, which hides the lines behind it. */
+  svg.lengths.narrow text {
+    paint-order: stroke;
+    stroke: var(--color-surface);
+    stroke-linejoin: round;
+    stroke-width: 4px;
+  }
+  @media (max-width: 47.5rem) {
+    svg.lengths.wide { display: none; }
+    svg.lengths.narrow { display: block; }
+  }
   svg.lengths text {
     fill: currentColor;
     font-size: var(--fs-body2);
@@ -93,10 +112,24 @@ export const lengthChartStyles = css`
   .lengths-key .swatch.up-to { background: #94a3b8; }
 `;
 
-const WIDTH = 720, LABEL = 230, SEX = 52, ROW = 17, GAP = 9;
+const ROW = 17, GAP = 9, SEX = 52;
+/** Wide: names in a column of their own left of the bars. Narrow: each name on a line above its bars. */
+const LAYOUTS = {
+  wide: { width: 720, label: 230 },
+  narrow: { width: 360, label: 0 },
+} as const;
 
-/** The chart of these entities' rows, in the order of their longest figure. */
+/**
+ * The chart of these entities' rows, in the order of their longest figure, drawn twice,
+ * wide and narrow; the styles show the one that fits.
+ */
 export function renderLengthChart(rows: readonly LengthRow[], entityIds: readonly string[]) {
+  return html`${drawLengthChart(rows, entityIds, 'wide')}${drawLengthChart(rows, entityIds, 'narrow')}`;
+}
+
+function drawLengthChart(rows: readonly LengthRow[], entityIds: readonly string[], layout: keyof typeof LAYOUTS) {
+  const { width: WIDTH, label: LABEL } = LAYOUTS[layout];
+  const stacked = layout === 'narrow';
   const longest = (r: LengthRow) => r.max_m ?? r.typical_m ?? 0;
   const byEntity = new Map<string, LengthRow[]>();
   for (const id of new Set(entityIds)) {
@@ -118,14 +151,22 @@ export function renderLengthChart(rows: readonly LengthRow[], entityIds: readonl
 
   const parts = [];
   let y = 4;
-  parts.push(svg`<text x=${LABEL - 8} y=${y + 12} text-anchor="end">A person</text>${bar(y, PERSON_M, null, 'person')}
+  // A name: in its column, level with its first row; or, stacked, on a line of its own.
+  const name = (label: string) => {
+    if (!stacked) return svg`<text x=${LABEL - 8} y=${y + 12} text-anchor="end">${label}</text>`;
+    const text = svg`<text x="0" y=${y + 12}>${label}</text>`;
+    y += ROW;
+    return text;
+  };
+  parts.push(svg`${name('A person')}${bar(y, PERSON_M, null, 'person')}
     <text x=${(x0 + PERSON_M * scale + 6).toFixed(1)} y=${y + 12} class="figure">${fmt(PERSON_M)} m</text>`);
   y += ROW + GAP;
   for (const group of groups) {
     group.forEach((r, i) => {
       const end = Math.max(...[r.typical_m, r.max_m].filter((v): v is number => v !== null));
+      const label = i === 0 ? name(r.label) : '';
       parts.push(svg`
-        ${i === 0 ? svg`<text x=${LABEL - 8} y=${y + 12} text-anchor="end">${r.label}</text>` : ''}
+        ${label}
         ${r.sex !== 'both' ? svg`<text x=${x0 - 6} y=${y + 12} text-anchor="end" class="sex">${r.sex}</text>` : ''}
         ${bar(y, r.typical_m, r.max_m, 'typical')}
         <text x=${(x0 + end * scale + 6).toFixed(1)} y=${y + 12} class="figure">${lengthLabel(r)}</text>`);
@@ -133,10 +174,11 @@ export function renderLengthChart(rows: readonly LengthRow[], entityIds: readonl
     });
     y += GAP;
   }
-  const step = top > 6 ? 2 : 0.5;
+  // The finest step whose labels, "10" or "2.5", have room between them.
+  const step = [0.5, 1, 2, 5, 10].find(s => s * scale >= 26) ?? 10;
   const ticks: number[] = [];
   for (let m = 0; m <= top + 1e-9; m += step) ticks.push(m);
-  return html`<svg class="lengths" viewBox="0 0 ${WIDTH} ${y + 20}" role="img" aria-label="Adult lengths on one scale, with a person for comparison">
+  return html`<svg class=${`lengths ${layout}`} viewBox="0 0 ${WIDTH} ${y + 20}" width=${WIDTH} role="img" aria-label="Adult lengths on one scale, with a person for comparison">
     ${ticks.map(m => svg`<line x1=${(x0 + m * scale).toFixed(1)} x2=${(x0 + m * scale).toFixed(1)} y1="0" y2=${y} class="grid"></line>
       <text x=${(x0 + m * scale).toFixed(1)} y=${y + 14} text-anchor="middle" class="figure">${fmt(m)}${m + step > top ? ' m' : ''}</text>`)}
     ${parts}
