@@ -1,6 +1,6 @@
 # 113 — A leg that crosses land is drawn along the water
 
-**Status:** accepted · **Decided:** 2026-11-05, by Peter · **Work:** bd `salish-20u7.4` (epic `salish-20u7`, distance by sea) · **Amends:** [111](111-the-build-decides-a-days-travel-segments-and-the-day-file-carries-them.md) (the day file's rows may carry `leg`) and [056](056-the-logged-out-read-path-is-built-as-static-files.md) (the day file's paragraph) · **Relates:** [063](063-segments-join-by-space-and-time-and-never-across-ecotypes.md), [`docs/research/distance-by-sea-for-tracks.md`](../research/distance-by-sea-for-tracks.md)
+**Status:** accepted · **Amended by:** [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md) (a leg runs from the nearest sighting back along `follows`, skipping bouts and relayed reports, and a meeting gets a second leg; not yet built) · **Decided:** 2026-11-05, by Peter · **Work:** bd `salish-20u7.4` (epic `salish-20u7`, distance by sea) · **Amends:** [111](111-the-build-decides-a-days-travel-segments-and-the-day-file-carries-them.md) (the day file's rows may carry `leg`) and [056](056-the-logged-out-read-path-is-built-as-static-files.md) (the day file's paragraph) · **Relates:** [063](063-segments-join-by-space-and-time-and-never-across-ecotypes.md), [`docs/research/distance-by-sea-for-tracks.md`](../research/distance-by-sea-for-tracks.md)
 
 ## Context
 
@@ -10,7 +10,7 @@ The route is already known to the build: [`seaDistance`](../../src/sea-distance.
 
 ## Decision
 
-**The build writes the route on the later report of each such leg, as `leg`.** For each segment's consecutive pair of reports, in the time order the join uses, [`withSegments`](../../scripts/read-path/occurrence-days.ts) asks `seaDistance` again (about a millisecond a pair). When the answer is a route around land and within the join's 20 km, the later report gets `leg`: `[[lon, lat], …]` from the earlier report to this one, rounded to 5 decimals (about a metre), with both ends included. The field comes after `segment`, the last key.
+**The build writes the route on the later report of each such leg, as `leg`.** *Amended by [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md), not yet built: for each sighting and the nearest sighting back along `follows` (and, at a meeting, along `meets`, written as `meet_leg`), skipping bouts and relayed reports, as 126 already skips bouts; on a forked track the report before in time may be on another branch.* ~~For each segment's consecutive pair of reports, in the time order the join uses,~~ [`withSegments`](../../scripts/read-path/occurrence-days.ts) asks `seaDistance` again (about a millisecond a pair). When the answer is a route around land and within the join's 20 km, the later report gets `leg`: `[[lon, lat], …]` from the earlier report to this one, rounded to 5 decimals (about a metre), with both ends included. The field comes after `segment`, the last key.
 
 **Nothing is written otherwise.** A leg whose straight line stays in water, the first report of a segment, a pair with no route, a point outside the mask or too far from water, and a build run without `--water-mask` all write no `leg`.
 

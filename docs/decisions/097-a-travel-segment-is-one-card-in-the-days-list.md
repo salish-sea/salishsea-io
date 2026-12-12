@@ -1,6 +1,6 @@
 # 097 — A travel segment of three reports or more is one card in the day's list
 
-**Status:** accepted · **Decided:** 2026-10-28, by Peter · **Work:** bd `salish-fwyt.5` (epic `salish-fwyt`) · **Builds on:** [063](063-segments-join-by-space-and-time-and-never-across-ecotypes.md) (travel segments), [096](096-a-subjects-view-is-a-list-of-its-events.md) (a zoomed-out view summarizes)
+**Status:** accepted · **Amended by:** [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md) (one card per group; a forked track is one group until its branches stay apart; not yet built) · **Decided:** 2026-10-28, by Peter · **Work:** bd `salish-fwyt.5` (epic `salish-fwyt`) · **Builds on:** [063](063-segments-join-by-space-and-time-and-never-across-ecotypes.md) (travel segments), [096](096-a-subjects-view-is-a-list-of-its-events.md) (a zoomed-out view summarizes)
 
 ## Context
 
@@ -10,7 +10,7 @@ Two rounds of mockups from real days settled the card (https://desktop-wsl.tail5
 
 ## Decision
 
-**A segment of three reports or more is one card**, the map's own segments, so a card and a track always agree. Two reports stay two cards (Peter).
+**A segment of three reports or more is one card**, the map's own segments, ~~so a card and a track always agree~~. Two reports stay two cards (Peter). *Amended by [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md), not yet built: a card is a group's, and a track that forks stays one group, so one card, until its branches become separate groups; then each group of three reports or more is a card, and a card and a group always agree. Why: a division or separation on one track would otherwise put two groups of animals on one card.*
 
 **The card says:** the newest report's species and the largest count; the span of time; the animals the reports name, each with how many of the reports name it ("J pod, 1 of 21"); how far they moved ("17 km along their path over 2 h 43 min, about 6 km/h, ending 3.5 km from the first report; heading north at the last"); the latest report's words; the segment's photos; and its sources ("21 reports · via Orca Network ×19 · Orcasound · SalishSea.io").
 
