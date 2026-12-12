@@ -48,6 +48,7 @@ No fork or meet starts or ends at a bout or a relayed report. Read back from any
 - On 7 December K and L pods share a card and a label from 13:01 until 14:40.
 - A separation or a meet that joins two tracks changes reports' `segment` late, so a card can change after it was first shown.
 - The build, the browser, the preview-card renderer and the encounter timelines all change together. The order and the checks are in bd `salish-2rki.11`: first the build writes `follows` under today's rule with no visible change; ~~a week later, the new rule~~ then the new rule, as soon as Peter approves its mockups of real days (*amended 2026-12-12, by Peter:* waiting a week gains nothing, because a tab left open never reloads, so some tabs will meet the new files with old code whenever they ship; the first step makes old code draw them safely in time order).
+- *Built 2026-12-12 (`salish-2rki.11.1`):* the build writes `follows` under today's rule, and the browser and the card draw from it. Over a year of day files nothing the map or the card draws changes ([the day's end on 4 November 2026](../images/134-follows-no-change-2026-11-04.png)). Rehearsed with the branching rule's links, the built code draws 10 November ([Admiralty Inlet at 13:45](../images/134-follows-2026-11-10-admiralty.png)) and 7 December ([at 13:30](../images/134-follows-2026-12-07-1330.png), [at the day's end](../images/134-follows-2026-12-07-end.png)) as the mockups did.
 
 ## Open
 
