@@ -1,6 +1,6 @@
 # 097 — A travel segment of three reports or more is one card in the day's list
 
-**Status:** accepted · **Decided:** 2026-10-28, by Peter · **Work:** bd `salish-fwyt.5` (epic `salish-fwyt`) · **Builds on:** [063](063-segments-join-by-space-and-time-and-never-across-ecotypes.md) (travel segments), [096](096-a-subjects-view-is-a-list-of-its-events.md) (a zoomed-out view summarizes)
+**Status:** accepted · **Amended by:** [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md) (one card per group; a forked track is one group until its branches stay apart; not yet built) · **Decided:** 2026-10-28, by Peter · **Work:** bd `salish-fwyt.5` (epic `salish-fwyt`) · **Builds on:** [063](063-segments-join-by-space-and-time-and-never-across-ecotypes.md) (travel segments), [096](096-a-subjects-view-is-a-list-of-its-events.md) (a zoomed-out view summarizes)
 
 ## Context
 
