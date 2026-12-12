@@ -384,10 +384,13 @@
           '(build.haulout_occurrences)))
 ;; What the whales page reads (salishsea salish-nkbq, scripts/read-path/whales.ts): every
 ;; occurrence, which taxa are cetaceans and how an ecotype reaches its species, the
-;; species' common names, and the ecotypes with pages.
+;; species' common names, and the ecotypes with pages. Killer whale is listed as its
+;; ecotypes (salishsea decision 135): their ranks, names and deprecations from the
+;; register, and the reports their population pages count (build.ecotype_occurrences).
 (define whales-page-relations
-  (append '(build.occurrences register.entities register.ancestor register.classification
-            register.taxon_ancestor)
+  (append '(build.occurrences build.ecotype_occurrences register.entities register.ancestor
+            register.classification register.taxon_ancestor register.group_ranks register.names
+            register.deprecations)
           (map snapshot-relation '("animal_names" "social_groups"))))
 ;; With the group parents and the matriline members, which catalog-codes.json's roll-up of an
 ;; identifier to its topmost matriline reads (decision 029, amended 2026-11-25).
@@ -660,7 +663,7 @@
               #:inputs whales-page-relations
               #:outputs '(whales.html)
               #:invoke (node-script/code "scripts/read-path/whales.ts"
-                                 '("dist/whales.html"
+                                 '("dist/whales.html" "scripts/read-path/derive/shared.sql"
                                    ;; which names the search field's island, the page's one script
                                    "dist/.vite/manifest.json")
                                  (list SNAPSHOT-DB (path->string (in-checkout "dist")))))
