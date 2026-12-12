@@ -325,23 +325,26 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
     }
   }
 
+  const reportsOf = (members: Iterable<Branch>) => [...members].flatMap(b => b.reports);
   /** A branch and those that fork from it, through forks not undone. */
   const subtree = (branch: Branch): Branch[] => [branch, ...branches.filter(b => b.parent === branch && b.linked).flatMap(subtree)];
 
-  // A fork whose two sides came to name different ecotypes is undone, until none is left.
+  // A fork whose two sides came to name different ecotypes is undone. The forks are linked again oldest
+  // first, each only where what it links names no ecotype the other side does not: so of sibling forks
+  // naming residents and Bigg's, the later ones naming the other ecotype are undone, and the rest stay.
   const unlinked: BranchingTracks['unlinked'] = [];
-  for (let changed = true; changed;) {
-    changed = false;
+  {
+    const component = new Map(branches.map(b => [b, [b]]));
     for (const branch of branches) {
-      if (!branch.parent || !branch.linked) continue;
-      let root = branch.parent;
-      while (root.parent && root.linked) root = root.parent;
-      const side = new Set(subtree(branch));
-      const rest = subtree(root).filter(b => !side.has(b));
-      if (!ecotypesClash([...side].flatMap(b => b.reports), rest.flatMap(b => b.reports))) continue;
-      branch.linked = false;
-      unlinked.push({report: branch.reports[0]!.id, follows: branch.from!.id});
-      changed = true;
+      if (!branch.parent) continue;
+      const [mine, theirs] = [component.get(branch)!, component.get(branch.parent)!];
+      if (ecotypesClash(reportsOf(mine), reportsOf(theirs))) {
+        branch.linked = false;
+        unlinked.push({report: branch.reports[0]!.id, follows: branch.from!.id});
+        continue;
+      }
+      const joined = [...theirs, ...mine];
+      for (const b of joined) component.set(b, joined);
     }
   }
 
@@ -355,7 +358,6 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
     for (const m of meets) if (!m.separated) join(branchOf.get(m.x.id)!, branchOf.get(m.m.id)!);
     return new Map(branches.map(b => [b, find(b)]));
   };
-  const reportsOf = (members: Iterable<Branch>) => [...members].flatMap(b => b.reports);
 
   // Meets: each quiet branch's end is offered the first sighting of another branch in reach;
   // each sighting so offered meets the branch with the lowest score.

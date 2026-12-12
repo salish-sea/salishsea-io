@@ -283,6 +283,19 @@ describe('the ecotype ban along a branch and those it descends from', () => {
     expect(answer.unlinked).toEqual([{report: 'c', follows: 'a'}]);
     expect(answer.forks).toEqual([]);
   });
+
+  test('sibling forks naming different ecotypes: the later ones naming the other ecotype are undone, and the rest stay', () => {
+    // Four forks from a, which with b names nobody, each 7.5 km from a and refused by every branch's newest:
+    // two naming J pod, then two naming Bigg's.
+    const forks = [
+      report('j1', 50, 0, -7.5, {identifiers: ['J pod']}), report('j2', 51, 7.5, 0, {identifiers: ['J pod']}),
+      report('t1', 52, -7.5, 0, {identifiers: ["Bigg's"]}), report('t2', 53, 5.3, -5.3, {identifiers: ["Bigg's"]}),
+    ];
+    const answer = run([a, b, ...forks]);
+    expect(answer.forks.map(f => f.report)).toEqual(['j1', 'j2']);
+    expect(answer.unlinked).toEqual([{report: 't1', follows: 'a'}, {report: 't2', follows: 'a'}]);
+    expect(['j1', 'j2', 't1', 't2'].map(id => place(answer, id).segment)).toEqual(['a', 'a', 't1', 't2']);
+  });
 });
 
 describe('against today\'s rule, on random days', () => {
