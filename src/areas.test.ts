@@ -375,34 +375,54 @@ describe('which bout is at which end of a track (decision 126)', () => {
 // The cases the preview card's drawing runs too (infra/lib/card-renderer/caption.test.ts).
 import shared from '../test/track-drawing.json' with { type: 'json' };
 
-type SharedCase = {
-  name: string; lines: number[][][]; arrows?: number; ties: number[][][]; head: string; headAt?: number[];
-  reports: {id: string, at: number, until?: number, lon: number, lat: number, area_m?: number, relays?: string, leg?: number[][], tie?: number[][], tie_start?: number[][], gap?: boolean}[];
-};
+type SharedReport = {id: string, at: number, until?: number, lon: number, lat: number, area_m?: number, relays?: string, leg?: number[][], tie?: number[][], tie_start?: number[][], gap?: boolean,
+  segment?: string, follows?: string, meets?: string, meet_leg?: number[][], own?: boolean};
+type SharedCase = {name: string, track?: string, lines: number[][][], arrows?: number, ties: number[][][], head: string, headAt?: number[], reports: SharedReport[]};
 const cases = shared as unknown as {cases: SharedCase[]};
+
+/** The links the build writes under today's rule: each published report follows the one before it in its segment, oldest first and then by id. */
+function withTodaysLinks(reports: SharedReport[]): SharedReport[] {
+  const before = new Map<string, string>();
+  const bySegment = Map.groupBy(reports.filter(r => !r.own), r => r.segment ?? 's');
+  for (const members of bySegment.values()) {
+    const sorted = members.toSorted((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    sorted.forEach((r, i) => { if (i > 0) before.set(r.id, sorted[i - 1]!.id); });
+  }
+  return reports.map(r => before.has(r.id) ? {...r, follows: before.get(r.id)!} : r);
+}
 
 describe('the shared drawing cases (test/track-drawing.json)', () => {
   for (const c of cases.cases) {
-    test(c.name, () => {
-      const reports = c.reports.map(r => report(r.id, r.at, r.lon, r.lat, {
-        ...(r.until !== undefined && {observed_until: new Date(T0 + r.until * 60_000).toISOString()}),
-        ...(r.area_m && {area_m: r.area_m, provider_slug: 'orcasound'}),
-        ...(r.relays && {relays: r.relays}),
-        ...('gap' in r && {gap: true as const}),
-        ...('leg' in r && {leg: r.leg as [number, number][]}),
-        ...('tie' in r && {tie: r.tie as [number, number][]}),
-        ...('tie_start' in r && {tie_start: r.tie_start as [number, number][]}),
-      }));
-      const segment = segmentOf(...reports);
-      const line = segment2travelLine(segment);
-      const pieces = !line ? [] : line.geometry.type === 'MultiLineString' ? line.geometry.coordinates : [line.geometry.coordinates];
-      expect(pieces).toEqual(c.lines);
-      expect(segment2ties(segment).map(f => f.geometry.coordinates)).toEqual(c.ties);
-      if (c.arrows !== undefined) expect(travelArrows(segment)).toHaveLength(c.arrows);
-      const placed = placeInSegment(segment).find(o => o.isLast)!;
-      expect(placed.id).toBe(c.head);
-      expect(placed.headAt).toEqual('headAt' in c ? c.headAt : undefined);
-    });
+    const linked = c.reports.some(r => r.follows !== undefined || r.meets !== undefined);
+    for (const [how, given] of linked ? [['', c.reports]] as const : [['', c.reports], [", with today's links", withTodaysLinks(c.reports)]] as const) {
+      test(c.name + how, () => {
+        const reports = given.map(r => report(r.id, r.at, r.lon, r.lat, {
+          ...(!r.own && {segment: r.segment ?? 's'}),
+          ...(r.until !== undefined && {observed_until: new Date(T0 + r.until * 60_000).toISOString()}),
+          ...(r.area_m && {area_m: r.area_m, provider_slug: 'orcasound'}),
+          ...(r.relays && {relays: r.relays}),
+          ...('gap' in r && {gap: true as const}),
+          ...('leg' in r && {leg: r.leg as [number, number][]}),
+          ...('tie' in r && {tie: r.tie as [number, number][]}),
+          ...('tie_start' in r && {tie_start: r.tie_start as [number, number][]}),
+          ...(r.follows !== undefined && {follows: r.follows}),
+          ...(r.meets !== undefined && {meets: r.meets}),
+          ...('meet_leg' in r && {meet_leg: r.meet_leg as [number, number][]}),
+        }));
+        const track = c.track ?? 's';
+        const segment = daySegments(reports).find(s => s.occurrences.some(o => o.segment === track))!;
+        const line = segment2travelLine(segment);
+        const pieces = !line ? [] : line.geometry.type === 'MultiLineString' ? line.geometry.coordinates : [line.geometry.coordinates];
+        expect(pieces).toEqual(c.lines);
+        expect(segment2ties(segment).map(f => f.geometry.coordinates)).toEqual(c.ties);
+        if (c.arrows !== undefined) expect(travelArrows(segment)).toHaveLength(c.arrows);
+        const placed = placeInSegment(segment).find(o => o.isLast)!;
+        expect(placed.id).toBe(c.head);
+        expect(placed.headAt).toEqual('headAt' in c ? c.headAt : undefined);
+        // A card that focuses the head finds the one the map labels.
+        expect(headOf(segment.occurrences, segment.links)!.id).toBe(c.head);
+      });
+    }
   }
 });
 

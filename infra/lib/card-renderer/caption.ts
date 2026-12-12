@@ -270,14 +270,19 @@ export function drawSegment(reports: readonly Occurrence[], links: Links = dayLi
   return { lines, ties, head };
 }
 
-function drawings(occurrences: readonly Occurrence[]): SegmentDrawing[] {
+/** Each segment's drawing, by the segment's id, the day's reports linked together. A report with no `segment` or no position is left out. */
+export function segmentDrawings(occurrences: readonly Occurrence[]): Map<string, SegmentDrawing> {
   const bySegment = new Map<string, Occurrence[]>();
   for (const o of occurrences) {
     if (o.segment === undefined || !o.location) continue;
     bySegment.set(o.segment, [...bySegment.get(o.segment) ?? [], o]);
   }
   const links = dayLinks([...bySegment.values()]);
-  return [...bySegment.values()].map(reports => drawSegment(reports, links));
+  return new Map([...bySegment].map(([id, reports]) => [id, drawSegment(reports, links)]));
+}
+
+function drawings(occurrences: readonly Occurrence[]): SegmentDrawing[] {
+  return [...segmentDrawings(occurrences).values()];
 }
 
 /** Each segment's line and its ties, as the map draws them: sightings only. */
