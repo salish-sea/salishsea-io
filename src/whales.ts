@@ -1,6 +1,7 @@
 /**
  * The whales page (salish-nkbq): every cetacean species we hold reports of, each with a
- * small map at one shared scale (decision 067). Templates that render anywhere: the
+ * small map at one shared scale (decision 067), killer whales as their ecotypes and the
+ * reports that name neither (decision 134). Templates that render anywhere: the
  * read-path build (scripts/read-path/whales.ts) fills them. Nothing here touches the
  * window, the document, or the network.
  */
@@ -12,20 +13,27 @@ import { formatDate } from './date-format.ts';
 import type { MapDot } from './profile-map.ts';
 import { renderSmallMap, renderSmallMapsCredit, smallMapStyles } from './small-multiples.ts';
 
-export interface WhaleSpecies {
-  /** The species' register identifier. */
+export interface WhaleEntry {
+  /**
+   * A species; one of a species' ecotypes, which is listed in its place (decision 134); or
+   * a species' reports that name none of its ecotypes.
+   */
+  kind: 'species' | 'ecotype' | 'unstated';
+  /** The register identifier of the species or the ecotype; of the species, for `unstated`. */
   entity_id: string;
+  /** The species it is, or is of. */
+  species_entity_id: string;
   common_name: string;
   scientific_name: string;
-  /** Every report of the species or of anything beneath it (a population), newest first. */
+  /** Every report of it or of anything beneath it (a population), newest first. */
   reports: readonly MapDot[];
   /** Its populations that have pages of their own: an ecotype's or a community's (decision 070). */
   populations: readonly { href: string, label: string }[];
 }
 
 export interface WhalesData {
-  /** Most-reported first. */
-  species: readonly WhaleSpecies[];
+  /** Most-reported first, a species' `unstated` entry after the later of its ecotypes. */
+  species: readonly WhaleEntry[];
   /** Reports of a cetacean identified only above species, such as "baleen whale". */
   unidentified: number;
 }
@@ -74,8 +82,15 @@ export const whalesStyles = [smallMapStyles, css`
 
 const plural = (n: number, one: string) => `${n.toLocaleString('en-US')} ${one}${n === 1 ? '' : 's'}`;
 
-function renderSpecies({ common_name, scientific_name, reports, populations }: WhaleSpecies) {
-  const { map, shown } = renderSmallMap(reports, `${common_name.toLowerCase()}s`);
+/** What finishes "Map of where … have been reported". */
+function mapSubject({ kind, common_name }: WhaleEntry): string {
+  if (kind === 'unstated') return `${common_name.split(',')[0]!.toLowerCase()}s of a kind not stated`;
+  return kind === 'ecotype' ? `${common_name}s` : `${common_name.toLowerCase()}s`;
+}
+
+function renderSpecies(entry: WhaleEntry) {
+  const { common_name, scientific_name, reports, populations } = entry;
+  const { map, shown } = renderSmallMap(reports, mapSubject(entry));
   const latest = reports[0];
   return html`<li>
     ${map}
@@ -97,7 +112,7 @@ export function renderWhales({ species, unidentified }: WhalesData) {
     <header class="masthead">
       <div class="designation-kicker">Species</div>
       <h1>Whales, dolphins and porpoises</h1>
-      <p class="vitals">${species.length} species reported in the Salish Sea</p>
+      <p class="vitals">${new Set(species.map(s => s.species_entity_id)).size} species reported in the Salish Sea</p>
     </header>
     <p class="sightings-note">Every species of whale, dolphin and porpoise someone has reported
     to us, most-reported first. Each map shows the Salish Sea at the same scale; reports outside
@@ -106,6 +121,11 @@ export function renderWhales({ species, unidentified }: WhalesData) {
     of Juan de Fuca. Reports cluster where people watch from, along shorelines and ferry routes,
     so compare the maps with each other rather than reading any one as a range. Most are
     unverified reports, not confirmed identifications.</p>
+    <p class="sightings-note">Killer whales are listed as their two kinds, residents and Bigg's,
+    because they live so differently and the people who watch them tell them apart: residents eat
+    fish and Bigg's eat other marine mammals. Most lists still count them as one species,
+    <i>Orcinus orca</i>. A report counts toward a kind when it names the kind or an animal or group
+    of it; reports that don't say which are listed apart.</p>
     <ol class="species">
       ${species.map(renderSpecies)}
     </ol>
