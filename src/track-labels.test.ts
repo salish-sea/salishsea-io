@@ -83,6 +83,8 @@ describe('the join rule on the hand-labelled days', () => {
     test('which parties it splits and which tracks mix parties, by day', () => {
         expect(faults(occurrences => segmentIds(occurrences, bySea))).toEqual(WRONG_TODAY);
     });
+    // The labelled rows carry no register numbers, so the rule runs without `animals` here; with them,
+    // as the build will run it, its groups on these days are the same (compare.ts, over every day since 2022).
     test('the same for the branching rule (decision 134), by the groups it makes', () => {
         expect(faults(occurrences => new Map([...branchingTracks(occurrences, bySea).reports].map(([id, place]) => [id, place.segment]))))
             .toEqual(WRONG_BRANCHING);

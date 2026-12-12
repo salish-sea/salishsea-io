@@ -163,27 +163,66 @@ describe('a separation by distance', () => {
   });
 });
 
+/** The `animals` option for the registered animals each report id names; a report not listed names none. */
+const naming = (names: Record<string, number[]>) => (r: Occurrence) => names[r.id] ?? [];
+
+describe('names choose between links, given the registered animals each report names', () => {
+  // q is 10 km east of c, 50 minutes before it: q's track takes c (10 km + 50 minutes), but the
+  // fork from a scores lower (7.5 km + 50 minutes), as on 22 March 2024 and 30 March 2025.
+  const q = report('q', 0, 10, -7.5);
+  const day = [a, q, b, forkingAt(50, -7.5)];
+
+  test('without names, the fork wins', () => {
+    expect(place(run(day), 'c')).toEqual({segment: 'a', follows: 'a'});
+  });
+
+  test("a fork loses to a branch's newest report that takes the report, where that branch names one of its animals and the fork's names others", () => {
+    const answer = run(day, {animals: naming({a: [2], b: [2], q: [1], c: [1]})});
+    expect(place(answer, 'c')).toEqual({segment: 'q', follows: 'q'});
+    expect(answer.forks).toEqual([]);
+  });
+
+  test("the fork still wins where the newest report's branch names nobody", () => {
+    const answer = run(day, {animals: naming({a: [2], b: [2], c: [1]})});
+    expect(place(answer, 'c')).toEqual({segment: 'a', follows: 'a'});
+    expect(answer.forks).toEqual([{report: 'c', follows: 'a', reports: 1}]);
+  });
+
+  // As in 'a meet': m joins q, and p's quiet end would meet it.
+  const p1 = report('p1', 0, 0, 0), p2 = report('p2', 20, 0, 2);
+  const q1 = report('q1', 10, 12, 2), m = report('m', 50, 8, 2);
+
+  test('no meet between a sighting and a quiet branch that each name registered animals and share none', () => {
+    const answer = run([p1, p2, q1, m], {animals: naming({p1: [2], m: [1]})});
+    expect(answer.meets).toEqual([]);
+    expect(place(answer, 'm')).toEqual({segment: 'q1', follows: 'q1'});
+  });
+
+  test('a meet where one side names nobody', () => {
+    const answer = run([p1, p2, q1, m], {animals: naming({m: [1]})});
+    expect(answer.meets).toEqual([{report: 'm', meets: 'p2', joinsTracks: true, resumes: false}]);
+  });
+});
+
 describe('a separation by registered animals, an option', () => {
   // The two sides stay within 10 km, so only the names can separate them.
   const named = [a, b, forkingAt(50, -7.5), report('b2', 80, 0, 6), report('c2', 80, 0, -1)];
-  const animals = new Map<string, number[]>([['b', [1]], ['b2', [1, 2]], ['c', [3]], ['c2', [3]]]);
-  const namesSeparation = (r: Occurrence) => animals.get(r.id) ?? [];
+  const names: Record<string, number[]> = {b: [1], b2: [1, 2], c: [3], c2: [3]};
+  const animals = naming(names);
 
   test('off unless asked for', () => {
-    expect(run(named).separations).toEqual([]);
-    expect(place(run(named), 'c2').segment).toBe('a');
+    expect(run(named, {animals}).separations).toEqual([]);
+    expect(place(run(named, {animals}), 'c2').segment).toBe('a');
   });
 
   test('a branch naming registered animals the rest do not, where both sides name some, is a group of its own', () => {
-    const answer = run(named, {namesSeparation});
+    const answer = run(named, {animals, namesSeparation: true});
     expect(answer.separations).toEqual([{report: 'c', why: 'names'}]);
     expect(place(answer, 'c2').segment).toBe('c');
   });
 
   test('not where the sides share one', () => {
-    animals.set('c2', [3, 2]);
-    expect(run(named, {namesSeparation}).separations).toEqual([]);
-    animals.set('c2', [3]);
+    expect(run(named, {animals: naming({...names, c2: [3, 2]}), namesSeparation: true}).separations).toEqual([]);
   });
 });
 

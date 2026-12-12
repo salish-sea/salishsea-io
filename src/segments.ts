@@ -150,10 +150,18 @@ export type BranchingOptions = {
   /** Pairs of report ids that must not share a group, as hard constraints. No source in production yet (salish-2rki.13). */
   cannotLinks?: readonly CannotLink[];
   /**
-   * The registered animals each report names (pods left out). Given, a fork whose two sides each
-   * name some and share none becomes a group of its own. Off unless given: its cases haven't been read.
+   * The registered animals each report names: a matriline stands for its living members, and a pod
+   * or population names none. Given, names choose between links: a fork does not win over a branch's
+   * newest report that would take the report where that branch names one of its animals and the
+   * fork's branch names animals but none of them, and no meet joins a sighting and a quiet branch
+   * that each name animals and share none. The build passes them (decision 134).
    */
-  namesSeparation?: (report: Occurrence) => Iterable<number | string>;
+  animals?: (report: Occurrence) => Iterable<number | string>;
+  /**
+   * With `animals`, a fork whose two sides each name some and share none also becomes a group of
+   * its own. Off unless asked for: its cases haven't been read.
+   */
+  namesSeparation?: boolean;
 };
 
 /** Where a report sits among a day's branching tracks. */
@@ -202,17 +210,21 @@ type Meet = {x: Occurrence, m: Occurrence, score: number, joinsTracks: boolean, 
  * and 8 km away that passes the same test, if that scores lower than any newest report: a fork,
  * which starts a branch of the same track. Bouts, relayed reports and baleen whales join only the
  * first way. The ecotype ban looks at a branch and the branches it descends from, up to each fork.
+ * With `animals`, a fork does not win over a newest report that takes the report where the newest's
+ * branch, and those it descends from, name one of the report's animals and the fork's name animals
+ * but none of them.
  *
  * Then, over the day so far:
  * - a fork whose two sides came to name different ecotypes is undone;
  * - where a branch of two or more reports is quiet for an hour after a sighting (or ends there),
  *   the first sighting of another branch within that hour and the fork's limits may meet it, and
  *   so follows it too. A sighting meets at most one such branch, the one with the lowest score. A
- *   meet may join two tracks, unless they name different ecotypes;
+ *   meet may join two tracks, unless they name different ecotypes, nor, with `animals`, where the
+ *   sighting and the quiet branch each name registered animals and share none;
  * - a fork's branch, with what descends from it, becomes a group of its own when the distance test
  *   says its two sides are apart (from 30 minutes after the fork, reports of the two sides made
  *   within 20 minutes of each other span more than 30 minutes and are all 10 km or more apart, and
- *   no meet joins the sides), or, with `namesSeparation`, when each side names registered animals and
+ *   no meet joins the sides), or, with `animals` and `namesSeparation`, when each side names registered animals and
  *   they share none;
  * - a cannot-link(a, b), b the later, bars b from following a or any report that descends from
  *   a; and where a and b still share a group, the latest link on the way between them is cut,
@@ -269,6 +281,12 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
     return out;
   };
 
+  /** The registered animals some of `reports` name, where the caller says (`animals`). */
+  const named = (reports: readonly Occurrence[]): Set<number | string> =>
+    new Set(options.animals ? reports.flatMap(r => [...options.animals!(r)]) : []);
+  /** Whether two sets of animals are each named and share none. */
+  const disjoint = (x: Set<number | string>, y: Set<number | string>) => x.size > 0 && y.size > 0 && ![...x].some(z => y.has(z));
+
   // Each report, oldest first: a branch's newest, or a fork, or a new track.
   for (const report of sorted) {
     let best: Branch | null = null, bestScore = Infinity;
@@ -288,7 +306,12 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
         if (f < forkScore) { fork = {branch, from}; forkScore = f; }
       }
     }
-    if (fork && forkScore < bestScore) {
+    // Names choose between links: a fork loses to a newest report that takes the report where that
+    // branch shares an animal with it and the fork's branch names animals and shares none.
+    const theirs = named([report]);
+    const namesPreferBest = !!fork && !!best && bestScore !== Infinity &&
+      [...named(lineage(best))].some(x => theirs.has(x)) && disjoint(theirs, named(lineage(fork.branch)));
+    if (fork && forkScore < bestScore && !namesPreferBest) {
       const branch: Branch = {reports: [], speed: travelSpeedFor(report.taxon.scientific_name) || null, parent: fork.branch, from: fork.from, linked: true, separated: false};
       branches.push(branch);
       add(branch, report);
@@ -346,6 +369,7 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
         sameSpecies(branch.reports[0]!, r) && branchOf.get(r.id) !== branch && r.vitality !== 'dead' && branchable(r) &&
         hop(x, r, speed, BRANCH_REACH_M) !== Infinity);
       if (!m || ecotypesClash(branch.reports, branchOf.get(m.id)!.reports)) continue;
+      if (disjoint(named([m]), named(branch.reports))) continue;
       offers.set(m, [...offers.get(m) ?? [], {x, score: hop(x, m, speed, BRANCH_REACH_M), resumes: !!next}]);
     }
   }
@@ -366,7 +390,6 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
 
   // Separations, oldest fork first.
   const separations: BranchingTracks['separations'] = [];
-  const animals = options.namesSeparation;
   for (const branch of branches) {
     if (!branch.parent || !branch.linked) continue;
     const group = groups();
@@ -392,11 +415,7 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
     // A pair with no route between them by sea is as far apart as can be.
     if (pairs.length >= 2 && pairs[pairs.length - 1]!.at - pairs[0]!.at > SEPARATION_SPAN_MS && pairs.every(p => p.m === null || p.m >= SEPARATION_M))
       why = 'distance';
-    else if (animals) {
-      const named = (rs: Occurrence[]) => new Set(rs.flatMap(r => [...animals(r)]));
-      const [a, b] = [named(mine), named(others)];
-      if (a.size > 0 && b.size > 0 && ![...a].some(x => b.has(x))) why = 'names';
-    }
+    else if (options.namesSeparation && disjoint(named(mine), named(others))) why = 'names';
     if (!why) continue;
     branch.separated = true;
     separations.push({report: first.id, why});
