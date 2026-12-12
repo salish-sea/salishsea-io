@@ -12,11 +12,11 @@ A first plan measured each report against all of a track's reports from the last
 
 ## Decision
 
-**A track is a tree of links, not a chain.** Each report follows one earlier report, and the line is drawn between them. In time order, as 063 does now:
+**A track is a tree of links, not a chain.** Each report but a track's first follows one earlier report, and the line is drawn between them; a report where two branches meet follows two. In time order, as 063 does now:
 
 1. Each branch's newest report is offered the new report under 063's test, unchanged. The lowest score wins. Hydrophone bouts, relayed reports (128) and baleen whales join only this way.
 2. **A fork.** Where a branch's newest report refuses a sighting of killer whales, the sighting may follow an earlier sighting of that branch, at most 60 minutes old and 8 km away by sea, that passes the same speed test, when that scores lower than any newest report. It starts a new branch of the same track. So a spread-out group's leaders and trailers stay on one track as two branches.
-3. **A meet.** Where a branch of two or more reports has had no report for an hour, the first sighting of another branch within that hour and the same limits also follows it. Meets may join two tracks into one. A meet is written an hour late, and stays if the quiet branch resumes.
+3. **A meet.** Where a branch of two or more reports has had no report for an hour, the first sighting of another branch within that hour and the same limits also follows it. A sighting meets at most one such branch: where several qualify, the one with the lowest score. Meets may join two tracks into one. A meet is written an hour late, and stays if the quiet branch resumes.
 
 No fork or meet starts or ends at a bout or a relayed report. Names don't bar a link, as 063 decided. The ecotype ban is checked along a branch and the branches it comes from.
 
@@ -26,7 +26,7 @@ No fork or meet starts or ends at a bout or a relayed report. Names don't bar a 
 
 **The day file carries the links** (111). Each report keeps `segment`, the id of its group's oldest report, which alone says what it belongs to, and gains `follows`, the report it follows, which may be in another group, and on the rare report that follows two, `meets`. A leg (113) runs from the report a sighting follows. A file without `follows` is drawn in time order, as now.
 
-**Curators' claims are hard constraints** (062). The rule accepts cannot-links now: a cannot-link bars a link and separates two branches that still share a track. They have no source until curators can make them (`salish-2rki.13`).
+**Curators' claims are hard constraints** (062). The rule accepts cannot-links now. A cannot-link between reports a and b bars b from following a or any report after a on a's branch, so b follows another report within the usual limits or starts a track; if a and b still share a track through other links, the branches they are on become separate groups. They have no source until curators can make them (`salish-2rki.13`).
 
 **What waits for claims.** 133's sentence on a part's card, "divided from the K and L group at 12:18 in Dalco Passage", and its three parts (the group before, and each part after) wait for a curator's claim that fixes where the division happened. Without one, the time and place would be the rule's guess among reports up to an hour old. Must-links wait too. There is no file of claims in the meantime.
 
