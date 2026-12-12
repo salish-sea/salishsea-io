@@ -6,13 +6,15 @@ function fakeGeo() {
   let success: PositionCallback | undefined;
   let failure: PositionErrorCallback | undefined;
   const cleared: number[] = [];
+  let options: PositionOptions | undefined;
   const geo: Geo = {
-    watchPosition(s, f) { success = s; failure = f ?? undefined; return 7; },
+    watchPosition(s, f, o) { success = s; failure = f ?? undefined; options = o; return 7; },
     clearWatch(id) { cleared.push(id); },
   };
   return {
     geo,
     cleared,
+    options: () => options,
     position(longitude = -122.5, latitude = 47.6) {
       success!({coords: {longitude, latitude}} as GeolocationPosition);
     },
@@ -90,6 +92,11 @@ describe('watchLocation', () => {
     const {onGiveUp} = start();
     vi.advanceTimersByTime(10 * 60_000);
     expect(onGiveUp).not.toHaveBeenCalled();
+  });
+
+  it('asks the browser for a finite timeout, so a browser that never answers still starts the clock', () => {
+    const {g} = start();
+    expect(g.options()?.timeout).toBe(10_000);
   });
 
   it('stops the clock while the page is hidden and starts it again in full when shown', () => {

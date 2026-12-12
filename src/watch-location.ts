@@ -15,6 +15,9 @@
  *   clock starts at the first error rather than at the tap, because the time
  *   someone spends reading the browser's permission prompt is not time spent
  *   waiting for a fix, and an error can only arrive after they have answered.
+ * - The watch asks the browser for a TIMEOUT error after {@link ACQUIRE_TIMEOUT_MS}
+ *   without a position, so a browser that never answers at all still starts
+ *   the clock. The browser doesn't count time spent on the permission prompt.
  * - The clock stops while the page is hidden and starts again, in full, when it
  *   is shown: a phone in a pocket is not a device failing to find itself.
  * - An error after a position has arrived (the fix was lost, or the page came
@@ -48,6 +51,8 @@ export interface WatchOptions {
 }
 
 export const GIVE_UP_AFTER_MS = 20_000;
+/** The timeout the watch passes to the browser for each attempt at a position. */
+export const ACQUIRE_TIMEOUT_MS = 10_000;
 
 /** Start watching. Returns a function that stops the watch; calling it twice is harmless. */
 export function watchLocation({
@@ -109,7 +114,7 @@ export function watchLocation({
     const first = lastError === undefined;
     lastError = error;
     if (first) startTimer();
-  });
+  }, {timeout: ACQUIRE_TIMEOUT_MS});
   visibility.addEventListener('visibilitychange', onVisibilityChange);
 
   return stop;
