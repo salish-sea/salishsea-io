@@ -60,7 +60,7 @@ describe('a fork', () => {
   });
 
   test('no further back than 8 km and 60 minutes', () => {
-    expect(place(run([a, b, forkingAt(50, -8.5)]), 'c')).toEqual({segment: 'c'});
+    expect(place(run([a, b, forkingAt(50, -8.2)]), 'c')).toEqual({segment: 'c'});
     expect(place(run([a, b, forkingAt(61, -7.5)]), 'c')).toEqual({segment: 'c'});
     expect(place(run([a, b, forkingAt(60, -7.5)]), 'c')).toEqual({segment: 'a', follows: 'a'});
   });
@@ -101,6 +101,52 @@ describe('a meet', () => {
   test('not at a bout or a relayed report', () => {
     expect(run([p1, p2, q1, {...m, relays: 'orcasound-lab'}]).meets).toEqual([]);
     expect(run([p1, {...p2, area_m: 2000}, q1, m]).meets).toEqual([]);
+  });
+
+  test('only within the hour after the quiet branch\'s last report', () => {
+    // m, 70 minutes after p2, joins q, and is too late to meet p.
+    const late = report('m', 90, 8, 2);
+    expect(place(run([p1, p2, q1, late]), 'm')).toEqual({segment: 'q1', follows: 'q1'});
+    expect(run([p1, p2, q1, late]).meets).toEqual([]);
+  });
+
+  test('the first sighting in reach, not a later one', () => {
+    // m2 follows m on q's track, a kilometre nearer p2 ten minutes on.
+    const answer = run([p1, p2, q1, m, report('m2', 60, 7, 2)]);
+    expect(place(answer, 'm2').follows).toBe('m');
+    expect(answer.meets).toEqual([{report: 'm', meets: 'p2', joinsTracks: true, resumes: false}]);
+  });
+
+  test('a branch quiet for an hour and then going on is met all the same', () => {
+    // p3, 80 minutes after p2, follows it.
+    const answer = run([p1, p2, q1, m, report('p3', 100, -1, 2)]);
+    expect(place(answer, 'p3').follows).toBe('p2');
+    expect(answer.meets).toEqual([{report: 'm', meets: 'p2', joinsTracks: true, resumes: true}]);
+  });
+
+  test("names are read from the quiet branch as it stood, so a report after it doesn't bar the meet", () => {
+    const answer = run([p1, p2, q1, m, report('p3', 100, -1, 2)], {animals: naming({m: [1], p3: [2]})});
+    expect(answer.meets).toEqual([{report: 'm', meets: 'p2', joinsTracks: true, resumes: true}]);
+  });
+
+  test("with the build's clock, only once an hour has passed since the quiet branch's last report", () => {
+    const hour = 60 * 60_000;
+    expect(run([p1, p2, q1, m], {now: p2.observed_at_ms + hour}).meets).toEqual([]);
+    expect(run([p1, p2, q1, m], {now: p2.observed_at_ms + hour + 1}).meets).toEqual([{report: 'm', meets: 'p2', joinsTracks: true, resumes: false}]);
+    // A later report of the day shows the hour has passed, whatever the clock says.
+    expect(run([p1, p2, q1, m, report('q2', 81, 12, 3)], {now: 0}).meets).toEqual([{report: 'm', meets: 'p2', joinsTracks: true, resumes: false}]);
+  });
+
+  test('not between tracks naming different ecotypes', () => {
+    const answer = run([{...p1, identifiers: ['J pod']}, p2, {...q1, identifiers: ["Bigg's"]}, m]);
+    expect(answer.meets).toEqual([]);
+    expect(place(answer, 'm').segment).toBe('q1');
+  });
+
+  test('not with a dead animal', () => {
+    const answer = run([p1, p2, q1, {...m, vitality: 'dead'}]);
+    expect(answer.meets).toEqual([]);
+    expect(place(answer, 'm')).toEqual({segment: 'm'});
   });
 
   test('a sighting meets one quiet branch, the one with the lowest score', () => {
@@ -151,6 +197,34 @@ describe('a separation by distance', () => {
     report('t2', 70, 0, 8), report('s2', 70, -west2, 8),
     report('t3', 100, ...t3), report('s3', 102, ...s3),
   ];
+  const separated = (day: Occurrence[]) => {
+    const answer = run(day);
+    // Each side keeps to itself, so only the distance test is at stake.
+    expect(['s2', 's3', 't2', 't3'].map(id => place(answer, id).follows)).toEqual(['s1', 's2', 't1', 't2']);
+    return answer.separations.length > 0;
+  };
+
+  test('at 10 km and more, apart; closer than 10 km, not', () => {
+    expect(separated(abreast(11, 11))).toBe(true);
+    expect(separated(abreast(9.5, 9.5))).toBe(false);
+  });
+
+  test('every pair must be 10 km apart, not some', () => {
+    expect(separated(abreast(11, 9.5))).toBe(false);
+  });
+
+  test('only pairs made within 20 minutes of each other count', () => {
+    // s3 is 8 km from t2, but 32 minutes after it; t3, two minutes before s3, has gone 12 km north.
+    expect(separated(abreast(11, 0, [0, 20], [-8, 9]))).toBe(true);
+  });
+
+  test('only pairs of reports both made from 30 minutes after the fork count', () => {
+    // tx, on the trunk at 64 minutes, a minute before the 30 minutes after s1 are up, is 7 km from s2, six minutes after it.
+    const answer = run([...abreast(11, 11), report('tx', 64, -4, 7.5)]);
+    expect(['tx', 't2', 's2'].map(id => place(answer, id).follows)).toEqual(['t1', 'tx', 's1']);
+    expect(answer.separations).toEqual([{report: 's1', why: 'distance'}]);
+  });
+
   test('every pair counts, not only each report with the nearest in time', () => {
     // x1 is 11 km from o1, two minutes before it, but 8 km from o2, twelve minutes after.
     const day = [report('a', 0, 0, 0), report('b', 40, 0, 2), report('c', 45, 0, -7), report('o1', 78, 0, 2), report('x1', 80, 0, -9),
@@ -276,8 +350,26 @@ describe('a separation by registered animals, an option', () => {
     expect(place(answer, 'c2').segment).toBe('c');
   });
 
+  test("the other side's reports from before the fork don't count", () => {
+    // a, the report c forks from, names c's animal.
+    expect(run(named, {animals: naming({...names, a: [3]}), namesSeparation: true}).separations).toEqual([{report: 'c', why: 'names'}]);
+  });
+
   test('not where the sides share one', () => {
     expect(run(named, {animals: naming({...names, c2: [3, 2]}), namesSeparation: true}).separations).toEqual([]);
+  });
+});
+
+describe('a dead animal', () => {
+  test('joins no track, and no track joins it', () => {
+    expect(place(run([a, report('d', 20, 0, 2, {vitality: 'dead'})]), 'd')).toEqual({segment: 'd'});
+    expect(place(run([report('d', 0, 0, 0, {vitality: 'dead'}), report('e', 20, 0, 2)]), 'e')).toEqual({segment: 'e'});
+  });
+
+  test('does not fork', () => {
+    const answer = run([a, b, forkingAt(50, -7.5, {vitality: 'dead'})]);
+    expect(answer.forks).toEqual([]);
+    expect(place(answer, 'c')).toEqual({segment: 'c'});
   });
 });
 
@@ -298,6 +390,26 @@ describe('a cannot-link (decision 062)', () => {
     expect(place(answer, 'b')).toEqual({segment: 'b', follows: 'r'});
     expect(place(answer, 'a').segment).toBe('r');
     expect(answer.separations).toEqual([{report: 'b', why: 'cannot-link'}]);
+  });
+
+  test('bars b from following a report on a branch that forked after a', () => {
+    // The fork scenario: c forks from a; d, half a kilometre from c ten minutes on, would follow it.
+    const day = [a, b, forkingAt(50, -7.5), report('d', 60, 0, -8)];
+    expect(place(run(day), 'd')).toEqual({segment: 'a', follows: 'c'});
+    expect(place(run(day, {cannotLinks: [['a', 'd']]}), 'd')).toEqual({segment: 'd'});
+  });
+
+  test('where two links join them, the latest is cut', () => {
+    // p falls quiet at p2. q0's track goes north to q1, and f1 forks from q0 at 18:40; f2 follows f1, and
+    // meets p2 at 18:55. The meet is the later link, so it is cut, and f's branch stays with q.
+    const day = [report('p1', 0, 0, 0), report('p2', 20, 0, 2), report('q0', 0, 14, 0), report('q1', 30, 14, 12),
+      report('f1', 40, 9, 1), report('f2', 55, 7, 2)];
+    const joined = run(day);
+    expect(joined.forks).toEqual([{report: 'f1', follows: 'q0', reports: 2}]);
+    expect(joined.meets).toEqual([{report: 'f2', meets: 'p2', joinsTracks: true, resumes: false}]);
+    const answer = run(day, {cannotLinks: [['p1', 'q0']]});
+    expect(answer.separations).toEqual([{report: 'f2', why: 'cannot-link'}]);
+    expect(['p1', 'p2', 'q0', 'q1', 'f1', 'f2'].map(id => place(answer, id).segment)).toEqual(['p1', 'p1', 'q0', 'q0', 'q0', 'q0']);
   });
 });
 
