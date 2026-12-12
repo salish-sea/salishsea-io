@@ -59,14 +59,18 @@ export type Inputs = {
 
 /**
  * An entity's taxon: itself, if it is one, or the nearest taxon above it, which for an
- * ecotype or a population is its species.
+ * ecotype or a population is its species. A deprecated entity has its replacement's, as
+ * the derivation's `taxon_entity` view has it.
  */
 const ENTITY_TAXON = `
-    SELECT e.entity_id,
+    WITH resolved AS (
+        SELECT e.entity_id AS asked, coalesce(d.replaced_by, e.entity_id) AS entity_id
+        FROM register.entities e LEFT JOIN register.deprecations d ON d.entity_id = e.entity_id)
+    SELECT r.asked AS entity_id,
            CASE WHEN e.kind = 'taxon' THEN e.entity_id
                 ELSE (SELECT arg_min(a.ancestor_id, a.depth) FROM register.ancestor a
-                      WHERE a.entity_id = e.entity_id AND a.ancestor_kind = 'taxon') END AS taxon_entity_id
-    FROM register.entities e`;
+                      WHERE a.entity_id = r.entity_id AND a.ancestor_kind = 'taxon') END AS taxon_entity_id
+    FROM resolved r JOIN register.entities e ON e.entity_id = r.entity_id`;
 
 /** The register's taxa under Cetacea, Cetacea included, with their rank. */
 const CETACEAN_TAXA = `

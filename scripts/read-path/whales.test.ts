@@ -60,7 +60,6 @@ const ANCESTOR: [string, string, number, string][] = [
     ['SSA:0000003', 'SSA:0000900', 1, 'taxon'],
     ['SSA:0000010', 'SSA:0000003', 1, 'group'],
     ['SSA:0000010', 'SSA:0000900', 2, 'taxon'],
-    ['SSA:0000001', 'SSA:0000900', 1, 'taxon'],
     ['SSA:0020001', 'SSA:0000002', 1, 'group'],
     ['SSA:0020001', 'SSA:0000900', 2, 'taxon'],
 ];
