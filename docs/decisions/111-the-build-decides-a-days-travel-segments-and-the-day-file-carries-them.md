@@ -10,7 +10,7 @@ The epic `salish-20u7` changes the rule's distance from straight-line to distanc
 
 ## Decision
 
-**The build decides each day's segments and writes them into the day file.** [`occurrence-days.ts`](../../scripts/read-path/occurrence-days.ts) runs the join on a day's rows, in the order the file lists them, and writes on each occurrence `segment`: the id of the oldest occurrence of its segment, the same string on every occurrence of the segment. The field comes last in each document.
+**The build decides each day's segments and writes them into the day file.** [`occurrence-days.ts`](../../scripts/read-path/occurrence-days.ts) runs the join on a day's rows, in the order the file lists them, and writes on each occurrence `segment`: the id of the oldest occurrence of its segment, the same string on every occurrence of the segment. *Amended by [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md), not yet built: `segment` is the id of the oldest occurrence of its group, so a track whose branches have become separate groups carries two ids; each occurrence also gets `follows`, the occurrence it follows (absent on a track's first), which alone says how the line is drawn and may name an occurrence of another group, and, where two branches meet, `meets`. Why: a track becomes a tree of links, and membership and drawing no longer coincide.* ~~the oldest occurrence of its segment~~ The field comes last in each document.
 
 **The browser stops joining published reports.** `daySegments` in `src/segments.ts` groups a day's occurrences by `segment`, and every browser caller (the map, the day's list, the subject timeline) uses it. `occurrences2segments` stays for the build and for the fallback below.
 
