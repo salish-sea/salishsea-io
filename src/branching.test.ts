@@ -151,6 +151,15 @@ describe('a separation by distance', () => {
     report('t2', 70, 0, 8), report('s2', 70, -west2, 8),
     report('t3', 100, ...t3), report('s3', 102, ...s3),
   ];
+  test('every pair counts, not only each report with the nearest in time', () => {
+    // x1 is 11 km from o1, two minutes before it, but 8 km from o2, twelve minutes after.
+    const day = [report('a', 0, 0, 0), report('b', 40, 0, 2), report('c', 45, 0, -7), report('o1', 78, 0, 2), report('x1', 80, 0, -9),
+      report('o2', 92, 0, -1), report('x2', 116, 0, -12), report('o3', 118, 0, 0)];
+    const answer = run(day);
+    expect(['c', 'x1', 'x2'].map(id => place(answer, id).follows)).toEqual(['a', 'c', 'x1']);
+    expect(answer.separations).toEqual([]);
+  });
+
   test("a meet with a third track doesn't join the two sides", () => {
     // t, a track to the south-east, falls quiet at t2; c3, 6 km from it a quarter of an hour on, meets it.
     const answer = run([...sides(-11), report('t1', 60, 6, -16), report('t2', 100, 5, -14)]);

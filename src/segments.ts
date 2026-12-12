@@ -404,16 +404,11 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
     const first = branch.reports[0]!, from = branch.from!, after = first.observed_at_ms + SEPARATION_AFTER_MS;
     const mine = reportsOf(branches.filter(b => parts.get(b) === mySide));
     const others = reportsOf(branches.filter(b => parts.get(b) === theirSide)).filter(r => r.observed_at_ms > from.observed_at_ms);
-    // From 30 minutes after the fork, each of the forked side's reports with the other side's nearest in time, within 20 minutes.
+    // Every pair of reports, one from each side, made within 20 minutes of each other, from 30 minutes after the fork.
     const pairs: {at: number, m: number | null}[] = [];
-    for (const x of mine.toSorted(oldestFirst)) {
-      if (x.observed_at_ms < after) continue;
-      let near: Occurrence | undefined;
-      for (const y of others) {
-        const dt = Math.abs(y.observed_at_ms - x.observed_at_ms);
-        if (dt <= SEPARATION_PAIRED_MS && (!near || dt < Math.abs(near.observed_at_ms - x.observed_at_ms))) near = y;
-      }
-      if (near) pairs.push({at: x.observed_at_ms, m: metres(x, near)});
+    for (const x of mine) for (const y of others) {
+      if (x.observed_at_ms < after || y.observed_at_ms < after || Math.abs(y.observed_at_ms - x.observed_at_ms) > SEPARATION_PAIRED_MS) continue;
+      pairs.push({at: x.observed_at_ms, m: metres(x, y)});
     }
     // The span is measured on the forked side's reports, as 7 December's 14:40 was found.
     const times = pairs.map(p => p.at);
