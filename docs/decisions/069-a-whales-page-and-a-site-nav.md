@@ -1,6 +1,6 @@
 # 069 — A whales page lists the cetacean species, and every page carries a nav to it
 
-**Status:** accepted; built · **Decided:** 2026-10-06 · **Context:** bd `salish-nkbq` · **Amended by:** [070](070-southern-residents-are-generated-from-the-register.md) (the whales page lists populations' top pages, not ecotypes'), [135](135-resident-and-biggs-killer-whales-are-listed-as-two-animals.md) (resident and Bigg's killer whales are entries of their own) · **Builds on:** [067](067-the-ecotype-page-compares-matrilines-with-small-maps.md) (the small maps), [057](057-profile-pages-are-prerendered.md) (prerendered pages), [009](009-taxonomic-scope-marine-mammals.md) (taxonomic scope)
+**Status:** accepted; built · **Decided:** 2026-10-06 · **Context:** bd `salish-nkbq` · **Amended by:** [070](070-southern-residents-are-generated-from-the-register.md) (the whales page lists populations' top pages, not ecotypes'), [135](135-resident-and-biggs-killer-whales-are-listed-as-two-animals.md) (resident and Bigg's killer whales are entries of their own), [136](136-an-animals-page-and-a-page-for-each-group.md) (the nav's Whales becomes Animals; the whales page gains photos, field marks and sizes) · **Builds on:** [067](067-the-ecotype-page-compares-matrilines-with-small-maps.md) (the small maps), [057](057-profile-pages-are-prerendered.md) (prerendered pages), [009](009-taxonomic-scope-marine-mammals.md) (taxonomic scope)
 
 ## Context
 
@@ -17,7 +17,7 @@ The site had two ways in: the map, and a profile page someone linked to. Nothing
 - **Prerendered by the read-path build** ([`scripts/read-path/whales.ts`](../../scripts/read-path/whales.ts)), a task of its own that reads every occurrence. Until the first build has run, Caddy serves the shell, which says the list isn't ready.
 - **On a busy map each dot is drawn fainter** (in [`src/small-multiples.ts`](../../src/small-multiples.ts)): above 1,500 reports, by the square root of how many more. Without that, the 22,000 killer whale reports turn the map solid black. Every matriline map has fewer reports than that, so the ecotype page is unchanged.
 
-**Every page carries the nav, About · Map · Whales** ([`src/site-nav.ts`](../../src/site-nav.ts)). It replaces the map header's ⓘ link and the "Back to the map" link on About and the profile pages, and the current page is marked. About is plain HTML, so it carries the same markup by hand, and a test holds the two together. Its script still points the Map link at the map view the visitor came from.
+**Every page carries the nav, About · Map · Animals** (*amended by [136](136-an-animals-page-and-a-page-for-each-group.md)*; ~~About · Map · Whales~~) ([`src/site-nav.ts`](../../src/site-nav.ts)). It replaces the map header's ⓘ link and the "Back to the map" link on About and the profile pages, and the current page is marked. About is plain HTML, so it carries the same markup by hand, and a test holds the two together. Its script still points the Map link at the map view the visitor came from.
 
 ## Rejected alternatives
 
