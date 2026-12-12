@@ -32,8 +32,13 @@
  *   Most reports name neither, so this is a floor.
  * - held-out disagree: links between two sightings that both name registered
  *   animals but share none, counted only between sightings in the half that
- *   the identity rule is never shown (the identityHalfNames row).
+ *   the identity rule is never shown (the identityHalfNames row), nor the
+ *   branching rules: for these columns they run again, told the animals only
+ *   of the sightings in the other half.
  *   Groups join and split, so some of these links are right.
+ * - links: for the rules that make chains, each sighting and the one before it
+ *   on its track; for the branching rules, each `follows` and `meets` within a
+ *   group, which is where they draw the line.
  * - days changed: days whose tracks differ from `previous`, the map's rule
  *   before decision 063.
  * - seaDistance is `current` with the distance by sea (it needs WATER_MASK); to see
@@ -92,11 +97,14 @@ const remembered = (name: string, rule: (sightings: Sighting[]) => BranchingTrac
   if (!mine.has(sightings)) mine.set(sightings, rule(sightings));
   return mine.get(sightings)!;
 };
+// For the held-out columns each branching rule runs again, told only the shown half's animals.
+const heldOut = new Map<string, (sightings: Sighting[]) => BranchingTracks>();
 if (process.env['WATER_MASK']) {
   rules['seaDistance'] = seaDistanceRule(process.env['WATER_MASK']);
-  for (const [name, options] of [['branching', {animals: (s: Sighting) => s.animals}], ['branchingNames', {animals: (s: Sighting) => s.animals, namesSeparation: true}]] as const) {
-    const answer = remembered(name, branchingRule(process.env['WATER_MASK'], options as never));
+  for (const [name, namesSeparation] of [['branching', false], ['branchingNames', true]] as const) {
+    const answer = remembered(name, branchingRule(process.env['WATER_MASK'], {animals: (s: Sighting) => s.animals, namesSeparation} as never));
     rules[name] = sightings => groupsOf(sightings, answer(sightings));
+    heldOut.set(name, remembered(`${name} held out`, branchingRule(process.env['WATER_MASK'], {animals: (s: Sighting) => shown(s) ? s.animals : [], namesSeparation} as never)));
   }
 }
 else console.log('seaDistance and branching skipped: set WATER_MASK=<path to water-mask, without .png or .json> to measure by sea');
@@ -130,6 +138,14 @@ const mixed = (t: Track) => {
   const e = new Set(t.flatMap(s => [...ecotypesOf(s)]));
   return e.has('resident') && e.has('biggs');
 };
+/** The links a branching rule draws within its groups: each sighting with what it `follows` and `meets`, the earlier first. */
+const linksOf = (sightings: Sighting[], answer: BranchingTracks): [Sighting, Sighting][] => {
+  const byId = new Map(sightings.map(s => [s.id, s]));
+  return sightings.flatMap(s => {
+    const {segment, follows, meets} = answer.reports.get(s.id)!;
+    return [follows, meets].filter(id => id !== undefined && answer.reports.get(id)!.segment === segment).map(id => [byId.get(id!)!, s] as [Sighting, Sighting]);
+  });
+};
 const membership = (tracks: Track[]) =>
   new Map(tracks.flatMap(t => { const key = t.map(s => s.id).sort().join('|'); return t.map(s => [s.id, key] as const); }));
 
@@ -148,14 +164,16 @@ for (const name of selected) {
       }
       m.tracks++;
       if (mixed(t)) m.mixed++;
-      for (let i = 1; i < t.length; i++) {
-        const a = t[i - 1]!, b = t[i]!;
-        if (b.observed_at_ms - a.observed_at_ms > 6 * hour) m['links >6h']++;
-        if (km(a, b) > 10) m['links >10km']++;
-        if (!shown(a) && !shown(b) && a.animals.size && b.animals.size)
-          m[[...a.animals].some(x => b.animals.has(x)) ? 'held-out agree' : 'held-out disagree']++;
-      }
     }
+    const answer = answers.get(name)?.get(day);
+    const chains = (ts: Track[]) => ts.flatMap(t => t.slice(1).map((b, i) => [t[i]!, b] as [Sighting, Sighting]));
+    for (const [a, b] of answer ? linksOf(day, answer) : chains(tracks)) {
+      if (b.observed_at_ms - a.observed_at_ms > 6 * hour) m['links >6h']++;
+      if (km(a, b) > 10) m['links >10km']++;
+    }
+    for (const [a, b] of answer ? linksOf(day, heldOut.get(name)!(day)) : chains(tracks))
+      if (!shown(a) && !shown(b) && a.animals.size && b.animals.size)
+        m[[...a.animals].some(x => b.animals.has(x)) ? 'held-out agree' : 'held-out disagree']++;
   }
   table[name] = m;
 }
