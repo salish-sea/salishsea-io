@@ -26,6 +26,12 @@ export type DayScore = {
      * those parts in place of the party.
      */
     mixed: string[][],
+    /**
+     * How many reports share a track with another group: on each mixed track, the reports
+     * not of its largest group (or part). Merging two mixed tracks into one can shorten
+     * `mixed` while putting more reports with the wrong group; this rises when it does.
+     */
+    misjoined: number,
 };
 
 /** The party a label names: the part before the slash. */
@@ -46,6 +52,7 @@ export function scoreDay(rows: readonly Labelled[], segmentOf: ReadonlyMap<strin
     const segmentsOfLabel = new Map<string, Set<string>>();
     // For each track, each party on it, and the parts of that party seen on it while it was divided.
     const partiesOfSegment = new Map<string, Map<string, Set<string>>>();
+    const rowsOfSegment = new Map<string, {track: string, apart: boolean}[]>();
     for (const {id, track, observed_at} of rows) {
         if (track === null) continue;
         const segment = segmentOf.get(id);
@@ -55,14 +62,32 @@ export function scoreDay(rows: readonly Labelled[], segmentOf: ReadonlyMap<strin
         if (!partiesOfSegment.has(segment)) partiesOfSegment.set(segment, new Map());
         const parties = partiesOfSegment.get(segment)!;
         if (!parties.has(partyOf(track))) parties.set(partyOf(track), new Set());
-        if (apart(track, observed_at, divisions)) parties.get(partyOf(track))!.add(track);
+        const isApart = apart(track, observed_at, divisions);
+        if (isApart) parties.get(partyOf(track))!.add(track);
+        if (!rowsOfSegment.has(segment)) rowsOfSegment.set(segment, []);
+        rowsOfSegment.get(segment)!.push({track, apart: isApart});
     }
     const split: Record<string, number> = {};
     for (const [track, segments] of [...segmentsOfLabel].sort(([a], [b]) => a < b ? -1 : 1))
         if (segments.size > 1) split[track] = segments.size;
+    const unitsOf = (parties: Map<string, Set<string>>) => [...parties].flatMap(([party, parts]) => parts.size > 1 ? [...parts] : [party]).sort();
     const mixed = [...partiesOfSegment.values()]
-        .map(parties => [...parties].flatMap(([party, parts]) => parts.size > 1 ? [...parts] : [party]).sort())
+        .map(unitsOf)
         .filter(units => units.length > 1)
         .sort((a, b) => a.join() < b.join() ? -1 : 1);
-    return {split, mixed};
+    let misjoined = 0;
+    for (const [segment, parties] of partiesOfSegment) {
+        const units = unitsOf(parties);
+        if (units.length < 2) continue;
+        // Every report counts in the total. The largest group is a party, or where a party's parts
+        // are told apart on this track, a part; a report of the whole party (or of a part before the
+        // party divided) belongs with every part, so it counts towards each part's size.
+        const rows = rowsOfSegment.get(segment)!;
+        const sizes = units.map(unit => rows.filter(({track, apart: isApart}) => {
+            if (!unit.includes('/')) return partyOf(track) === unit;
+            return track === unit && isApart || partyOf(track) === partyOf(unit) && !isApart;
+        }).length);
+        misjoined += rows.length - Math.max(...sizes);
+    }
+    return {split, mixed, misjoined};
 }
