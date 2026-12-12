@@ -394,3 +394,86 @@ describe("an open subject's sightings on the map (decision 096)", () => {
     expect(features.map(f => [f['color'], f['sort']])).toEqual([[KIND_COLOR.members, 3], [KIND_COLOR.own, 2], [KIND_COLOR.sub_lineage, 1]]);
   });
 });
+
+// salish-2rki.11.1: the build writes `follows` under today's rule, and the map draws along it.
+// A day file with the links gives the map exactly what the same file without them gives: the
+// dots and labels, the lines, the ties, the arrows and the half-hour rings, with each region's
+// filter, and with a tab's own sighting added. Over the hand-labelled days written as the build
+// writes them, and over FOLLOWS_DAYS, a directory of day files, when it names one.
+describe('a day file with follows draws as one without (salish-2rki.11.1)', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const {withSegments} = await import('../scripts/read-path/occurrence-days.ts');
+  const {loadWaterGrid} = await import('../scripts/read-path/water-mask.ts');
+  const {seaDistanceFor, seaLegFor, seaTieFor} = await import('./sea-distance.ts');
+  const {REGIONS} = await import('./constants.ts');
+  const {withinExtent} = await import('./read-path.ts');
+  // jsdom's import.meta.url is not a file's; the tests run from the repository's root.
+  const at = (name: string) => path.join(process.cwd(), 'scripts/read-path/fixtures', name);
+  const grid = loadWaterGrid(at('water-mask/water-mask.png'), at('water-mask/water-mask.json'));
+  type Row = Record<string, unknown> & {id: string, observed_at: string, location: {lon: number, lat: number}};
+  const labelled = fs.readdirSync(at('tracks')).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort()
+    .map(f => ({day: f.slice(0, -5), rows: withSegments(JSON.parse(fs.readFileSync(at(`tracks/${f}`), 'utf-8')), seaDistanceFor(grid), seaLegFor(grid), seaTieFor(grid)) as Row[]}));
+  const yearDir = process.env['FOLLOWS_DAYS'];
+  const year = yearDir ? fs.readdirSync(yearDir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort()
+    .map(f => ({day: f.slice(0, -5), rows: JSON.parse(fs.readFileSync(path.join(yearDir, f), 'utf-8')) as Row[]})) : [];
+  const SOURCES = ['occurrences', 'travel', 'travel-ties', 'travel-arrows', 'travel-now'];
+
+  async function drawn(rows: Row[], nowMs: number): Promise<string> {
+    vi.setSystemTime(nowMs);
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    el.setOccurrences(rows.map(r => ({...r, observed_at_ms: Date.parse(r.observed_at)}) as unknown as Occurrence));
+    const out = JSON.stringify(SOURCES.map(id => map.style!.get(id)));
+    el.remove();
+    return out;
+  }
+  const unlinked = (rows: Row[]) => rows.map(({follows: _f, meets: _m, meet_leg: _l, ...rest}) => rest as Row);
+  /** The same as drawn with and without links, at an hour and at three hours after the day's latest report, so the rings show. */
+  async function differences(day: string, rows: Row[]): Promise<string[]> {
+    const latest = Math.max(...rows.map(r => Date.parse(r.observed_at)));
+    const out: string[] = [];
+    for (const nowMs of [latest + 3_600_000, latest + 3 * 3_600_000])
+      if (await drawn(rows, nowMs) !== await drawn(unlinked(rows), nowMs)) out.push(`${day} at ${new Date(nowMs).toISOString()}`);
+    return out;
+  }
+
+  it('over the labelled days, whole, in each region, and with a tab\'s own sighting added', async () => {
+    vi.useFakeTimers({toFake: ['Date']});
+    try {
+      const differ: string[] = [];
+      for (const {day, rows} of labelled) {
+        expect(rows.some(r => r['follows'] !== undefined)).toBe(true);
+        differ.push(...await differences(day, rows));
+        for (const region of REGIONS) if (region.extent) differ.push(...(await differences(`${day} in ${region.slug}`, withinExtent(rows, region.extent))));
+        // a tab's own sighting, five minutes after the day's third report and beside it, which the file doesn't have yet
+        const third = rows.toSorted((a, b) => Date.parse(a.observed_at) - Date.parse(b.observed_at))[2]!;
+        const {segment: _s, follows: _f, leg: _l, gap: _g, area_m: _a, relays: _r, tie: _t, tie_start: _ts, ...plain} = third;
+        const own = {...plain, id: 'own', provider_slug: 'direct', observed_at: new Date(Date.parse(third.observed_at) + 300_000).toISOString(),
+          location: {lon: third.location.lon + 0.01, lat: third.location.lat}} as Row;
+        differ.push(...await differences(`${day} with a tab's own sighting`, [own, ...rows]));
+      }
+      expect(differ).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 120_000);
+
+  it.skipIf(!yearDir)('over FOLLOWS_DAYS, whole and in the default region', async () => {
+    vi.useFakeTimers({toFake: ['Date']});
+    try {
+      const differ: string[] = [];
+      const salishSea = REGIONS.find(r => r.slug === 'salish-sea')!;
+      for (const {day, rows} of year) {
+        differ.push(...await differences(day, rows));
+        differ.push(...await differences(`${day} in salish-sea`, withinExtent(rows, salishSea.extent)));
+      }
+      expect(differ).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 1_800_000);
+});
