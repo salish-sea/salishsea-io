@@ -152,7 +152,7 @@ export const fieldGuideStyles = [smallMapStyles, fieldPhotoStyles, lengthChartSt
   ol.animals .photos {
     display: grid;
     gap: 0.75rem;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .group-photos {
     display: grid;
@@ -211,8 +211,9 @@ export const fieldGuideStyles = [smallMapStyles, fieldPhotoStyles, lengthChartSt
     color: var(--color-text-muted);
   }
   @media (max-width: 37.5rem) {
+    /* minmax(0, …), so the column is the screen's width and not a small map's own. */
     ol.animals > li, .killer-whales {
-      grid-template-columns: 1fr;
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 `];
@@ -347,7 +348,9 @@ function withReports(guide: Guide, group: Group, reports: GroupReports) {
 function renderKillerWhales(data: FieldGuideData) {
   const { guide, lengths } = data;
   const animals = data.cetaceans.animals.filter(a => a.species_entity_id === KILLER_WHALE);
-  if (!animals.length) return nothing;
+  const entries = guide.entries.filter(e => isKillerWhale(e, data));
+  // With no reports the entries still say how to tell the two kinds apart.
+  if (!animals.length && !entries.length) return nothing;
   const all: ReportedAnimal = {
     kind: 'species', entity_id: KILLER_WHALE, species_entity_id: KILLER_WHALE,
     common_name: 'Killer whale', scientific_name: 'Orcinus orca', reports: distinctReports(animals), populations: [],
@@ -358,7 +361,6 @@ function renderKillerWhales(data: FieldGuideData) {
     const p = population(id);
     return p ? html`<a href=${p.href}>${text}</a>` : text;
   };
-  const entries = guide.entries.filter(e => isKillerWhale(e, data));
   const others = animals.filter(a => a.kind === 'ecotype' && !entries.some(e => e.entity_id === a.entity_id));
   const unstated = animals.find(a => a.kind === 'unstated');
   return html`<section>

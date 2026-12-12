@@ -52,6 +52,8 @@ export const fieldPhotoStyles = css`
     font-size: var(--fs-caption);
     font-weight: 400;
     margin-top: 0.25rem;
+    /* A login such as vancouver_island_whale_watch is one word, wider than a photo on a phone. */
+    overflow-wrap: anywhere;
   }
   figure.field-photo figcaption .view {
     color: var(--color-text);

@@ -62,7 +62,12 @@ export const lengthChartStyles = css`
      on a phone. */
   svg.lengths.narrow {
     display: none;
-    max-width: 22.5rem;
+    max-width: none;
+    width: 22.5rem;
+  }
+  /* On a screen narrower than the narrow chart, it scrolls rather than shrinks. */
+  .lengths-chart {
+    overflow-x: auto;
   }
   /* A name lies across the grid's lines when stacked above its bars, so it is edged in the
      page's colour, which hides the lines behind it. */
@@ -124,7 +129,7 @@ const LAYOUTS = {
  * wide and narrow; the styles show the one that fits.
  */
 export function renderLengthChart(rows: readonly LengthRow[], entityIds: readonly string[]) {
-  return html`${drawLengthChart(rows, entityIds, 'wide')}${drawLengthChart(rows, entityIds, 'narrow')}`;
+  return html`<div class="lengths-chart">${drawLengthChart(rows, entityIds, 'wide')}${drawLengthChart(rows, entityIds, 'narrow')}</div>`;
 }
 
 function drawLengthChart(rows: readonly LengthRow[], entityIds: readonly string[], layout: keyof typeof LAYOUTS) {

@@ -299,6 +299,13 @@ describe('the pages', () => {
         expect(doc).not.toContain('Harbour seal');
     });
 
+    test('/whales with no killer whale reports still says how to tell the two kinds apart', () => {
+        const none = {...inputs, reports: inputs.reports.filter(r => r.taxon_entity_id !== 'SSA:0000900'), ecotype_links: []};
+        const doc = renderFieldGuidePage('whales', shell, assembleFieldGuide(none, guide, lengths));
+        expect(doc).toMatch(/<h2>Killer whales<\/h2>.*<h3>Resident killer whale<\/h3>.*No reports yet.*<h3>Bigg’s killer whale<\/h3>.*No reports yet/s);
+        expect(doc).not.toContain('kind not stated');
+    });
+
     test('/pinnipeds: the seal in full with its photos, credited, and its map', () => {
         const doc = renderFieldGuidePage('pinnipeds', shell, data());
         expect(doc).toContain('<title>Seals and sea lions · SalishSea.io</title>');
