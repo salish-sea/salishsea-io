@@ -70,6 +70,8 @@ const OCCURRENCES: [string, string, string, boolean][] = [
     ['hump-2', '2026-08-01T18:00:00+00:00', 'SSA:0000901', true],
     ['biggs-1', '2026-07-01T18:00:00+00:00', 'SSA:0000002', true],
     ['srkw-1', '2026-09-15T18:00:00+00:00', 'SSA:0000010', false],
+    // Filed as the deprecated Southern Resident ecotype, which the community replaced.
+    ['srkw-old', '2026-09-14T18:00:00+00:00', 'SSA:0000001', false],
     // Named only as killer whale: the first names T065A in its text, which the build links
     // to the Bigg's (build.ecotype_occurrences); the next two are a claim that the Bigg's
     // were absent and a rejected one, which the Bigg's page doesn't count; the last says nothing.
@@ -146,18 +148,18 @@ describe('the whales page', () => {
         expect(unidentified).toBe(2);
     });
 
-    test('killer whale is its ecotypes and the reports that name neither, which follow them (decision 134)', () => {
+    test('killer whale is its ecotypes and the reports that name neither, which follow them (decision 135)', () => {
         const {species} = assembleWhales(inputs);
         expect(species.map(s => [s.kind, s.common_name, s.scientific_name, s.reports.map(r => r.occurrence_id)])).toEqual([
             ['ecotype', "Bigg's killer whale", 'Orcinus orca rectipinnus', ['biggs-1', 'orca-t065a', 'cetacean-t065a']],
             ['species', 'Humpback whale', 'Megaptera novaeangliae', ['hump-1', 'hump-2']],
-            ['ecotype', 'Resident killer whale', 'Orcinus orca ater', ['srkw-1']],
+            ['ecotype', 'Resident killer whale', 'Orcinus orca ater', ['srkw-1', 'srkw-old']],
             ['unstated', 'Killer whale, kind not stated', 'Orcinus orca', ['orca-1', 'orca-rejected', 'orca-absent']],
         ]);
     });
 
     test('a species whose reports name none of its ecotypes is placed by its count', () => {
-        const only = {...inputs, reports: inputs.reports.filter(r => r.occurrence_id !== 'biggs-1' && r.occurrence_id !== 'srkw-1'),
+        const only = {...inputs, reports: inputs.reports.filter(r => !['biggs-1', 'srkw-1', 'srkw-old'].includes(r.occurrence_id)),
             ecotype_links: []};
         expect(assembleWhales(only).species.map(s => [s.common_name, s.reports.length])).toEqual([
             ['Killer whale, kind not stated', 4], ['Humpback whale', 2]]);

@@ -385,7 +385,7 @@
 ;; What the whales page reads (salishsea salish-nkbq, scripts/read-path/whales.ts): every
 ;; occurrence, which taxa are cetaceans and how an ecotype reaches its species, the
 ;; species' common names, and the ecotypes with pages. Killer whale is listed as its
-;; ecotypes (salishsea decision 134): their ranks, names and deprecations from the
+;; ecotypes (salishsea decision 135): their ranks, names and deprecations from the
 ;; register, and the reports their population pages count (build.ecotype_occurrences).
 (define whales-page-relations
   (append '(build.occurrences build.ecotype_occurrences register.entities register.ancestor

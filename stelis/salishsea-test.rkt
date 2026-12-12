@@ -282,7 +282,7 @@
   (check-false (memq 'snapshot-meta (inputs-of pages))
                "but not the moment it was taken, which moves every build: a no-op build skips the pages"))
 ;; The whales page reads every occurrence, the register's lineage to know a cetacean, and
-;; what lists killer whale as its ecotypes (decision 134).
+;; what lists killer whale as its ecotypes (decision 135).
 (check-equal? (sort (inputs-of 'whales-page) symbol<?)
               '(animal-names-snapshot build.ecotype_occurrences build.occurrences register.ancestor
                 register.classification register.deprecations register.entities register.group_ranks

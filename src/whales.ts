@@ -1,7 +1,7 @@
 /**
  * The whales page (salish-nkbq): every cetacean species we hold reports of, each with a
  * small map at one shared scale (decision 067), killer whales as their ecotypes and the
- * reports that name neither (decision 134). Templates that render anywhere: the
+ * reports that name neither (decision 135). Templates that render anywhere: the
  * read-path build (scripts/read-path/whales.ts) fills them. Nothing here touches the
  * window, the document, or the network.
  */
@@ -15,7 +15,7 @@ import { renderSmallMap, renderSmallMapsCredit, smallMapStyles } from './small-m
 
 export interface WhaleEntry {
   /**
-   * A species; one of a species' ecotypes, which is listed in its place (decision 134); or
+   * A species; one of a species' ecotypes, which is listed in its place (decision 135); or
    * a species' reports that name none of its ecotypes.
    */
   kind: 'species' | 'ecotype' | 'unstated';

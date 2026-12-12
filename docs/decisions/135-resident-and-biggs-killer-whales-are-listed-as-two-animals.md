@@ -1,4 +1,4 @@
-# 134 — Resident and Bigg's killer whales are listed as two animals, side by side with the species, not as populations under one killer whale
+# 135 — Resident and Bigg's killer whales are listed as two animals, side by side with the species, not as populations under one killer whale
 
 **Status:** accepted; built on the whales page, and the animals page follows with `salish-9v2z` · **Decided:** 2026-12-11 · **Context:** bd `salish-9v2z` · **Amends:** [069](069-a-whales-page-and-a-site-nav.md) (killer whale is no longer one entry with its populations listed under it), [070](070-southern-residents-are-generated-from-the-register.md) (the whales page's list of populations goes)
 

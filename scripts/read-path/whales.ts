@@ -8,7 +8,7 @@
  * taxon whose lineage (register.taxon_ancestor) reaches Cetacea; a report counts toward
  * its species when it names the species or something beneath it, such as an ecotype
  * (register.ancestor). A species with ecotypes in the register, which is killer whale, is
- * listed as its ecotypes and its reports that name neither (decision 134). A report is an
+ * listed as its ecotypes and its reports that name neither (decision 135). A report is an
  * ecotype's when it names the ecotype or something beneath it, or when its population's
  * page counts it: the build linked it to a group under the ecotype, by an identifier in
  * its text (build.ecotype_occurrences, read through dedupeOccurrenceLinks as that page
@@ -42,7 +42,7 @@ export type Inputs = {
     reports: {taxon_entity_id: string, species: boolean, ecotype_entity_id: string | null,
         occurrence_id: string, observed_at: string, lon: number | null, lat: number | null}[],
     /**
-     * The register's ecotypes of a cetacean species (decision 134): the species, the
+     * The register's ecotypes of a cetacean species (decision 135): the species, the
      * common name, and the names the register keeps hidden, one of which is the
      * subspecies name it is mapped to.
      */
@@ -86,11 +86,20 @@ const ECOTYPES = `
     WHERE e.kind = 'group'
       AND e.entity_id NOT IN (SELECT entity_id FROM register.deprecations)`;
 
-/** Each entity that is an ecotype or lies beneath one, with that ecotype. */
+/**
+ * Each entity that is an ecotype or lies beneath one, with that ecotype; a deprecated
+ * entity has its replacement's, as the derivation's lookups follow a deprecation (a report
+ * still filed as the old Southern Resident ecotype, SSA:0000001, is a resident's).
+ */
 const ENTITY_ECOTYPE = `
-    SELECT entity_id, entity_id AS ecotype_entity_id FROM ecotypes
+    WITH beneath AS (
+        SELECT entity_id, entity_id AS ecotype_entity_id FROM ecotypes
+        UNION
+        SELECT a.entity_id, a.ancestor_id FROM register.ancestor a JOIN ecotypes x ON x.entity_id = a.ancestor_id)
+    SELECT * FROM beneath
     UNION
-    SELECT a.entity_id, a.ancestor_id FROM register.ancestor a JOIN ecotypes x ON x.entity_id = a.ancestor_id`;
+    SELECT d.entity_id, b.ecotype_entity_id
+    FROM register.deprecations d JOIN beneath b ON b.entity_id = d.replaced_by`;
 
 export async function readInputs(snapshot: string): Promise<Inputs> {
     // Measured on 64,000 occurrences with documents of 1.3 KB on average (production's
@@ -169,7 +178,7 @@ const byCount = (a: WhaleEntry, b: WhaleEntry) =>
 /**
  * The page's data: the species with reports, most-reported first, a tie by name. A
  * species with ecotypes is listed as its ecotypes, each where its count puts it, and then,
- * right after the later of them, its reports that name none of them (decision 134).
+ * right after the later of them, its reports that name none of them (decision 135).
  */
 export function assembleWhales({species, reports, ecotypes, ecotype_links, populations}: Inputs): WhalesData {
     // What each population page counts, by the ecotype its group is or lies under.
