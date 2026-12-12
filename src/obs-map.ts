@@ -29,7 +29,7 @@ import { formatDate } from './date-format.ts';
 import { KIND_COLOR, KINDS, type DotKind } from './profile-map.ts';
 import { fetchHauloutSites, NO_STRETCHES } from './read-path.ts';
 import { reportError } from './report-error.ts';
-import { geolocationErrorIsReportable } from './geolocation-message.ts';
+import { reportGeolocationError } from './geolocation-message.ts';
 import { fromLonLat, mapZoom, permalinkZoom, toLonLat } from './map-view.ts';
 import { SightingDrafts } from './sighting-drafts.ts';
 import { observationToday, observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
@@ -231,6 +231,14 @@ layer-control .marker img, layer-control .marker svg {
   max-width: 16px;
 }
 user-location-control.active svg { color: var(--color-primary); }
+/* Watching with no position yet, for up to 20 s after the first error: a
+   pulse, so a wait that long doesn't read as a dead button; held at half
+   strength for anyone who has asked for less motion. */
+user-location-control.searching svg { animation: locate-pulse 1.2s ease-in-out infinite alternate; color: var(--color-primary); }
+@keyframes locate-pulse { from { opacity: 1; } to { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) {
+  user-location-control.searching svg { animation: none; opacity: 0.5; }
+}
 user-location-control.error svg { color: var(--color-error); }
 user-location-control.inactive svg { color: var(--color-text); }
 @media (pointer: coarse) {
@@ -289,8 +297,8 @@ user-location-control.inactive svg { color: var(--color-text); }
       map.addControl(new UserLocationControl({
         onLocationUpdated: this.onLocationUpdated.bind(this),
         onLocationInactive: this.onLocationInactive.bind(this),
-        onLocationError: (message, error) =>
-          reportError(this, message, {cause: error, capture: geolocationErrorIsReportable(error)}),
+        onLocationError: (error, {waitedMs}) =>
+          reportGeolocationError(this, error, {action: 'show your location', control: 'map', waitedMs}),
       }), 'top-left');
     map.addControl(this.layerControl, 'top-right');
     map.addControl(new AttributionControl({compact: true}), 'bottom-right');

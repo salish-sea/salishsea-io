@@ -2,7 +2,7 @@
 
 How SalishSea.io sets text, links, colour and space. Read it before changing anything a visitor sees. Each rule gives its reason, so a case it doesn't cover can be decided the same way. The values live in [`src/site.css`](../src/site.css), and the link rule in [`src/icons.ts`](../src/icons.ts) as well; [`src/style-guide.test.ts`](../src/style-guide.test.ts) fails a build that breaks the rules it can check. Why we follow Orcasound, and what was rejected: [decision 094](decisions/094-the-site-follows-orcasounds-typography.md).
 
-Not yet covered: icons other than the link mark, and motion. Until they are, match what the component's neighbours do.
+Not yet covered: icons other than the link mark, and motion. Until they are, match what the component's neighbours do, and give anything that moves a still form for `prefers-reduced-motion: reduce` (`src/reveal.ts`, and the locate button's pulse in `src/obs-map.ts`).
 
 ## The rules in brief
 

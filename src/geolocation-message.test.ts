@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { geolocationErrorIsReportable, geolocationMessage } from './geolocation-message.ts';
+// @vitest-environment jsdom
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const captureException = vi.fn();
+vi.mock('@sentry/browser', () => ({captureException: (...args: unknown[]) => captureException(...args)}));
+
+const { geolocationErrorIsReportable, geolocationMessage, reportGeolocationError } = await import('./geolocation-message.ts');
 
 describe('geolocationMessage', () => {
   it('names the browser when permission was denied, because that is what the user can change', () => {
@@ -35,5 +40,34 @@ describe('geolocationErrorIsReportable', () => {
 
   it('counts a code it does not recognise rather than guessing it is benign', () => {
     expect(geolocationErrorIsReportable({code: 99})).toBe(true);
+  });
+});
+
+describe('reportGeolocationError', () => {
+  beforeEach(() => captureException.mockClear());
+  const error = (code: number) => ({code, message: 'The operation couldn’t be completed. (kCLErrorDomain error 0.)'}) as GeolocationPositionError;
+
+  it('files every report of one code in one issue, with the browser\'s own message and the wait', () => {
+    const toasts: string[] = [];
+    const el = document.createElement('div');
+    el.addEventListener('report-error', e => toasts.push((e as CustomEvent).detail.message));
+    reportGeolocationError(el, error(2), {action: 'show your location', control: 'map', waitedMs: 21_340});
+    expect(toasts).toEqual(["Couldn't show your location — your device couldn't work out where you are."]);
+    expect(captureException).toHaveBeenCalledOnce();
+    expect(captureException.mock.calls[0]![1]).toEqual({
+      fingerprint: ['geolocation', '2'],
+      tags: {'geolocation.control': 'map', 'geolocation.code': '2'},
+      extra: {browserMessage: 'The operation couldn’t be completed. (kCLErrorDomain error 0.)', waitedSeconds: 21.3},
+    });
+  });
+
+  it('leaves out the wait when the control did not measure one', () => {
+    reportGeolocationError(document.createElement('div'), error(3), {action: 'place your marker', control: 'report-form'});
+    expect(captureException.mock.calls[0]![1].extra).not.toHaveProperty('waitedSeconds');
+  });
+
+  it('tells the visitor but not Sentry about a refusal', () => {
+    reportGeolocationError(document.createElement('div'), error(1), {action: 'show your location', control: 'map'});
+    expect(captureException).not.toHaveBeenCalled();
   });
 });
