@@ -11,8 +11,8 @@ const occurrenceQuery = vi.hoisted(() => ({
   error: null as unknown,
   /** Set to hold a response open, so a test can decide when it lands. */
   gate: null as Promise<void> | null,
-  /** What a `?o=` permalink lookup finds in the files. */
-  single: {data: null as unknown, error: null as unknown},
+  /** What a `?o=` permalink lookup finds in the files, and a gate to hold it open. */
+  single: {data: null as unknown, error: null as unknown, gate: null as Promise<void> | null},
   /** Read the files for real, from whatever the test's fetch stub serves. */
   files: false,
 }));
@@ -53,10 +53,15 @@ vi.mock('./read-path.ts', async (importOriginal) => {
       if (stretchQuery.error) throw stretchQuery.error;
       return stretchQuery.day ?? actual.NO_STRETCHES;
     }) as typeof actual.fetchDayStretches,
-    findOccurrence: (async (id: string) => {
+    findOccurrence: ((id: string) => {
       if (occurrenceQuery.files) return actual.findOccurrence(id);
-      if (occurrenceQuery.single.error) throw occurrenceQuery.single.error;
-      return occurrenceQuery.single.data;
+      // Captured when the lookup is asked for, like the day's rows above.
+      const {data, error, gate} = occurrenceQuery.single;
+      return (async () => {
+        if (gate) await gate;
+        if (error) throw error;
+        return data;
+      })();
     }) as typeof actual.findOccurrence,
     fetchCalendarCounts: ((...args: Parameters<typeof actual.fetchCalendarCounts>) =>
       occurrenceQuery.files ? actual.fetchCalendarCounts(...args) : Promise.resolve(new Map())) as typeof actual.fetchCalendarCounts,
@@ -127,7 +132,7 @@ beforeEach(() => {
   occurrenceQuery.rows = [];
   occurrenceQuery.error = null;
   occurrenceQuery.gate = null;
-  occurrenceQuery.single = {data: null, error: null};
+  occurrenceQuery.single = {data: null, error: null, gate: null};
   occurrenceQuery.files = false;
   stretchQuery.day = null;
   stretchQuery.error = null;
@@ -319,7 +324,7 @@ test('a response already in flight when a sighting is deleted does not put the r
 
 test('a permalink lookup that fails is not reported as a sighting that does not exist', async () => {
   const failure = new Error('/read-path/ids/ab.json: HTTP 503');
-  occurrenceQuery.single = {data: null, error: failure};
+  occurrenceQuery.single = {data: null, error: failure, gate: null};
   const el = document.createElement('salish-sea') as SalishSea;
   document.body.appendChild(el);
   await el.updateComplete;
@@ -333,7 +338,7 @@ test('a permalink lookup that fails is not reported as a sighting that does not 
 });
 
 test('a permalink for a sighting we do not have stays quiet, as it always has', async () => {
-  occurrenceQuery.single = {data: null, error: null};
+  occurrenceQuery.single = {data: null, error: null, gate: null};
   const el = document.createElement('salish-sea') as SalishSea;
   document.body.appendChild(el);
   await el.updateComplete;
@@ -346,14 +351,18 @@ test('a permalink for a sighting we do not have stays quiet, as it always has', 
 // The lookup and the day's fetch can take seconds, and the page may change under them.
 // SALISHSEA-IO-51: something took the page off the document while a link's day loaded,
 // Lit emptied the map's reference, and centring the map threw.
+type Opening = 'opened' | 'missing' | 'moved-on';
+const hydrate = (el: SalishSea, id: string) =>
+  (el as unknown as {hydrateFromOccurrenceId(id: string): Promise<Opening>}).hydrateFromOccurrenceId(id);
+
 async function holdLinkOpen() {
-  occurrenceQuery.single = {data: occurrenceFixture('abc', '2025-03-10T20:00:00Z'), error: null};
+  occurrenceQuery.single = {data: occurrenceFixture('abc', '2025-03-10T20:00:00Z'), error: null, gate: null};
   const el = document.createElement('salish-sea') as SalishSea;
   document.body.appendChild(el);
   await el.updateComplete;
   let land!: () => void;
   occurrenceQuery.gate = new Promise<void>(resolve => { land = resolve; });
-  const opened = (el as unknown as {hydrateFromOccurrenceId(id: string): Promise<boolean>}).hydrateFromOccurrenceId('abc');
+  const opened = hydrate(el, 'abc');
   // Until the day's fetch has been asked for, the link has not taken the focus.
   await vi.waitFor(() => expect((el as unknown as {focusedOccurrenceId: string | null}).focusedOccurrenceId).toBe('abc'));
   return {el, opened, land};
@@ -363,7 +372,7 @@ test('a link whose page is taken off the document while its day loads does nothi
   const {el, opened, land} = await holdLinkOpen();
   el.remove();
   land();
-  await expect(opened).resolves.toBe(false);
+  await expect(opened).resolves.toBe('moved-on');
 });
 
 test('a link whose day loads after the visitor has picked another day leaves them there', async () => {
@@ -372,11 +381,41 @@ test('a link whose day loads after the visitor has picked another day leaves the
     const {el, opened, land} = await holdLinkOpen();
     el.date = '2025-01-01';
     land();
-    await expect(opened).resolves.toBe(false);
+    await expect(opened).resolves.toBe('moved-on');
     expect(el.date).toBe('2025-01-01');
   } finally {
     window.history.replaceState({}, '', '/');
   }
+});
+
+test('of two sightings opened in turn, the later is shown even when the earlier answers first', async () => {
+  const el = document.createElement('salish-sea') as SalishSea;
+  document.body.appendChild(el);
+  await el.updateComplete;
+  occurrenceQuery.single = {data: occurrenceFixture('aaa', '2025-03-10T20:00:00Z'), error: null, gate: null};
+  const earlier = hydrate(el, 'aaa');
+  let landLater!: () => void;
+  occurrenceQuery.single = {data: occurrenceFixture('bbb', '2025-03-11T20:00:00Z'), error: null,
+    gate: new Promise<void>(resolve => { landLater = resolve; })};
+  const later = hydrate(el, 'bbb');
+  await expect(earlier).resolves.toBe('moved-on');
+  landLater();
+  await expect(later).resolves.toBe('opened');
+  expect(el.date).toBe('2025-03-11');
+});
+
+test('a sighting looked up while the visitor goes to another day, none selected, leaves them there', async () => {
+  const el = document.createElement('salish-sea') as SalishSea;
+  document.body.appendChild(el);
+  await el.updateComplete;
+  let land!: () => void;
+  occurrenceQuery.single = {data: occurrenceFixture('abc', '2025-03-10T20:00:00Z'), error: null,
+    gate: new Promise<void>(resolve => { land = resolve; })};
+  const opened = hydrate(el, 'abc');
+  el.date = '2025-01-01';
+  land();
+  await expect(opened).resolves.toBe('moved-on');
+  expect(el.date).toBe('2025-01-01');
 });
 
 /** A contributor's own sighting as GET /api/sightings answers (decision 065). */
@@ -518,8 +557,7 @@ test('a link in the old Maplify form opens the sighting and is rewritten to the 
     document.body.appendChild(el);
     await el.updateComplete;
     Element.prototype.scrollIntoView = () => {};
-    expect(await (el as unknown as {hydrateFromOccurrenceId(id: string): Promise<boolean>})
-      .hydrateFromOccurrenceId('maplify:228809').catch(() => true)).toBe(true);   // jsdom has no map to centre
+    expect(await hydrate(el, 'maplify:228809')).toBe('opened');
     expect(el.date).toBe('2025-07-14');
     expect(new URLSearchParams(window.location.search).get('o')).toBe(current);
     // The focused card scrolls itself into view in a later update; let it, while the stub stands.
@@ -689,7 +727,7 @@ test('"Last reported" moves to the day the sighting is found on, and leaves the 
   await openSubjectFrom(el, el.shadowRoot!.querySelector('main')!);
   const view = el.shadowRoot!.querySelector('subject-view')!;
 
-  occurrenceQuery.single = {data: null, error: null};
+  occurrenceQuery.single = {data: null, error: null, gate: null};
   view.dispatchEvent(new CustomEvent('go-to-occurrence', {bubbles: true, composed: true, detail: {date: '2024-07-15', occurrenceId: 'gone'}}));
   await new Promise(r => setTimeout(r, 0));
   await el.updateComplete;
@@ -697,13 +735,32 @@ test('"Last reported" moves to the day the sighting is found on, and leaves the 
   expect(await toastText(el)).toMatch(/no longer on the map/);
 
   // The link says the 16th; the sighting, edited since the build, is on the 15th.
-  occurrenceQuery.single = {data: occurrenceFixture('bbb', '2024-07-15T20:00:00Z'), error: null};
+  occurrenceQuery.single = {data: occurrenceFixture('bbb', '2024-07-15T20:00:00Z'), error: null, gate: null};
   view.dispatchEvent(new CustomEvent('go-to-occurrence', {bubbles: true, composed: true, detail: {date: '2024-07-16', occurrenceId: 'bbb'}}));
   await new Promise(r => setTimeout(r, 0));
   await el.updateComplete;
   const params = new URLSearchParams(window.location.search);
   expect([params.get('d'), params.get('o'), params.get('s')]).toEqual(['2024-07-15', 'bbb', null]);
-  occurrenceQuery.single = {data: null, error: null};
+  occurrenceQuery.single = {data: null, error: null, gate: null};
+});
+
+test('"Last reported" says nothing when the visitor goes to another day before the sighting is found', async () => {
+  window.history.replaceState({}, '', '/?d=2024-07-15');
+  const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
+  await openSubjectFrom(el, el.shadowRoot!.querySelector('main')!);
+  const view = el.shadowRoot!.querySelector('subject-view')!;
+
+  let land!: () => void;
+  occurrenceQuery.single = {data: occurrenceFixture('bbb', '2024-07-10T20:00:00Z'), error: null,
+    gate: new Promise<void>(resolve => { land = resolve; })};
+  view.dispatchEvent(new CustomEvent('go-to-occurrence', {bubbles: true, composed: true, detail: {date: '2024-07-10', occurrenceId: 'bbb'}}));
+  el.date = '2024-07-01';
+  land();
+  await new Promise(r => setTimeout(r, 0));
+  await el.updateComplete;
+  expect(el.date).toBe('2024-07-01');
+  expect(await toastText(el)).toBeNull();
+  occurrenceQuery.single = {data: null, error: null, gate: null};
 });
 
 test('opening a subject from a link moves focus to its Back button, and closing it returns focus to the link', async () => {
