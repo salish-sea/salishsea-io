@@ -18,7 +18,7 @@ import type { Occurrence } from './types.ts';
  * (decision 128), since the rules and the walk along links (`sightingBefore`) read both.
  */
 export function markedReport(doc: Record<string, unknown>): Occurrence {
-  const report = {...doc, observed_at_ms: Date.parse(doc['observed_at'] as string)};
+  const report: Record<string, unknown> = {...doc, observed_at_ms: Date.parse(doc['observed_at'] as string)};
   const area = areaRadiusM(report);
   if (area !== null) return {...report, area_m: area} as unknown as Occurrence;
   const relays = relaysHydrophone(report);

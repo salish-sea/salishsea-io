@@ -242,6 +242,14 @@ describe('the segment each row carries', () => {
         expect(row).not.toHaveProperty('observed_at_ms');
     });
 
+    test('each report but a track\'s first follows the one before it in its track, oldest first and then by id, right after its segment (decision 134)', () => {
+        // two at the same instant: the lower id is the older
+        const rows = withSegments([doc('c', '2026-09-28T21:00:00Z'), doc('b', '2026-09-28T20:00:00Z'), doc('a', '2026-09-28T20:00:00Z')]);
+        expect(rows.map(r => [r['id'], r['follows']])).toEqual([['c', 'b'], ['b', 'a'], ['a', undefined]]);
+        expect(Object.keys(rows[0]!).slice(-2)).toEqual(['segment', 'follows']);
+        expect(rows[2]).not.toHaveProperty('follows');
+    });
+
     // A fixed-seed generator, so a failure reproduces.
     function rng(seed: number) {
         return () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
@@ -320,7 +328,7 @@ describe('the leg a routed report carries (salish-20u7.4, decision 113)', () => 
         expect(straightLineInWater(grid, [-123.35, 48.85], [-123.27, 48.88])).toBe(false);
         const [first, second] = withSegments([west, east], distanceM, legOf);
         expect(Object.keys(first!)).not.toContain('leg');
-        expect(Object.keys(second!).slice(-2)).toEqual(['segment', 'leg']);
+        expect(Object.keys(second!).slice(-3)).toEqual(['segment', 'follows', 'leg']);
         expect(second!['segment']).toBe('west');
         const leg = second!['leg'] as [number, number][];
         expect(leg.length).toBeGreaterThan(2);
@@ -377,7 +385,7 @@ describe('the area and the tie a bout carries (decision 126)', () => {
         expect(leg.at(-1)).toEqual([-123.27, 48.88]);
         // the same segment, with no bout between, has the same leg
         expect(byId(withSegments([east, west], distanceM, legOf, tieOf))['s2']!['leg']).toEqual(leg);
-        expect(Object.keys(rows['s2']!).slice(-2)).toEqual(['segment', 'leg']);
+        expect(Object.keys(rows['s2']!).slice(-3)).toEqual(['segment', 'follows', 'leg']);
     });
 
     test('a track ending in a bout, its last sighting outside the range: the bout carries the tie', () => {
@@ -556,8 +564,9 @@ describe('a report that only relays a hydrophone (decision 128)', () => {
         for (const key of ['area_m', 'leg', 'gap', 'tie', 'tie_start']) expect(rows['r']).not.toHaveProperty(key);
         // its position and accuracy are as they were
         expect(rows['r']).toMatchObject({location: {lon: -123.25, lat: 48.55}, accuracy: 1500});
-        // the sightings either side of it are joined as if it were absent
-        expect(rows['s2']).toEqual(without['s2']);
+        // the sightings either side of it are joined as if it were absent, though the later one follows it (decision 134)
+        expect(rows['s2']!['follows']).toBe('r');
+        expect({...rows['s2'], follows: 's1'}).toEqual(without['s2']);
     });
 
     test('a line that skips a relayed report is searched out to the limits of both hops the join took, as one that skips a bout is', () => {
