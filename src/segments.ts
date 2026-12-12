@@ -130,6 +130,383 @@ export function segmentIds(occurrences: Occurrence[], distanceM: DistanceM = str
   return ids;
 }
 
+/** A report that may start or end a fork or a meet: a sighting of killer whales, not a bout (`isArea`) or a relayed report (`isRelayed`). */
+const branchable = (o: Occurrence): boolean =>
+  /^Orcinus orca/.test(o.taxon.scientific_name ?? '') && !isArea(o) && !isRelayed(o);
+
+/** How far and how long back a sighting may reach for a report that is not a branch's newest, and how long a branch must be quiet for a meet. */
+const BRANCH_REACH_M = 8000;
+const BRANCH_WINDOW_MS = hour_in_ms;
+/** The distance test of a fork: from 30 minutes after it, reports of its two sides made within 20 minutes of each other, spanning more than 30 minutes, all at least 10 km apart. */
+const SEPARATION_AFTER_MS = 30 * 60 * 1000;
+const SEPARATION_PAIRED_MS = 20 * 60 * 1000;
+const SEPARATION_SPAN_MS = 30 * 60 * 1000;
+const SEPARATION_M = 10000;
+
+/** Two reports that a validated claim says are of different animals (decision 062): never on one group. */
+export type CannotLink = readonly [string, string];
+
+export type BranchingOptions = {
+  /** Pairs of report ids that must not share a group, as hard constraints. No source in production yet (salish-2rki.13). */
+  cannotLinks?: readonly CannotLink[];
+  /**
+   * The registered animals each report names: a matriline stands for its living members, and a pod
+   * or population names none. Given, names choose between links: where a branch's newest report
+   * would take the report and that branch names one of its animals, no fork wins whose branch names
+   * none of them (or nobody), and no meet joins a sighting and a quiet branch that each name animals
+   * and share none. The build passes them (decision 134).
+   */
+  animals?: (report: Occurrence) => Iterable<number | string>;
+  /**
+   * With `animals`, a fork whose two sides each name some and share none also becomes a group of
+   * its own. Off unless asked for: its cases haven't been read.
+   */
+  namesSeparation?: boolean;
+  /**
+   * The build's clock, in epoch milliseconds. A meet waits until a branch has been quiet for an hour by
+   * this clock, or by a later report of the day, so a meet once written is not withdrawn when the branch
+   * goes on. Absent, a past day replayed whole: every branch's end has been quiet long enough.
+   */
+  now?: number;
+};
+
+/** Where a report sits among a day's branching tracks. */
+export type BranchPlace = {
+  /** The id of the oldest report of its group, as a day file's `segment` is. */
+  segment: string;
+  /** The report it follows, where the line is drawn from; absent on a track's first report. It may be in another group. */
+  follows?: string;
+  /** The second report it follows, where it is a sighting at which two branches meet. */
+  meets?: string;
+};
+
+export type BranchingTracks = {
+  reports: Map<string, BranchPlace>;
+  /** Each fork: the branch's first report, the report it follows, and how many reports the branch and those descending from it hold. */
+  forks: {report: string, follows: string, reports: number}[];
+  /** Each meet: the sighting that meets, the quiet branch's report it meets, whether it joined two tracks, and whether that branch went on after. */
+  meets: {report: string, meets: string, joinsTracks: boolean, resumes: boolean}[];
+  /** Each branch, or meet, made a group of its own, by the report that begins it, and why. */
+  separations: {report: string, why: 'distance' | 'names' | 'cannot-link'}[];
+  /** Forks undone because their two sides came to name different ecotypes: the branch's first report starts a track instead. */
+  unlinked: {report: string, follows: string}[];
+};
+
+type Branch = {
+  reports: Occurrence[],
+  speed: number | null,
+  /** The branch it forked from, and the report there it follows. */
+  parent?: Branch,
+  from?: Occurrence,
+  /** False once the fork is undone (`unlinked`). */
+  linked: boolean,
+  /** True once the branch is a group of its own. */
+  separated: boolean,
+};
+
+type Meet = {x: Occurrence, m: Occurrence, score: number, joinsTracks: boolean, resumes: boolean, separated: boolean};
+
+/**
+ * A day's reports joined into tracks that may branch, separate and meet (decision 134). Not
+ * shipped: the build and the browser still use `segmentIds`.
+ *
+ * In time order, each report is offered first to each branch's newest report under today's test
+ * (`joinScore`), and the lowest score wins. Where a branch's newest refuses a sighting of killer
+ * whales, the sighting may instead follow an earlier sighting of that branch at most 60 minutes old
+ * and 8 km away that passes the same test, if that scores lower than any newest report: a fork,
+ * which starts a branch of the same track. Bouts, relayed reports and baleen whales join only the
+ * first way. The ecotype ban looks at a branch and the branches it descends from, up to each fork.
+ * With `animals`, where a newest report that would take the report has a branch (with those it
+ * descends from) naming one of the report's animals, no fork wins whose branch names none of them,
+ * or nobody; among what is left, the scores decide.
+ *
+ * Then, over the day so far:
+ * - a fork whose two sides came to name different ecotypes is undone;
+ * - where a branch of two or more reports is quiet for an hour after a sighting (or ends there, and
+ *   an hour has passed by `now` or a later report), the first sighting of another branch within that
+ *   hour and the fork's limits may meet it, and
+ *   so follows it too. A sighting meets at most one such branch, the one with the lowest score. A
+ *   meet may join two tracks, unless they name different ecotypes, nor, with `animals`, where the
+ *   sighting and the quiet branch each name registered animals and share none;
+ * - a fork's branch, with what descends from it, becomes a group of its own when the distance test
+ *   says its two sides are apart (from 30 minutes after the fork, reports of the two sides made
+ *   within 20 minutes of each other span more than 30 minutes and are all 10 km or more apart, and
+ *   no meet joins the sides), or, with `animals` and `namesSeparation`, when each side names registered animals and
+ *   they share none;
+ * - a cannot-link(a, b), b the later, bars b from following a or any report that descends from
+ *   a; and where a and b still share a group, the latest link on the way between them is cut,
+ *   until they do not.
+ */
+export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM = straightLine, options: BranchingOptions = {}): BranchingTracks {
+  const sorted = occurrences.toSorted(oldestFirst);
+  const memo = new Map<string, number | null>();
+  // Each pair measured once, and from the later report to the earlier, as today's join asks it: the distance
+  // by sea can differ with the direction near its search limit, and a pair must get one answer.
+  const metres = (a: Occurrence, b: Occurrence): number | null => {
+    const [p, q] = oldestFirst(a, b) > 0 ? [a, b] : [b, a];
+    const key = `${p.id}\u0000${q.id}`;
+    if (!memo.has(key)) memo.set(key, distanceM(coord(p), coord(q)));
+    return memo.get(key)!;
+  };
+  const hop = (from: Occurrence, to: Occurrence, speed: number, limitM?: number) => hopScore(from, to, speed, metres, limitM);
+
+  const branches: Branch[] = [];
+  const branchOf = new Map<string, Branch>();
+  const indexOf = new Map<string, number>();
+  const add = (branch: Branch, report: Occurrence) => {
+    indexOf.set(report.id, branch.reports.length);
+    branch.reports.push(report);
+    branchOf.set(report.id, branch);
+  };
+
+  const partners = new Map<string, Set<string>>();
+  for (const [a, b] of options.cannotLinks ?? []) {
+    partners.set(a, (partners.get(a) ?? new Set()).add(b));
+    partners.set(b, (partners.get(b) ?? new Set()).add(a));
+  }
+  const byId = new Map(sorted.map(o => [o.id, o]));
+  /** Whether `r` is `a` or comes after it along the links that `follows` makes. */
+  const descendsFrom = (r: Occurrence, a: Occurrence): boolean => {
+    const target = branchOf.get(a.id);
+    let branch = branchOf.get(r.id), at = indexOf.get(r.id)!;
+    while (branch) {
+      if (branch === target) return at >= indexOf.get(a.id)!;
+      if (!branch.parent || !branch.linked) return false;
+      at = indexOf.get(branch.from!.id)!;
+      branch = branch.parent;
+    }
+    return false;
+  };
+  /** Whether a cannot-link bars `candidate` from following `r`. */
+  const barred = (candidate: Occurrence, r: Occurrence): boolean =>
+    [...partners.get(candidate.id) ?? []].some(id => branchOf.has(id) && descendsFrom(r, byId.get(id)!));
+  /** A branch's reports and those of the branches it descends from, each up to the report its child follows. */
+  const lineage = (branch: Branch): Occurrence[] => {
+    const out = [...branch.reports];
+    for (let child = branch; child.parent && child.linked; child = child.parent)
+      out.push(...child.parent.reports.slice(0, indexOf.get(child.from!.id)! + 1));
+    return out;
+  };
+
+  /** The registered animals some of `reports` name, where the caller says (`animals`). */
+  const named = (reports: readonly Occurrence[]): Set<number | string> =>
+    new Set(options.animals ? reports.flatMap(r => [...options.animals!(r)]) : []);
+  /** Whether two sets of animals are each named and share none. */
+  const disjoint = (x: Set<number | string>, y: Set<number | string>) => x.size > 0 && y.size > 0 && ![...x].some(z => y.has(z));
+
+  // Each report, oldest first: a branch's newest, or a fork, or a new track.
+  for (const report of sorted) {
+    // Every branch end that may take the report, and every earlier sighting it may fork from, in the order found.
+    const ends: {branch: Branch, score: number}[] = [];
+    const forks: {branch: Branch, from: Occurrence, score: number}[] = [];
+    const dead = report.vitality === 'dead';
+    for (const branch of dead ? [] : branches) {
+      if (!branch.speed || !sameSpecies(branch.reports[0]!, report)) continue;
+      if (ecotypesConflict(report, lineage(branch))) continue;
+      const newest = branch.reports[branch.reports.length - 1]!;
+      const score = barred(report, newest) ? Infinity : hop(newest, report, branch.speed);
+      if (score !== Infinity) { ends.push({branch, score}); continue; }
+      if (!branchable(report)) continue;
+      for (const from of branch.reports) {
+        if (from === newest || report.observed_at_ms - from.observed_at_ms > BRANCH_WINDOW_MS || !branchable(from) || barred(report, from)) continue;
+        const score = hop(from, report, branch.speed, BRANCH_REACH_M);
+        if (score !== Infinity) forks.push({branch, from, score});
+      }
+    }
+    // Names choose between links: where a branch end that may take the report shares a registered
+    // animal with it, no fork wins whose branch shares none (naming nobody included). Otherwise, and
+    // among what is left, the scores decide.
+    const theirs = named([report]);
+    const shares = (branch: Branch) => [...named(lineage(branch))].some(x => theirs.has(x));
+    const allowed = ends.some(e => shares(e.branch)) ? forks.filter(f => shares(f.branch)) : forks;
+    const best = lowest(ends), fork = lowest(allowed);
+    if (fork && (!best || fork.score < best.score)) {
+      const branch: Branch = {reports: [], speed: travelSpeedFor(report.taxon.scientific_name) || null, parent: fork.branch, from: fork.from, linked: true, separated: false};
+      branches.push(branch);
+      add(branch, report);
+    } else if (best) add(best.branch, report);
+    else {
+      const branch: Branch = {reports: [], speed: dead ? null : travelSpeedFor(report.taxon.scientific_name) || null, linked: true, separated: false};
+      branches.push(branch);
+      add(branch, report);
+    }
+  }
+
+  const reportsOf = (members: Iterable<Branch>) => [...members].flatMap(b => b.reports);
+  /** A branch and those that fork from it, through forks not undone. */
+  const subtree = (branch: Branch): Branch[] => [branch, ...branches.filter(b => b.parent === branch && b.linked).flatMap(subtree)];
+
+  // A fork whose two sides came to name different ecotypes is undone. The forks are linked again oldest
+  // first, each only where what it links names no ecotype the other side does not: so of sibling forks
+  // naming residents and Bigg's, the later ones naming the other ecotype are undone, and the rest stay.
+  const unlinked: BranchingTracks['unlinked'] = [];
+  {
+    const component = new Map(branches.map(b => [b, [b]]));
+    for (const branch of branches) {
+      if (!branch.parent) continue;
+      const [mine, theirs] = [component.get(branch)!, component.get(branch.parent)!];
+      if (ecotypesClash(reportsOf(mine), reportsOf(theirs))) {
+        branch.linked = false;
+        unlinked.push({report: branch.reports[0]!.id, follows: branch.from!.id});
+        continue;
+      }
+      const joined = [...theirs, ...mine];
+      for (const b of joined) component.set(b, joined);
+    }
+  }
+
+  // Groups: branches joined by forks not undone or separated, and by meets not separated; `without`, a
+  // fork whose link is left out.
+  const meets: Meet[] = [];
+  const groups = (without?: Branch): Map<Branch, Branch> => {
+    const parent = new Map(branches.map(b => [b, b]));
+    const find = (b: Branch): Branch => { while (parent.get(b) !== b) b = parent.get(b)!; return b; };
+    const join = (a: Branch, b: Branch) => { const [x, y] = [find(a), find(b)]; if (x !== y) parent.set(x, y); };
+    for (const b of branches) if (b.parent && b.linked && !b.separated && b !== without) join(b, b.parent);
+    for (const m of meets) if (!m.separated) join(branchOf.get(m.x.id)!, branchOf.get(m.m.id)!);
+    return new Map(branches.map(b => [b, find(b)]));
+  };
+
+  // Meets: each quiet branch's end is offered the first sighting of another branch in reach;
+  // each sighting so offered meets the branch with the lowest score. A branch's end is quiet only once
+  // an hour has passed, by the build's clock or a later report. Sightings are met oldest first, and none
+  // is met while a branch end not yet quiet would offer it one, nor any after it: so a meet, once
+  // written, is not withdrawn for a lower score found later.
+  const clock = Math.max(options.now ?? Infinity, sorted.at(-1)?.observed_at_ms ?? -Infinity);
+  const offers = new Map<Occurrence, {x: Occurrence, score: number, resumes: boolean}[]>();
+  const pending = new Set<Occurrence>();
+  for (const branch of branches) {
+    if (!branch.speed) continue;
+    const speed = branch.speed;
+    for (let i = 1; i < branch.reports.length; i++) {
+      const x = branch.reports[i]!, next = branch.reports[i + 1];
+      if (next && next.observed_at_ms - x.observed_at_ms <= BRANCH_WINDOW_MS) continue;
+      if (!branchable(x)) continue;
+      const m = sorted.find(r => r.observed_at_ms > x.observed_at_ms && r.observed_at_ms - x.observed_at_ms <= BRANCH_WINDOW_MS &&
+        sameSpecies(branch.reports[0]!, r) && branchOf.get(r.id) !== branch && r.vitality !== 'dead' && branchable(r) &&
+        hop(x, r, speed, BRANCH_REACH_M) !== Infinity);
+      // Only the first sighting in reach is offered: where a claim or the names bar it, later sightings in
+      // the hour are not tried (decision 134, as amended). Names as the branch stood at x, so that a report
+      // after it does not withdraw the meet. An offer refused here is not one a sighting waits for.
+      if (!m || barred(m, x) || disjoint(named([m]), named(branch.reports.slice(0, i + 1)))) continue;
+      if (!next && clock - x.observed_at_ms <= BRANCH_WINDOW_MS) pending.add(m);
+      else offers.set(m, [...offers.get(m) ?? [], {x, score: hop(x, m, speed, BRANCH_REACH_M), resumes: !!next}]);
+    }
+  }
+  const firstPending = [...pending].reduce<Occurrence | null>((p, m) => !p || oldestFirst(m, p) < 0 ? m : p, null);
+  for (const [m, list] of [...offers].sort(([a], [b]) => oldestFirst(a, b))) {
+    if (firstPending && oldestFirst(m, firstPending) >= 0) break;
+    const group = groups();
+    for (const {x, score, resumes} of list.toSorted((a, b) => a.score - b.score || oldestFirst(a.x, b.x))) {
+      const [gx, gm] = [group.get(branchOf.get(x.id)!), group.get(branchOf.get(m.id)!)];
+      const joinsTracks = gx !== gm;
+      if (joinsTracks) {
+        const these = reportsOf(branches.filter(b => group.get(b) === gx)), those = reportsOf(branches.filter(b => group.get(b) === gm));
+        if (ecotypesClash(these, those)) continue;
+      }
+      meets.push({x, m, score, joinsTracks, resumes, separated: false});
+      break;
+    }
+  }
+
+  // Separations, oldest fork first. Without the fork's link, its two sides are what is left on either
+  // side; where other links (a meet) still join them, they are one group.
+  // A fork whose sides a meet joins is skipped, and tested again once cannot-links have cut links.
+  const separations: BranchingTracks['separations'] = [];
+  const joined: Branch[] = [];
+  const separate = (branch: Branch): void => {
+    const parts = groups(branch);
+    const [mySide, theirSide] = [parts.get(branch), parts.get(branch.parent!)];
+    if (mySide === theirSide) { joined.push(branch); return; }
+    const first = branch.reports[0]!, from = branch.from!, after = first.observed_at_ms + SEPARATION_AFTER_MS;
+    const mine = reportsOf(branches.filter(b => parts.get(b) === mySide));
+    const others = reportsOf(branches.filter(b => parts.get(b) === theirSide)).filter(r => r.observed_at_ms > from.observed_at_ms);
+    // Every pair of reports, one from each side, made within 20 minutes of each other, from 30 minutes after the fork.
+    const pairs: {at: number, m: number | null}[] = [];
+    for (const x of mine) for (const y of others) {
+      if (x.observed_at_ms < after || y.observed_at_ms < after || Math.abs(y.observed_at_ms - x.observed_at_ms) > SEPARATION_PAIRED_MS) continue;
+      pairs.push({at: x.observed_at_ms, m: metres(x, y)});
+    }
+    // The span is measured on the forked side's reports, as 7 December's 14:40 was found.
+    const times = pairs.map(p => p.at);
+    let why: 'distance' | 'names' | null = null;
+    // A pair with no route between them by sea is as far apart as can be.
+    if (pairs.length > 0 && Math.max(...times) - Math.min(...times) > SEPARATION_SPAN_MS && pairs.every(p => p.m === null || p.m >= SEPARATION_M))
+      why = 'distance';
+    else if (options.namesSeparation && disjoint(named(mine), named(others))) why = 'names';
+    if (!why) return;
+    branch.separated = true;
+    separations.push({report: first.id, why});
+  };
+  for (const branch of branches) if (branch.parent && branch.linked) separate(branch);
+
+  // Cannot-links: while a pair shares a group, cut the latest link on the way between them.
+  let cut = false;
+  for (const [a, b] of options.cannotLinks ?? []) {
+    const [ra, rb] = [byId.get(a), byId.get(b)];
+    if (!ra || !rb) continue;
+    for (;;) {
+      const path = linksBetween(branchOf.get(a)!, branchOf.get(b)!);
+      if (!path) break;
+      const latest = path.reduce((x, y) => oldestFirst(linkTime(x), linkTime(y)) >= 0 ? x : y);
+      if ('branch' in latest) { latest.branch.separated = true; separations.push({report: latest.branch.reports[0]!.id, why: 'cannot-link'}); }
+      else { latest.meet.separated = true; separations.push({report: latest.meet.m.id, why: 'cannot-link'}); }
+      cut = true;
+    }
+  }
+  // A fork skipped because a meet joined its sides is tested again where cuts may have removed that meet.
+  if (cut) for (const branch of joined.splice(0)) if (!branch.separated) separate(branch);
+  type Link = {branch: Branch} | {meet: Meet};
+  function linkTime(link: Link): Occurrence { return 'branch' in link ? link.branch.reports[0]! : link.meet.m; }
+  /** The links on a shortest way from one branch to another through links not cut, or null if there is none. */
+  function linksBetween(from: Branch, to: Branch): Link[] | null {
+    if (from === to) return null;
+    const edges = new Map<Branch, [Branch, Link][]>(branches.map(b => [b, []]));
+    for (const b of branches) if (b.parent && b.linked && !b.separated) { edges.get(b)!.push([b.parent, {branch: b}]); edges.get(b.parent)!.push([b, {branch: b}]); }
+    for (const meet of meets) if (!meet.separated) {
+      const [p, q] = [branchOf.get(meet.x.id)!, branchOf.get(meet.m.id)!];
+      edges.get(p)!.push([q, {meet}]); edges.get(q)!.push([p, {meet}]);
+    }
+    const via = new Map<Branch, [Branch, Link] | null>([[from, null]]);
+    const queue = [from];
+    while (queue.length) {
+      const at = queue.shift()!;
+      if (at === to) break;
+      for (const [next, link] of edges.get(at)!) if (!via.has(next)) { via.set(next, [at, link]); queue.push(next); }
+    }
+    if (!via.has(to)) return null;
+    const out: Link[] = [];
+    for (let at = to; via.get(at); at = via.get(at)![0]) out.push(via.get(at)![1]);
+    return out;
+  }
+
+  // What each report follows, and its group.
+  const reports = new Map<string, BranchPlace>();
+  const group = groups();
+  const oldest = new Map<Branch, Occurrence>();
+  for (const branch of branches) {
+    const g = group.get(branch)!, first = branch.reports[0]!;
+    if (!oldest.has(g) || oldestFirst(first, oldest.get(g)!) < 0) oldest.set(g, first);
+  }
+  for (const branch of branches) branch.reports.forEach((report, i) => {
+    const follows = i > 0 ? branch.reports[i - 1] : branch.linked ? branch.from : undefined;
+    reports.set(report.id, {segment: oldest.get(group.get(branch)!)!.id, ...(follows && {follows: follows.id})});
+  });
+  for (const {x, m} of meets) {
+    const place = reports.get(m.id)!;
+    if (place.follows === undefined) place.follows = x.id;
+    else place.meets = x.id;
+  }
+
+  const forks = branches.filter(b => b.parent && b.linked).map(b => ({
+    report: b.reports[0]!.id, follows: b.from!.id, reports: subtree(b).reduce((n, s) => n + s.reports.length, 0),
+  }));
+  return {
+    reports, forks, unlinked, separations,
+    meets: meets.map(({x, m, joinsTracks, resumes}) => ({report: m.id, meets: x.id, joinsTracks, resumes})),
+  };
+}
+
 /**
  * A day's occurrences as travel segments, for the browser (decision 111). The
  * build has already decided the segments of the published reports and written
@@ -178,6 +555,11 @@ export function daySegments(occurrences: Occurrence[]): Segment[] {
   return segments.toSorted((a, b) => oldestFirst(a.occurrences[0]!, b.occurrences[0]!));
 }
 
+/** The first of `options` with the lowest score, or null if there are none. */
+function lowest<T extends {score: number}>(options: readonly T[]): T | null {
+  return options.reduce<T | null>((best, o) => !best || o.score < best.score ? o : best, null);
+}
+
 /** Oldest first; at the same instant, by id, compared by code unit. */
 function oldestFirst(a: Occurrence, b: Occurrence): number {
   return a.observed_at_ms - b.observed_at_ms || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -195,22 +577,39 @@ function joinScore(segment: Segment, candidate: Occurrence, distanceM: DistanceM
   const start = segment.occurrences[0]!;
   const last = segment.occurrences[segment.occurrences.length - 1]!;
   const speed = segment.expectedTravelSpeedKmph;
-  if (!start.taxon.species_id || !speed || start.taxon.species_id !== candidate.taxon.species_id)
+  if (!speed || !sameSpecies(start, candidate))
     return Infinity;
-  const delta_hours = (candidate.observed_at_ms - last.observed_at_ms) / hour_in_ms;
+  const score = hopScore(last, candidate, speed, (a, b) => distanceM(coord(a), coord(b)));
+  if (score === Infinity || ecotypesConflict(candidate, segment.occurrences))
+    return Infinity;
+  return score;
+}
+
+/** Whether a report of `candidate`'s species may join a track that began with `start`: both name the same species. */
+const sameSpecies = (start: Occurrence, candidate: Occurrence): boolean =>
+  !!start.taxon.species_id && start.taxon.species_id === candidate.taxon.species_id;
+
+/**
+ * The join's test of one hop, from an earlier report `from` to `candidate`, for animals whose
+ * usual speed is `speedKmph`: Infinity when it is more than 12 hours or `limitM` metres (20 km
+ * unless said), or faster than three times that speed after a 3 km allowance; otherwise the
+ * distance in kilometres plus the speed times the hours between them. `distance` is asked
+ * `(candidate, from)`. The day's join (`joinScore`) and the branching rule (`branchingTracks`)
+ * both ask this, the second with a shorter limit for a hop from a report that is not a branch's newest.
+ */
+function hopScore(from: Occurrence, candidate: Occurrence, speedKmph: number, distance: (a: Occurrence, b: Occurrence) => number | null, limitM = 20000): number {
+  const delta_hours = (candidate.observed_at_ms - from.observed_at_ms) / hour_in_ms;
   if (delta_hours > 12)
     return Infinity;
-  const delta_meters = distanceM(coord(candidate), coord(last));
-  if (delta_meters === null || delta_meters > 20000)
+  const delta_meters = distance(candidate, from);
+  if (delta_meters === null || delta_meters > limitM)
     return Infinity;
   // Two occurrences at the same instant give 0/0, which is NaN and so never
   // exceeds the limit: they join.
   const meters_per_hour = Math.max(0, (delta_meters - 3000)) / delta_hours;
-  if (meters_per_hour > 3.0 * (speed * 1000))
+  if (meters_per_hour > 3.0 * (speedKmph * 1000))
     return Infinity;
-  if (ecotypesConflict(candidate, segment.occurrences))
-    return Infinity;
-  return delta_meters / 1000 + speed * delta_hours;
+  return delta_meters / 1000 + speedKmph * delta_hours;
 }
 
 export type Ecotype = 'resident' | 'biggs';
@@ -260,11 +659,16 @@ export function ecotypesOf({taxon, identifiers}: {taxon: Pick<Occurrence['taxon'
 }
 
 /** True when the candidate and the segment each name an ecotype and share none. */
-function ecotypesConflict(candidate: Occurrence, occurrences: Occurrence[]): boolean {
-  const mine = ecotypesOf(candidate);
+function ecotypesConflict(candidate: Occurrence, occurrences: readonly Occurrence[]): boolean {
+  return ecotypesClash([candidate], occurrences);
+}
+
+/** True when two sets of reports each name an ecotype and share none. */
+function ecotypesClash(these: readonly Occurrence[], those: readonly Occurrence[]): boolean {
+  const mine = new Set(these.flatMap(o => [...ecotypesOf(o)]));
   if (mine.size === 0)
     return false;
-  const theirs = new Set(occurrences.flatMap(o => [...ecotypesOf(o)]));
+  const theirs = new Set(those.flatMap(o => [...ecotypesOf(o)]));
   return theirs.size > 0 && ![...mine].some(e => theirs.has(e));
 }
 

@@ -1,7 +1,8 @@
 /**
  * The join rule against the hand-labelled days (salish-2rki.1): for each day, the
  * parties it splits across tracks, the tracks on which it mixes parties, and how many
- * reports share a track with another party, today.
+ * reports share a track with another party, today, and for the rule that lets tracks
+ * branch, separate and meet (decision 134, not yet shipped), by the groups it makes.
  * The labels are the truth; this list changes when the rule does, as a reviewed edit.
  * The rule runs as the build runs it, measuring by sea on the water mask. Where a day's
  * labels record a party as divided (divisions.json, decision 133), a track holding two of
@@ -10,7 +11,8 @@
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 
-import { segmentIds } from './segments.ts';
+import { areaRadiusM, branchingTracks, segmentIds } from './segments.ts';
+import { relaysHydrophone } from './relayed.ts';
 import { seaDistanceFor } from './sea-distance.ts';
 import type { Occurrence } from './types.ts';
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
@@ -45,15 +47,47 @@ const WRONG_TODAY: Record<string, DayScore> = {
     '2026-12-07': {split: {KL: 3, 'KL/L': 2, 'biggs-colvos': 3}, mixed: [['KL', 'biggs-colvos'], ['KL', 'biggs-colvos'], ['KL', 'biggs-colvos']], misjoined: 3},
 };
 
+// The branching rule's faults, beside today's: 12 extra tracks, not 17; 5 mixed, not 6; 7 reports misjoined,
+// not 8. Forks and meets mend J's splits on 2025-07-14, 2026-03-29 and 2026-09-03, and one of KL's on
+// 2026-09-03. On 2026-12-07 L pod's report at 13:01 forks from 12:18, and the distance test makes its branch
+// a group of its own once its reports are 10 km and more from K pod's; two of today's three tracks mixing KL
+// with the Bigg's in Colvos remain.
+const WRONG_BRANCHING: Record<string, DayScore> = {
+    '2025-07-14': {split: {'BCX1856-BCZ0338': 2, T69s: 2}, mixed: [], misjoined: 0},
+    // At 8 km the fork does not reach K pod's report; at 10 km it would.
+    '2025-12-11': {split: {K: 2}, mixed: [], misjoined: 0},
+    '2026-01-02': {split: {CRC531: 2}, mixed: [['CRC53', 'CRC531']], misjoined: 3},
+    '2026-01-23': {split: {}, mixed: [['CRC53', 'CRC531']], misjoined: 1},
+    '2026-03-29': {split: {}, mixed: [['T46B1s-T65Bs', 'T86A1s-T124A4s']], misjoined: 1},
+    '2026-09-03': {split: {KL: 2}, mixed: [], misjoined: 0},
+    '2026-11-10': {split: {JK: 3, 'JK/possession-sound': 2}, mixed: [], misjoined: 0},
+    '2026-12-07': {split: {KL: 2, 'KL/L': 2, 'biggs-colvos': 3}, mixed: [['KL', 'biggs-colvos'], ['KL', 'biggs-colvos']], misjoined: 2},
+};
+
+/** A day's labelled rows as the build would pass them: each marked, as the day file marks it, if it is a bout or a relayed report. */
+const occurrencesOf = (rows: Row[]): Occurrence[] => rows.map(row => {
+    const area = areaRadiusM(row as unknown as Record<string, unknown>);
+    const relays = area === null ? relaysHydrophone(row as unknown as Record<string, unknown>) : null;
+    return {...row, observed_at_ms: Date.parse(row.observed_at), ...(area !== null && {area_m: area}), ...(relays !== null && {relays})} as unknown as Occurrence;
+});
+
 describe('the join rule on the hand-labelled days', () => {
-    test('which parties it splits and which tracks mix parties, by day', () => {
+    const faults = (group: (occurrences: Occurrence[]) => Map<string, string>) => {
         const wrong: Record<string, DayScore> = {};
         for (const {day, rows} of days) {
-            const occurrences = rows.map(row => ({...row, observed_at_ms: Date.parse(row.observed_at)}) as unknown as Occurrence);
-            const score = scoreDay(rows, segmentIds(occurrences, bySea), divisions[day]);
+            const score = scoreDay(rows, group(occurrencesOf(rows)), divisions[day]);
             if (Object.keys(score.split).length || score.mixed.length) wrong[day] = score;
         }
-        expect(wrong).toEqual(WRONG_TODAY);
+        return wrong;
+    };
+    test('which parties it splits and which tracks mix parties, by day', () => {
+        expect(faults(occurrences => segmentIds(occurrences, bySea))).toEqual(WRONG_TODAY);
+    });
+    // The labelled rows carry no register numbers, so the rule runs without `animals` here; with them,
+    // as the build will run it, its groups on these days are the same (compare.ts, over every day since 2022).
+    test('the same for the branching rule (decision 134), by the groups it makes', () => {
+        expect(faults(occurrences => new Map([...branchingTracks(occurrences, bySea).reports].map(([id, place]) => [id, place.segment]))))
+            .toEqual(WRONG_BRANCHING);
     });
 
     test('the labels are well formed', () => {

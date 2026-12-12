@@ -87,7 +87,9 @@ export async function loadRows(since: string, {from = DEFAULT_FROM, refresh = fa
   }
 
   const source = createHash('sha256').update(base).digest('hex').slice(0, 12);
-  const cache = path.join(os.tmpdir(), 'salishsea-segments', `${source}-${since}.json`);
+  // `-v2`: rows carry `area_m`, `relays` and `vitality` since the branching rule (decision 134) began
+  // reading them; a cache written before lacks them, and would make every bout a sighting.
+  const cache = path.join(os.tmpdir(), 'salishsea-segments', `${source}-${since}-v2.json`);
   if (!refresh && fs.existsSync(cache)) return JSON.parse(fs.readFileSync(cache, 'utf8'));
 
   // Which days have any sightings at all: the calendar's "everywhere" counts.
@@ -122,6 +124,9 @@ export async function loadRows(since: string, {from = DEFAULT_FROM, refresh = fa
       taxon: {species_id: o.taxon.species_id, scientific_name: name},
       identifiers: o.identifiers ?? [],
       animals: [...named.get(o.id) ?? []],
+      ...(o.area_m !== undefined && {area_m: o.area_m}),
+      ...(o.relays !== undefined && {relays: o.relays}),
+      ...(o.vitality && {vitality: o.vitality}),
     });
   }
   fs.mkdirSync(path.dirname(cache), {recursive: true});
