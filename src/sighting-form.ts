@@ -20,7 +20,7 @@ import { agreedToCurrent, TERMS_PATH, TERMS_VERSION } from "./terms.ts";
 import { fetchAnimalNames } from "./read-path.ts";
 import { saveSighting } from "./write-api.ts";
 import { reportError } from "./report-error.ts";
-import { geolocationErrorIsReportable, geolocationMessage } from "./geolocation-message.ts";
+import { reportGeolocationError } from "./geolocation-message.ts";
 import {
   accuracyValidator, ENTITY_OPTIONS, latLonInBoundsValidator, newSighting, OFFERED_ENTITIES, parseAccuracy, parseLonLat,
   rememberEntityChoice, rememberPhotoLicense, sightingPayload, type SightingFormData,
@@ -600,10 +600,7 @@ export default class SightingForm extends LitElement {
       // The button offers to place the observer marker for you; when it can't,
       // the marker simply stays put, which is indistinguishable from a slow
       // fix. Say which of the two it is, and why.
-      reportError(this, geolocationMessage(error, 'place your marker'), {
-        cause: error,
-        capture: geolocationErrorIsReportable(error),
-      });
+      reportGeolocationError(this, error, {action: 'place your marker', control: 'report-form'});
     }, {
       maximumAge: 1000 * 10,
       timeout: 1000 * 5,
