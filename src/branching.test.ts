@@ -149,6 +149,15 @@ describe('a meet', () => {
     expect(place(answer, 'm')).toEqual({segment: 'm'});
   });
 
+  test("an offer a claim bars doesn't hold back another branch's meet", () => {
+    // At 19:15 p2's hour is not up, but a cannot-link bars its offer to m, so r2, quiet since 18:10, meets m2 at 19:05.
+    // s1 is 7 km from r2 two minutes after it, too fast to follow it, and m2 follows s1.
+    const day = [p1, p2, q1, m, report('r1', 0, -20, 0), report('r2', 10, -20, 1), report('s1', 12, -27, 2), report('m2', 65, -24, 2)];
+    const answer = run(day, {now: T0 + 75 * 60_000, cannotLinks: [['p2', 'm']]});
+    expect(place(answer, 'm2').follows).toBe('s1');
+    expect(answer.meets).toEqual([{report: 'm2', meets: 'r2', joinsTracks: true, resumes: false}]);
+  });
+
   test('a sighting meets one quiet branch, the one with the lowest score', () => {
     // s is a second quiet track, 7 km west of p's end; n is between the two, and its own track (r, which
     // the plane's distance cuts off from the others, as land would) takes it. From p2, n scores
@@ -477,8 +486,8 @@ describe('against today\'s rule, on random days', () => {
 
   test('built report by report, as the build sees a day, nothing once written is withdrawn but by a separation or an undone link', () => {
     // Denser days than above, so that forks and meets are common. Each moment's answer is worked out
-    // from the reports so far, with the build's clock at the latest of them. Besides a separation or an
-    // undone fork, a meet is withdrawn where a later report gives its two sides different ecotypes.
+    // from the reports so far, with the build's clock at the latest of them. A meet, like a fork, is undone
+    // where a later report gives its two sides different ecotypes (decision 134).
     const next = random(3);
     let meetsSeen = 0;
     const ecotypesOfGroup = (reports: Occurrence[], answer: ReturnType<typeof run>, id: string) =>

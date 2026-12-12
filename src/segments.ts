@@ -385,8 +385,10 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
       const m = sorted.find(r => r.observed_at_ms > x.observed_at_ms && r.observed_at_ms - x.observed_at_ms <= BRANCH_WINDOW_MS &&
         sameSpecies(branch.reports[0]!, r) && branchOf.get(r.id) !== branch && r.vitality !== 'dead' && branchable(r) &&
         hop(x, r, speed, BRANCH_REACH_M) !== Infinity);
-      // Names as the branch stood at x, so that a report after it does not withdraw the meet.
-      if (!m || disjoint(named([m]), named(branch.reports.slice(0, i + 1)))) continue;
+      // Only the first sighting in reach is offered: where a claim or the names bar it, later sightings in
+      // the hour are not tried (decision 134, as amended). Names as the branch stood at x, so that a report
+      // after it does not withdraw the meet. An offer refused here is not one a sighting waits for.
+      if (!m || barred(m, x) || disjoint(named([m]), named(branch.reports.slice(0, i + 1)))) continue;
       if (!next && clock - x.observed_at_ms <= BRANCH_WINDOW_MS) pending.add(m);
       else offers.set(m, [...offers.get(m) ?? [], {x, score: hop(x, m, speed, BRANCH_REACH_M), resumes: !!next}]);
     }
@@ -396,7 +398,6 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
     if (firstPending && oldestFirst(m, firstPending) >= 0) break;
     const group = groups();
     for (const {x, score, resumes} of list.toSorted((a, b) => a.score - b.score || oldestFirst(a.x, b.x))) {
-      if (barred(m, x)) continue;
       const [gx, gm] = [group.get(branchOf.get(x.id)!), group.get(branchOf.get(m.id)!)];
       const joinsTracks = gx !== gm;
       if (joinsTracks) {
