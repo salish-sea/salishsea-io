@@ -53,6 +53,13 @@ function fieldGuideRewrite(req, _res, next) {
   next();
 }
 
+// The table the length chart's key links: the build emits it, so in development it is the
+// checked-in file.
+function lengthsTableInDev(req, _res, next) {
+  if ((req.url ?? '').split('?')[0] === '/field-guide/lengths.tsv') req.url = '/data/field-guide/lengths.tsv';
+  next();
+}
+
 // A profile page in development (salish-9uu.10): the page the read-path build
 // prerendered, from the export directory READ_PATH_DIR names, as Caddy serves it in
 // production (fly/Caddyfile). Its islands load from the source rather than the build's
@@ -214,6 +221,7 @@ export default defineConfig({
       configureServer(server) {
         server.middlewares.use(prerenderedProfiles({fromSource: true}));
         server.middlewares.use(fieldGuideRewrite);
+        server.middlewares.use(lengthsTableInDev);
       },
       configurePreviewServer(server) {
         server.middlewares.use(prerenderedProfiles({fromSource: false}));

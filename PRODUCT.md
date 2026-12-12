@@ -54,7 +54,7 @@ Tracked as bd issues; the durable statements:
 
 - **Native mobile app** — web-first; mobile web is sufficient for in-the-moment sighting
 - **Real-time push notifications** — not needed for current use cases; for machines too, until a named subscriber asks. What we know now is a file to poll ([decision 086](docs/decisions/086-what-we-know-now-is-a-file-to-poll.md))
-- **Marine species outside the PSEMP Marine Mammal Working Group scope** — no fish, seabirds, or invertebrates. Taxonomic scope is Salish Sea marine mammals (cetaceans, pinnipeds, mustelids), all of which are already ingested via iNaturalist.
+- **Marine species outside the PSEMP Marine Mammal Working Group scope** — no fish, seabirds, or invertebrates are ingested, mapped or archived. Taxonomic scope is Salish Sea marine mammals (cetaceans, pinnipeds, mustelids), all of which are already ingested via iNaturalist. The animals page describes the fish Southern Residents eat, with photos, as context for the whales; it shows no reports of them ([decision 136](docs/decisions/136-an-animals-page-and-a-page-for-each-group.md)).
 
 ## Constraints
 

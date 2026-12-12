@@ -388,11 +388,11 @@
 ;; species, the species' common names, and the ecotypes with pages. Killer whale is listed
 ;; as its ecotypes (salishsea decision 135): their ranks, names and deprecations from the
 ;; register, and the reports their population pages count (build.ecotype_occurrences).
-;; The guide's photos are checked against the occurrences' own.
+;; The guide's photos are checked against the iNaturalist mirror's (decision 081).
 (define field-guide-relations
   (append '(build.occurrences build.ecotype_occurrences register.entities register.ancestor
             register.classification register.taxon_ancestor register.group_ranks register.names
-            register.deprecations)
+            register.deprecations inaturalist_mirror.observations inaturalist_mirror.observation_photos)
           (map snapshot-relation '("animal_names" "social_groups"))))
 ;; With the group parents and the matriline members, which catalog-codes.json's roll-up of an
 ;; identifier to its topmost matriline reads (decision 029, amended 2026-11-25).
@@ -665,6 +665,8 @@
    ;; The animals pages: their code is field-guide.ts's import closure and their Vite-built
    ;; shell, as a profile kind's is, and the checked-in field guide is code too, so an edit
    ;; to it reruns the task. It reads every occurrence, so it reruns whenever they change.
+   ;; Not a manifest input: nothing on the map reads the pages, so a failure here leaves
+   ;; them a build behind and must not hold the map's files back, as with the encounters.
    (make-task 'field-guide-pages 'transform
               #:inputs field-guide-relations
               #:outputs '(animals.html whales.html pinnipeds.html)
@@ -673,7 +675,8 @@
                                    "data/field-guide/entries.json" "data/field-guide/lengths.tsv"
                                    ;; which names the search field's island, the pages' one script
                                    "dist/.vite/manifest.json")
-                                 (list SNAPSHOT-DB (path->string (in-checkout "dist")))))
+                                 (list SNAPSHOT-DB (path->string inaturalist-mirror)
+                                       (path->string (in-checkout "dist")))))
    ;; A subject's encounters (salishsea decision 098): every report of each day a subject
    ;; was reported on, joined into segments as the map joins a day's file, so it reruns
    ;; whenever the occurrences change, as the animals pages do. Not a manifest input: a
@@ -933,7 +936,6 @@
    (make-task 'manifest 'transform
               #:inputs '(snapshot-meta days calendar ids aliases
                          individual-pages matriline-pages ecotype-pages pod-pages haulout-pages
-                         animals.html whales.html pinnipeds.html
                          redirects.json sitemap.xml catalog-codes.json animal-names.json)
               #:outputs '(manifest.json)
               #:invoke (snapshot-script "manifest.ts"))))

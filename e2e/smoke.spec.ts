@@ -40,10 +40,11 @@ test('production smoke', async ({ page }) => {
   expect(failedRequests, 'failed requests').toEqual([]);
 });
 
-// The animals pages (decision 136): each answers with the page the build wrote, or, in the
-// minutes before the first build after a deploy that adds one, with the shell, which says
-// the pages aren't ready. Either is a page with the nav marking Animals; anything else,
-// such as the map served in their place, is a failure.
+// The animals pages (decision 136): each answers with the page the build wrote, or with the
+// shell, which says the pages aren't ready. Right after the deploy that adds them, smoke
+// runs before the machine's first build, so /whales is still the page the last build wrote,
+// whose nav says Whales, and /animals and /pinnipeds are the shell. Any of those is a page
+// with its nav marking where it is; anything else, such as the map in their place, fails.
 for (const [path, heading] of [
   ['/animals', 'Animals of the Salish Sea'],
   ['/whales', 'Whales, dolphins and porpoises'],
@@ -53,6 +54,7 @@ for (const [path, heading] of [
     const response = await page.goto(path, { waitUntil: 'load' });
     expect(response?.status()).toBe(200);
     await expect(page.locator('h1')).toHaveText(new RegExp(`^(${heading}|Animals of the Salish Sea)$`));
-    await expect(page.locator('nav.site-nav a.animals-link')).toHaveAttribute('aria-current', /^(page|true)$/);
+    await expect(page.locator('nav.site-nav a[aria-current="page"], nav.site-nav a[aria-current="true"]'))
+      .toHaveAttribute('href', /^\/(animals|whales)$/);
   });
 }

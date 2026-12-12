@@ -2,7 +2,7 @@
  * The animals pages (decision 136), prerendered from the read-path store and the
  * checked-in field guide.
  *
- *   EXPORT_DIR=… node scripts/read-path/field-guide.ts <snapshot.duckdb> <dist>
+ *   EXPORT_DIR=… node scripts/read-path/field-guide.ts <snapshot.duckdb> <inaturalist.sqlite> <dist>
  *
  * Writes $EXPORT_DIR/animals.html, whales.html and pinnipeds.html into dist/field-guide.html,
  * the shell Vite built, as a profile page is written into its kind's.
@@ -19,10 +19,11 @@
  *
  * The field guide: data/field-guide/entries.json (field marks, photos, encyclopedia pages)
  * and lengths.tsv (adult lengths, each with its source). A photo whose observation the
- * build holds is shown only while that observation still carries it under a licence we
- * accept, with the credit iNaturalist gives now, so a photo taken down there leaves the
- * page at the next build (decision 081); one the build doesn't hold, a fish's, is shown as
- * it was checked in.
+ * iNaturalist mirror holds is shown only while that observation still carries it, under a
+ * licence we accept and with no photo of it taken down (decision 081), with the credit
+ * iNaturalist gives now; so a photo taken down or relicensed there leaves the page once
+ * the mirror has fetched the change. One the mirror doesn't hold, a fish's or one from
+ * outside the area it fetches, is shown as it was checked in, and the log counts them.
  */
 
 import { readFile, rename, writeFile } from 'node:fs/promises';
@@ -37,7 +38,7 @@ import { PHOTO_LICENSES, type FieldPhoto, type PhotoLicense } from '../../src/fi
 import type { LengthRow } from '../../src/length-chart.ts';
 import type { MapDot } from '../../src/profile-map.ts';
 import { profileStyles, renderProfileFrame } from '../../src/profile-shared.ts';
-import { withSnapshot } from './duckdb-budget.ts';
+import { sqlString, withSnapshot } from './duckdb-budget.ts';
 import { islandFromManifest, renderDocument, SEARCH_ISLAND, type Island } from './profile-document.ts';
 import { attachRegister, registerFile } from './register-file.ts';
 
@@ -48,8 +49,12 @@ export type ReportGroup = keyof typeof GROUP_TAXA;
 export const GUIDE_FILE = new URL('../../data/field-guide/entries.json', import.meta.url);
 export const LENGTHS_FILE = new URL('../../data/field-guide/lengths.tsv', import.meta.url);
 
-/** A photo as an occurrence's document carries it (derive/occurrences.sql). */
-type HeldPhoto = {src: string, license: string | null, attribution: string | null};
+/** A photo of one of the guide's observations, as the iNaturalist mirror holds it. */
+export type MirrorPhoto = {observation_id: number, photo_id: number, url: string, license: string | null,
+    attribution: string, hidden: boolean};
+
+/** The placeholder iNaturalist puts in place of a photo it took down (inaturalist skill, gotcha 15). */
+const TAKEN_DOWN = /\/assets\/(copyright-infringement|artificially-generated-content|media-hidden)-/;
 
 /** What the queries read, row for row. */
 export type Inputs = {
@@ -74,8 +79,8 @@ export type Inputs = {
      * each belongs to, and the ecotype it is or lies under.
      */
     populations: {taxon_entity_id: string, ecotype_entity_id: string | null, entity_id: string, designation: string}[],
-    /** The photos of the guide's iNaturalist observations that the build holds, by occurrence. */
-    held_photos: {occurrence_id: string, photos: HeldPhoto[]}[],
+    /** Which of the guide's iNaturalist observations the mirror holds, and their photos. */
+    mirror: {observations: number[], photos: MirrorPhoto[]},
 };
 
 /** The register's taxa under each group's taxon, the group's own included, with their rank. */
@@ -110,8 +115,12 @@ const ENTITY_ECOTYPE = `
     SELECT r.asked AS entity_id, b.ecotype_entity_id
     FROM entity_replacement r JOIN beneath b ON b.entity_id = r.entity_id`;
 
-/** `observations`: the guide's iNaturalist observations, whose photos the build may hold. */
-export async function readInputs(snapshot: string, observations: readonly number[] = []): Promise<Inputs> {
+/**
+ * `inaturalist`: the mirror's file, or null to check no photos; `observations`: the
+ * guide's iNaturalist observations, whose photos the mirror may hold.
+ */
+export async function readInputs(snapshot: string, inaturalist: string | null = null,
+                                 observations: readonly number[] = []): Promise<Inputs> {
     // Measured on 64,000 occurrences with documents of 1.3 KB on average (production's
     // are 1.1): runs out at 64 and 96 MB, completes at 128, peaking at 370 MB resident
     // with the page's rendering. The first production build ran out at 64.
@@ -173,12 +182,19 @@ export async function readInputs(snapshot: string, observations: readonly number
             WHERE json_extract_string(g.doc, '$.kind') IN (${POPULATION_KINDS.map(k => `'${k}'`).join(', ')})
             ORDER BY designation`);
         // Integers only, so the list is safe to write into the query.
-        const ids = [...new Set(observations.filter(Number.isInteger))].map(o => `'inaturalist:${o}'`);
-        const held_photos = ids.length ? (await rows<{occurrence_id: string, photos: string | null}>(`
-            SELECT id AS occurrence_id, json_extract(doc, '$.photos')::VARCHAR AS photos
-            FROM store.build.occurrences WHERE id IN (${ids.join(', ')})`))
-            .map(r => ({occurrence_id: r.occurrence_id, photos: (r.photos ? JSON.parse(r.photos) : []) as HeldPhoto[]})) : [];
-        return {species, reports, ecotypes, ecotype_links, populations, held_photos};
+        const ids = [...new Set(observations.filter(Number.isInteger))].join(', ');
+        const mirror: Inputs['mirror'] = {observations: [], photos: []};
+        if (inaturalist && ids) {
+            await conn.run('INSTALL sqlite; LOAD sqlite');
+            await conn.run(`ATTACH ${sqlString(inaturalist)} AS inaturalist_mirror (TYPE sqlite, READ_ONLY)`);
+            mirror.observations = (await rows<{id: number}>(
+                `SELECT id::INTEGER AS id FROM inaturalist_mirror.observations WHERE id IN (${ids}) ORDER BY id`)).map(r => r.id);
+            mirror.photos = (await rows<MirrorPhoto>(`
+                SELECT observation_id::INTEGER AS observation_id, id::INTEGER AS photo_id, url, license, attribution,
+                       hidden <> 0 AS hidden
+                FROM inaturalist_mirror.observation_photos WHERE observation_id IN (${ids}) ORDER BY id`));
+        }
+        return {species, reports, ecotypes, ecotype_links, populations, mirror};
     });
 }
 
@@ -285,19 +301,27 @@ function creditFrom(attribution: string | null): string | null {
 }
 
 /**
- * The guide as the build holds its photos now: a photo of an observation the build holds
- * is kept only while that observation still carries it under a licence we accept, with
- * iNaturalist's credit and licence as they stand; the rest are as checked in.
+ * The guide as iNaturalist holds its photos now, so far as the mirror knows. A photo of an
+ * observation the mirror holds is kept only while the observation still carries it, not
+ * hidden, under a licence we accept, and while none of the observation's photos has been
+ * taken down: a takedown means the observer showed someone else's evidence, or made it,
+ * so their credit for the rest can't be trusted either (decision 081). It is shown with
+ * iNaturalist's credit and licence as they stand. A photo of an observation the mirror
+ * doesn't hold is as checked in, and counted as unchecked.
  */
-export function checkPhotos(guide: Guide, held: Inputs['held_photos']): {guide: Guide, dropped: string[]} {
-    const byOccurrence = new Map(held.map(h => [h.occurrence_id, h.photos]));
-    const dropped: string[] = [];
+export function checkPhotos(guide: Guide, mirror: Inputs['mirror']): {guide: Guide, dropped: string[], unchecked: string[]} {
+    const held = new Set(mirror.observations);
+    const dropped: string[] = [], unchecked: string[] = [];
     const check = (p: FieldPhoto): FieldPhoto | null => {
-        const photos = byOccurrence.get(`inaturalist:${p.observation}`);
-        if (!photos) return p;
-        const now = photos.find(h => h.src.includes(`/photos/${p.photo}/`));
+        if (!held.has(p.observation)) {
+            unchecked.push(`${p.observation}/${p.photo}`);
+            return p;
+        }
+        const photos = mirror.photos.filter(m => m.observation_id === p.observation);
+        const now = photos.find(m => m.photo_id === p.photo);
         const license = now?.license?.toLowerCase();
-        if (!now || !license || !(license in PHOTO_LICENSES)) {
+        if (!now || now.hidden || TAKEN_DOWN.test(now.url) || photos.some(m => TAKEN_DOWN.test(m.url))
+            || !license || !(license in PHOTO_LICENSES)) {
             dropped.push(`${p.observation}/${p.photo}`);
             return null;
         }
@@ -305,7 +329,7 @@ export function checkPhotos(guide: Guide, held: Inputs['held_photos']): {guide: 
     };
     return {
         guide: {...guide, entries: guide.entries.map(e => ({...e, photos: e.photos.map(check).filter((p): p is FieldPhoto => !!p)}))},
-        dropped,
+        dropped, unchecked,
     };
 }
 
@@ -337,14 +361,15 @@ export async function readGuide(): Promise<{guide: Guide, lengths: LengthRow[]}>
     return {guide: JSON.parse(guide) as Guide, lengths: parseLengths(lengths)};
 }
 
-export function assembleFieldGuide(inputs: Inputs, guide: Guide, lengths: LengthRow[]): FieldGuideData & {dropped: string[]} {
-    const checked = checkPhotos(guide, inputs.held_photos);
+export function assembleFieldGuide(inputs: Inputs, guide: Guide, lengths: LengthRow[]): FieldGuideData & {dropped: string[], unchecked: string[]} {
+    const checked = checkPhotos(guide, inputs.mirror);
     return {
         cetaceans: assembleGroup(inputs, 'cetaceans'),
         pinnipeds: assembleGroup(inputs, 'pinnipeds'),
         guide: checked.guide,
         lengths,
         dropped: checked.dropped,
+        unchecked: checked.unchecked,
     };
 }
 
@@ -356,14 +381,14 @@ export function renderFieldGuidePage(page: FieldGuidePage, shell: string, data: 
         renderProfileFrame(renderFieldGuide(page, data), 'animals', page !== 'animals'), islands);
 }
 
-export async function writeFieldGuide(snapshot: string, exportDir: string, dist: string) {
+export async function writeFieldGuide(snapshot: string, inaturalist: string, exportDir: string, dist: string) {
     const shell = await readFile(path.join(dist, 'field-guide.html'), 'utf8');
     // The nav's search field is the pages' one script (GH #640).
     const manifest = JSON.parse(await readFile(path.join(dist, '.vite', 'manifest.json'), 'utf8'));
     const islands = [islandFromManifest(manifest, SEARCH_ISLAND, 'site-search')];
     const {guide, lengths} = await readGuide();
     const observations = guide.entries.flatMap(e => e.photos.map(p => p.observation));
-    const data = assembleFieldGuide(await readInputs(snapshot, observations), guide, lengths);
+    const data = assembleFieldGuide(await readInputs(snapshot, inaturalist, observations), guide, lengths);
     for (const page of FIELD_GUIDE_PAGES) {
         // Replaced with a rename, so a reader never sees half of one.
         const file = path.join(exportDir, `${page}.html`);
@@ -374,13 +399,13 @@ export async function writeFieldGuide(snapshot: string, exportDir: string, dist:
 }
 
 async function main(): Promise<void> {
-    const [snapshot, dist] = process.argv.slice(2);
+    const [snapshot, inaturalist, dist] = process.argv.slice(2);
     const exportDir = process.env['EXPORT_DIR'];
-    if (!snapshot || !dist || !exportDir) {
-        console.error('usage: EXPORT_DIR=… field-guide.ts <snapshot.duckdb> <dist>');
+    if (!snapshot || !inaturalist || !dist || !exportDir) {
+        console.error('usage: EXPORT_DIR=… field-guide.ts <snapshot.duckdb> <inaturalist.sqlite> <dist>');
         process.exit(2);
     }
-    const data = await writeFieldGuide(snapshot, exportDir, dist);
+    const data = await writeFieldGuide(snapshot, inaturalist, exportDir, dist);
     for (const group of ['cetaceans', 'pinnipeds'] as const) {
         const {animals, unidentified} = data[group];
         console.log(`${group}: ${animals.length} entries, ${unidentified} reports named only above species; `
@@ -389,6 +414,8 @@ async function main(): Promise<void> {
     // A photo taken down or relicensed on iNaturalist: the page goes on without it, and
     // data/field-guide/entries.json wants a replacement.
     if (data.dropped.length) console.warn(`photos no longer shown (observation/photo): ${data.dropped.join(', ')}`);
+    // Not held by the mirror, so shown as checked in: the fish, and any from outside the area it fetches.
+    console.log(`${data.unchecked.length} photos not checked, their observations not in the mirror: ${data.unchecked.join(', ')}`);
 }
 
 // Only when run as a script, so the test can import the rest.

@@ -523,6 +523,18 @@ Nothing in the regions comes from OpenStreetMap.
 
 **Not covered.** A sighting's landmark ([decision 100](decisions/100-a-sightings-landmark-is-a-name-reporters-use.md)) is not in the archive: some landmarks' names and positions are OpenStreetMap's, under the ODbL, which the archive keeps out.
 
+### 7.5 The Animals Pages' Photos: Hand-Picked from iNaturalist (D-26)
+
+*Added 2026-12-12 ([decision 136](decisions/136-an-animals-page-and-a-page-for-each-group.md)).*
+
+**Use.** The animals pages (`/animals`, `/whales`, `/pinnipeds`) show each species, and the fish Southern Residents eat, by photos picked by hand from iNaturalist observations, listed with each photo's observation, photographer and licence in [`data/field-guide/entries.json`](../data/field-guide/entries.json). Unlike a sighting card's photos, these are shown for what they depict, not as evidence of a report.
+
+**Determination (D-26).** A photo is used only under CC0, CC BY, CC BY-SA or CC BY-NC 4.0, without asking permission. NC is met because SalishSea.io is non-commercial (Peter, 2026-11-02, [decision 107](decisions/107-a-sightings-card-shows-what-people-said-on-inaturalist.md)). No photo under a No Derivatives licence is used, because the pages crop every photo to one shape; nor one with all rights reserved.
+
+**Credit.** Each photo's caption names its photographer as iNaturalist credits them, linking the observation, and names its licence, linking the licence's deed, as the Creative Commons licences ask.
+
+**Takedown.** What iNaturalist takes down, we take down ([decision 081](decisions/081-what-inaturalist-takes-down-we-take-down.md)): the build checks each photo against the observation as its iNaturalist mirror holds it, and stops showing a photo that has gone from its observation, been hidden, been relicensed outside the four above, or whose observation has had a photo taken down. A photo of an observation the mirror doesn't hold (the fish, and a few mammals photographed outside the area it fetches) can't be checked that way and is shown as it was checked in.
+
 ---
 
 ## Decision Index
@@ -556,6 +568,7 @@ All D-numbers are cited in the sections above. For reference:
 | D-23 | 5.5 | iNaturalist identifications (identifier with display name, taxon, when, current, own, disagreement, vision, hidden, text) and comments are mirrored to derive our own confidence (075) and read the animals people name, never republished; text hidden by iNaturalist's moderators is not kept; basis is iNaturalist's default CC BY-NC for content without a license choice; showing any of it to visitors needs its own rights pass. |
 | D-24 | 7.3 | Salmon runs per named river, distilled from WDFW and NWIFC's SWIFD (stated terms: "open for public consumption") and DFO's NuSEDS (Open Government Licence – Canada): facts used without asking permission (*Feist*), the compilations not reproduced, both credited in the map's attribution; courtesy notes to WDFW and NWIFC don't gate the work |
 | D-25 | 7.4 | A sighting's water region, from the basemap's government data (USGS and NOAA public domain; Canada's names and outlines under the Open Government Licence – Canada; British Columbia's shore under the Open Government Licence – British Columbia), is each archive record's `locality`; credited in the archive's metadata and on the map; the landmark stays out (ODbL) |
+| D-26 | 7.5 | The animals pages' photos: hand-picked iNaturalist photos under CC0, CC BY, CC BY-SA or CC BY-NC (non-commercial site), credited and licensed in their captions, and taken down with iNaturalist's |
 
 ---
 
@@ -566,5 +579,6 @@ All D-numbers are cited in the sections above. For reference:
 *§7.2 and D-22 (NOAA NWFSC Southern Resident census file) added: 2026-09-29; adopted: 2026-10-06*
 *§5.5 and D-23 (iNaturalist identifications and comments mirrored, not published) added: 2026-10-10*
 *§7.3 and D-24 (salmon runs per river from SWIFD and NuSEDS) added: 2026-10-19*
+*§7.5 and D-26 (the animals pages' hand-picked iNaturalist photos) added: 2026-12-12*
 *Phase: 04-rights-data-model-policy-gate*
 *Document home: `docs/rights-policy.md` (authored as `.planning/phases/04-rights-data-model-policy-gate/04-POLICY.md` in the v1.2 policy-gate phase; moved here in the 2026-07 GSD migration)*

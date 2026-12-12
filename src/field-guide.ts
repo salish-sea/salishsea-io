@@ -324,7 +324,7 @@ function renderLengthsSection(data: FieldGuideData, entries: readonly GuideEntry
 }
 
 const unidentifiedNote = (n: number, group: string, examples: string) => n
-  ? html`<p class="unidentified">${plural(n, 'more report')} name ${group} only as a group, such as ${examples},
+  ? html`<p class="unidentified">${plural(n, 'more report')} ${n === 1 ? 'names' : 'name'} ${group} only as a group, such as ${examples},
     and aren't counted above.</p>`
   : nothing;
 

@@ -4,16 +4,18 @@
  * 135), which photos stay up, and what the three pages say (decision 136).
  */
 
-import { mkdir, mkdtemp } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { DuckDBInstance } from '@duckdb/node-api';
-import { beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import type { Guide } from '../../src/field-guide.ts';
 import {
-    assembleFieldGuide, assembleGroup, checkPhotos, parseLengths, readGuide, readInputs, renderFieldGuidePage, type Inputs,
+    assembleFieldGuide, assembleGroup, checkPhotos, parseLengths, readGuide, readInputs, renderFieldGuidePage,
+    type Inputs, type MirrorPhoto,
 } from './field-guide.ts';
 import { registerFile } from './register-file.ts';
 
@@ -99,9 +101,25 @@ const OCCURRENCES: [string, string, string, boolean][] = [
 ];
 
 let inputs: Inputs;
+let dir: string;
+
+afterAll(async () => { if (dir) await rm(dir, {recursive: true, force: true}); });
+
+/** The iNaturalist mirror's two tables the photo check reads, as ingest-inaturalist.ts makes them. */
+function writeMirror(file: string, observations: number[], photos: MirrorPhoto[]) {
+    const db = new DatabaseSync(file);
+    db.exec(`CREATE TABLE observations (id INTEGER PRIMARY KEY);
+        CREATE TABLE observation_photos (id INTEGER PRIMARY KEY, observation_id INTEGER NOT NULL, seq INTEGER NOT NULL,
+            attribution TEXT NOT NULL, hidden INTEGER NOT NULL, license TEXT, height INTEGER, width INTEGER, url TEXT NOT NULL)`);
+    for (const id of observations) db.prepare('INSERT INTO observations VALUES (?)').run(id);
+    for (const p of photos) db.prepare('INSERT INTO observation_photos VALUES (?, ?, 0, ?, ?, ?, NULL, NULL, ?)')
+        .run(p.photo_id, p.observation_id, p.attribution, p.hidden ? 1 : 0, p.license, p.url);
+    db.close();
+}
 
 beforeAll(async () => {
-    const snapshot = path.join(await mkdtemp(path.join(tmpdir(), 'read-path-whales-')), 'snapshot.duckdb');
+    dir = await mkdtemp(path.join(tmpdir(), 'read-path-field-guide-'));
+    const snapshot = path.join(dir, 'snapshot.duckdb');
     const db = await DuckDBInstance.create(':memory:');
     const conn = await db.connect();
     const q = (s: string) => `'${s.replaceAll("'", "''")}'`;
@@ -147,7 +165,11 @@ beforeAll(async () => {
     }
     conn.closeSync();
     db.closeSync();
-    inputs = await readInputs(snapshot, [111, 222]);
+    // Observation 111 is in the mirror, its photo 9001 now CC BY; 222 isn't.
+    const mirror = path.join(dir, 'inaturalist.sqlite');
+    writeMirror(mirror, [111], [{observation_id: 111, photo_id: 9001, license: 'CC-BY', hidden: false,
+        url: 'https://inaturalist-open-data.s3.amazonaws.com/photos/9001/square.jpg', attribution: '(c) Ann Example, some rights reserved (CC BY)'}]);
+    inputs = await readInputs(snapshot, mirror, [111, 222]);
 });
 
 const photo = (observation: number, id: number, license = 'cc-by-nc') => ({observation, photo: id,
@@ -227,17 +249,29 @@ describe('which reports count', () => {
 });
 
 describe('the field guide', () => {
-    test('a photo the build holds stays while its observation still has it, with the credit and licence it has now', () => {
-        const {guide: checked, dropped} = checkPhotos(guide, inputs.held_photos);
+    test('a photo the mirror holds stays while its observation still has it, with the credit and licence it has now', () => {
+        const {guide: checked, dropped, unchecked} = checkPhotos(guide, inputs.mirror);
         const seal = checked.entries.find(e => e.key === 'harbour-seal')!;
-        // 9001 is still on observation 111, now CC BY; 222 isn't held, so 9002 is as checked in.
+        // 9001 is still on observation 111, now CC BY; 222 isn't in the mirror, so 9002 is as checked in.
         expect(seal.photos.map(p => [p.photo, p.license, p.credit])).toEqual([[9001, 'cc-by', 'Ann Example'], [9002, 'cc-by-nc', 'checked in']]);
         expect(dropped).toEqual([]);
-        const gone = checkPhotos(guide, [{occurrence_id: 'inaturalist:111', photos: []}]);
-        expect(gone.dropped).toEqual(['111/9001']);
-        const relicensed = checkPhotos(guide, [{occurrence_id: 'inaturalist:111', photos: [
-            {src: 'https://inaturalist-open-data.s3.amazonaws.com/photos/9001/square.jpg', license: 'all-rights-reserved', attribution: null}]}]);
-        expect(relicensed.dropped).toEqual(['111/9001']);
+        expect(unchecked).toEqual(['1/11', '2/21', '3/31', '222/9002', '4/41']);
+    });
+
+    // Each of the ways iNaturalist takes a photo away, or the right to show it.
+    const held = (i: Inputs) => i.mirror.photos[0]!;
+    test.each([
+        ['gone from its observation', (p: MirrorPhoto) => [{...p, photo_id: 9999}]],
+        ['hidden', (p: MirrorPhoto) => [{...p, hidden: true}]],
+        ['replaced by the copyright placeholder', (p: MirrorPhoto) => [{...p, url: 'https://static.inaturalist.org/assets/copyright-infringement-square.png'}]],
+        ['relicensed, all rights reserved', (p: MirrorPhoto) => [{...p, license: null}]],
+        ['relicensed, no derivatives', (p: MirrorPhoto) => [{...p, license: 'cc-by-nd'}]],
+        // Decision 081: a takedown of one photo means the observer's credit for the rest can't be trusted.
+        ['kept, but another photo of its observation taken down', (p: MirrorPhoto) =>
+            [p, {...p, photo_id: 9003, url: 'https://static.inaturalist.org/assets/artificially-generated-content-square.png'}]],
+    ])('a photo %s is no longer shown', (_, change) => {
+        const photos = change(held(inputs));
+        expect(checkPhotos(guide, {observations: [111], photos}).dropped).toEqual(['111/9001']);
     });
 
     test('a lengths row whose figures don\'t parse is left out', () => {
@@ -272,7 +306,7 @@ describe('the pages', () => {
         expect(doc).toMatch(/<h3>Harbour seal<\/h3>.*2 reports/s);
         expect(doc).toContain('<a href="https://www.inaturalist.org/observations/111" target="_blank" rel="noopener noreferrer">Ann Example</a>, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer license">CC BY</a>');
         expect(doc).toContain('loading="lazy"');
-        expect(doc).toMatch(/1 more report name a seal or sea lion only/);
+        expect(doc).toMatch(/1 more report names a seal or sea lion only/);
         expect(doc).not.toContain('Humpback');
     });
 
