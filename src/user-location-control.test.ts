@@ -31,15 +31,25 @@ describe('UserLocationControl', () => {
     return {geo, calls, control, element, tap: () => element.click()};
   }
 
-  it('shows it is searching, ignores a second tap, and becomes active on a fix after an error', () => {
+  it('shows it is searching, and becomes active on a fix after an error', () => {
     const {geo, calls, element, tap} = mount();
     tap();
     expect(element.className).toBe('searching');
     geo.watches[0]!.failure({code: 2, message: ''} as GeolocationPositionError);
-    tap();
-    expect(geo.watches).toHaveLength(1);
     expect(element.className).toBe('searching');
     geo.watches[0]!.success({coords: {longitude: -122.5, latitude: 47.6}} as GeolocationPosition);
+    expect(element.className).toBe('active');
+    expect(calls).toEqual({updated: 1, inactive: 0, errors: []});
+  });
+
+  it('starts the search again on a second tap rather than stopping, so a prompt closed unanswered can be asked again', () => {
+    const {geo, calls, element, tap} = mount();
+    tap();
+    tap();
+    expect(geo.cleared).toEqual([1]);
+    expect(geo.watches).toHaveLength(2);
+    expect(element.className).toBe('searching');
+    geo.watches[1]!.success({coords: {longitude: -122.5, latitude: 47.6}} as GeolocationPosition);
     expect(element.className).toBe('active');
     expect(calls).toEqual({updated: 1, inactive: 0, errors: []});
   });

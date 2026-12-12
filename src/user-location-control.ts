@@ -44,34 +44,34 @@ export default class UserLocationControl implements IControl {
     this.#container.append(element);
 
     element.addEventListener('click', () => {
-      switch (state.state) {
-      case 'active':
+      if (state.state === 'active') {
         state.stop();
         state = element.stateObject = {state: 'inactive'};
         onLocationInactive();
         return;
-      case 'searching':
-        // A second tap is what someone does when nothing seems to happen, not
-        // a request to stop. The search gives up by itself.
-        return;
-      default: {
-        const stop = watchLocation({
-          onPosition: (coords) => {
-            if (state.state === 'searching')
-              state = element.stateObject = {state: 'active', stop};
-            onLocationUpdated(coords);
-          },
-          onGiveUp: (error, details) => {
-            state = element.stateObject = {state: 'error', error: geolocationMessage(error, 'show your location')};
-            onLocationInactive();
-            onLocationError(error, details);
-          },
-        });
-        // The browser calls back only after this returns, so the state is set
-        // before either callback can read it.
-        state = element.stateObject = {state: 'searching', stop};
       }
-      }
+      // A second tap while searching is what someone does when nothing seems
+      // to happen, not a request to stop, so it starts the search again rather
+      // than ending it. That is also the way out when nothing will ever happen:
+      // Firefox leaves the request pending, with no callback, if its permission
+      // prompt is closed unanswered, and a new watch asks again.
+      if (state.state === 'searching')
+        state.stop();
+      const stop = watchLocation({
+        onPosition: (coords) => {
+          if (state.state === 'searching')
+            state = element.stateObject = {state: 'active', stop};
+          onLocationUpdated(coords);
+        },
+        onGiveUp: (error, details) => {
+          state = element.stateObject = {state: 'error', error: geolocationMessage(error, 'show your location')};
+          onLocationInactive();
+          onLocationError(error, details);
+        },
+      });
+      // The browser calls back only after this returns, so the state is set
+      // before either callback can read it.
+      state = element.stateObject = {state: 'searching', stop};
     });
 
     this.#stop = () => {
