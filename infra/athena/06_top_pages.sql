@@ -1,6 +1,6 @@
 -- Most-requested paths among human page views (30 days).
--- The map is one page, "/", whatever day or sighting it shows; each profile page, the whales page and
--- the about page has its own path.
+-- The map is one page, "/", whatever day or sighting it shows; each profile page, each animals page
+-- (/animals, /whales, /pinnipeds) and the about page has its own path.
 SELECT uri,
        count(*)                   AS page_views,
        count(DISTINCT request_ip) AS visitors

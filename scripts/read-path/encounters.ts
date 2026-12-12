@@ -17,7 +17,7 @@
  * A subject's reports are its page's links (build.individual_occurrences and
  * build.group_occurrences, deduplicated as the page's are): a matriline's include its
  * sub-lineages' and members' (salish-fwyt.7). The directory is replaced
- * whole each run; it reruns whenever the occurrences do, as the whales page does.
+ * whole each run; it reruns whenever the occurrences do, as the animals pages do.
  */
 
 import * as path from 'node:path';

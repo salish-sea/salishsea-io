@@ -1,50 +1,69 @@
 /**
- * The whales page (salish-nkbq), prerendered from the read-path store.
+ * The animals pages (decision 136), prerendered from the read-path store and the
+ * checked-in field guide.
  *
- *   EXPORT_DIR=… node scripts/read-path/whales.ts <snapshot.duckdb> <dist>
+ *   EXPORT_DIR=… node scripts/read-path/field-guide.ts <snapshot.duckdb> <dist>
  *
- * Writes $EXPORT_DIR/whales.html: every cetacean species the register knows that has a
- * report, most-reported first, with its small map (decision 067). A cetacean is a register
- * taxon whose lineage (register.taxon_ancestor) reaches Cetacea; a report counts toward
- * its species when it names the species or something beneath it, such as an ecotype
- * (register.ancestor). A species with ecotypes in the register, which is killer whale, is
- * listed as its ecotypes and its reports that name neither (decision 135). A report is an
- * ecotype's when it names the ecotype or something beneath it, or when its population's
- * page counts it: the build linked it to a group under the ecotype, by an identifier in
- * its text (build.ecotype_occurrences, read through dedupeOccurrenceLinks as that page
- * reads it). The page is src/whales.ts's template inside dist/whales.html, the shell
- * Vite built, as a profile page is inside its kind's.
+ * Writes $EXPORT_DIR/animals.html, whales.html and pinnipeds.html into dist/field-guide.html,
+ * the shell Vite built, as a profile page is written into its kind's.
+ *
+ * The reports: every species the register knows under Cetacea or Pinnipedia that has a
+ * report, each with its small map (decision 067). A report counts toward its species when
+ * it names the species or something beneath it, such as an ecotype (register.ancestor),
+ * as the derivations find an entity's taxon (derive/shared.sql). A species with ecotypes
+ * in the register, which is killer whale, is listed as its ecotypes and its reports that
+ * name neither (decision 135). A report is an ecotype's when it names the ecotype or
+ * something beneath it, or when its population's page counts it: the build linked it to a
+ * group under the ecotype, by an identifier in its text (build.ecotype_occurrences, read
+ * through dedupeOccurrenceLinks as that page reads it).
+ *
+ * The field guide: data/field-guide/entries.json (field marks, photos, encyclopedia pages)
+ * and lengths.tsv (adult lengths, each with its source). A photo whose observation the
+ * build holds is shown only while that observation still carries it under a licence we
+ * accept, with the credit iNaturalist gives now, so a photo taken down there leaves the
+ * page at the next build (decision 081); one the build doesn't hold, a fish's, is shown as
+ * it was checked in.
  */
 
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
-
 import { dedupeOccurrenceLinks, POPULATION_KINDS, populationLabel, populationPath, type OccurrenceRow } from '../../src/catalog.ts';
+import {
+    fieldGuidePreview, fieldGuideStyles, renderFieldGuide,
+    type FieldGuideData, type FieldGuidePage, type Guide, type GroupReports, type ReportedAnimal,
+} from '../../src/field-guide.ts';
+import { PHOTO_LICENSES, type FieldPhoto, type PhotoLicense } from '../../src/field-photo.ts';
+import type { LengthRow } from '../../src/length-chart.ts';
 import type { MapDot } from '../../src/profile-map.ts';
 import { profileStyles, renderProfileFrame } from '../../src/profile-shared.ts';
-import { renderWhales, whalesPreview, whalesStyles, type WhaleEntry, type WhalesData } from '../../src/whales.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { islandFromManifest, renderDocument, SEARCH_ISLAND, type Island } from './profile-document.ts';
 import { attachRegister, registerFile } from './register-file.ts';
 
-/** Cetacea, as the register identifies it. */
-export const CETACEA = 'SSA:0000934';
+/** The groups with pages of reports, by the register taxon each is. */
+export const GROUP_TAXA = {cetaceans: 'SSA:0000934', pinnipeds: 'SSA:0000938'} as const;
+export type ReportGroup = keyof typeof GROUP_TAXA;
 
-/** What the query reads, row for row. */
+export const GUIDE_FILE = new URL('../../data/field-guide/entries.json', import.meta.url);
+export const LENGTHS_FILE = new URL('../../data/field-guide/lengths.tsv', import.meta.url);
+
+/** A photo as an occurrence's document carries it (derive/occurrences.sql). */
+type HeldPhoto = {src: string, license: string | null, attribution: string | null};
+
+/** What the queries read, row for row. */
 export type Inputs = {
-    /** The register's cetacean taxa of species rank. */
-    species: {entity_id: string, scientific_name: string, common_name: string | null}[],
+    /** The register's taxa of species rank under each group. */
+    species: {group: ReportGroup, entity_id: string, scientific_name: string, common_name: string | null}[],
     /**
-     * Every report of a cetacean: the taxon it reaches, whether that taxon is a species, and
-     * the ecotype it names, if it names one or something beneath one.
+     * Every report of either group: the taxon it reaches, whether that taxon is a species,
+     * and the ecotype it names, if it names one or something beneath one.
      */
-    reports: {taxon_entity_id: string, species: boolean, ecotype_entity_id: string | null,
+    reports: {group: ReportGroup, taxon_entity_id: string, species: boolean, ecotype_entity_id: string | null,
         occurrence_id: string, observed_at: string, lon: number | null, lat: number | null}[],
     /**
-     * The register's ecotypes of a cetacean species (decision 135): the species, the
-     * common name, and the names the register keeps hidden, one of which is the
-     * subspecies name it is mapped to.
+     * The register's ecotypes (decision 135): the species, the common name, and the names
+     * the register keeps hidden, one of which is the subspecies name it is mapped to.
      */
     ecotypes: {entity_id: string, species_entity_id: string, label: string, common_name: string | null,
         hidden_names: string[]}[],
@@ -55,17 +74,18 @@ export type Inputs = {
      * each belongs to, and the ecotype it is or lies under.
      */
     populations: {taxon_entity_id: string, ecotype_entity_id: string | null, entity_id: string, designation: string}[],
+    /** The photos of the guide's iNaturalist observations that the build holds, by occurrence. */
+    held_photos: {occurrence_id: string, photos: HeldPhoto[]}[],
 };
 
-
-/** The register's taxa under Cetacea, Cetacea included, with their rank. */
-const CETACEAN_TAXA = `
-    SELECT c.entity_id, c.scientific_name, c.taxon_rank
-    FROM register.classification c
-    JOIN register.entities e ON e.entity_id = c.entity_id AND e.kind = 'taxon'
-    WHERE c.taxon_id IN (
-        SELECT a.taxon_id FROM register.taxon_ancestor a
-        WHERE a.ancestor_id = (SELECT taxon_id FROM register.classification WHERE entity_id = '${CETACEA}'))`;
+/** The register's taxa under each group's taxon, the group's own included, with their rank. */
+const GROUP_TAXA_SQL = `
+    SELECT DISTINCT g.grp AS "group", c.entity_id, c.scientific_name, c.taxon_rank
+    FROM (VALUES ${Object.entries(GROUP_TAXA).map(([g, id]) => `('${g}', '${id}')`).join(', ')}) g(grp, root)
+    JOIN register.classification r ON r.entity_id = g.root
+    JOIN register.taxon_ancestor a ON a.ancestor_id = r.taxon_id
+    JOIN register.classification c ON c.taxon_id = a.taxon_id
+    JOIN register.entities e ON e.entity_id = c.entity_id AND e.kind = 'taxon'`;
 
 /** The register's ecotypes that aren't deprecated, each with its species. */
 const ECOTYPES = `
@@ -90,7 +110,8 @@ const ENTITY_ECOTYPE = `
     SELECT r.asked AS entity_id, b.ecotype_entity_id
     FROM entity_replacement r JOIN beneath b ON b.entity_id = r.entity_id`;
 
-export async function readInputs(snapshot: string): Promise<Inputs> {
+/** `observations`: the guide's iNaturalist observations, whose photos the build may hold. */
+export async function readInputs(snapshot: string, observations: readonly number[] = []): Promise<Inputs> {
     // Measured on 64,000 occurrences with documents of 1.3 KB on average (production's
     // are 1.1): runs out at 64 and 96 MB, completes at 128, peaking at 370 MB resident
     // with the page's rendering. The first production build ran out at 64.
@@ -99,20 +120,20 @@ export async function readInputs(snapshot: string): Promise<Inputs> {
         // An entity's taxon, and its replacement, as the derivations find them.
         await conn.run(await readFile(new URL('./derive/shared.sql', import.meta.url), 'utf8'));
         await conn.run('CREATE TEMP TABLE entity_taxon AS SELECT entity_id, taxon_entity_id FROM taxon_entity');
-        await conn.run(`CREATE TEMP TABLE cetacean_taxa AS ${CETACEAN_TAXA}`);
+        await conn.run(`CREATE TEMP TABLE group_taxa AS ${GROUP_TAXA_SQL}`);
         await conn.run(`CREATE TEMP TABLE ecotypes AS ${ECOTYPES}`);
         await conn.run(`CREATE TEMP TABLE entity_ecotype AS ${ENTITY_ECOTYPE}`);
         const rows = async <T>(sql: string) => (await conn.runAndReadAll(sql)).getRowObjectsJS() as unknown as T[];
         const species = await rows<Inputs['species'][number]>(`
-            SELECT t.entity_id, t.scientific_name, json_extract_string(n.doc, '$.common_name') AS common_name
-            FROM cetacean_taxa t
+            SELECT t."group", t.entity_id, t.scientific_name, json_extract_string(n.doc, '$.common_name') AS common_name
+            FROM group_taxa t
             LEFT JOIN store.snapshot.animal_names n ON json_extract_string(n.doc, '$.entity_id') = t.entity_id
             WHERE t.taxon_rank = 'species'
             ORDER BY t.entity_id`);
         // Sorted below rather than here, newest first and a tie by id, so the same store
         // renders the same page without DuckDB holding the extracted rows for a sort.
         const reports = (await rows<Inputs['reports'][number] & {at: number}>(`
-            SELECT t.entity_id AS taxon_entity_id, t.taxon_rank = 'species' AS species,
+            SELECT t."group", t.entity_id AS taxon_entity_id, t.taxon_rank = 'species' AS species,
                    (SELECT min(ee.ecotype_entity_id) FROM entity_ecotype ee WHERE ee.entity_id = et.entity_id) AS ecotype_entity_id,
                    o.id AS occurrence_id, json_extract_string(o.doc, '$.observed_at') AS observed_at,
                    json_extract(o.doc, '$.location.lon')::DOUBLE AS lon,
@@ -120,7 +141,7 @@ export async function readInputs(snapshot: string): Promise<Inputs> {
                    epoch(o.observed_at) AS at
             FROM store.build.occurrences o
             JOIN entity_taxon et ON et.entity_id = json_extract_string(o.doc, '$.taxon.entity_id')
-            JOIN cetacean_taxa t ON t.entity_id = et.taxon_entity_id`))
+            JOIN group_taxa t ON t.entity_id = et.taxon_entity_id`))
             .sort((a, b) => b.at - a.at || (a.occurrence_id < b.occurrence_id ? -1 : a.occurrence_id > b.occurrence_id ? 1 : 0))
             .map(({at: _, ...r}) => r);
         const ecotypes = (await rows<Omit<Inputs['ecotypes'][number], 'hidden_names'> & {hidden_names: string | null}>(`
@@ -151,7 +172,13 @@ export async function readInputs(snapshot: string): Promise<Inputs> {
             JOIN entity_taxon et ON et.entity_id = json_extract_string(g.doc, '$.entity_id')
             WHERE json_extract_string(g.doc, '$.kind') IN (${POPULATION_KINDS.map(k => `'${k}'`).join(', ')})
             ORDER BY designation`);
-        return {species, reports, ecotypes, ecotype_links, populations};
+        // Integers only, so the list is safe to write into the query.
+        const ids = [...new Set(observations.filter(Number.isInteger))].map(o => `'inaturalist:${o}'`);
+        const held_photos = ids.length ? (await rows<{occurrence_id: string, photos: string | null}>(`
+            SELECT id AS occurrence_id, json_extract(doc, '$.photos')::VARCHAR AS photos
+            FROM store.build.occurrences WHERE id IN (${ids.join(', ')})`))
+            .map(r => ({occurrence_id: r.occurrence_id, photos: (r.photos ? JSON.parse(r.photos) : []) as HeldPhoto[]})) : [];
+        return {species, reports, ecotypes, ecotype_links, populations, held_photos};
     });
 }
 
@@ -163,15 +190,19 @@ function ecotypeScientificName(hidden: readonly string[], species: string): stri
     return hidden.find(n => n.startsWith(`${species} `) && n.split(' ').length === 3) ?? species;
 }
 
-const byCount = (a: WhaleEntry, b: WhaleEntry) =>
+const byCount = (a: ReportedAnimal, b: ReportedAnimal) =>
     b.reports.length - a.reports.length || a.common_name.localeCompare(b.common_name);
 
 /**
- * The page's data: the species with reports, most-reported first, a tie by name. A
+ * A group's reports: the species with reports, most-reported first, a tie by name. A
  * species with ecotypes is listed as its ecotypes, each where its count puts it, and then,
  * right after the later of them, its reports that name none of them (decision 135).
  */
-export function assembleWhales({species, reports, ecotypes, ecotype_links, populations}: Inputs): WhalesData {
+export function assembleGroup(inputs: Inputs, group: ReportGroup): GroupReports {
+    const species = inputs.species.filter(s => s.group === group);
+    const reports = inputs.reports.filter(r => r.group === group);
+    const ecotypes = inputs.ecotypes.filter(e => species.some(s => s.entity_id === e.species_entity_id));
+    const {ecotype_links, populations} = inputs;
     // What each population page counts, by the ecotype its group is or lies under.
     const linked = new Map<string, Set<string>>();  // ecotype -> occurrences
     const byGroup = new Map<number, typeof ecotype_links>();
@@ -192,22 +223,23 @@ export function assembleWhales({species, reports, ecotypes, ecotype_links, popul
     for (const r of reports) {
         // A report named only above species ("Cetacea") that its population page counts is
         // that ecotype's, and so its species'; any other is counted apart.
-        const species = r.species ? r.taxon_entity_id
+        const of = r.species ? r.taxon_entity_id
             : ecotypes.find(e => linked.get(e.entity_id)?.has(r.occurrence_id))?.species_entity_id;
-        if (!species) { unidentified++; continue; }
-        let dots = bySpecies.get(species);
-        if (!dots) bySpecies.set(species, dots = []);
+        if (!of) { unidentified++; continue; }
+        let dots = bySpecies.get(of);
+        if (!dots) bySpecies.set(of, dots = []);
         dots.push({occurrence_id: r.occurrence_id, observed_at: r.observed_at,
             location: r.lon === null || r.lat === null ? null : {lon: r.lon, lat: r.lat}});
         if (r.ecotype_entity_id) named.set(r.occurrence_id, new Set([r.ecotype_entity_id]));
     }
     const populationLinks = (keep: (p: Inputs['populations'][number]) => boolean) =>
         populations.filter(keep).map(p => ({
+            entity_id: p.entity_id,
             href: populationPath(p),
             label: populationLabel(p).replace(/ killer whales$/, ''),
         }));
 
-    const entries: WhaleEntry[] = [];
+    const entries: ReportedAnimal[] = [];
     for (const s of species) {
         const dots = bySpecies.get(s.entity_id);
         if (!dots) continue;
@@ -243,24 +275,101 @@ export function assembleWhales({species, reports, ecotypes, ecotype_links, popul
         const at = last >= 0 ? last + 1 : sorted.findIndex(e => byCount(u, e) < 0);
         sorted.splice(at >= 0 ? at : sorted.length, 0, u);
     }
-    return {species: sorted, unidentified};
+    return {animals: sorted, unidentified,
+        ecotypes: ecotypes.map(e => ({entity_id: e.entity_id, species_entity_id: e.species_entity_id}))};
 }
 
-export function renderWhalesPage(shell: string, data: WhalesData, islands: Island[] = []): string {
-    return renderDocument(shell, 'whales-page', [profileStyles, ...whalesStyles], whalesPreview(),
-        renderProfileFrame(renderWhales(data), 'whales'), islands);
+/** "(c) Liam Steele, some rights reserved (CC BY)": the name; null for "no rights reserved". */
+function creditFrom(attribution: string | null): string | null {
+    return attribution?.match(/^\(c\) (.+), (?:some|all) rights reserved/)?.[1] ?? null;
 }
 
-export async function writeWhales(snapshot: string, exportDir: string, dist: string): Promise<WhalesData> {
-    const shell = await readFile(path.join(dist, 'whales.html'), 'utf8');
-    // The nav's search field is the page's one script (GH #640).
+/**
+ * The guide as the build holds its photos now: a photo of an observation the build holds
+ * is kept only while that observation still carries it under a licence we accept, with
+ * iNaturalist's credit and licence as they stand; the rest are as checked in.
+ */
+export function checkPhotos(guide: Guide, held: Inputs['held_photos']): {guide: Guide, dropped: string[]} {
+    const byOccurrence = new Map(held.map(h => [h.occurrence_id, h.photos]));
+    const dropped: string[] = [];
+    const check = (p: FieldPhoto): FieldPhoto | null => {
+        const photos = byOccurrence.get(`inaturalist:${p.observation}`);
+        if (!photos) return p;
+        const now = photos.find(h => h.src.includes(`/photos/${p.photo}/`));
+        const license = now?.license?.toLowerCase();
+        if (!now || !license || !(license in PHOTO_LICENSES)) {
+            dropped.push(`${p.observation}/${p.photo}`);
+            return null;
+        }
+        return {...p, license: license as PhotoLicense, credit: creditFrom(now.attribution) ?? p.credit};
+    };
+    return {
+        guide: {...guide, entries: guide.entries.map(e => ({...e, photos: e.photos.map(check).filter((p): p is FieldPhoto => !!p)}))},
+        dropped,
+    };
+}
+
+/** data/field-guide/lengths.tsv, parsed; a row whose figures don't parse is left out. */
+export function parseLengths(tsv: string): LengthRow[] {
+    const [header, ...lines] = tsv.trimEnd().split('\n');
+    const columns = header!.split('\t');
+    const at = (name: string) => columns.indexOf(name);
+    const num = (s: string | undefined) => s ? Number(s) : null;
+    return lines.map(line => line.split('\t')).flatMap(cells => {
+        const sex = cells[at('sex')];
+        const row = {
+            entity_id: cells[at('entity_id')] ?? '',
+            label: cells[at('label')] ?? '',
+            sex: sex as LengthRow['sex'],
+            typical_m: num(cells[at('typical_m')]),
+            max_m: num(cells[at('max_m')]),
+            kind: cells[at('kind')] ?? '',
+        };
+        const ok = (sex === 'female' || sex === 'male' || sex === 'both') && row.entity_id && row.label
+            && (row.typical_m !== null || row.max_m !== null)
+            && [row.typical_m, row.max_m].every(v => v === null || Number.isFinite(v) && v > 0);
+        return ok ? [row] : [];
+    });
+}
+
+export async function readGuide(): Promise<{guide: Guide, lengths: LengthRow[]}> {
+    const [guide, lengths] = await Promise.all([readFile(GUIDE_FILE, 'utf8'), readFile(LENGTHS_FILE, 'utf8')]);
+    return {guide: JSON.parse(guide) as Guide, lengths: parseLengths(lengths)};
+}
+
+export function assembleFieldGuide(inputs: Inputs, guide: Guide, lengths: LengthRow[]): FieldGuideData & {dropped: string[]} {
+    const checked = checkPhotos(guide, inputs.held_photos);
+    return {
+        cetaceans: assembleGroup(inputs, 'cetaceans'),
+        pinnipeds: assembleGroup(inputs, 'pinnipeds'),
+        guide: checked.guide,
+        lengths,
+        dropped: checked.dropped,
+    };
+}
+
+export const FIELD_GUIDE_PAGES: readonly FieldGuidePage[] = ['animals', 'whales', 'pinnipeds'];
+
+export function renderFieldGuidePage(page: FieldGuidePage, shell: string, data: FieldGuideData, islands: Island[] = []): string {
+    // The nav's Animals is this page on /animals, and the section it is in on the other two.
+    return renderDocument(shell, 'field-guide-page', [profileStyles, ...fieldGuideStyles], fieldGuidePreview(page),
+        renderProfileFrame(renderFieldGuide(page, data), 'animals', page !== 'animals'), islands);
+}
+
+export async function writeFieldGuide(snapshot: string, exportDir: string, dist: string) {
+    const shell = await readFile(path.join(dist, 'field-guide.html'), 'utf8');
+    // The nav's search field is the pages' one script (GH #640).
     const manifest = JSON.parse(await readFile(path.join(dist, '.vite', 'manifest.json'), 'utf8'));
     const islands = [islandFromManifest(manifest, SEARCH_ISLAND, 'site-search')];
-    const data = assembleWhales(await readInputs(snapshot));
-    // Replaced with a rename, so a reader never sees half of one.
-    const file = path.join(exportDir, 'whales.html');
-    await writeFile(`${file}.partial`, renderWhalesPage(shell, data, islands));
-    await rename(`${file}.partial`, file);
+    const {guide, lengths} = await readGuide();
+    const observations = guide.entries.flatMap(e => e.photos.map(p => p.observation));
+    const data = assembleFieldGuide(await readInputs(snapshot, observations), guide, lengths);
+    for (const page of FIELD_GUIDE_PAGES) {
+        // Replaced with a rename, so a reader never sees half of one.
+        const file = path.join(exportDir, `${page}.html`);
+        await writeFile(`${file}.partial`, renderFieldGuidePage(page, shell, data, islands));
+        await rename(`${file}.partial`, file);
+    }
     return data;
 }
 
@@ -268,12 +377,18 @@ async function main(): Promise<void> {
     const [snapshot, dist] = process.argv.slice(2);
     const exportDir = process.env['EXPORT_DIR'];
     if (!snapshot || !dist || !exportDir) {
-        console.error('usage: EXPORT_DIR=… whales.ts <snapshot.duckdb> <dist>');
+        console.error('usage: EXPORT_DIR=… field-guide.ts <snapshot.duckdb> <dist>');
         process.exit(2);
     }
-    const {species, unidentified} = await writeWhales(snapshot, exportDir, dist);
-    const ecotypes = species.filter(s => s.kind !== 'species').map(s => `${s.common_name} ${s.reports.length}`).join(', ');
-    console.log(`whales.html: ${species.length} entries, ${unidentified} reports named only above species; ${ecotypes}`);
+    const data = await writeFieldGuide(snapshot, exportDir, dist);
+    for (const group of ['cetaceans', 'pinnipeds'] as const) {
+        const {animals, unidentified} = data[group];
+        console.log(`${group}: ${animals.length} entries, ${unidentified} reports named only above species; `
+            + animals.slice(0, 6).map(a => `${a.common_name} ${a.reports.length}`).join(', '));
+    }
+    // A photo taken down or relicensed on iNaturalist: the page goes on without it, and
+    // data/field-guide/entries.json wants a replacement.
+    if (data.dropped.length) console.warn(`photos no longer shown (observation/photo): ${data.dropped.join(', ')}`);
 }
 
 // Only when run as a script, so the test can import the rest.

@@ -39,3 +39,20 @@ test('production smoke', async ({ page }) => {
   expect(consoleErrors, 'console errors').toEqual([]);
   expect(failedRequests, 'failed requests').toEqual([]);
 });
+
+// The animals pages (decision 136): each answers with the page the build wrote, or, in the
+// minutes before the first build after a deploy that adds one, with the shell, which says
+// the pages aren't ready. Either is a page with the nav marking Animals; anything else,
+// such as the map served in their place, is a failure.
+for (const [path, heading] of [
+  ['/animals', 'Animals of the Salish Sea'],
+  ['/whales', 'Whales, dolphins and porpoises'],
+  ['/pinnipeds', 'Seals and sea lions'],
+]) {
+  test(`${path} is an animals page`, async ({ page }) => {
+    const response = await page.goto(path, { waitUntil: 'load' });
+    expect(response?.status()).toBe(200);
+    await expect(page.locator('h1')).toHaveText(new RegExp(`^(${heading}|Animals of the Salish Sea)$`));
+    await expect(page.locator('nav.site-nav a.animals-link')).toHaveAttribute('aria-current', /^(page|true)$/);
+  });
+}

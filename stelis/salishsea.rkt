@@ -47,7 +47,8 @@
 ;;       │         table) + the links   ecotype-pages ───▶ profiles/populations/
 ;;       │                              pod-pages ───────▶ profiles/pods/
 ;;       │                              haulout-pages ───▶ profiles/haulouts/
-;;       │                              whales-page ─────▶ whales.html
+;;       │                              field-guide-pages ▶ animals.html, whales.html,
+;;       │                                                  pinnipeds.html
 ;;       │                              encounters ──────▶ encounters/
 ;;       │                              profile-index ───▶ redirects.json,
 ;;       │                                                  sitemap.xml,
@@ -288,8 +289,8 @@
     "register.vitals" "register.current_status"
     ;; when each current status took effect: the year of a death (salish-fwyt.4.3)
     "register.status_dates"
-    ;; each taxon's lineage to its kingdom: what makes a species a cetacean, for the
-    ;; whales page (salish-nkbq)
+    ;; each taxon's lineage to its kingdom: what makes a species a cetacean or a
+    ;; pinniped, for the animals pages (salish-nkbq, salishsea decision 136)
     "register.taxon_ancestor"
     ;; each group's rank, each animal's mother, and the matriarch each matriline is
     ;; named for: what the catalogue generates the Southern Residents' and the Bigg's rows from
@@ -382,12 +383,13 @@
 (define haulout-page-relations
   (append (map snapshot-relation '("haulouts"))
           '(build.haulout_occurrences)))
-;; What the whales page reads (salishsea salish-nkbq, scripts/read-path/whales.ts): every
-;; occurrence, which taxa are cetaceans and how an ecotype reaches its species, the
-;; species' common names, and the ecotypes with pages. Killer whale is listed as its
-;; ecotypes (salishsea decision 135): their ranks, names and deprecations from the
+;; What the animals pages read (salishsea decision 136, scripts/read-path/field-guide.ts):
+;; every occurrence, which taxa are cetaceans or pinnipeds and how an ecotype reaches its
+;; species, the species' common names, and the ecotypes with pages. Killer whale is listed
+;; as its ecotypes (salishsea decision 135): their ranks, names and deprecations from the
 ;; register, and the reports their population pages count (build.ecotype_occurrences).
-(define whales-page-relations
+;; The guide's photos are checked against the occurrences' own.
+(define field-guide-relations
   (append '(build.occurrences build.ecotype_occurrences register.entities register.ancestor
             register.classification register.taxon_ancestor register.group_ranks register.names
             register.deprecations)
@@ -485,8 +487,11 @@
    ;; The register's names for every entity, which the report form's species menu reads
    ;; (salishsea decision 065: the map asks no database).
    (make-artifact 'animal-names.json 'file)
-   ;; Every cetacean species with its reports and a small map (salishsea salish-nkbq).
+   ;; The animals pages (salishsea decision 136): an overview, and every cetacean and
+   ;; pinniped species with its reports and a small map beside its field marks and photos.
+   (make-artifact 'animals.html 'file)
    (make-artifact 'whales.html 'file)
+   (make-artifact 'pinnipeds.html 'file)
    ;; What the site's search field finds (salishsea GH #640): every animal, matriline,
    ;; population and haul-out site with a page, and each animal's newest report.
    (make-artifact 'search-index.json 'file)
@@ -657,19 +662,21 @@
                        ecotype-page-relations 'pod-pages)
    (profile-pages-task 'haulout-pages "haulouts"
                        haulout-page-relations 'haulout-pages)
-   ;; The whales page: its code is whales.ts's import closure and its Vite-built shell, as
-   ;; a profile kind's is. It reads every occurrence, so it reruns whenever they change.
-   (make-task 'whales-page 'transform
-              #:inputs whales-page-relations
-              #:outputs '(whales.html)
-              #:invoke (node-script/code "scripts/read-path/whales.ts"
-                                 '("dist/whales.html" "scripts/read-path/derive/shared.sql"
-                                   ;; which names the search field's island, the page's one script
+   ;; The animals pages: their code is field-guide.ts's import closure and their Vite-built
+   ;; shell, as a profile kind's is, and the checked-in field guide is code too, so an edit
+   ;; to it reruns the task. It reads every occurrence, so it reruns whenever they change.
+   (make-task 'field-guide-pages 'transform
+              #:inputs field-guide-relations
+              #:outputs '(animals.html whales.html pinnipeds.html)
+              #:invoke (node-script/code "scripts/read-path/field-guide.ts"
+                                 '("dist/field-guide.html" "scripts/read-path/derive/shared.sql"
+                                   "data/field-guide/entries.json" "data/field-guide/lengths.tsv"
+                                   ;; which names the search field's island, the pages' one script
                                    "dist/.vite/manifest.json")
                                  (list SNAPSHOT-DB (path->string (in-checkout "dist")))))
    ;; A subject's encounters (salishsea decision 098): every report of each day a subject
    ;; was reported on, joined into segments as the map joins a day's file, so it reruns
-   ;; whenever the occurrences change, as the whales page does. Not a manifest input: a
+   ;; whenever the occurrences change, as the animals pages do. Not a manifest input: a
    ;; failure leaves the timelines a build behind and must not hold the map's files back.
    ;; The matrilines' members say which matrilines' timelines a calf's first report
    ;; marks (salish-fwyt.4.2).
@@ -925,7 +932,8 @@
    ;; failed export must leave the last manifest standing. It reads none of them.
    (make-task 'manifest 'transform
               #:inputs '(snapshot-meta days calendar ids aliases
-                         individual-pages matriline-pages ecotype-pages pod-pages haulout-pages whales.html
+                         individual-pages matriline-pages ecotype-pages pod-pages haulout-pages
+                         animals.html whales.html pinnipeds.html
                          redirects.json sitemap.xml catalog-codes.json animal-names.json)
               #:outputs '(manifest.json)
               #:invoke (snapshot-script "manifest.ts"))))
@@ -994,7 +1002,9 @@
     [(sitemap.xml) (build-path export-dir "sitemap.xml")]
     [(catalog-codes.json) (build-path export-dir "catalog-codes.json")]
     [(animal-names.json) (build-path export-dir "animal-names.json")]
+    [(animals.html) (build-path export-dir "animals.html")]
     [(whales.html) (build-path export-dir "whales.html")]
+    [(pinnipeds.html) (build-path export-dir "pinnipeds.html")]
     [(search-index.json) (build-path export-dir "search-index.json")]
     [(dwca) (build-path export-dir "dwca")]
     [(maplify-names.json) (build-path SALISHSEA "data" "maplify-names.json")]

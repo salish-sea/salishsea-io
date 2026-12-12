@@ -24,7 +24,7 @@ You don't need to edit a query, or to run `human_pageviews_view`: that one defin
 | `03_daily_human` | Page views and visitors for each day. A spike is usually a link shared somewhere. |
 | `04_referrer_hosts` | Which sites visitors arrive from (Google, Facebook, a partner's site), by page views and visitors. A visit that typed the address or came from an app usually names no site. |
 | `05_referrer_urls` | The same, by the exact page the link was on. |
-| `06_top_pages` | Which pages people read: the map (`/`), an animal's page (`/individuals/…`), a matriline's, a population's, a haul-out site's, the whales page, the about page. |
+| `06_top_pages` | Which pages people read: the map (`/`), an animal's page (`/individuals/…`), a matriline's, a population's, a haul-out site's, the animals pages, the about page. |
 | `09_hourly_human` | Visits by hour of day, in UTC: subtract 7 hours for Pacific daylight time, 8 in winter. |
 | `10_day_file_clients` | Who reads the files of each day's sightings, browsers and other programs alike. See the last section. |
 | `01_summary_all` | Every request, people and programs together, with the share that were errors: how much of the traffic isn't people. |

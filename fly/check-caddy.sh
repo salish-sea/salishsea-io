@@ -53,8 +53,14 @@ fs.writeFileSync(d + 'index.html.br', z.brotliCompressSync(fs.readFileSync(d + '
 fs.writeFileSync(d + 'not-published.html', '<!doctype html><title>not published</title>');
 fs.writeFileSync(d + 'not-in-catalog.html', '<!doctype html><title>not in catalog</title>');
 fs.writeFileSync(d + 'social-card.jpg', 'jpg');
+// The animals pages' shell, and the whales page's under its old name for the baseline.
+fs.writeFileSync(d + 'field-guide.html', '<!doctype html><title>animals shell</title>');
+fs.writeFileSync(d + 'whales.html', '<!doctype html><title>whales shell</title>');
 "
 echo '{"abc123":"2025-06-03"}' > "$work/export/ids/05.json"
+# Two of the three animals pages built, so /animals is still the shell.
+echo '<!doctype html><title>built whales</title>' > "$work/export/whales.html"
+echo '<!doctype html><title>built pinnipeds</title>' > "$work/export/pinnipeds.html"
 echo '[{"id":"abc123","taxon":{"vernacular_name":"Orca"},"observed_at":"2025-06-03T14:32:00Z","count":3,"photos":[],"location":{"lon":-123,"lat":48.6}}]' > "$work/export/days/2025-06-03.json"
 git -C "$root" show "$base_ref:fly/Caddyfile" | sed "s/^:8080 {/:$base_port {/" > "$work/Caddyfile.base"
 sed "s/^:8080 {/:$port {/" "$root/fly/Caddyfile" > "$work/Caddyfile.new"
@@ -156,6 +162,20 @@ same "a profile path with no page" 'http://127.0.0.1:{PORT}/individuals/0000001/
 same "a designation path, redirect server down" 'http://127.0.0.1:{PORT}/individuals/J35'
 same "/read-path/ids/05.json" 'http://127.0.0.1:{PORT}/read-path/ids/05.json'
 same "/whales" 'http://127.0.0.1:{PORT}/whales'
+same "/whales.html" 'http://127.0.0.1:{PORT}/whales.html'
+same "/whales/" 'http://127.0.0.1:{PORT}/whales/'
+
+# --- the animals pages (decision 136) ------------------------------------------------
+answers() { # <label> <status> <what the body or Location holds> <path>
+    local label=$1 want=$2 holds=$3 url="http://127.0.0.1:$port$4"
+    local got; got=$(curl -s -m 10 -o "$work/a" -D "$work/ha" -w '%{http_code}' "$url")
+    if [ "$got" = "$want" ] && grep -q "$holds" "$work/a" "$work/ha"; then ok "$label: $got"; else fail "$label: $got, not $want holding /$holds/"; fi
+}
+answers "/pinnipeds, built" 200 'built pinnipeds' /pinnipeds
+answers "/animals, not yet built: the shell" 200 'animals shell' /animals
+answers "/animals.html" 301 'Location: /animals' /animals.html
+answers "/pinnipeds/" 301 'Location: /pinnipeds' /pinnipeds/
+answers "/field-guide.html, the shell's own name" 301 'Location: /animals' /field-guide.html
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures check(s) failed" >&2

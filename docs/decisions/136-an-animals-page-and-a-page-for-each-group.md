@@ -1,6 +1,6 @@
 # 136 — An animals page leads to a page for each group of animals, and each group's page shows how to tell its species apart beside where they've been seen
 
-**Status:** accepted, not built · **Decided:** 2026-12-11 · **Context:** bd `salish-9v2z` · **Amends:** [069](069-a-whales-page-and-a-site-nav.md) (the nav's Whales becomes Animals; the whales page gains photos, field marks and sizes) · **Builds on:** [135](135-resident-and-biggs-killer-whales-are-listed-as-two-animals.md) (resident and Bigg's killer whales are two entries)
+**Status:** accepted; built · **Decided:** 2026-12-11 · **Context:** bd `salish-9v2z` · **Amends:** [069](069-a-whales-page-and-a-site-nav.md) (the nav's Whales becomes Animals; the whales page gains photos, field marks and sizes) · **Builds on:** [135](135-resident-and-biggs-killer-whales-are-listed-as-two-animals.md) (resident and Bigg's killer whales are two entries)
 
 ## Context
 
