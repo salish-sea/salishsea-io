@@ -44,19 +44,17 @@ export default class UserLocationControl implements IControl {
     this.#container.append(element);
 
     element.addEventListener('click', () => {
-      if (state.state === 'active') {
+      // On and off, searching included. A tap while searching stops it, as a
+      // tap while showing a position does: the pulse says a search is going
+      // on, and a tap that stops one too early costs one more tap. Anything
+      // else left a state with no way out — Firefox never calls back if its
+      // permission prompt is closed unanswered.
+      if (state.state === 'active' || state.state === 'searching') {
         state.stop();
         state = element.stateObject = {state: 'inactive'};
         onLocationInactive();
         return;
       }
-      // A second tap while searching is what someone does when nothing seems
-      // to happen, not a request to stop, so it starts the search again rather
-      // than ending it. That is also the way out when nothing will ever happen:
-      // Firefox leaves the request pending, with no callback, if its permission
-      // prompt is closed unanswered, and a new watch asks again.
-      if (state.state === 'searching')
-        state.stop();
       const stop = watchLocation({
         onPosition: (coords) => {
           if (state.state === 'searching')

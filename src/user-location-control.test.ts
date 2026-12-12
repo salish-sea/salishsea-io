@@ -42,16 +42,16 @@ describe('UserLocationControl', () => {
     expect(calls).toEqual({updated: 1, inactive: 0, errors: []});
   });
 
-  it('starts the search again on a second tap rather than stopping, so a prompt closed unanswered can be asked again', () => {
+  it('stops on a second tap while searching, so a prompt closed unanswered is not a dead end', () => {
     const {geo, calls, element, tap} = mount();
     tap();
     tap();
     expect(geo.cleared).toEqual([1]);
+    expect(element.className).toBe('inactive');
+    expect(calls).toEqual({updated: 0, inactive: 1, errors: []});
+    tap();
     expect(geo.watches).toHaveLength(2);
     expect(element.className).toBe('searching');
-    geo.watches[1]!.success({coords: {longitude: -122.5, latitude: 47.6}} as GeolocationPosition);
-    expect(element.className).toBe('active');
-    expect(calls).toEqual({updated: 1, inactive: 0, errors: []});
   });
 
   it('gives up with one error after the wait, and a tap then starts again', () => {
