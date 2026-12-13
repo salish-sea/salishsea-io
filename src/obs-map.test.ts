@@ -403,17 +403,24 @@ describe("an open subject's sightings on the map (decision 096)", () => {
 describe('a day file with follows draws as one without (salish-2rki.11.1)', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
-  const {withSegments} = await import('../scripts/read-path/occurrence-days.ts');
+  const {withTracks} = await import('../scripts/read-path/occurrence-days.ts');
+  const {markedReport} = await import('./day-tracks.ts');
+  const {todaysPlaces, tracksFrom} = await import('./segments.ts');
   const {loadWaterGrid} = await import('../scripts/read-path/water-mask.ts');
   const {seaDistanceFor, seaLegFor, seaTieFor} = await import('./sea-distance.ts');
   const {REGIONS} = await import('./constants.ts');
   const {withinRegion} = await import('./read-path.ts');
+  /** A day's rows as the build writes them under today's rule (decision 063), each report following the one before it in its segment. */
+  const todays = (rows: Record<string, unknown>[]): Row[] => {
+    const reports = rows.map(markedReport);
+    return withTracks(rows, tracksFrom(reports, todaysPlaces(reports, seaDistanceFor(grid))), seaLegFor(grid), seaTieFor(grid)) as Row[];
+  };
   // jsdom's import.meta.url is not a file's; the tests run from the repository's root.
   const at = (name: string) => path.join(process.cwd(), 'scripts/read-path/fixtures', name);
   const grid = loadWaterGrid(at('water-mask/water-mask.png'), at('water-mask/water-mask.json'));
   type Row = Record<string, unknown> & {id: string, observed_at: string, location: {lon: number, lat: number}};
   const labelled = fs.readdirSync(at('tracks')).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort()
-    .map(f => ({day: f.slice(0, -5), rows: withSegments(JSON.parse(fs.readFileSync(at(`tracks/${f}`), 'utf-8')), seaDistanceFor(grid), seaLegFor(grid), seaTieFor(grid)) as Row[]}));
+    .map(f => ({day: f.slice(0, -5), rows: todays(JSON.parse(fs.readFileSync(at(`tracks/${f}`), 'utf-8')))}));
   const yearDir = process.env['FOLLOWS_DAYS'];
   const year = yearDir ? fs.readdirSync(yearDir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort()
     .map(f => ({day: f.slice(0, -5), rows: JSON.parse(fs.readFileSync(path.join(yearDir, f), 'utf-8')) as Row[]})) : [];

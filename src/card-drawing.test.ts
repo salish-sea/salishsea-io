@@ -4,7 +4,7 @@
  * test/track-drawing.json holds hand-made cases both run, and this gives the two whole days.
  *
  * The days are the hand-labelled ones (scripts/read-path/fixtures/tracks/), written as the build
- * writes them on the fixture water mask: under today's rule (`withSegments`), and under the
+ * writes them on the fixture water mask: under today's rule (`todaysPlaces`), and under the
  * branching rule (`branchingTracks`, decision 134), which the build does not run yet. That second
  * is the rehearsal of the switch: the build's fields come from the branching rule's links, and
  * the map and the card must agree on every track, and every leg the build writes must be drawn.
@@ -16,11 +16,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { withSegments, withTracks } from '../scripts/read-path/occurrence-days.ts';
+import { withTracks } from '../scripts/read-path/occurrence-days.ts';
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
 import { markedReport } from './day-tracks.ts';
 import { seaDistanceFor, seaLegFor, seaTieFor } from './sea-distance.ts';
-import { branchingTracks, daySegments, placeInSegment, segment2ties, segment2travelLine, sightingBefore, tracksFrom } from './segments.ts';
+import { branchingTracks, daySegments, placeInSegment, segment2ties, segment2travelLine, sightingBefore, todaysPlaces, tracksFrom } from './segments.ts';
 import type { Occurrence } from './types.ts';
 
 const at = (name: string) => fileURLToPath(new URL(`../scripts/read-path/fixtures/${name}`, import.meta.url));
@@ -88,6 +88,12 @@ function legsDrawn(rows: Record<string, unknown>[]): string[] {
   return unused;
 }
 
+/** The day's rows as the build writes them under today's rule (decision 063). */
+function todays(rows: Record<string, unknown>[]): Record<string, unknown>[] {
+  const reports = rows.map(markedReport);
+  return withTracks(rows, tracksFrom(reports, todaysPlaces(reports, bySea)), legOf, tieOf);
+}
+
 /** The day's rows as the build writes them under the branching rule. */
 function branching(rows: Record<string, unknown>[]): Record<string, unknown>[] {
   const reports = rows.map(markedReport);
@@ -97,7 +103,7 @@ function branching(rows: Record<string, unknown>[]): Record<string, unknown>[] {
 describe('the card draws each track of a day as the map does', () => {
   for (const {day, rows} of labelled) {
     test(`${day}, under today's rule`, () => {
-      const written = withSegments(rows, bySea, legOf, tieOf);
+      const written = todays(rows);
       expect(onTheCard(written)).toEqual(onTheMap(written));
       expect(legsDrawn(written)).toEqual([]);
     });

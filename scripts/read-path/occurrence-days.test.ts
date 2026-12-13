@@ -18,8 +18,8 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { Temporal } from 'temporal-polyfill';
 
-import { daySegments, occurrences2segments, tracksFrom, type BranchPlace } from '../../src/segments.ts';
-import { markedReport } from '../../src/day-tracks.ts';
+import { daySegments, tracksFrom, type BranchPlace } from '../../src/segments.ts';
+import { dayTracks, markedReport } from '../../src/day-tracks.ts';
 import type { Occurrence } from '../../src/types.ts';
 import { loadWaterGrid, waterMaskArgs } from './water-mask.ts';
 import { distance } from '@turf/distance';
@@ -283,7 +283,7 @@ describe('the segment each row carries', () => {
         return () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
     }
 
-    test('grouping a built day by its field gives the join exactly, for 300 generated days', () => {
+    test("grouping a built day by its field gives the build's join (dayTracks) exactly, for 300 generated days", () => {
         const rand = rng(20261104);
         const pick = <T,>(xs: T[]) => xs[Math.floor(rand() * xs.length)]!;
         const taxa = [
@@ -302,7 +302,7 @@ describe('the segment each row carries', () => {
                     identifiers: rand() < 0.3 ? [pick(['J35', 'K12', 'T65A', 'L pod', "Bigg's"])] : null,
                 },
             )).sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at) || (a.id < b.id ? -1 : 1));
-            const joined = occurrences2segments(asOccurrences(list));
+            const joined = dayTracks(list);
             const grouped = daySegments(asOccurrences(withSegments(list)));
             expect(shape(grouped)).toEqual(shape(joined));
             expect(grouped.map(s => [s.expectedTravelSpeedKmph, s.lastOccurrenceAt.valueOf(), s.taxon]))
