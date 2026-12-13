@@ -606,7 +606,8 @@ describe('a report that only relays a hydrophone (decision 128)', () => {
 // the branching rule would give them; the build does not run that rule yet (salish-2rki.12).
 describe('what the build writes where a track forks or meets (decision 134)', () => {
     const at = (minutes: number) => new Date(Date.parse('2026-11-20T18:00:00Z') + minutes * 60_000).toISOString();
-    const sighting = (id: string, minutes: number, lon: number, lat: number) => doc(id, at(minutes), {location: {lon, lat}, provider_slug: 'maplify'});
+    const sighting = (id: string, minutes: number, lon: number, lat: number, more: Record<string, unknown> = {}) =>
+        doc(id, at(minutes), {location: {lon, lat}, provider_slug: 'maplify', ...more});
     const bout = (id: string, minutes: number, until: number, lon: number, lat: number) =>
         doc(id, at(minutes), {location: {lon, lat}, provider_slug: 'orcasound', accuracy: 3000, observed_until: at(until)});
     // A route that says which two points it joins: their midpoint, a little north.
@@ -638,6 +639,16 @@ describe('what the build writes where a track forks or meets (decision 134)', ()
         const after = write([...day.filter(r => r.id !== 'x' && r.id !== 'd'), bout('y', 15, 60, -123.18, 48.53)],
             {...places, a: {segment: 'a'}, b: {segment: 'a', follows: 'a'}, c: {segment: 'a', follows: 'a'}, e: {segment: 'a', follows: 'c'}, y: {segment: 'a', follows: 'b'}});
         expect(after['y']!['tie']).toEqual([[-123.25, 48.52], [-123.18, 48.53]]);
+    });
+
+    test('a document that arrives with an old track is written from the new tracks alone', () => {
+        // b followed a, met c and had a leg, a gap and a tie; now it is a track of its own, and only a still follows nothing
+        const old = {follows: 'a', meets: 'c', leg: [[0, 0], [1, 1]], meet_leg: [[0, 0], [1, 1]], gap: true, tie: [[0, 0], [1, 1]], tie_start: [[0, 0], [1, 1]]};
+        const rows = write([sighting('a', 0, -123.3, 48.5), sighting('c', 5, -123.3, 48.45), sighting('b', 10, -123.25, 48.52, old)],
+            {a: {segment: 'a'}, c: {segment: 'a', follows: 'a'}, b: {segment: 'b'}});
+        expect(rows['b']).toMatchObject({segment: 'b'});
+        for (const key of Object.keys(old)) expect(rows['b']).not.toHaveProperty(key);
+        expect(rows['c']).toMatchObject({segment: 'a', follows: 'a'});
     });
 
     test('two tracks that each begin at a bout and join through a meet: only the first writes its start tie', () => {

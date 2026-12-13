@@ -282,11 +282,14 @@ export function withTracks(list: Record<string, unknown>[], segments: readonly S
             }
         }
     }
+    // What a document already says of its track (a file read back, a test's rows) gives way to the
+    // tracks supplied: a field they don't give is left out, not kept from before.
+    const STALE = new Set(['follows', 'meets', 'leg', 'meet_leg', 'gap', 'tie', 'tie_start']);
     return list.map(doc => {
         const id = doc['id'] as string;
         const report = reports.get(id)!;
         return {
-            ...doc, segment: report.segment,
+            ...Object.fromEntries(Object.entries(doc).filter(([key]) => !STALE.has(key))), segment: report.segment,
             ...(report.follows !== undefined && {follows: report.follows}),
             ...(report.meets !== undefined && {meets: report.meets}),
             ...(report.area_m !== undefined && {area_m: report.area_m}),
