@@ -374,12 +374,16 @@ function duration(hours: number): string {
 /**
  * "17 km along their path over 2 h 43 min, about 6 km/h, ending 3.5 km from the first
  * report; heading north at the last." The numbers only: what they say about behaviour
- * is salish-jdl2's.
+ * is salish-jdl2's. Measured along the route to the group's latest report (`routeTo`,
+ * decision 134), which at a meet goes back along the track that began earlier; where even
+ * that route begins after the card's first report, it is "from the first report on this
+ * branch", since the card's first report is not on it.
  */
-export function movementLine({pathKm, netKm, hours, lastDirection}: SegmentMovement): string {
+export function movementLine({pathKm, netKm, hours, lastDirection, fromFirst}: SegmentMovement): string {
   const speed = hours >= 0.25 ? `, about ${Math.round(pathKm / hours)} km/h` : '';
   const heading = lastDirection ? `; heading ${lastDirection} at the last` : '';
-  return `${km(pathKm)} along their path over ${duration(hours)}${speed}, ending ${km(netKm)} from the first report${heading}.`;
+  const first = fromFirst ? 'the first report' : 'the first report on this branch';
+  return `${km(pathKm)} along their path over ${duration(hours)}${speed}, ending ${km(netKm)} from ${first}${heading}.`;
 }
 
 /** "21 reports · via Orca Network ×19 · Orcasound · SalishSea.io", busiest channel first. */

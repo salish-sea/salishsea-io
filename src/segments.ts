@@ -85,13 +85,23 @@ export function chainsOf(segment: Segment): Chain[] {
 }
 
 /**
- * The chain the head, its tie, the half-hour ring and the card's "along their path" are worked
- * out on (decision 134): the one whose newest sighting is the segment's latest (`headChain` in
- * src/track-links.ts). On a track that does not fork, the whole segment. The build writes a
- * bout's end tie from it first, so the tie the map draws is the one its label is at.
+ * The chain the head, its tie and the half-hour ring are worked out on (decision 134): the one
+ * whose newest sighting is the segment's latest (`headChain` in src/track-links.ts). On a track
+ * that does not fork, the whole segment. The build writes a bout's end tie from it first, so the
+ * tie the map draws is the one its label is at.
  */
 export function headChain(segment: Segment, chains: readonly Chain[] = chainsOf(segment)): Chain {
   return walk.headChain(chains);
+}
+
+/**
+ * The route the card's "along their path" is measured on, oldest first (`routeTo` in
+ * src/track-links.ts): from the last report of the head's chain, where the label is, back along
+ * `follows`, and at a meet along the link that reaches back to the earlier beginning, so it covers
+ * the most of the group's day.
+ */
+export function routeTo(segment: Segment): Occurrence[] {
+  return walk.routeTo(segment.occurrences, linksOf(segment));
 }
 
 /**
@@ -739,26 +749,31 @@ export type Ecotype = 'resident' | 'biggs';
 
 /**
  * How a travel segment moved, as its card says it (salish-fwyt.5): the length of the
- * path through the reports of its head's chain (`headChain`, decision 134), oldest first;
- * how far the chain's last report is from its first; the hours between them; and the
- * direction the last report on it that gives one says. On a track that does not fork the
- * chain is the whole segment; where a group divided, it is the branch the label is on,
- * from the group's first report, so the path doesn't zigzag between leaders and trailers.
- * From where reporters placed the animals, so a zigzag may be partly theirs. Whether it
- * travelled or stayed in one area is not judged here (salish-jdl2).
+ * path through the reports on the route to its head (`routeTo`, decision 134),
+ * oldest first; how far the route's last report is from its first; the hours between them;
+ * the direction the last report on it that gives one says; and whether the route begins at
+ * the segment's first report. On a track that does not fork the route is the whole
+ * segment; where a group divided, it is the branch the label is on, from the group's
+ * first report, so the path doesn't zigzag between leaders and trailers. At a meet it goes
+ * back along the link that reaches back to the earlier beginning, so it begins at the
+ * segment's first report except where that report's track met the route nowhere on it (a
+ * track that began first and was met only by a branch that ended earlier). From where reporters placed the
+ * animals, so a zigzag may be partly theirs. Whether it travelled or stayed in one area is
+ * not judged here (salish-jdl2).
  */
 export interface SegmentMovement {
   pathKm: number;
   netKm: number;
   hours: number;
   lastDirection: Occurrence['direction'];
+  fromFirst: boolean;
 }
 
 /** `occurrences` are a segment's, oldest first; `links`, the day's, as the map has them (absent, the reports in time order). */
 export function segmentMovement(occurrences: readonly Occurrence[], links?: Links): SegmentMovement {
   const newest = occurrences[occurrences.length - 1];
   const chain = newest
-    ? headChain({expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(newest.observed_at_ms), occurrences: [...occurrences], taxon: newest.taxon, ...(links && {links})}).reports
+    ? routeTo({expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(newest.observed_at_ms), occurrences: [...occurrences], taxon: newest.taxon, ...(links && {links})})
     : [];
   const placed = chain.filter(o => o.location?.lon != null && o.location?.lat != null);
   let pathKm = 0;
@@ -768,7 +783,7 @@ export function segmentMovement(occurrences: readonly Occurrence[], links?: Link
   const first = chain[0], last = chain[chain.length - 1];
   const hours = first && last ? (last.observed_at_ms - first.observed_at_ms) / hour_in_ms : 0;
   const lastDirection = chain.findLast(o => o.direction)?.direction ?? null;
-  return {pathKm, netKm, hours, lastDirection};
+  return {pathKm, netKm, hours, lastDirection, fromFirst: !first || first.id === occurrences[0]!.id};
 }
 
 /**

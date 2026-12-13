@@ -1,8 +1,9 @@
 /**
  * The walk along a day's links (decision 134): how the reports' `follows` and `meets` make a
- * track's line, its chains, the chain the head is on, and the bouts its ties run to. The map
- * (src/segments.ts), the build (scripts/read-path/occurrence-days.ts) and the preview-card
- * renderer (infra/lib/card-renderer/caption.ts) all walk a track this way, so it is written once.
+ * track's line, its chains, the chain the head is on, the route to its latest report, and the
+ * bouts its ties run to. The map (src/segments.ts), the build (scripts/read-path/occurrence-days.ts)
+ * and the preview-card renderer (infra/lib/card-renderer/caption.ts) all walk a track this way, so
+ * it is written once.
  *
  * The card renderer is compiled by infra's `tsc` as CommonJS and can't import from src/, so it
  * holds a copy of this file, infra/lib/card-renderer/track-links.ts, which src/track-links.test.ts
@@ -182,7 +183,7 @@ export function trackLinks<R>(shape: Shape<R>) {
    * The chain the head, its tie and the half-hour ring are worked out on: the one whose newest
    * sighting is the track's latest, or with no sighting, whose newest report that is not relayed is
    * the latest, or else whose newest report is. On a track that does not fork, the whole track. The
-   * first such chain, where two tie. The track's "along their path" is measured on it too.
+   * first such chain, where two tie.
    */
   function headChain(chains: readonly Chain<R>[]): Chain<R> {
     const newest = (rs: readonly R[]) => rs[rs.length - 1];
@@ -198,6 +199,43 @@ export function trackLinks<R>(shape: Shape<R>) {
       return false;
     };
     return chains.reduce((best, chain) => later(chain, best) ? chain : best);
+  }
+
+  /**
+   * The route the card's "along their path" is measured on, oldest first: to the last report of
+   * the head's chain (`headChain`), where the label is, back along `follows`, and at a meet along
+   * whichever of `follows` and `meets` reaches back to the earlier beginning. That is the route
+   * that covers the most of the group's day: at a meet, the branch the report follows may have
+   * begun only shortly before, as on 8 November 2026, where a track that began at 00:30 met one
+   * seen since 17:40, and walking back along `follows` alone measured the last hour of eight. A
+   * report's beginning is the earliest report it reaches back to by either link, so a meet further
+   * back counts too. Where both reach back equally far, `follows`. On a track with no meet, the
+   * head's chain. The walk stays in the track, as `chainsOf` does, though a link may lead out.
+   */
+  function routeTo(reports: readonly R[], links: Links<R>): R[] {
+    if (reports.length === 0) return [];
+    const members = new Set(reports.map(id));
+    const inTrack = (r: R | undefined) => r && members.has(id(r)) ? r : undefined;
+    const linksOf = (r: R) => ({follows: inTrack(links.of.get(id(r))?.follows), meets: inTrack(links.of.get(id(r))?.meets)});
+    const began = new Map<string, R>();
+    const beginning = (r: R): R => {
+      const known = began.get(id(r));
+      if (known) return known;
+      const {follows, meets} = linksOf(r);
+      const [viaFollows, viaMeets] = [follows && beginning(follows), meets && beginning(meets)];
+      const start = viaFollows && viaMeets ? (at(viaMeets) < at(viaFollows) ? viaMeets : viaFollows) : viaFollows ?? viaMeets ?? r;
+      began.set(id(r), start);
+      return start;
+    };
+    const route: R[] = [];
+    const head = headChain(chainsOf(reports, links)).reports;
+    let cur: R | undefined = head[head.length - 1];
+    while (cur) {
+      route.unshift(cur);
+      const {follows, meets} = linksOf(cur);
+      cur = follows && meets ? (at(beginning(meets)) < at(beginning(follows)) ? meets : follows) : follows ?? meets;
+    }
+    return route;
   }
 
   /**
@@ -231,5 +269,5 @@ export function trackLinks<R>(shape: Shape<R>) {
     return {first, last, ...(end && {end}), ...(start && {start})};
   }
 
-  return {oldestFirst, isSighting, makeLinks, timeOrderLinks, dayLinks, sightingBefore, chainsOf, headChain, endAreaOf, tieAreas};
+  return {oldestFirst, isSighting, makeLinks, timeOrderLinks, dayLinks, sightingBefore, chainsOf, headChain, routeTo, endAreaOf, tieAreas};
 }
