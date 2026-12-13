@@ -23,7 +23,7 @@ vi.mock('../../src/day-tracks.ts', async importOriginal => {
         ...original,
         dayTracks: (...args: Parameters<typeof original.dayTracks>) => {
             const [docs, , context] = args;
-            calls.push({ids: docs.map(d => d.id), context});
+            calls.push({ids: docs.map(d => String(d.id)), context});
             return original.dayTracks(...args);
         },
     };
@@ -47,7 +47,7 @@ beforeAll(async () => {
     await conn.run(`ATTACH '${snapshot}' AS store`);
     await conn.run('CREATE SCHEMA store.build');
     await conn.run('CREATE TABLE store.build.occurrences (id VARCHAR, observed_at TIMESTAMPTZ, doc VARCHAR)');
-    for (const [id, at] of [['named', '2026-12-12T20:00:00Z'], ['unnamed', '2026-12-12T21:00:00Z'], ['today', '2026-12-13T20:00:00Z']]) {
+    for (const [id, at] of [['named', '2026-12-12T20:00:00Z'], ['unnamed', '2026-12-12T21:00:00Z'], ['today', '2026-12-13T20:00:00Z']] as const) {
         await conn.run(`INSERT INTO store.build.occurrences VALUES ('${id}', '${at}', '${JSON.stringify(doc(id, at))}')`);
     }
     await conn.run('CREATE TABLE store.build.occurrence_animals (id VARCHAR, observed_at TIMESTAMPTZ, animals VARCHAR[])');
