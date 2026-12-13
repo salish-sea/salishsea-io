@@ -16,7 +16,7 @@ import { openStore } from '../../api/store/store.ts';
 import { parseSighting, saveSighting } from '../../api/sightings.ts';
 import { me, signIn } from '../../api/users.ts';
 import { TERMS_VERSION } from '../../src/terms.ts';
-import { snapshotStore } from './snapshot.ts';
+import { DAY_CLOCK_SQL, snapshotStore } from './snapshot.ts';
 
 let dir: string;
 beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), 'snapshot-store-')); });
@@ -51,6 +51,7 @@ const POSTGRES_TYPES = {
         'observer_location_lat DOUBLE', 'observed_at TIMESTAMP WITH TIME ZONE', 'entity_id VARCHAR',
         'contributor_id INTEGER', 'provider_id INTEGER', 'collection_id INTEGER', 'source_url VARCHAR', 'accuracy INTEGER'],
     'snapshot.day': ['day VARCHAR'],
+    'snapshot.day_clock': ['day VARCHAR', 'now TIMESTAMP WITH TIME ZONE'],
     'snapshot.meta': ['taken_at TIMESTAMP WITH TIME ZONE'],
     'snapshot.year': ['year INTEGER'],
 };
@@ -93,5 +94,39 @@ describe('the snapshot from the store', () => {
         const [{taken}] = await query(snapshot, 'SELECT epoch_ms(taken_at) AS taken FROM s.snapshot.meta') as [{taken: string}];
         expect(Number(taken)).toBeGreaterThanOrEqual(before - 1000);
         expect(Number(taken)).toBeLessThanOrEqual(Date.now());
+    });
+});
+
+describe("the clock the day files' join may read (decision 134)", () => {
+    /** snapshot.day_clock's rows for a snapshot taken at `taken`, oldest day first. */
+    async function dayClock(taken: string): Promise<{day: string, now: string}[]> {
+        const db = await DuckDBInstance.create(':memory:');
+        const conn = await db.connect();
+        try {
+            await conn.run(`ATTACH ':memory:' AS store`);
+            await conn.run('CREATE SCHEMA store.snapshot');
+            await conn.run(`CREATE TABLE store.snapshot.meta AS SELECT TIMESTAMPTZ '${taken}' AS taken_at`);
+            await conn.run(DAY_CLOCK_SQL);
+            return (await conn.runAndReadAll(`SELECT day, strftime(timezone('UTC', now), '%Y-%m-%dT%H:%M:%SZ') AS now FROM store.snapshot.day_clock ORDER BY day`))
+                .getRowObjectsJson() as {day: string, now: string}[];
+        } finally {
+            conn.closeSync();
+            db.closeSync();
+        }
+    }
+
+    test('in the afternoon, today alone, holding the moment', async () => {
+        expect(await dayClock('2026-12-13T21:00:00Z')).toEqual([{day: '2026-12-13', now: '2026-12-13T21:00:00Z'}]);
+    });
+
+    test('in the first hour after midnight, yesterday too; from 01:00, today alone', async () => {
+        expect((await dayClock('2026-12-13T08:59:59Z')).map(r => r.day)).toEqual(['2026-12-12', '2026-12-13']);
+        expect((await dayClock('2026-12-13T09:00:00Z')).map(r => r.day)).toEqual(['2026-12-13']);
+    });
+
+    test("by the Pacific clock on the days it changes", async () => {
+        // 00:30 on the morning the clocks go forward (PST, UTC-8) and on the morning they go back (PDT, UTC-7)
+        expect((await dayClock('2026-03-08T08:30:00Z')).map(r => r.day)).toEqual(['2026-03-07', '2026-03-08']);
+        expect((await dayClock('2026-11-01T07:30:00Z')).map(r => r.day)).toEqual(['2026-10-31', '2026-11-01']);
     });
 });
