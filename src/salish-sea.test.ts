@@ -826,6 +826,23 @@ test("a travel segment of three reports is one card in the day's list, opened at
   }
 });
 
+test("a track's card focuses the head the map draws, along the day's links (decision 134)", async () => {
+  // A bout heard from before a fork until after both branches' last sightings: in time order it would
+  // be the track's end and its head; along the links it ends neither branch, and the head is e.
+  const orca = (id: string, at: string, over: Partial<Occurrence> = {}) =>
+    ({...occurrenceFixture(id, `2024-07-15T${at}:00Z`), taxon: {scientific_name: 'Orcinus orca', species_id: 41521}, segment: 'x', ...over}) as unknown as Occurrence;
+  const el = await mountWithSightings(
+    orca('x', '18:00', {area_m: 6000, observed_until: '2024-07-15T19:00:00Z'}), orca('a', '18:05', {follows: 'x'}),
+    orca('b', '18:10', {follows: 'a'}), orca('c', '18:20', {follows: 'a'}), orca('d', '18:30', {follows: 'b'}), orca('e', '18:40', {follows: 'c'}),
+  );
+  const card = el.shadowRoot!.querySelector('segment-summary')!;
+  await (card as unknown as {updateComplete: Promise<unknown>}).updateComplete;
+  const heads: string[] = [];
+  card.addEventListener('focus-occurrence', event => heads.push((event as CustomEvent<Occurrence>).detail.id));
+  (card.shadowRoot!.querySelector('a.dot') as HTMLElement).click();
+  expect(heads).toEqual(['e']);
+});
+
 test('two reports stay two cards', async () => {
   const orca = (id: string, at: string) =>
     ({...occurrenceFixture(id, at), taxon: {scientific_name: 'Orcinus orca', species_id: 41521}}) as unknown as Occurrence;

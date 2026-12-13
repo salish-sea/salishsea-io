@@ -121,6 +121,13 @@ describe('fetchDayOccurrences', () => {
     expect((await fetchDayOccurrences('2025-06-03')).map(o => o.id)).toEqual(['a', 'c']);
   });
 
+  it('reads the links the build writes, and the leg from the branch a sighting meets (decision 134)', async () => {
+    const meetLeg = [[-123.1, 48.5], [-123.05, 48.52], [-123, 48.5]];
+    serve({ [`${RP}days/2025-06-03.json`]: [{ ...row('d'), segment: 'a', follows: 'b', meets: 'c', meet_leg: meetLeg }] });
+    const [d] = await fetchDayOccurrences('2025-06-03');
+    expect(d).toMatchObject({ segment: 'a', follows: 'b', meets: 'c', meetLeg });
+  });
+
   it('a day with no file has no sightings', async () => {
     serve({});
     expect(await fetchDayOccurrences('2025-06-03')).toEqual([]);

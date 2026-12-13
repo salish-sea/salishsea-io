@@ -11,7 +11,7 @@
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 
-import { areaRadiusM, branchingTracks, segmentIds } from './segments.ts';
+import { areaRadiusM, branchingTracks, todaysPlaces } from './segments.ts';
 import { relaysHydrophone } from './relayed.ts';
 import { seaDistanceFor } from './sea-distance.ts';
 import type { Occurrence } from './types.ts';
@@ -81,7 +81,8 @@ describe('the join rule on the hand-labelled days', () => {
         return wrong;
     };
     test('which parties it splits and which tracks mix parties, by day', () => {
-        expect(faults(occurrences => segmentIds(occurrences, bySea))).toEqual(WRONG_TODAY);
+        // The places the build writes (todaysPlaces, through src/day-tracks.ts), by their groups.
+        expect(faults(occurrences => new Map([...todaysPlaces(occurrences, bySea)].map(([id, place]) => [id, place.segment])))).toEqual(WRONG_TODAY);
     });
     // The labelled rows carry no register numbers, so the rule runs without `animals` here; with them,
     // as the build will run it, its groups on these days are the same (compare.ts, over every day since 2022).

@@ -18,12 +18,13 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { Temporal } from 'temporal-polyfill';
 
-import { daySegments, occurrences2segments } from '../../src/segments.ts';
+import { daySegments, occurrences2segments, tracksFrom, type BranchPlace } from '../../src/segments.ts';
+import { markedReport } from '../../src/day-tracks.ts';
 import type { Occurrence } from '../../src/types.ts';
 import { loadWaterGrid, waterMaskArgs } from './water-mask.ts';
 import { distance } from '@turf/distance';
 import { seaDistanceFor, seaLegFor, seaTieFor, straightLineInWater } from '../../src/sea-distance.ts';
-import { dayFiles, withSegments, PARTIAL_LIMIT, rebuildKeys, writeDays } from './occurrence-days.ts';
+import { dayFiles, withSegments, withTracks, PARTIAL_LIMIT, rebuildKeys, writeDays } from './occurrence-days.ts';
 
 /** The frontend's definition of a day (src/salish-sea.ts, dateFromObservedAt). */
 function frontendDay(observedAt: string): string {
@@ -598,5 +599,58 @@ describe('a report that only relays a hydrophone (decision 128)', () => {
             'Humpback calls on Orcasound Lab hydrophone, northbound', 'J pod spread NE bound audible on Sunset Bay Hydrophone',
             'Humpback blows visible, calls audible on Orcasound Lab hydrophone', 'Humpback calls on Lime Kiln hydrophone',
         ]) expect(withSegments([report('x', '2026-11-20T18:40:00Z', -123.25, 48.55, body)])[0], body).not.toHaveProperty('relays');
+    });
+});
+
+// What the build writes for tracks that fork and meet (decision 134), from places made by hand as
+// the branching rule would give them; the build does not run that rule yet (salish-2rki.12).
+describe('what the build writes where a track forks or meets (decision 134)', () => {
+    const at = (minutes: number) => new Date(Date.parse('2026-11-20T18:00:00Z') + minutes * 60_000).toISOString();
+    const sighting = (id: string, minutes: number, lon: number, lat: number) => doc(id, at(minutes), {location: {lon, lat}, provider_slug: 'maplify'});
+    const bout = (id: string, minutes: number, until: number, lon: number, lat: number) =>
+        doc(id, at(minutes), {location: {lon, lat}, provider_slug: 'orcasound', accuracy: 3000, observed_until: at(until)});
+    // A route that says which two points it joins: their midpoint, a little north.
+    const legOf = (a: [number, number], b: [number, number]): [number, number][] => [a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 0.01], b];
+    const tieOf = (s: [number, number], centre: [number, number]): [number, number][] => [s, centre];
+    const write = (list: Record<string, unknown>[], places: Record<string, BranchPlace>) =>
+        Object.fromEntries(withTracks(list, tracksFrom(list.map(markedReport), new Map(Object.entries(places))), legOf, tieOf).map(r => [r['id'], r]));
+
+    test('a sighting that follows one branch and meets another writes meets and meet_leg, and its leg is the one along follows', () => {
+        const rows = write([
+            sighting('a', 0, -123.3, 48.5), sighting('b', 10, -123.25, 48.52), sighting('c', 20, -123.25, 48.48), sighting('d', 30, -123.2, 48.5),
+        ], {a: {segment: 'a'}, b: {segment: 'a', follows: 'a'}, c: {segment: 'a', follows: 'a'}, d: {segment: 'a', follows: 'b', meets: 'c'}});
+        expect(rows['d']).toMatchObject({follows: 'b', meets: 'c'});
+        expect(rows['d']!['leg']).toEqual(legOf([-123.25, 48.52], [-123.2, 48.5]));
+        expect(rows['d']!['meet_leg']).toEqual(legOf([-123.25, 48.48], [-123.2, 48.5]));
+        expect(Object.keys(rows['d']!).slice(-5)).toEqual(['segment', 'follows', 'meets', 'leg', 'meet_leg']);
+        expect(rows['c']!['meets']).toBeUndefined();
+    });
+
+    test('a bout heard across a fork ends neither branch, so it gets no tie; one after the fork ties to its branch', () => {
+        const day = [
+            bout('x', 0, 60, -123.32, 48.5), sighting('a', 5, -123.3, 48.5), sighting('b', 10, -123.25, 48.52), sighting('c', 20, -123.25, 48.48),
+            sighting('d', 30, -123.2, 48.52), sighting('e', 40, -123.2, 48.48),
+        ];
+        const places: Record<string, BranchPlace> = {x: {segment: 'x'}, a: {segment: 'x', follows: 'x'}, b: {segment: 'x', follows: 'a'},
+            c: {segment: 'x', follows: 'a'}, d: {segment: 'x', follows: 'b'}, e: {segment: 'x', follows: 'c'}};
+        expect(write(day, places)['x']!['tie']).toBeUndefined();
+        // the same bout heard after the fork, on b's branch: it ends that branch, and ties to its last sighting
+        const after = write([...day.filter(r => r.id !== 'x' && r.id !== 'd'), bout('y', 15, 60, -123.18, 48.53)],
+            {...places, a: {segment: 'a'}, b: {segment: 'a', follows: 'a'}, c: {segment: 'a', follows: 'a'}, e: {segment: 'a', follows: 'c'}, y: {segment: 'a', follows: 'b'}});
+        expect(after['y']!['tie']).toEqual([[-123.25, 48.52], [-123.18, 48.53]]);
+    });
+
+    test('two tracks that each begin at a bout and join through a meet: only the first writes its start tie', () => {
+        const rows = write([
+            bout('x1', 0, 4, -123.36, 48.5), bout('x2', 5, 8, -123.36, 48.56), sighting('a', 10, -123.3, 48.5), sighting('p', 12, -123.3, 48.56),
+            sighting('b', 20, -123.25, 48.5), sighting('q', 30, -123.2, 48.53),
+        ], {x1: {segment: 'x1'}, x2: {segment: 'x1'}, a: {segment: 'x1', follows: 'x1'}, p: {segment: 'x1', follows: 'x2'},
+            b: {segment: 'x1', follows: 'a'}, q: {segment: 'x1', follows: 'p', meets: 'b'}});
+        expect(rows['x1']!['tie_start']).toEqual([[-123.36, 48.5], [-123.3, 48.5]]);
+        expect(rows['x2']!['tie_start']).toBeUndefined();
+        // apart, each track keeps its own
+        const apart = write([bout('x2', 5, 8, -123.36, 48.56), sighting('p', 12, -123.3, 48.56), sighting('q', 30, -123.2, 48.53)],
+            {x2: {segment: 'x2'}, p: {segment: 'x2', follows: 'x2'}, q: {segment: 'x2', follows: 'p'}});
+        expect(apart['x2']!['tie_start']).toEqual([[-123.36, 48.56], [-123.3, 48.56]]);
     });
 });
