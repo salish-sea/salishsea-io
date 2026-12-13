@@ -46,7 +46,7 @@ export const current: Rule = sightings =>
 
 /**
  * `current` with the distance measured by sea on the basemap's water mask, as the build
- * measures it (salish-20u7.3). `base` is the mask's path without its extension: the picture
+ * measured it (salish-20u7.3) before it ran the branching rule (`branchingRule`, decision 134). `base` is the mask's path without its extension: the picture
  * is `<base>.png` and its georeference `<base>.json`.
  */
 export function seaDistanceRule(base: string): Rule {

@@ -3,24 +3,23 @@
  * cannot import src/segments.ts, so infra/lib/card-renderer/caption.ts repeats the drawing;
  * test/track-drawing.json holds hand-made cases both run, and this gives the two whole days.
  *
- * The days are the hand-labelled ones (scripts/read-path/fixtures/tracks/), written as the build
- * writes them on the fixture water mask: under today's rule (`todaysPlaces`), and under the
- * branching rule (`branchingTracks`, decision 134), which the build does not run yet. That second
- * is the rehearsal of the switch: the build's fields come from the branching rule's links, and
- * the map and the card must agree on every track, and every leg the build writes must be drawn.
+ * The days are the hand-labelled ones (scripts/read-path/fixtures/tracks/), written on the fixture
+ * water mask as the build writes them (`withSegments`, the branching rule of decision 134), and
+ * under today's rule before it (`todaysPlaces`), which files written before the switch hold. The
+ * map and the card must agree on every track, and every leg the build writes must be drawn.
  *
  * With FOLLOWS_DAYS naming a directory of day files written by the build (a year of them, say),
- * those are compared too, and each report's `follows` is checked against today's rule.
+ * those are compared too, and each report's `follows` and `meets` must name an older report of its day.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { withTracks } from '../scripts/read-path/occurrence-days.ts';
+import { withSegments, withTracks } from '../scripts/read-path/occurrence-days.ts';
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
 import { markedReport } from './day-tracks.ts';
 import { seaDistanceFor, seaLegFor, seaTieFor } from './sea-distance.ts';
-import { branchingTracks, daySegments, placeInSegment, segment2ties, segment2travelLine, sightingBefore, todaysPlaces, tracksFrom } from './segments.ts';
+import { daySegments, placeInSegment, segment2ties, segment2travelLine, sightingBefore, todaysPlaces, tracksFrom } from './segments.ts';
 import type { Occurrence } from './types.ts';
 
 const at = (name: string) => fileURLToPath(new URL(`../scripts/read-path/fixtures/${name}`, import.meta.url));
@@ -94,11 +93,8 @@ function todays(rows: Record<string, unknown>[]): Record<string, unknown>[] {
   return withTracks(rows, tracksFrom(reports, todaysPlaces(reports, bySea)), legOf, tieOf);
 }
 
-/** The day's rows as the build writes them under the branching rule. */
-function branching(rows: Record<string, unknown>[]): Record<string, unknown>[] {
-  const reports = rows.map(markedReport);
-  return withTracks(rows, tracksFrom(reports, branchingTracks(reports, bySea).reports), legOf, tieOf);
-}
+/** The day's rows as the build writes them: the branching rule (decision 134). */
+const branching = (rows: Record<string, unknown>[]) => withSegments(rows, bySea, legOf, tieOf);
 
 describe('the card draws each track of a day as the map does', () => {
   for (const {day, rows} of labelled) {
@@ -107,14 +103,14 @@ describe('the card draws each track of a day as the map does', () => {
       expect(onTheCard(written)).toEqual(onTheMap(written));
       expect(legsDrawn(written)).toEqual([]);
     });
-    test(`${day}, under the branching rule (decision 134), as the build will write it`, () => {
+    test(`${day}, under the branching rule (decision 134), as the build writes it`, () => {
       const written = branching(rows);
       expect(onTheCard(written)).toEqual(onTheMap(written));
       expect(legsDrawn(written)).toEqual([]);
     });
   }
 
-  test('the branching rule\'s days fork and meet: the rehearsal draws something time order would not', () => {
+  test('the build\'s days fork and meet: it draws something time order would not', () => {
     const written = new Map(labelled.map(({day, rows}) => [day, branching(rows)]));
     // the days on which some report is a fork: two reports follow it within an hour (src/segments.ts, makeLinks)
     const forked = [...written].filter(([, rows]) => {
@@ -141,16 +137,17 @@ describe.skipIf(!yearDir)('the day files in FOLLOWS_DAYS', () => {
     expect(files.length, `FOLLOWS_DAYS (${yearDir}) holds no YYYY-MM-DD.json files, so nothing would be compared`).toBeGreaterThan(0);
   });
 
-  test('every report but a segment\'s first follows the report before it in its segment, oldest first and then by id', () => {
+  test('every follows and meets names an older report of the day, oldest first and then by id', () => {
     const wrong: string[] = [];
     for (const f of files) {
       const rows = read(f);
-      const sorted = rows.toSorted((a, b) => Date.parse(a['observed_at'] as string) - Date.parse(b['observed_at'] as string) || ((a['id'] as string) < (b['id'] as string) ? -1 : 1));
-      const before = new Map<string, string>();
-      for (const r of sorted) {
-        const previous = before.get(r['segment'] as string);
-        if (r['follows'] !== previous || 'meets' in r) wrong.push(`${f} ${r['id'] as string}`);
-        before.set(r['segment'] as string, r['id'] as string);
+      const key = (r: Record<string, unknown>) => [Date.parse(r['observed_at'] as string), r['id'] as string] as const;
+      const byId = new Map(rows.map(r => [r['id'] as string, r]));
+      const older = (a: Record<string, unknown>, b: Record<string, unknown>) => { const [x, y] = [key(a), key(b)]; return x[0] < y[0] || (x[0] === y[0] && x[1] < y[1]); };
+      for (const r of rows) for (const via of ['follows', 'meets'] as const) {
+        if (r[via] === undefined) continue;
+        const target = byId.get(r[via] as string);
+        if (!target || !older(target, r)) wrong.push(`${f} ${r['id'] as string} ${via} ${String(r[via])}`);
       }
     }
     expect(wrong).toEqual([]);

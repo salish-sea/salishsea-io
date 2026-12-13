@@ -630,7 +630,7 @@ describe('a report that only relays a hydrophone (decision 128)', () => {
 });
 
 // What the build writes for tracks that fork and meet (decision 134), from places made by hand as
-// the branching rule would give them; the build does not run that rule yet (salish-2rki.12).
+// the branching rule gives them, and from the rule itself, told the day's clock.
 describe('what the build writes where a track forks or meets (decision 134)', () => {
     const at = (minutes: number) => new Date(Date.parse('2026-11-20T18:00:00Z') + minutes * 60_000).toISOString();
     const sighting = (id: string, minutes: number, lon: number, lat: number, more: Record<string, unknown> = {}) =>
@@ -688,6 +688,46 @@ describe('what the build writes where a track forks or meets (decision 134)', ()
         expect(rows['b']).toMatchObject({segment: 'b'});
         for (const key of Object.keys(old)) expect(rows['b']).not.toHaveProperty(key);
         expect(rows['c']).toMatchObject({segment: 'a', follows: 'a'});
+    });
+
+    test("the build's clock holds a meet back until the quiet branch has been quiet an hour", () => {
+        // On a plane where lon and lat are kilometres: p heads north and goes quiet at 18:20; q is
+        // 12 km east; m, at 18:50, is 8 km from p's last report and 4 km from q's, so it follows q,
+        // and once p has been quiet an hour it meets p too, which joins the two tracks.
+        const flat = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 1000;
+        const day = [sighting('p1', 0, 0, 0), sighting('p2', 20, 0, 2), sighting('q1', 10, 12, 2), sighting('m', 50, 8, 2)];
+        const written = (now?: number) => Object.fromEntries(withSegments(day, flat, undefined, undefined, now === undefined ? {} : {now}).map(r => [r['id'], r]));
+        const quietUntil = Date.parse(at(20)) + 60 * 60_000;
+        expect(written(quietUntil)['m']).toMatchObject({segment: 'q1', follows: 'q1'});
+        expect(written(quietUntil)['m']).not.toHaveProperty('meets');
+        expect(written(quietUntil + 60_000)['m']).toMatchObject({segment: 'p1', follows: 'q1', meets: 'p2'});
+        // a day with no clock is a past day: every branch has been quiet long enough
+        expect(written()['m']).toMatchObject({segment: 'p1', meets: 'p2'});
+    });
+
+    // The registered animals each report names reach the rule (decision 134), on the plane of
+    // src/branching.test.ts's names cases: a heads north fast to b, 13 km in 45 minutes; c, 7.5 km
+    // south of a five minutes after b, is too far for b to take, so it may fork from a (7.5 km back)
+    // or follow q, 10 km east of it; the fork scores lower.
+    const flatKm = (a: [number, number], b: [number, number]) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 1000;
+    const names = (byId: Record<string, string[]>) => ({animals: new Map(Object.entries(byId))});
+    const placed = (day: Record<string, unknown>[], context = {}) =>
+        Object.fromEntries(withSegments(day, flatKm, undefined, undefined, context).map(r => [r['id'], r]));
+
+    test("the build's names choose between a fork and a branch's newest report", () => {
+        const day = [sighting('a', 0, 0, 0), sighting('q', 0, 10, -7.5), sighting('b', 45, 0, 13), sighting('c', 50, 0, -7.5)];
+        expect(placed(day)['c']).toMatchObject({segment: 'a', follows: 'a'});
+        // q names c's animal and a's branch names another, so q's track takes c, not the fork
+        expect(placed(day, names({a: ['0000102'], b: ['0000102'], q: ['0000101'], c: ['0000101']}))['c'])
+            .toMatchObject({segment: 'q', follows: 'q'});
+    });
+
+    test("the build's names don't separate a fork: the branches stay one group unless the distances part them", () => {
+        // c forks from a; b2 and c2 stay within 10 km, and the two sides name different animals
+        const day = [sighting('a', 0, 0, 0), sighting('b', 45, 0, 13), sighting('c', 50, 0, -7.5), sighting('b2', 80, 0, 6), sighting('c2', 80, 0, -1)];
+        const rows = placed(day, names({b: ['0000101'], b2: ['0000101', '0000102'], c: ['0000103'], c2: ['0000103']}));
+        expect(rows['c']).toMatchObject({segment: 'a', follows: 'a'});
+        expect(rows['c2']).toMatchObject({segment: 'a', follows: 'c'});
     });
 
     test('two tracks that each begin at a bout and join through a meet: only the first writes its start tie', () => {

@@ -3,13 +3,14 @@
  * task (scripts/read-path/occurrence-days.ts) calls. The encounter timelines read the day files
  * it writes (scripts/read-path/encounters.ts), so they cannot join a day differently.
  *
- * Today it runs today's join rule (decision 063) and links each report to the one before it in
- * its segment (`todaysPlaces`). The branching rule (decision 134, `branchingTracks`) is to take
- * its place here, told what the build knows of the day beyond its reports (`DayContext`): the
- * registered animals each report names and, for a day that ended less than an hour ago, the
- * build's clock. The build already passes both; today's rule reads neither.
+ * It runs the branching rule (decision 134, `branchingTracks`), told what the build knows of the
+ * day beyond its reports (`DayContext`): the registered animals each report names, which break a
+ * tie between links the distances allow, and, for a day that ended less than an hour ago, the
+ * build's clock, which a meet waits on. To go back to today's rule (decision 063), each report
+ * linked to the one before it in its segment, this calls `todaysPlaces(reports, distanceM)` in
+ * its place; the runbook's undo reverts the commit that made the change.
  */
-import { areaRadiusM, todaysPlaces, tracksFrom, type DistanceM, type Segment } from './segments.ts';
+import { areaRadiusM, branchingTracks, tracksFrom, type DistanceM, type Segment } from './segments.ts';
 import { relaysHydrophone } from './relayed.ts';
 import type { Occurrence } from './types.ts';
 
@@ -38,7 +39,11 @@ export type DayContext = {
 };
 
 /** A day's documents joined into tracks, linked, each report marked (`markedReport`) and carrying its `segment` and `follows`. */
-export function dayTracks(docs: readonly Record<string, unknown>[], distanceM?: DistanceM, _context: DayContext = {}): Segment[] {
+export function dayTracks(docs: readonly Record<string, unknown>[], distanceM?: DistanceM, {animals, now}: DayContext = {}): Segment[] {
   const reports = docs.map(markedReport);
-  return tracksFrom(reports, todaysPlaces(reports, distanceM));
+  const {reports: places} = branchingTracks(reports, distanceM, {
+    ...(animals && {animals: (report: Occurrence) => animals.get(report.id) ?? []}),
+    ...(now !== undefined && {now}),
+  });
+  return tracksFrom(reports, places);
 }

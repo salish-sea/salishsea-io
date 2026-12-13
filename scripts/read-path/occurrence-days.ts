@@ -27,8 +27,8 @@
  * decision 134): the registered animals each report names (build.occurrence_animals) and, for
  * a day that ended less than an hour ago, the build's clock (snapshot.day_clock). The build
  * observes both by Pacific day too, so a day whose animals or clock moved is named as one
- * whose reports moved: today's on every build, since its clock does. Today's rule reads
- * neither; the branching rule will.
+ * whose reports moved: today's on every build, since its clock does. The branching rule reads
+ * both: the animals break a tie between links, and a meet waits an hour by the clock.
  *
  * Each occurrence carries `segment`, the travel segment the build put it in (decision
  * 111): the id of the segment's oldest occurrence, and `follows`, the report it follows on
@@ -222,9 +222,10 @@ export async function* dayFiles(
  * `segment` this writes (scripts/read-path/encounters.ts), and the map draws each track along
  * its links:
  *
- *  - `follows`, the report it follows on its track: under today's rule the one before it in its
- *    segment, oldest first and then by id, bouts and relayed reports included; absent on a
- *    track's first report. `meets`, where two branches meet, comes from the branching rule only;
+ *  - `follows`, the report it follows on its track (decision 134): on a track that does not fork,
+ *    the one before it in its segment, oldest first and then by id, bouts and relayed reports
+ *    included; absent on a track's first report, and it may name a report of another group.
+ *    `meets`, on a sighting where two branches meet, the second report it follows;
  *  - `area_m` on a report that is an area, not a point (`areaRadiusM`, src/segments.ts), the
  *    radius of where the animals may have been;
  *  - `relays` on a report that only relays what one of Orcasound's hydrophones heard (`relaysHydrophone`,
@@ -277,7 +278,7 @@ export async function dayContexts(conn: DuckDBConnection, days: readonly string[
 /**
  * The day's documents with the fields of `withSegments`, from tracks already decided: `segments`
  * as `tracksFrom` (src/segments.ts) gives them, from any rule's places, so that a test can hand it
- * the branching rule's (decision 134) before the build does.
+ * places made by hand, or today's rule's (`todaysPlaces`).
  */
 export function withTracks(list: Record<string, unknown>[], segments: readonly Segment[], legOf?: LegOf, tieOf?: TieOf): Record<string, unknown>[] {
     const reports = new Map(segments.flatMap(s => s.occurrences.map(o => [o.id, o] as const)));

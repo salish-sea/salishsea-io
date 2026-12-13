@@ -322,8 +322,8 @@ type Branch = {
 type Meet = {x: Occurrence, m: Occurrence, score: number, joinsTracks: boolean, resumes: boolean, separated: boolean};
 
 /**
- * A day's reports joined into tracks that may branch, separate and meet (decision 134). Not
- * shipped: the build still joins a day by today's rule (`todaysPlaces`, through `dayTracks`).
+ * A day's reports joined into tracks that may branch, separate and meet (decision 134): the rule
+ * the build runs, through `dayTracks` (src/day-tracks.ts), which gives it `animals` and `now`.
  *
  * In time order, each report is offered first to each branch's newest report under today's test
  * (`joinScore`), and the lowest score wins. Where a branch's newest refuses a sighting of killer
