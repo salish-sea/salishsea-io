@@ -641,6 +641,18 @@ describe('what the build writes where a track forks or meets (decision 134)', ()
         expect(after['y']!['tie']).toEqual([[-123.25, 48.52], [-123.18, 48.53]]);
     });
 
+    test("a bout that ends two chains ties to the head chain's last sighting, where the map puts the label", () => {
+        // s is followed by b within the hour and by c 80 minutes later, so s is not a fork (a meet stored as
+        // `follows` looks like this); the bout x, heard from before s until after c, ends both chains. The
+        // head's chain is the one whose newest sighting is the latest, c's, so the tie runs from c, not from b.
+        const rows = write([
+            sighting('a', 0, -123.4, 48.5), bout('x', 5, 300, -123.32, 48.5), sighting('s', 10, -123.3, 48.5),
+            sighting('b', 20, -123.2, 48.52), sighting('c', 90, -123.2, 48.47),
+        ], {a: {segment: 'a'}, x: {segment: 'a', follows: 'a'}, s: {segment: 'a', follows: 'x'},
+            b: {segment: 'a', follows: 's'}, c: {segment: 'a', follows: 's'}});
+        expect(rows['x']!['tie']).toEqual([[-123.2, 48.47], [-123.32, 48.5]]);
+    });
+
     test('a document that arrives with an old track is written from the new tracks alone', () => {
         // b followed a, met c and had a leg, a gap and a tie; now it is a track of its own, and only a still follows nothing
         const old = {follows: 'a', meets: 'c', leg: [[0, 0], [1, 1]], meet_leg: [[0, 0], [1, 1]], gap: true, tie: [[0, 0], [1, 1]], tie_start: [[0, 0], [1, 1]]};

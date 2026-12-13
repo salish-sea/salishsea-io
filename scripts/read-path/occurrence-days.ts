@@ -44,7 +44,7 @@ import { access, readdir, rename, rm, writeFile } from 'node:fs/promises';
 
 import type { Occurrence } from '../../src/types.ts';
 import { dayTracks } from '../../src/day-tracks.ts';
-import { chainsOf, isArea, isRelayed, linksOf, sightingBefore, tieAreas, type DistanceM, type Segment } from '../../src/segments.ts';
+import { chainsOf, headChain, isArea, isRelayed, linksOf, sightingBefore, tieAreas, type DistanceM, type Segment } from '../../src/segments.ts';
 import { nearestEdgePoint, reachesRange, type LegOf, type TieOf } from '../../src/sea-distance.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { dayOf } from './pacific-day.ts';
@@ -228,7 +228,8 @@ export async function* dayFiles(
  *    straight hop, so the gap needs a mark of its own;
  *  - `tie` on the area that ends a chain of a track (`chainsOf` and `tieAreas`, src/segments.ts),
  *    when the chain's last sighting is outside its range: the route by sea from that sighting to the
- *    nearest point of the range's edge; `tie_start` on the area that begins it, from the edge to the
+ *    nearest point of the range's edge. Where one area ends two chains, the tie is from the head's
+ *    chain (`headChain`), the one the map labels; `tie_start` on the area that begins it, from the edge to the
  *    first sighting. `tieOf` routes it with the mask; without one it is the straight line, which a
  *    hand run or a test may draw across land. On a track that does not fork there is one chain.
  *
@@ -268,8 +269,12 @@ export function withTracks(list: Record<string, unknown>[], segments: readonly S
                 else if (leg) (via === 'follows' ? legs : meetLegs).set(report.id, leg);
             }
         }
-        // Each chain's end tie, and the start tie of the track's first branch only (decision 134).
-        for (const {reports: chain, notEnd, first: firstBranch} of chainsOf(segment)) {
+        // Each chain's end tie, and the start tie of the track's first branch only (decision 134). The
+        // head's chain first (`headChain`): where one bout ends two chains, its tie runs from the head
+        // chain's last sighting, so the tie the map draws is the one it puts the label at.
+        const chains = chainsOf(segment);
+        const head = headChain(segment, chains);
+        for (const {reports: chain, notEnd, first: firstBranch} of [head, ...chains.filter(c => c !== head)]) {
             const {first, last, end, start: area} = tieAreas(chain, notEnd);
             const start = firstBranch ? area : undefined;
             if (end && !ties.has(end.id)) {
