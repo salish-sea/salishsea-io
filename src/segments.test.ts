@@ -1,7 +1,7 @@
 import { test, expect, describe } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { daySegments, ecotypesOf, occurrences2segments, segmentIds, placeInSegment, segment2travelLine, segmentMovement, travelArrows } from './segments.ts';
+import { dayLinks, daySegments, ecotypesOf, occurrences2segments, segmentIds, placeInSegment, segment2travelLine, segmentMovement, travelArrows } from './segments.ts';
 import type { Occurrence } from './types.ts';
 import { distance } from '@turf/distance';
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
@@ -400,7 +400,7 @@ describe('ecotypesOf', () => {
 
 describe("a segment's movement, as its card says it (salish-fwyt.5)", () => {
   const at = (minutes: number, lon: number, lat: number, direction: Occurrence['direction'] = null) =>
-    ({observed_at_ms: Date.parse('2026-10-20T19:00:00Z') + minutes * 60_000, location: {lon, lat}, direction}) as Occurrence;
+    ({id: `r${minutes}`, observed_at_ms: Date.parse('2026-10-20T19:00:00Z') + minutes * 60_000, location: {lon, lat}, direction}) as Occurrence;
 
   test('the path through its reports, how far the last is from the first, the hours between, the last direction given', () => {
     // North 0.1 degrees (about 11.1 km), then back south 0.05 (about 5.6 km): a path of
@@ -410,6 +410,21 @@ describe("a segment's movement, as its card says it (salish-fwyt.5)", () => {
     expect(m.netKm).toBeCloseTo(5.6, 1);
     expect(m.hours).toBe(2);
     expect(m.lastDirection).toBe('north');
+  });
+
+  test("on a track that forks, along the head's chain only, from the track's first report (decision 134)", () => {
+    // a, then leaders b and d north of it and trailers c east of it: measured in time order the path
+    // would zigzag a, b, c, d; along the head's chain (d is the newest sighting) it is a, b, d.
+    const r = (id: string, minutes: number, lon: number, lat: number, follows?: string) =>
+      ({...at(minutes, lon, lat), id, segment: 'a', ...(follows && {follows})}) as Occurrence;
+    const reports = [r('a', 0, -123, 48.5), r('b', 20, -123, 48.55, 'a'), r('c', 30, -122.95, 48.5, 'a'), r('d', 60, -123, 48.6, 'b')];
+    const links = dayLinks([{expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(0), occurrences: reports, taxon: reports[0]!.taxon}]);
+    const m = segmentMovement(reports, links);
+    expect(m.pathKm).toBeCloseTo(11.1, 1);
+    expect(m.netKm).toBeCloseTo(11.1, 1);
+    expect(m.hours).toBe(1);
+    // without the links, the reports in time order, as before
+    expect(segmentMovement(reports).pathKm).toBeGreaterThan(20);
   });
 
   test('a report placed nowhere adds no distance', () => {

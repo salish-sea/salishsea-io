@@ -285,7 +285,7 @@ export class SegmentSummary extends LitElement {
         return html`<li class="absent">${href ? html`<a href=${href}>${text}</a>` : html`<span class="name">${text}</span>`}<span class="support"
           title=${`${support} of the ${reports.length} reports say ${label} wasn't with them`}>${support} of ${reports.length}</span></li>`;
       })}</ul>` : nothing}
-      <p class="movement">${movementLine(segmentMovement(reports))}</p>
+      <p class="movement">${movementLine(segmentMovement(reports, this.links))}</p>
       ${spells.length ? html`<p class="behaviour">${spells.map(({tags, from, to}, i) => html`${
         i ? ', then ' : ''}${i ? listed(tags.map(inSentence)) : capitalised(listed(tags.map(inSentence)))} <time>${clockRange(from, to)}</time>`)}.</p>` : nothing}
       ${latest ? html`<p class="latest"><span class="label">Latest, ${clock(latest)}${latest.group_part ? `, the ${latest.group_part}` : ''}:</span>
