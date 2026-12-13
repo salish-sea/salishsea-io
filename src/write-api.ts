@@ -17,6 +17,8 @@ export type Me = {
 };
 
 import type { OwnSighting } from './own-occurrence.ts';
+import { withinRegion } from './read-path.ts';
+import type { Extent } from './extents.ts';
 export { ownOccurrence, type OwnSighting, type SpeciesNames } from './own-occurrence.ts';
 
 export class ApiError extends Error {
@@ -136,4 +138,16 @@ export function overlayOwn<T extends {id: string, contributor_id: number | null,
   });
   return [...file.filter(o => o.contributor_id !== contributorId), ...live]
     .sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at));
+}
+
+/**
+ * The day a signed-in tab shows: the whole day's file with the contributor's own sightings laid
+ * over it (`overlayOwn`), then the region's groups (`withinRegion`, decision 022 as amended by
+ * 134). The overlay comes first because a contributor's sighting can move: the group it is in now
+ * is the one to show or hide, so the file is not cut by the region before it. With no contributor,
+ * or their own sightings failing to load (`own` null), the file alone.
+ */
+export function signedInDay<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string, follows?: string, meets?: string, location: {lon: number | null, lat: number | null} | null}>(
+  file: T[], own: T[] | null, contributorId: number | null, extent: Extent | null): T[] {
+  return withinRegion(contributorId !== null && own ? overlayOwn(file, own, contributorId) : file, extent);
 }

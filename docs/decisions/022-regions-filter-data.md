@@ -1,6 +1,6 @@
 # 022 — Regions filter the data, and the map outside them is shaded
 
-**Status:** accepted
+**Status:** accepted (amended by [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md): a region selects whole groups, sections 2 and 4)
 **Date:** 2026-07-31
 **Issue:** bd `salish-yfd`, GitHub [#16](https://github.com/salish-sea/salishsea-io/issues/16)
 **Follows:** [021](021-calendar-date-picker.md) (which added the calendar and the `occurrence_days` view this amends)
@@ -35,7 +35,9 @@ Reuse the `Extent` constants already in `src/constants.ts`. Exact, predictable, 
 
 *Cost, accepted:* a rectangle shaded over the Salish Sea is crude. It clips Puget Sound's southern end and includes Vancouver Island's interior.
 
-*Rejected:* real polygons (Salish Sea water body, NOAA SRKW critical habitat) — better looking and semantically real, but needs sourcing, licensing, simplification, and a home. *Also rejected:* bbox filter with a polygon mask, which makes the shading and the filter disagree at the edges, so points appear inside shaded water.
+*Rejected:* real polygons (Salish Sea water body, NOAA SRKW critical habitat) — better looking and semantically real, but needs sourcing, licensing, simplification, and a home. *Also rejected:* bbox filter with a polygon mask, which makes the shading and the filter disagree at the edges~~, so points appear inside shaded water~~.
+
+*Amended 2026-12-13, by Peter ([134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md), bd `salish-2rki.12`):* dots in the shaded water are no longer an objection in themselves, since a region now shows a group whole (section 4), and so draws its reports outside the box under the shade. Why: the build works a day's tracks out over the whole day, and a track that branches, cut at the box's edge, would lose reports its links lead to and be drawn as a zigzag. The polygon mask stays rejected for the reason that remains: a filter and a shade that disagree at the edges.
 
 ### 3. The filter reaches the calendar, not just the map
 
@@ -50,6 +52,8 @@ The map and the observation list needed **no** migration. PostgREST addresses th
 ### 4. Every bubble filters
 
 One control, one meaning. Picking San Juans hides a sighting off Victoria twenty miles away; acceptable because the mask makes the hiding visible.
+
+*Amended 2026-12-13, by Peter ([134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md), bd `salish-2rki.12`):* a region selects groups, not reports. A group with any report inside the box is shown whole: its dots, its line, its ties, and its label and ring at its head, even where they lie under the shade; its card counts and names all of its reports. A group with no report inside is hidden, as a sighting off Victoria still is under San Juans. Why: tracks are worked out over the whole day and only then filtered for display, so a group cut by the box's edge is drawn as the whole day draws it, not as a zigzag through the reports left inside. On the days cached since 2022, Puget Sound had 266 days with a group of two reports or more crossing its edge, and on 18 of them such a group forks or meets under the rule of 134. The calendar still counts the reports inside the box (section 3), so at an edge its count can be lower than the list's; in a built day it never shows zero for a day the region shows a group for, because such a group has a report inside. A sighting saved since the last build can add a group to a signed-in tab's list while the count stays at zero until the next build. The cost is dots outside the region that nothing marks as outside it. Over the year to 13 December 2026, Puget Sound showed reports outside its box on 44 days (123 reports) and the San Juans on 45 (134 reports); the farthest was 63 km outside the San Juans' box on 4 September 2026, when 26 of a group's 36 reports were outside it. The shade outside a region is drawn only at MapLibre zoom 8 and further out ([`MASK_MAX_ZOOM`](../../src/style.ts)), so at a region's own zoom those dots look like any others. Section 4's reason, that the mask makes the hiding visible, holds for the groups hidden, not for the reports shown outside. Rejected: showing only the dots inside, with the line, label and ring from the whole group, which leaves a card counting reports the map does not draw. Built in [`withinRegion`](../../src/read-path.ts), which a tab's own sightings go through too, after they are laid over the day's file.
 
 *Rejected:* coarse regions filter while fine ones only navigate — two visually identical bubbles doing different things.
 

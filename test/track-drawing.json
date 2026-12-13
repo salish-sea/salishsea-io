@@ -2017,26 +2017,34 @@
    "head": "c"
   },
   {
-   "name": "a link to a report the day lacks (a region left it out): the track is drawn in time order",
+   "name": "a link to a report the day lacks (a region left its group out): the hop is dropped and the group's links stand, so a fork stays a fork",
    "reports": [
     {
-     "id": "a",
-     "at": 0,
+     "id": "b",
+     "at": 10,
      "lon": -123.3,
-     "lat": 48.5
+     "lat": 48.5,
+     "follows": "gone"
     },
     {
      "id": "c",
      "at": 20,
      "lon": -123.25,
-     "lat": 48.48,
-     "follows": "gone"
+     "lat": 48.52,
+     "follows": "b"
     },
     {
-     "id": "b",
+     "id": "d",
      "at": 30,
      "lon": -123.25,
-     "lat": 48.52,
+     "lat": 48.48,
+     "follows": "b"
+    },
+    {
+     "id": "e",
+     "at": 40,
+     "lon": -123.2,
+     "lat": 48.53,
      "follows": "c"
     }
    ],
@@ -2048,17 +2056,27 @@
      ],
      [
       -123.25,
-      48.48
+      48.52
+     ],
+     [
+      -123.2,
+      48.53
+     ]
+    ],
+    [
+     [
+      -123.3,
+      48.5
      ],
      [
       -123.25,
-      48.52
+      48.48
      ]
     ]
    ],
-   "arrows": 2,
+   "arrows": 3,
    "ties": [],
-   "head": "b"
+   "head": "e"
   },
   {
    "name": "a link to a later report (a time since moved): the track is drawn in time order",
@@ -2806,7 +2824,7 @@
    "head": "p2"
   },
   {
-   "name": "a meet with a report the day lacks (a region left it out): the track is drawn in time order",
+   "name": "a meet with a report the day lacks (a region left its group out): the meet is dropped and the report's own link stands",
    "reports": [
     {
      "id": "a",
@@ -2848,12 +2866,18 @@
       48.52
      ],
      [
-      -123.25,
-      48.48
-     ],
-     [
       -123.2,
       48.52
+     ]
+    ],
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.25,
+      48.48
      ]
     ]
    ],

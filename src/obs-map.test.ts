@@ -398,7 +398,7 @@ describe("an open subject's sightings on the map (decision 096)", () => {
 // salish-2rki.11.1: the build writes `follows` under today's rule, and the map draws along it.
 // A day file with the links gives the map exactly what the same file without them gives: the
 // dots and labels, the lines, the ties, the arrows and the half-hour rings, with each region's
-// filter, and with a tab's own sighting added. Over the hand-labelled days written as the build
+// filter (which keeps whole groups, `withinRegion`), and with a tab's own sighting added. Over the hand-labelled days written as the build
 // writes them, and over FOLLOWS_DAYS, a directory of day files, when it names one.
 describe('a day file with follows draws as one without (salish-2rki.11.1)', async () => {
   const fs = await import('node:fs');
@@ -407,7 +407,7 @@ describe('a day file with follows draws as one without (salish-2rki.11.1)', asyn
   const {loadWaterGrid} = await import('../scripts/read-path/water-mask.ts');
   const {seaDistanceFor, seaLegFor, seaTieFor} = await import('./sea-distance.ts');
   const {REGIONS} = await import('./constants.ts');
-  const {withinExtent} = await import('./read-path.ts');
+  const {withinRegion} = await import('./read-path.ts');
   // jsdom's import.meta.url is not a file's; the tests run from the repository's root.
   const at = (name: string) => path.join(process.cwd(), 'scripts/read-path/fixtures', name);
   const grid = loadWaterGrid(at('water-mask/water-mask.png'), at('water-mask/water-mask.json'));
@@ -448,7 +448,7 @@ describe('a day file with follows draws as one without (salish-2rki.11.1)', asyn
       for (const {day, rows} of labelled) {
         expect(rows.some(r => r['follows'] !== undefined)).toBe(true);
         differ.push(...await differences(day, rows));
-        for (const region of REGIONS) if (region.extent) differ.push(...(await differences(`${day} in ${region.slug}`, withinExtent(rows, region.extent))));
+        for (const region of REGIONS) if (region.extent) differ.push(...(await differences(`${day} in ${region.slug}`, withinRegion(rows, region.extent))));
         // a tab's own sighting, five minutes after the day's third report and beside it, which the file doesn't have yet
         const third = rows.toSorted((a, b) => Date.parse(a.observed_at) - Date.parse(b.observed_at))[2]!;
         const {segment: _s, follows: _f, leg: _l, gap: _g, area_m: _a, relays: _r, tie: _t, tie_start: _ts, ...plain} = third;
@@ -470,7 +470,7 @@ describe('a day file with follows draws as one without (salish-2rki.11.1)', asyn
       const salishSea = REGIONS.find(r => r.slug === 'salish-sea')!;
       for (const {day, rows} of year) {
         differ.push(...await differences(day, rows));
-        differ.push(...await differences(`${day} in salish-sea`, withinExtent(rows, salishSea.extent)));
+        differ.push(...await differences(`${day} in salish-sea`, withinRegion(rows, salishSea.extent)));
       }
       expect(differ).toEqual([]);
     } finally {

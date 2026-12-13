@@ -435,6 +435,31 @@ describe("a segment's movement, as its card says it (salish-fwyt.5)", () => {
   });
 });
 
+describe("dayLinks: a day's links as its reports name them (decision 134)", () => {
+  const at = (id: string, minutes: number, segment: string, links: {follows?: string, meets?: string} = {}) =>
+    ({id, segment, ...links, observed_at_ms: Date.parse('2026-10-20T19:00:00Z') + minutes * 60_000, location: {lon: -123, lat: 48.5}}) as Occurrence;
+  const seg = (occurrences: Occurrence[]) => ({expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(0), occurrences, taxon: occurrences[0]!.taxon});
+  const named = (links: ReturnType<typeof dayLinks>) =>
+    Object.fromEntries([...links.of].map(([id, {follows, meets}]) => [id, [follows?.id, meets?.id]]));
+
+  test('a link to a report the region left out is dropped, not the whole group put in time order', () => {
+    // b's group is a branch of a's that became a group of its own; a's group is outside the region.
+    // d forks from b, so in time order the line would zigzag b, c, d, e.
+    const b = at('b', 10, 'b', {follows: 'a'}), c = at('c', 20, 'b', {follows: 'b'}), d = at('d', 30, 'b', {follows: 'b'}), e = at('e', 40, 'b', {follows: 'c'});
+    expect(named(dayLinks([seg([b, c, d, e])]))).toEqual({b: [undefined, undefined], c: ['b', undefined], d: ['b', undefined], e: ['c', undefined]});
+  });
+
+  test('a meet with a report the region left out keeps the report\'s own link', () => {
+    const b = at('b', 10, 'b'), c = at('c', 80, 'b', {follows: 'b', meets: 'x'});
+    expect(named(dayLinks([seg([b, c])]))).toEqual({b: [undefined, undefined], c: ['b', undefined]});
+  });
+
+  test('a link to a report here but not older (a contributor moved its time) puts the group in time order', () => {
+    const b = at('b', 50, 'b'), c = at('c', 20, 'b', {follows: 'b'}), d = at('d', 30, 'b', {follows: 'b'});
+    expect(named(dayLinks([seg([b, c, d])]))).toEqual({c: [undefined, undefined], d: ['c', undefined], b: ['d', undefined]});
+  });
+});
+
 describe('daySegments, grouping by what the day file says (decision 111)', () => {
   const ids = (segs: {occurrences: {id: string}[]}[]) => segs.map(s => s.occurrences.map(o => o.id));
   const byId = segmentIds(occurrences);

@@ -86,10 +86,12 @@ export function trackLinks<R>(shape: Shape<R>) {
 
   /**
    * The links of a day's tracks, as the reports' `follows` and `meets` say them. A track takes its
-   * published reports' links where some has one and every link names a report that is here and
-   * older (by time, then by id, as the join orders them). Otherwise its reports are linked in time
-   * order, as a day file from before `follows` is drawn: so are one whose link leads to a report
-   * the region left out, and one whose contributor has since moved a report's time.
+   * published reports' links where some has one and every link that names a report here names an
+   * older one (by time, then by id, as the join orders them). Otherwise its reports are linked in
+   * time order, as a day file from before `follows` is drawn, and as one whose contributor has
+   * since moved a report's time. A link to a report that is not here is dropped, and the report
+   * begins a line: a region shows whole groups (decision 022, as amended), so that is a group's
+   * first hop, from a report of another group the region left out.
    *
    * A tab's own unpublished sighting in a track (decision 111) is put in time order: it follows
    * the report before it, and the next report that followed that one follows it instead. On a
@@ -99,10 +101,10 @@ export function trackLinks<R>(shape: Shape<R>) {
     const byId = new Map<string, R>();
     for (const track of tracks) for (const r of track) byId.set(id(r), r);
     const older = (report: R, target: string | undefined) => {
-      if (target === undefined) return true;
-      const found = byId.get(target);
-      return found !== undefined && oldestFirst(found, report) < 0;
+      const found = target === undefined ? undefined : byId.get(target);
+      return found === undefined || oldestFirst(found, report) < 0;
     };
+    const held = (target: string | undefined) => target === undefined ? undefined : byId.get(target);
     const entries: [R, Link<R>][] = [];
     for (const reports of tracks) {
       const published = reports.filter(shape.published);
@@ -111,8 +113,8 @@ export function trackLinks<R>(shape: Shape<R>) {
       if (!linked) { entries.push(...timeOrderLinks(reports)); continue; }
       const of = new Map<string, Link<R>>();
       for (const r of published) {
-        const follows = shape.follows(r), meets = shape.meets(r);
-        of.set(id(r), {...(follows !== undefined && {follows: byId.get(follows)!}), ...(meets !== undefined && {meets: byId.get(meets)!})});
+        const follows = held(shape.follows(r)), meets = held(shape.meets(r));
+        of.set(id(r), {...(follows && {follows}), ...(meets && {meets})});
       }
       const sorted = [...reports].sort(oldestFirst);
       sorted.forEach((own, i) => {

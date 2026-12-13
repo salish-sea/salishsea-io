@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchPublicSighting, overlayOwn, ownOccurrence, sightingBody, type OwnSighting } from './write-api.ts';
+import { fetchPublicSighting, overlayOwn, ownOccurrence, signedInDay, sightingBody, type OwnSighting } from './write-api.ts';
 import type { UpsertObservationArgs } from './types.ts';
 import { parseSighting } from '../api/sightings.ts';
 
@@ -45,6 +45,36 @@ describe("a published sighting of the contributor's, overlaid live", () => {
     const filed = {id: 'published', contributor_id: 7, observed_at: '2026-10-05T18:00:00Z', segment: 'oldest', follows: 'oldest', meets: 'other'};
     const live = {id: 'published', contributor_id: 7, observed_at: '2026-10-05T18:00:00Z'};
     expect(overlayOwn([filed], [live], 7)).toEqual([filed]);
+  });
+});
+
+describe("the day a signed-in tab shows: the overlay, then the region's groups (decision 022, as amended)", () => {
+  // The region is the box from 0 to 1 in each direction.
+  const box: [number, number, number, number] = [0, 0, 1, 1];
+  const row = (id: string, contributor_id: number | null, lon: number, segment?: string) =>
+    ({id, contributor_id, observed_at: '2026-10-05T18:00:00Z', location: {lon, lat: 0.5}, ...(segment && {segment})});
+  // g has a report inside the box and one outside it; h is wholly outside; k's only report inside is the contributor's.
+  const file = [row('g-in', 8, 0.5, 'g'), row('g-out', 8, 2, 'g'), row('h-out', 8, 3, 'h'), row('k-mine', 7, 0.5, 'k'), row('k-out', 8, 2, 'k')];
+  const ids = (rows: {id: string}[]) => rows.map(r => r.id).sort();
+
+  test('each group with a report inside the box, whole, and no group without one', () => {
+    expect(ids(signedInDay(file, [row('k-mine', 7, 0.5)], 7, box))).toEqual(['g-in', 'g-out', 'k-mine', 'k-out']);
+  });
+
+  test("an own sighting moved out of the box takes its group with it, where it was the group's only report inside", () => {
+    expect(ids(signedInDay(file, [row('k-mine', 7, 2.5)], 7, box))).toEqual(['g-in', 'g-out']);
+  });
+
+  test('an own sighting moved into the box brings its whole group, and a new one is judged by its own place', () => {
+    const filedOut = [...file, row('h-mine', 7, 3, 'h')];
+    expect(ids(signedInDay(filedOut, [row('k-mine', 7, 2.5), row('h-mine', 7, 0.5)], 7, box))).toEqual(['g-in', 'g-out', 'h-mine', 'h-out']);
+    expect(ids(signedInDay(file, [row('k-mine', 7, 0.5), row('new-in', 7, 0.5), row('new-out', 7, 3)], 7, box)))
+      .toEqual(['g-in', 'g-out', 'k-mine', 'k-out', 'new-in']);
+  });
+
+  test("without their own sightings, the file's groups; with no region, the whole day", () => {
+    expect(ids(signedInDay(file, null, 7, box))).toEqual(['g-in', 'g-out', 'k-mine', 'k-out']);
+    expect(ids(signedInDay(file, [row('k-mine', 7, 2.5)], 7, null))).toEqual(['g-in', 'g-out', 'h-out', 'k-mine', 'k-out']);
   });
 });
 
