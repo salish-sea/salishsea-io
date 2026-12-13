@@ -24,7 +24,8 @@ import type { Occurrence } from '../../src/types.ts';
 import { loadWaterGrid, waterMaskArgs } from './water-mask.ts';
 import { distance } from '@turf/distance';
 import { seaDistanceFor, seaLegFor, seaTieFor, straightLineInWater } from '../../src/sea-distance.ts';
-import { dayFiles, withSegments, withTracks, PARTIAL_LIMIT, rebuildKeys, writeDays } from './occurrence-days.ts';
+import { dayContexts, dayFiles, withSegments, withTracks, PARTIAL_LIMIT, rebuildKeys, writeDays } from './occurrence-days.ts';
+import { withSnapshot } from './duckdb-budget.ts';
 
 /** The frontend's definition of a day (src/salish-sea.ts, dateFromObservedAt). */
 function frontendDay(observedAt: string): string {
@@ -74,6 +75,12 @@ beforeAll(async () => {
             `INSERT INTO store.build.occurrences VALUES ('${id}', '${observed_at}', '${JSON.stringify(doc(id, observed_at))}')`,
         );
     }
+    // What the build knows of a day beyond its reports (decision 134): one report's animals, one day's clock.
+    await conn.run('CREATE TABLE store.build.occurrence_animals (id VARCHAR, observed_at TIMESTAMPTZ, animals VARCHAR[])');
+    await conn.run(`INSERT INTO store.build.occurrence_animals VALUES ('spring-after', '2025-03-09T08:00:00Z', ['0000101', '0000102'])`);
+    await conn.run('CREATE SCHEMA store.snapshot');
+    await conn.run('CREATE TABLE store.snapshot.day_clock (day VARCHAR, now TIMESTAMPTZ)');
+    await conn.run(`INSERT INTO store.snapshot.day_clock VALUES ('2025-11-02', '2025-11-02T20:00:00Z')`);
     await conn.run('DETACH store');
     conn.closeSync();
 
@@ -182,6 +189,26 @@ describe('writeDays, told which days', () => {
         expect(rebuildKeys({STELIS_REBUILD_KEYS: '2025-11-02\n2025-03-09\n'})).toEqual(['2025-11-02', '2025-03-09']);
         expect(() => rebuildKeys({STELIS_REBUILD_KEYS: "2025-11-02') OR ('1'='1"})).toThrow(/not a date/);
         expect(() => rebuildKeys({STELIS_REBUILD_KEYS: '2025-11-02\n\n2025-03-09'})).toThrow(/not a date/);
+    });
+});
+
+describe("what the build knows of a day beyond its reports (decision 134)", () => {
+    const contexts = (days: readonly string[] | null) => withSnapshot(snapshot, {memory: '64MB'}, async conn => {
+        const of = await dayContexts(conn, days);
+        return Object.fromEntries(['2025-03-09', '2025-11-02', '2020-01-01'].map(d => [d, of(d)]));
+    });
+
+    test("each day's reports' registered animals, and the build's clock for a day that ended less than an hour ago", async () => {
+        const all = await contexts(null);
+        expect(all['2025-03-09']).toEqual({animals: new Map([['spring-after', ['0000101', '0000102']]])});
+        expect(all['2025-11-02']).toEqual({animals: new Map(), now: Date.parse('2025-11-02T20:00:00Z')});
+        expect(all['2020-01-01']).toEqual({});
+    });
+
+    test('told which days, only those', async () => {
+        const some = await contexts(['2025-11-02']);
+        expect(some['2025-03-09']).toEqual({});
+        expect(some['2025-11-02']!.now).toBe(Date.parse('2025-11-02T20:00:00Z'));
     });
 });
 
