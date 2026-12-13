@@ -218,8 +218,9 @@ export async function* dayFiles(
 /**
  * A day's documents, in the order the file lists them, each with its `segment`, and after it the
  * fields the map draws a track from (decisions 113, 126, 128 and 134). The day is joined into
- * tracks by `dayTracks` (src/day-tracks.ts), which the encounter timelines call too, and the
- * map draws each track along its links:
+ * tracks by `dayTracks` (src/day-tracks.ts); the encounter timelines group each day by the
+ * `segment` this writes (scripts/read-path/encounters.ts), and the map draws each track along
+ * its links:
  *
  *  - `follows`, the report it follows on its track: under today's rule the one before it in its
  *    segment, oldest first and then by id, bouts and relayed reports included; absent on a

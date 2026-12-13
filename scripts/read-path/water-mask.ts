@@ -133,9 +133,9 @@ export function gridFromPng(png: Uint8Array, json: WaterMaskJson): WaterGrid {
 
 /**
  * The join's distance from a command line that may carry `--water-mask <png> <json>`
- * (the build always passes it: occurrence-days.ts and encounters.ts must measure the same
- * way): the distance by sea and the path of a leg that goes around land (decision 113),
- * with the arguments left over. Without the flag the join
+ * (the build passes it to occurrence-days.ts, which alone joins a day; the encounter
+ * timelines read its day files): the distance by sea and the path of a leg that goes around
+ * land (decision 113), with the arguments left over. Without the flag the join
  * measures in a straight line, as the browser does, which is for hand runs and tests.
  */
 export function waterMaskArgs(args: readonly string[]): {rest: string[], distanceM: DistanceM | undefined, legOf: LegOf | undefined, tieOf: TieOf | undefined} {
