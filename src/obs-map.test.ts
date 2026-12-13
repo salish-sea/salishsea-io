@@ -463,6 +463,7 @@ describe('a day file with follows draws as one without (salish-2rki.11.1)', asyn
   }, 120_000);
 
   it.skipIf(!yearDir)('over FOLLOWS_DAYS, whole and in the default region', async () => {
+    expect(year.length, `FOLLOWS_DAYS (${yearDir}) holds no YYYY-MM-DD.json files, so nothing would be compared`).toBeGreaterThan(0);
     vi.useFakeTimers({toFake: ['Date']});
     try {
       const differ: string[] = [];

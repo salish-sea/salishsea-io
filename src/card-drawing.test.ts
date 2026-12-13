@@ -63,14 +63,27 @@ function onTheCard(rows: Record<string, unknown>[]): Map<string, Drawing> {
   }]));
 }
 
-/** Every `leg` and `meet_leg` the build wrote starts at the sighting the map draws its hop from. */
+/** Whether `run` appears in one of `pieces`, point after point. */
+const drawnIn = (pieces: readonly number[][][], run: readonly number[][]): boolean =>
+  pieces.some(piece => piece.some((_, i) => run.every((p, j) => piece[i + j]?.[0] === p[0] && piece[i + j]?.[1] === p[1])));
+
+/**
+ * Every `leg` and `meet_leg` the build wrote is drawn, by the map and by the card: the hop from
+ * the sighting it follows (or meets) through each of the leg's inner points to the report, in
+ * one piece of the report's track. A report whose leg is not drawn so is listed, with which
+ * drawing left it out.
+ */
 function legsDrawn(rows: Record<string, unknown>[]): string[] {
+  const [map, card] = [onTheMap(rows), onTheCard(rows)];
   const unused: string[] = [];
   for (const segment of daySegments(rows.map(r => ({...r, observed_at_ms: Date.parse(r['observed_at'] as string)}) as unknown as Occurrence)))
     for (const report of segment.occurrences) for (const [via, leg] of [['follows', report.leg], ['meets', report.meet_leg]] as const) {
       if (!leg) continue;
       const {from} = sightingBefore(report, segment.links!, via);
-      if (!from || Math.abs(leg[0]![0] - from.location.lon) > 1e-5 || Math.abs(leg[0]![1] - from.location.lat) > 1e-5) unused.push(`${report.id} (${via})`);
+      if (!from) { unused.push(`${report.id} (${via}): no sighting before it`); continue; }
+      const hop = [[from.location.lon, from.location.lat], ...leg.slice(1, -1), [report.location.lon, report.location.lat]];
+      for (const [name, drawings] of [['map', map], ['card', card]] as const)
+        if (!drawnIn(drawings.get(report.segment!)?.lines ?? [], hop)) unused.push(`${report.id} (${via}): not on the ${name}`);
     }
   return unused;
 }
@@ -95,14 +108,21 @@ describe('the card draws each track of a day as the map does', () => {
     });
   }
 
-  test('the branching rule\'s days do fork: the rehearsal draws something time order would not', () => {
-    // the days on which some report is followed or met by two others
-    const forked = labelled.filter(({rows}) => {
-      const followers = new Map<string, number>();
-      for (const r of branching(rows)) for (const key of ['follows', 'meets']) if (typeof r[key] === 'string') followers.set(r[key], (followers.get(r[key]) ?? 0) + 1);
-      return [...followers.values()].some(n => n > 1);
-    }).map(({day}) => day);
+  test('the branching rule\'s days fork and meet: the rehearsal draws something time order would not', () => {
+    const written = new Map(labelled.map(({day, rows}) => [day, branching(rows)]));
+    // the days on which some report is a fork: two reports follow it within an hour (src/segments.ts, makeLinks)
+    const forked = [...written].filter(([, rows]) => {
+      const at = new Map(rows.map(r => [r['id'] as string, Date.parse(r['observed_at'] as string)]));
+      const soon = new Map<string, number>();
+      for (const r of rows) {
+        const target = r['follows'];
+        if (typeof target === 'string' && at.get(r['id'] as string)! - at.get(target)! <= 3_600_000) soon.set(target, (soon.get(target) ?? 0) + 1);
+      }
+      return [...soon.values()].some(n => n > 1);
+    }).map(([day]) => day);
     expect(forked).toEqual(['2025-07-14', '2026-09-03', '2026-11-10', '2026-12-07']);
+    // and the days on which some sighting meets another branch
+    expect([...written].filter(([, rows]) => rows.some(r => typeof r['meets'] === 'string')).map(([day]) => day)).toEqual(['2026-03-29', '2026-09-03', '2026-12-07']);
   });
 });
 
@@ -110,6 +130,10 @@ const yearDir = process.env['FOLLOWS_DAYS'];
 describe.skipIf(!yearDir)('the day files in FOLLOWS_DAYS', () => {
   const files = yearDir ? fs.readdirSync(yearDir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort() : [];
   const read = (f: string) => JSON.parse(fs.readFileSync(path.join(yearDir!, f), 'utf-8')) as Record<string, unknown>[];
+
+  test('names a directory that holds day files', () => {
+    expect(files.length, `FOLLOWS_DAYS (${yearDir}) holds no YYYY-MM-DD.json files, so nothing would be compared`).toBeGreaterThan(0);
+  });
 
   test('every report but a segment\'s first follows the report before it in its segment, oldest first and then by id', () => {
     const wrong: string[] = [];
