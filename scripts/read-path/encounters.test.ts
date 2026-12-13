@@ -5,15 +5,16 @@
  * subject is never read.
  */
 
-import { describe, test, expect, beforeAll } from 'vitest';
+import { describe, test, expect, afterAll, beforeAll } from 'vitest';
 import { DuckDBInstance } from '@duckdb/node-api';
-import { mkdtemp, readFile, readdir } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
 import type { Encounter } from '../../src/encounter.ts';
 import { dedupeOccurrenceLinks } from '../../src/catalog.ts';
 import { calfFirsts, writeEncounters } from './encounters.ts';
+import { writeDays } from './occurrence-days.ts';
 
 const BIGGS = {scientific_name: 'Orcinus orca rectipinnus', vernacular_name: "Bigg's killer whale", species_id: 1, entity_id: null};
 
@@ -69,10 +70,14 @@ const GROUP_LINKS = [
 ];
 
 let out: string;
+let snapshotFile: string;
+let fixtureDir: string;
 
 beforeAll(async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'read-path-encounters-'));
+    fixtureDir = dir;
     const snapshot = path.join(dir, 'snapshot.duckdb');
+    snapshotFile = snapshot;
     const db = await DuckDBInstance.create(':memory:');
     const conn = await db.connect();
     await conn.run(`ATTACH '${snapshot}' AS store`);
@@ -90,11 +95,18 @@ beforeAll(async () => {
     await conn.run('CREATE TABLE store.build.occurrences (id VARCHAR, observed_at TIMESTAMPTZ, doc VARCHAR)');
     for (const o of OCCURRENCES)
         await conn.run(`INSERT INTO store.build.occurrences VALUES ('${o.id}', '${o.observed_at}', '${JSON.stringify(o).replaceAll("'", "''")}')`);
+    // What the day files' task reads beside the reports (decision 134); nothing here needs it.
+    await conn.run('CREATE TABLE store.build.occurrence_animals (id VARCHAR, observed_at TIMESTAMPTZ, animals VARCHAR[])');
+    await conn.run('CREATE TABLE store.snapshot.day_clock (day VARCHAR, now TIMESTAMPTZ)');
     await conn.run('DETACH store');
     conn.closeSync();
+    // The encounters read the day files the build writes from the same snapshot.
+    await writeDays(snapshot, path.join(dir, 'export'), null);
     await writeEncounters(snapshot, path.join(dir, 'export'));
     out = path.join(dir, 'export', 'encounters');
 });
+
+afterAll(async () => { await rm(fixtureDir, {recursive: true, force: true}); });
 
 const encounters = async (file: string): Promise<Encounter[]> => JSON.parse(await readFile(path.join(out, file), 'utf8'));
 
@@ -176,5 +188,16 @@ describe('calfFirsts', () => {
         // a range of birth years: a report in either year counts
         const ranged = {...t, individuals: [{...t.individuals[0]!, born_earliest: 2024, born_latest: 2025}]};
         expect([...calfFirsts(ranged, new Map([[2, [row('plain', '2025-04-03T20:00:00Z')]]]))].map(([id]) => id)).toEqual(['plain']);
+    });
+});
+
+describe('writeEncounters, against the day files', () => {
+    test("a subject's report on a day with no day file is refused rather than left off its timeline", async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), 'read-path-encounters-nodays-'));
+        try {
+            await expect(writeEncounters(snapshotFile, dir)).rejects.toThrow(/2026-10-01\.json/);
+        } finally {
+            await rm(dir, {recursive: true, force: true});
+        }
     });
 });
