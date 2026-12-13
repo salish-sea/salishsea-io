@@ -194,7 +194,7 @@ describe("an encounter's card", () => {
     const report = (id: string, minutes: number, more: Record<string, unknown> = {}) => ({
       ...dayFile(day)[0], id, observed_at: new Date(Date.parse(`${day}T19:00:00Z`) + minutes * 60_000).toISOString(), segment: 'x', ...more,
     });
-    const rows = [report('x', 0, {area_m: 6000, observed_until: `${day}T20:00:00Z`}), report('a', 5, {follows: 'x'}), report('b', 10, {follows: 'a'}),
+    const rows = [report('x', 0, {area_m: 6000, observed_until: `${day}T20:00:00Z`, tie: [[-122.5, 47.3], [-122.51, 47.3]]}), report('a', 5, {follows: 'x'}), report('b', 10, {follows: 'a'}),
       report('c', 20, {follows: 'a'}), report('d', 30, {follows: 'b'}), report('e', 40, {follows: 'c'})];
     vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes(`days/${day}.json`) ? Response.json(rows) : new Response('', {status: 404})));
     const card = document.createElement('encounter-card') as EncounterCard;

@@ -2721,6 +2721,269 @@
     48.5
    ],
    "ring": "bout"
+  },
+  {
+   "name": "the segment a report in another segment follows: its own line, start tie and head, its last report still a chain's end",
+   "track": "p",
+   "reports": [
+    {
+     "id": "p0",
+     "at": 0,
+     "lon": -123.36,
+     "lat": 48.6,
+     "until": 4,
+     "area_m": 1500,
+     "segment": "p",
+     "tie_start": [
+      [
+       -123.34,
+       48.6
+      ],
+      [
+       -123.3,
+       48.6
+      ]
+     ]
+    },
+    {
+     "id": "p1",
+     "at": 10,
+     "lon": -123.3,
+     "lat": 48.6,
+     "segment": "p",
+     "follows": "p0"
+    },
+    {
+     "id": "p2",
+     "at": 20,
+     "lon": -123.25,
+     "lat": 48.6,
+     "segment": "p",
+     "follows": "p1"
+    },
+    {
+     "id": "q1",
+     "at": 30,
+     "lon": -123.2,
+     "lat": 48.62,
+     "segment": "q",
+     "follows": "p2"
+    },
+    {
+     "id": "q2",
+     "at": 40,
+     "lon": -123.15,
+     "lat": 48.62,
+     "segment": "q",
+     "follows": "q1"
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.3,
+      48.6
+     ],
+     [
+      -123.25,
+      48.6
+     ]
+    ]
+   ],
+   "arrows": 1,
+   "ties": [
+    [
+     [
+      -123.34,
+      48.6
+     ],
+     [
+      -123.3,
+      48.6
+     ]
+    ]
+   ],
+   "head": "p2"
+  },
+  {
+   "name": "a meet with a report the day lacks (a region left it out): the track is drawn in time order",
+   "reports": [
+    {
+     "id": "a",
+     "at": 0,
+     "lon": -123.3,
+     "lat": 48.5
+    },
+    {
+     "id": "b",
+     "at": 10,
+     "lon": -123.25,
+     "lat": 48.52,
+     "follows": "a"
+    },
+    {
+     "id": "c",
+     "at": 20,
+     "lon": -123.25,
+     "lat": 48.48,
+     "follows": "a"
+    },
+    {
+     "id": "d",
+     "at": 30,
+     "lon": -123.2,
+     "lat": 48.52,
+     "follows": "b",
+     "meets": "gone"
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.25,
+      48.52
+     ],
+     [
+      -123.25,
+      48.48
+     ],
+     [
+      -123.2,
+      48.52
+     ]
+    ]
+   ],
+   "arrows": 3,
+   "ties": [],
+   "head": "d"
+  },
+  {
+   "name": "a report that one follows within the hour and another meets is not a fork: only follows make one",
+   "reports": [
+    {
+     "id": "a",
+     "at": 0,
+     "lon": -123.3,
+     "lat": 48.5
+    },
+    {
+     "id": "bout",
+     "at": 5,
+     "lon": -123.27,
+     "lat": 48.5,
+     "until": 100,
+     "area_m": 3000,
+     "follows": "a",
+     "tie": [
+      [
+       -123.2,
+       48.5
+      ],
+      [
+       -123.23,
+       48.5
+      ]
+     ]
+    },
+    {
+     "id": "x",
+     "at": 10,
+     "lon": -123.25,
+     "lat": 48.5,
+     "follows": "bout"
+    },
+    {
+     "id": "m0",
+     "at": 25,
+     "lon": -123.25,
+     "lat": 48.56
+    },
+    {
+     "id": "m",
+     "at": 30,
+     "lon": -123.25,
+     "lat": 48.53,
+     "follows": "m0",
+     "meets": "x"
+    },
+    {
+     "id": "m2",
+     "at": 45,
+     "lon": -123.2,
+     "lat": 48.53,
+     "follows": "m"
+    },
+    {
+     "id": "z",
+     "at": 50,
+     "lon": -123.2,
+     "lat": 48.5,
+     "follows": "x"
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.25,
+      48.5
+     ],
+     [
+      -123.25,
+      48.53
+     ]
+    ],
+    [
+     [
+      -123.25,
+      48.56
+     ],
+     [
+      -123.25,
+      48.53
+     ],
+     [
+      -123.2,
+      48.53
+     ]
+    ],
+    [
+     [
+      -123.25,
+      48.5
+     ],
+     [
+      -123.2,
+      48.5
+     ]
+    ]
+   ],
+   "arrows": 5,
+   "ties": [
+    [
+     [
+      -123.2,
+      48.5
+     ],
+     [
+      -123.23,
+      48.5
+     ]
+    ]
+   ],
+   "head": "bout",
+   "headAt": [
+    -123.23,
+    48.5
+   ],
+   "ring": "bout"
   }
  ]
 }
