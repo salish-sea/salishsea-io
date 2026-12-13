@@ -14,6 +14,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { withSegments, withTracks } from '../scripts/read-path/occurrence-days.ts';
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
@@ -22,7 +23,7 @@ import { seaDistanceFor, seaLegFor, seaTieFor } from './sea-distance.ts';
 import { branchingTracks, daySegments, placeInSegment, segment2ties, segment2travelLine, sightingBefore, tracksFrom } from './segments.ts';
 import type { Occurrence } from './types.ts';
 
-const at = (name: string) => new URL(`../scripts/read-path/fixtures/${name}`, import.meta.url).pathname;
+const at = (name: string) => fileURLToPath(new URL(`../scripts/read-path/fixtures/${name}`, import.meta.url));
 const grid = loadWaterGrid(at('water-mask/water-mask.png'), at('water-mask/water-mask.json'));
 const [bySea, legOf, tieOf] = [seaDistanceFor(grid), seaLegFor(grid), seaTieFor(grid)];
 const labelled = fs.readdirSync(at('tracks')).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort()
