@@ -377,7 +377,7 @@ import shared from '../test/track-drawing.json' with { type: 'json' };
 
 type SharedReport = {id: string, at: number, until?: number, lon: number, lat: number, area_m?: number, relays?: string, leg?: number[][], tie?: number[][], tie_start?: number[][], gap?: boolean,
   segment?: string, follows?: string, meets?: string, meet_leg?: number[][], own?: boolean};
-type SharedCase = {name: string, track?: string, lines: number[][][], arrows?: number, ties: number[][][], head: string, headAt?: number[], reports: SharedReport[]};
+type SharedCase = {name: string, track?: string, lines: number[][][], arrows?: number, ties: number[][][], head: string, headAt?: number[], ring?: string, reports: SharedReport[]};
 const cases = shared as unknown as {cases: SharedCase[]};
 
 /** The links the build writes under today's rule: each published report follows the one before it in its segment, oldest first and then by id. */
@@ -422,9 +422,21 @@ describe('the shared drawing cases (test/track-drawing.json)', () => {
         expect(placed.headAt).toEqual('headAt' in c ? c.headAt : undefined);
         // A card that focuses the head finds the one the map labels.
         expect(headOf(segment.occurrences, segment.links)!.id).toBe(c.head);
+        if (c.ring !== undefined) {
+          // Ten minutes after the last report ends, the ring is round the head's chain's end: its northernmost point is due north of the centre.
+          const rings = imputedPositions(segment, T0 + (Math.max(...given.map(r => r.until ?? r.at)) + 10) * 60_000);
+          expect(rings).not.toHaveLength(0);
+          expect((rings[0]!.geometry.coordinates as [number, number][])[0]![0]).toBeCloseTo(given.find(r => r.id === c.ring)!.lon, 6);
+        }
       });
     }
   }
+});
+
+test("a day no report of which has a segment (a tab's own sightings, before the day's first build) is joined and drawn in time order", () => {
+  const [segment, ...rest] = daySegments([report('c', 20, -123.2, 48.5), report('a', 0, -123.3, 48.5), report('b', 10, -123.25, 48.5)]);
+  expect(rest).toEqual([]);
+  expect(segment2travelLine(segment!)!.geometry.coordinates).toEqual([[-123.3, 48.5], [-123.25, 48.5], [-123.2, 48.5]]);
 });
 
 describe('a report that only relays a hydrophone (decision 128)', () => {

@@ -1,5 +1,5 @@
 {
- "about": "How a track is drawn from a day's reports, shared by src/areas.test.ts (the map, src/segments.ts) and infra/lib/card-renderer/caption.test.ts (the preview card, caption.ts), which cannot import the map's code, so that the two stay in step (decision 126). Reports are oldest first; `at` and `until` are minutes after 18:00 UTC; a report with `area_m` is a bout, and one with `relays` only relays what a hydrophone heard (decision 128): it stays in the track and is neither a vertex of the line nor an area. `lines` is the line through the sightings, in pieces where a gap cuts it (a piece of one point is not a line) (none with fewer than two sightings), and `gap: true` on a sighting means no line from the one before (decision 126); `ties` the dotted ties (start first), `head` the report the label is on and `headAt` where its mark is drawn when that is not its own point. `arrows` is how many arrows the track draws: one for each hop that has a line. A report may also carry `segment` (`s` when absent), `follows`, `meets` and `meet_leg`, as the build writes them (decision 134): the track is drawn along those links, from each sighting to the nearest sighting back along each, and `track` names the segment whose drawing a case gives (`s` when absent). A report with `own: true` is a tab's own unpublished sighting, which has no `segment`; those cases run on the map only, since the card skips such reports. Each case with no links also runs with the links the build writes under today's rule (each published report follows the one before it in its segment), and draws the same.",
+ "about": "How a track is drawn from a day's reports, shared by src/areas.test.ts (the map, src/segments.ts) and infra/lib/card-renderer/caption.test.ts (the preview card, caption.ts), which cannot import the map's code, so that the two stay in step (decision 126). Reports are oldest first; `at` and `until` are minutes after 18:00 UTC; a report with `area_m` is a bout, and one with `relays` only relays what a hydrophone heard (decision 128): it stays in the track and is neither a vertex of the line nor an area. `lines` is the line through the sightings, in pieces where a gap cuts it (a piece of one point is not a line) (none with fewer than two sightings), and `gap: true` on a sighting means no line from the one before (decision 126); `ties` the dotted ties (start first), `head` the report the label is on and `headAt` where its mark is drawn when that is not its own point. `arrows` is how many arrows the track draws: one for each hop that has a line. A report may also carry `segment` (`s` when absent), `follows`, `meets` and `meet_leg`, as the build writes them (decision 134): the track is drawn along those links, from each sighting to the nearest sighting back along each, and `track` names the segment whose drawing a case gives (`s` when absent). A report with `own: true` is a tab's own unpublished sighting, which has no `segment`; those cases run on the map only, since the card skips such reports. Each case with no links also runs with the links the build writes under today's rule (each published report follows the one before it in its segment), and draws the same. `ring` names the report the half-hour ring is centred on, ten minutes after the case's last report ends; the map alone draws rings.",
  "cases": [
   {
    "name": "a bout in the middle is not a vertex; a leg from the sighting before it is used",
@@ -1622,19 +1622,39 @@
    "head": "f"
   },
   {
-   "name": "a report that follows one in another segment: its segment's line starts there",
+   "name": "a report that follows one in another segment: its segment's line starts there, and its chains stop at its edge, so the other segment's start tie is not its own",
    "track": "q",
    "reports": [
     {
-     "id": "p1",
+     "id": "p0",
      "at": 0,
+     "lon": -123.36,
+     "lat": 48.6,
+     "until": 4,
+     "area_m": 1500,
+     "segment": "p",
+     "tie_start": [
+      [
+       -123.34,
+       48.6
+      ],
+      [
+       -123.3,
+       48.6
+      ]
+     ]
+    },
+    {
+     "id": "p1",
+     "at": 10,
      "lon": -123.3,
      "lat": 48.6,
-     "segment": "p"
+     "segment": "p",
+     "follows": "p0"
     },
     {
      "id": "p2",
-     "at": 10,
+     "at": 20,
      "lon": -123.25,
      "lat": 48.6,
      "segment": "p",
@@ -1642,7 +1662,7 @@
     },
     {
      "id": "q1",
-     "at": 20,
+     "at": 30,
      "lon": -123.2,
      "lat": 48.62,
      "segment": "q",
@@ -1650,7 +1670,7 @@
     },
     {
      "id": "q2",
-     "at": 30,
+     "at": 40,
      "lon": -123.15,
      "lat": 48.62,
      "segment": "q",
@@ -1766,7 +1786,8 @@
      ]
     ]
    ],
-   "head": "e"
+   "head": "e",
+   "ring": "e"
   },
   {
    "name": "a bout that spans a fork ends neither branch: it was heard while they were one, so neither draws its tie",
@@ -1857,7 +1878,8 @@
    ],
    "arrows": 4,
    "ties": [],
-   "head": "e"
+   "head": "e",
+   "ring": "e"
   },
   {
    "name": "a bout before the first sighting has its start tie once, though both branches begin with it",
@@ -2072,7 +2094,7 @@
    "head": "b"
   },
   {
-   "name": "a tab's own sighting in a branched track: the track is drawn in time order until the build publishes it",
+   "name": "a tab's own sighting in a branched track: it follows the report before it in time, and the report that followed that one follows it instead, until the build publishes it",
    "reports": [
     {
      "id": "a",
@@ -2096,10 +2118,24 @@
     },
     {
      "id": "own",
-     "at": 50,
+     "at": 25,
      "lon": -123.22,
-     "lat": 48.49,
+     "lat": 48.47,
      "own": true
+    },
+    {
+     "id": "d",
+     "at": 30,
+     "lon": -123.2,
+     "lat": 48.52,
+     "follows": "b"
+    },
+    {
+     "id": "e",
+     "at": 40,
+     "lon": -123.2,
+     "lat": 48.48,
+     "follows": "c"
     }
    ],
    "lines": [
@@ -2113,18 +2149,578 @@
       48.52
      ],
      [
+      -123.2,
+      48.52
+     ]
+    ],
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
       -123.25,
       48.48
      ],
      [
       -123.22,
-      48.49
+      48.47
+     ],
+     [
+      -123.2,
+      48.48
+     ]
+    ]
+   ],
+   "arrows": 5,
+   "ties": [],
+   "head": "e"
+  },
+  {
+   "name": "a meet at a sighting with a gap: the hop along follows is left out, the meet's is drawn, and the next hop starts a piece",
+   "reports": [
+    {
+     "id": "a",
+     "at": 0,
+     "lon": -123.3,
+     "lat": 48.5
+    },
+    {
+     "id": "b",
+     "at": 10,
+     "lon": -123.25,
+     "lat": 48.52,
+     "follows": "a"
+    },
+    {
+     "id": "c",
+     "at": 20,
+     "lon": -123.25,
+     "lat": 48.48,
+     "follows": "a"
+    },
+    {
+     "id": "d",
+     "at": 30,
+     "lon": -123.2,
+     "lat": 48.5,
+     "follows": "b",
+     "meets": "c",
+     "meet_leg": [
+      [
+       -123.25,
+       48.48
+      ],
+      [
+       -123.22,
+       48.47
+      ],
+      [
+       -123.2,
+       48.5
+      ]
+     ],
+     "gap": true
+    },
+    {
+     "id": "f",
+     "at": 40,
+     "lon": -123.15,
+     "lat": 48.5,
+     "follows": "d"
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.25,
+      48.52
+     ]
+    ],
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.25,
+      48.48
+     ],
+     [
+      -123.22,
+      48.47
+     ],
+     [
+      -123.2,
+      48.5
+     ]
+    ],
+    [
+     [
+      -123.2,
+      48.5
+     ],
+     [
+      -123.15,
+      48.5
+     ]
+    ]
+   ],
+   "arrows": 4,
+   "ties": [],
+   "head": "f"
+  },
+  {
+   "name": "a branch that another meets and nothing follows still ends a chain: the bout after its last fork ties to it",
+   "reports": [
+    {
+     "id": "a",
+     "at": 0,
+     "lon": -123.3,
+     "lat": 48.5
+    },
+    {
+     "id": "b",
+     "at": 10,
+     "lon": -123.25,
+     "lat": 48.52,
+     "follows": "a"
+    },
+    {
+     "id": "c1",
+     "at": 15,
+     "lon": -123.27,
+     "lat": 48.48,
+     "follows": "a"
+    },
+    {
+     "id": "x",
+     "at": 18,
+     "lon": -123.22,
+     "lat": 48.46,
+     "until": 60,
+     "area_m": 3000,
+     "follows": "c1",
+     "tie": [
+      [
+       -123.24,
+       48.47
+      ],
+      [
+       -123.235,
+       48.468
+      ]
+     ]
+    },
+    {
+     "id": "c2",
+     "at": 25,
+     "lon": -123.24,
+     "lat": 48.47,
+     "follows": "x"
+    },
+    {
+     "id": "d",
+     "at": 40,
+     "lon": -123.2,
+     "lat": 48.5,
+     "follows": "b",
+     "meets": "c2"
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.25,
+      48.52
+     ],
+     [
+      -123.2,
+      48.5
+     ]
+    ],
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.27,
+      48.48
+     ],
+     [
+      -123.24,
+      48.47
+     ],
+     [
+      -123.2,
+      48.5
+     ]
+    ]
+   ],
+   "arrows": 5,
+   "ties": [
+    [
+     [
+      -123.24,
+      48.47
+     ],
+     [
+      -123.235,
+      48.468
+     ]
+    ]
+   ],
+   "head": "d"
+  },
+  {
+   "name": "two tracks that each begin at a bout and join through a meet: only the first track's start tie is the joined track's",
+   "reports": [
+    {
+     "id": "x1",
+     "at": 0,
+     "lon": -123.36,
+     "lat": 48.5,
+     "until": 4,
+     "area_m": 1500,
+     "tie_start": [
+      [
+       -123.34,
+       48.5
+      ],
+      [
+       -123.3,
+       48.5
+      ]
+     ]
+    },
+    {
+     "id": "x2",
+     "at": 5,
+     "lon": -123.36,
+     "lat": 48.56,
+     "until": 8,
+     "area_m": 1500,
+     "tie_start": [
+      [
+       -123.34,
+       48.56
+      ],
+      [
+       -123.3,
+       48.56
+      ]
+     ]
+    },
+    {
+     "id": "a",
+     "at": 10,
+     "lon": -123.3,
+     "lat": 48.5,
+     "follows": "x1"
+    },
+    {
+     "id": "p",
+     "at": 12,
+     "lon": -123.3,
+     "lat": 48.56,
+     "follows": "x2"
+    },
+    {
+     "id": "b",
+     "at": 20,
+     "lon": -123.25,
+     "lat": 48.5,
+     "follows": "a"
+    },
+    {
+     "id": "q",
+     "at": 30,
+     "lon": -123.2,
+     "lat": 48.53,
+     "follows": "p",
+     "meets": "b"
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.25,
+      48.5
+     ],
+     [
+      -123.2,
+      48.53
+     ]
+    ],
+    [
+     [
+      -123.3,
+      48.56
+     ],
+     [
+      -123.2,
+      48.53
      ]
     ]
    ],
    "arrows": 3,
-   "ties": [],
-   "head": "own"
+   "ties": [
+    [
+     [
+      -123.34,
+      48.5
+     ],
+     [
+      -123.3,
+      48.5
+     ]
+    ]
+   ],
+   "head": "q"
+  },
+  {
+   "name": "a meet is not a fork, where the sighting had nothing else to follow: the bout before the met report still ends the branch that goes on",
+   "reports": [
+    {
+     "id": "a",
+     "at": 0,
+     "lon": -123.3,
+     "lat": 48.5
+    },
+    {
+     "id": "bout",
+     "at": 5,
+     "lon": -123.27,
+     "lat": 48.5,
+     "until": 100,
+     "area_m": 3000,
+     "follows": "a",
+     "tie": [
+      [
+       -123.2,
+       48.5
+      ],
+      [
+       -123.23,
+       48.5
+      ]
+     ]
+    },
+    {
+     "id": "x",
+     "at": 10,
+     "lon": -123.25,
+     "lat": 48.5,
+     "follows": "bout"
+    },
+    {
+     "id": "m",
+     "at": 30,
+     "lon": -123.25,
+     "lat": 48.53,
+     "follows": "x"
+    },
+    {
+     "id": "m2",
+     "at": 50,
+     "lon": -123.2,
+     "lat": 48.53,
+     "follows": "m"
+    },
+    {
+     "id": "z",
+     "at": 80,
+     "lon": -123.2,
+     "lat": 48.5,
+     "follows": "x"
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.25,
+      48.5
+     ],
+     [
+      -123.25,
+      48.53
+     ],
+     [
+      -123.2,
+      48.53
+     ]
+    ],
+    [
+     [
+      -123.25,
+      48.5
+     ],
+     [
+      -123.2,
+      48.5
+     ]
+    ]
+   ],
+   "arrows": 4,
+   "ties": [
+    [
+     [
+      -123.2,
+      48.5
+     ],
+     [
+      -123.23,
+      48.5
+     ]
+    ]
+   ],
+   "head": "bout",
+   "headAt": [
+    -123.23,
+    48.5
+   ],
+   "ring": "bout"
+  },
+  {
+   "name": "a meet is not a fork: the bout before the met report still ends the branch that goes on",
+   "reports": [
+    {
+     "id": "a",
+     "at": 0,
+     "lon": -123.3,
+     "lat": 48.5
+    },
+    {
+     "id": "bout",
+     "at": 5,
+     "lon": -123.27,
+     "lat": 48.5,
+     "until": 100,
+     "area_m": 3000,
+     "follows": "a",
+     "tie": [
+      [
+       -123.2,
+       48.5
+      ],
+      [
+       -123.23,
+       48.5
+      ]
+     ]
+    },
+    {
+     "id": "x",
+     "at": 10,
+     "lon": -123.25,
+     "lat": 48.5,
+     "follows": "bout"
+    },
+    {
+     "id": "m0",
+     "at": 25,
+     "lon": -123.25,
+     "lat": 48.56
+    },
+    {
+     "id": "m",
+     "at": 30,
+     "lon": -123.25,
+     "lat": 48.53,
+     "follows": "m0",
+     "meets": "x"
+    },
+    {
+     "id": "m2",
+     "at": 50,
+     "lon": -123.2,
+     "lat": 48.53,
+     "follows": "m"
+    },
+    {
+     "id": "z",
+     "at": 80,
+     "lon": -123.2,
+     "lat": 48.5,
+     "follows": "x"
+    }
+   ],
+   "lines": [
+    [
+     [
+      -123.3,
+      48.5
+     ],
+     [
+      -123.25,
+      48.5
+     ],
+     [
+      -123.25,
+      48.53
+     ]
+    ],
+    [
+     [
+      -123.25,
+      48.56
+     ],
+     [
+      -123.25,
+      48.53
+     ],
+     [
+      -123.2,
+      48.53
+     ]
+    ],
+    [
+     [
+      -123.25,
+      48.5
+     ],
+     [
+      -123.2,
+      48.5
+     ]
+    ]
+   ],
+   "arrows": 5,
+   "ties": [
+    [
+     [
+      -123.2,
+      48.5
+     ],
+     [
+      -123.23,
+      48.5
+     ]
+    ]
+   ],
+   "head": "bout",
+   "headAt": [
+    -123.23,
+    48.5
+   ],
+   "ring": "bout"
   }
  ]
 }

@@ -146,12 +146,23 @@ const isSighting = (o: Occurrence) => !isArea(o) && !isRelayed(o);
 const at = (p: [number, number]): LonLat => ({ lon: p[0], lat: p[1] });
 
 type Link = { follows?: Occurrence; meets?: Occurrence };
-/** A day's links by report id, and how many reports follow or meet each one (more than one: a fork). */
-interface Links { of: Map<string, Link>; followers: Map<string, number> }
+/** A day's links by report id, and the reports at which a track forks. */
+interface Links { of: Map<string, Link>; forks: Set<string> }
 
-function timeOrder(reports: readonly Occurrence[]): [string, Link][] {
+function timeOrder(reports: readonly Occurrence[]): [Occurrence, Link][] {
   const sorted = [...reports].sort(oldestFirst);
-  return sorted.map((r, i) => [r.id, i > 0 ? { follows: sorted[i - 1]! } : {}]);
+  return sorted.map((r, i) => [r, i > 0 ? { follows: sorted[i - 1]! } : {}]);
+}
+
+/** As src/segments.ts's makeLinks: a fork is a report two reports `follow` within an hour of it; a meet is none. */
+function makeLinks(entries: Iterable<[Occurrence, Link]>): Links {
+  const of = new Map<string, Link>();
+  const soon = new Map<string, number>();
+  for (const [report, link] of entries) {
+    of.set(report.id, link);
+    if (link.follows && ms(report) - ms(link.follows) <= 60 * 60 * 1000) soon.set(link.follows.id, (soon.get(link.follows.id) ?? 0) + 1);
+  }
+  return { of, forks: new Set([...soon].filter(([, n]) => n > 1).map(([id]) => id)) };
 }
 
 /**
@@ -166,21 +177,18 @@ function dayLinks(tracks: readonly (readonly Occurrence[])[]): Links {
     const target = byId.get(id);
     return target !== undefined && oldestFirst(target, o) < 0;
   };
-  const of = new Map<string, Link>();
+  const entries: [Occurrence, Link][] = [];
   for (const reports of tracks) {
     if (!reports.some(o => o.follows !== undefined) || !reports.every(o => older(o, o.follows) && older(o, o.meets))) {
-      for (const [id, link] of timeOrder(reports)) of.set(id, link);
+      entries.push(...timeOrder(reports));
       continue;
     }
-    for (const o of reports) of.set(o.id, {
+    for (const o of reports) entries.push([o, {
       ...(o.follows !== undefined && { follows: byId.get(o.follows)! }),
       ...(o.meets !== undefined && { meets: byId.get(o.meets)! }),
-    });
+    }]);
   }
-  const followers = new Map<string, number>();
-  for (const { follows, meets } of of.values())
-    for (const t of [follows, meets]) if (t) followers.set(t.id, (followers.get(t.id) ?? 0) + 1);
-  return { of, followers };
+  return makeLinks(entries);
 }
 
 /** The nearest sighting back along a report's `follows` (or `meets`), past areas and relayed reports. */
@@ -190,32 +198,38 @@ function sightingBefore(report: Occurrence, links: Links, via: 'follows' | 'meet
   return cur;
 }
 
-/** A track's chains, oldest first within each, cut at the track's edge, with the areas at or before the chain's last fork, which end neither branch. */
-function chainsOf(reports: readonly Occurrence[], links: Links): { reports: Occurrence[]; notEnd: Set<string> }[] {
+type Chain = { reports: Occurrence[]; notEnd: Set<string>; first: boolean };
+
+/**
+ * A track's chains, oldest first within each, cut at the track's edge, with the areas at or before the chain's
+ * last fork, which end neither branch, and whether it holds the track's oldest report (only that branch has the start tie).
+ */
+function chainsOf(reports: readonly Occurrence[], links: Links): Chain[] {
   const members = new Set(reports.map(o => o.id));
   const followed = new Set<string>();
   for (const o of reports) {
     const before = links.of.get(o.id)?.follows;
     if (before && members.has(before.id)) followed.add(before.id);
   }
+  const oldest = reports.reduce((a, b) => oldestFirst(a, b) <= 0 ? a : b);
   return reports.filter(o => !followed.has(o.id)).map(tip => {
     const chain: Occurrence[] = [];
     for (let cur: Occurrence | undefined = tip; cur && members.has(cur.id); cur = links.of.get(cur.id)?.follows) chain.unshift(cur);
     let lastFork = -1;
-    chain.forEach((r, i) => { if ((links.followers.get(r.id) ?? 0) > 1) lastFork = i; });
-    return { reports: chain, notEnd: new Set(chain.slice(0, lastFork + 1).filter(isArea).map(r => r.id)) };
+    chain.forEach((r, i) => { if (links.forks.has(r.id)) lastFork = i; });
+    return { reports: chain, notEnd: new Set(chain.slice(0, lastFork + 1).filter(isArea).map(r => r.id)), first: chain.includes(oldest) };
   });
 }
 
 /** One chain's ties, as the map keeps them, and its end area when that has a tie. */
-function chainTies({ reports: chain, notEnd }: { reports: Occurrence[]; notEnd: Set<string> }) {
+function chainTies({ reports: chain, notEnd, first: firstBranch }: Chain) {
   const sightings = chain.filter(isSighting);
   if (sightings.length < 2) return {};
   const first = sightings[0]!, last = sightings[sightings.length - 1]!;
   const areas = chain.filter(isArea);
   const endArea = areas.filter(o => endsAt(o) > ms(last) && !notEnd.has(o.id))
     .reduce<Occurrence | undefined>((best, o) => !best || endsAt(o) > endsAt(best) || (endsAt(o) === endsAt(best) && o.id > best.id) ? o : best, undefined);
-  const startArea = areas.filter(o => ms(o) < ms(first))
+  const startArea = !firstBranch ? undefined : areas.filter(o => ms(o) < ms(first))
     .reduce<Occurrence | undefined>((best, o) => !best || ms(o) < ms(best) || (ms(o) === ms(best) && o.id < best.id) ? o : best, undefined);
   return {
     ...(startArea?.tieStart && startArea.tieStart.length >= 2 && near(startArea.tieStart.at(-1)!, first.location!) && { start: { area: startArea, tie: startArea.tieStart } }),

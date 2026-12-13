@@ -268,8 +268,10 @@ export function withTracks(list: Record<string, unknown>[], segments: readonly S
                 else if (leg) (via === 'follows' ? legs : meetLegs).set(report.id, leg);
             }
         }
-        for (const {reports: chain, notEnd} of chainsOf(segment)) {
-            const {first, last, end, start} = tieAreas(chain, notEnd);
+        // Each chain's end tie, and the start tie of the track's first branch only (decision 134).
+        for (const {reports: chain, notEnd, first: firstBranch} of chainsOf(segment)) {
+            const {first, last, end, start: area} = tieAreas(chain, notEnd);
+            const start = firstBranch ? area : undefined;
             if (end && !ties.has(end.id)) {
                 const tie = tieFor(coord(last!), coord(end), end.area_m!, tieOf);
                 if (tie) ties.set(end.id, tie);
