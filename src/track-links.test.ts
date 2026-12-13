@@ -8,13 +8,14 @@ import { describe, expect, it } from 'vitest';
 // comparison can't, since the module imports nothing whose behaviour could differ between the two.
 describe("the card renderer's copy of src/track-links.ts", () => {
   it('is the same file, byte for byte', () => {
-    const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)), 'utf8');
-    expect(read('../infra/lib/card-renderer/track-links.ts'),
-      'infra/lib/card-renderer/track-links.ts differs from src/track-links.ts: edit src/track-links.ts and copy it over the other').toBe(read('./track-links.ts'));
+    const read = (path: string) => readFileSync(fileURLToPath(new URL(path, import.meta.url)));
+    expect(read('../infra/lib/card-renderer/track-links.ts').equals(read('./track-links.ts')),
+      'infra/lib/card-renderer/track-links.ts differs from src/track-links.ts: edit src/track-links.ts and copy it over the other').toBe(true);
   });
 
   it('imports nothing, so the copy behaves as the original does', () => {
     const source = readFileSync(fileURLToPath(new URL('./track-links.ts', import.meta.url)), 'utf8');
-    expect(source).not.toMatch(/^\s*(import|export\s+\*\s+from|export\s+\{[^}]*\}\s+from)\b/m);
+    // Any import or re-export, including `export * as name from` and a dynamic `import(...)`.
+    expect(source).not.toMatch(/^\s*import\b|\bimport\s*\(|^\s*export\b[^;]*\bfrom\s*['"]/m);
   });
 });
