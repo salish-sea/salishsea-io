@@ -40,6 +40,12 @@ describe("a published sighting of the contributor's, overlaid live", () => {
     const own = [row('published', '2026-10-05T18:00:00Z'), row('new', '2026-10-05T19:00:00Z')];
     expect(overlayOwn(file, own, 7)).toEqual([row('new', '2026-10-05T19:00:00Z'), row('published', '2026-10-05T18:00:00Z', 'oldest')]);
   });
+
+  test('and the links the file gave it (decision 134), so its track still draws to it', () => {
+    const filed = {id: 'published', contributor_id: 7, observed_at: '2026-10-05T18:00:00Z', segment: 'oldest', follows: 'oldest', meets: 'other'};
+    const live = {id: 'published', contributor_id: 7, observed_at: '2026-10-05T18:00:00Z'};
+    expect(overlayOwn([filed], [live], 7)).toEqual([filed]);
+  });
 });
 
 describe('a save, as the API is sent it', () => {

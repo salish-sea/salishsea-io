@@ -123,13 +123,17 @@ export async function fetchPublicSighting(id: string): Promise<Occurrence | null
  * that is theirs goes (a sighting since deleted or changed must not linger), and their
  * sightings as saved come in, newest first as the files are.
  */
-export function overlayOwn<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string}>(
+export function overlayOwn<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string, follows?: string, meets?: string}>(
   file: T[], own: T[], contributorId: number): T[] {
   // A sighting the build has already published keeps its segment on the live copy
-  // (decision 111), so it stays with the others of its track; a new one has none and
-  // joins them when the day is grouped (daySegments).
-  const published = new Map(file.flatMap(o => o.segment === undefined ? [] : [[o.id, o.segment] as const]));
-  const live = own.map(o => published.has(o.id) ? {...o, segment: published.get(o.id)!} : o);
+  // (decision 111), so it stays with the others of its track, and its links (decision
+  // 134), so the line still runs to it; a new one has none and joins them when the day
+  // is grouped (daySegments).
+  const published = new Map(file.flatMap(o => o.segment === undefined ? [] : [[o.id, o] as const]));
+  const live = own.map(o => {
+    const filed = published.get(o.id);
+    return filed ? {...o, segment: filed.segment!, ...(filed.follows !== undefined && {follows: filed.follows}), ...(filed.meets !== undefined && {meets: filed.meets})} : o;
+  });
   return [...file.filter(o => o.contributor_id !== contributorId), ...live]
     .sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at));
 }

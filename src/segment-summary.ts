@@ -6,7 +6,7 @@ import { linkStyles } from './icons.ts';
 import { catalogCodes, catalogLookups, loadCatalogCodes, pooledAnimals, populationCodes, populationPage } from './individual-links.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { channelOf } from './encounter.ts';
-import { headOf, segmentMovement, type SegmentMovement } from './segments.ts';
+import { headOf, segmentMovement, type Links, type SegmentMovement } from './segments.ts';
 import { displayNameFor, GROUPS, taxonGroup } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 import { sightingText } from './obs-summary.ts';
@@ -224,6 +224,8 @@ export class SegmentSummary extends LitElement {
 
   /** The segment's reports, oldest first, as src/segments.ts joins them. */
   @property({attribute: false}) sightings: Occurrence[] = [];
+  /** The day's links (decision 134), so the card focuses the head the map draws; absent, the reports in time order. */
+  @property({attribute: false}) links: Links | undefined = undefined;
 
   /** The sighting focused on the map, if any: one of these opens the card at it. */
   @property({attribute: false}) focusedId: string | null = null;
@@ -308,7 +310,7 @@ export class SegmentSummary extends LitElement {
   private focusHead = (event: Event) => {
     event.preventDefault();
     // The head as the map draws it: where a bout follows the last sighting, that is not always the last report.
-    const head = headOf(this.sightings) ?? this.sightings[this.sightings.length - 1];
+    const head = headOf(this.sightings, this.links) ?? this.sightings[this.sightings.length - 1];
     this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: head && {...head, mark: 'head'}}));
   };
 }

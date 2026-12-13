@@ -86,13 +86,27 @@ export type Occurrence = {
    */
   segment?: string;
   /**
-   * How the animals got here from the previous report of the same segment, when the
-   * straight line between the two crosses land (decision 113): the route by sea,
-   * `[lon, lat]` from the previous report to this one, both ends included. The build
-   * writes it only for such a leg; absent for a straight leg, for a segment's first
-   * report, and from a sighting the build hasn't seen yet.
+   * The id of the report this one follows on its track (decisions 111 and 134): the track's
+   * line is drawn along these links. Under today's join rule it is the report before this one
+   * in its segment, oldest first and then by id; under the branching rule it may be an
+   * earlier report of another branch, or of another group. Bouts and relayed reports carry
+   * it too. Absent on a track's first report, from a sighting the build hasn't seen yet, and
+   * from a day file written before this, which is drawn in time order.
+   */
+  follows?: string;
+  /** Where two branches meet at this sighting (decision 134): the id of the second report it follows. Written by the branching rule only. */
+  meets?: string;
+  /**
+   * How the animals got here from the sighting before this one, when the straight line
+   * between the two crosses land (decision 113): the route by sea, `[lon, lat]` from that
+   * sighting to this one, both ends included. That sighting is the nearest one back along
+   * `follows`, past any bout or relayed report (decision 134). The build writes it only for
+   * such a leg; absent for a straight leg, for a segment's first report, and from a sighting
+   * the build hasn't seen yet.
    */
   leg?: [number, number][];
+  /** The same from the nearest sighting back along `meets` (decision 134). */
+  meet_leg?: [number, number][];
   /**
    * There is no line from the sighting before this one (decision 126): a bout between the two
    * says the animals were in its range, and the route by sea, or the straight line, does not

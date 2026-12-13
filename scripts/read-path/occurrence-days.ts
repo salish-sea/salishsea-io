@@ -24,8 +24,9 @@
  * (pacific-day.ts's dayOf), and the build checks the directory's files against its keys.
  *
  * Each occurrence carries `segment`, the travel segment the build put it in (decision
- * 111): the id of the segment's oldest occurrence, from the day's rows as the file lists
- * them (src/segments.ts's segmentIds), measuring distance by sea on the basemap's water
+ * 111): the id of the segment's oldest occurrence, and `follows`, the report it follows on
+ * its track (decision 134), from the day's rows as the file lists them (`dayTracks` in
+ * src/day-tracks.ts), measuring distance by sea on the basemap's water
  * mask when told where it is (salish-20u7.3; the build always does, and encounters.ts is
  * given the same mask so the two join a day alike). The browser groups by it rather than joining the
  * day again. Editing this script or what it imports (the join rule included) changes the
@@ -42,8 +43,8 @@ import * as path from 'node:path';
 import { access, readdir, rename, rm, writeFile } from 'node:fs/promises';
 
 import type { Occurrence } from '../../src/types.ts';
-import { relaysHydrophone } from '../../src/relayed.ts';
-import { areaRadiusM, occurrences2segments, tieAreas, type DistanceM } from '../../src/segments.ts';
+import { dayTracks } from '../../src/day-tracks.ts';
+import { chainsOf, isArea, isRelayed, linksOf, sightingBefore, tieAreas, type DistanceM, type Segment } from '../../src/segments.ts';
 import { nearestEdgePoint, reachesRange, type LegOf, type TieOf } from '../../src/sea-distance.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { dayOf } from './pacific-day.ts';
@@ -204,89 +205,97 @@ export async function* dayFiles(
 }
 
 /**
- * A day's documents, in the order the file lists them, each with its `segment` last, and
- * after it the fields the map draws a track from (decisions 113 and 126):
+ * A day's documents, in the order the file lists them, each with its `segment`, and after it the
+ * fields the map draws a track from (decisions 113, 126, 128 and 134). The day is joined into
+ * tracks by `dayTracks` (src/day-tracks.ts), which the encounter timelines call too, and the
+ * map draws each track along its links:
  *
+ *  - `follows`, the report it follows on its track: under today's rule the one before it in its
+ *    segment, oldest first and then by id, bouts and relayed reports included; absent on a
+ *    track's first report. `meets`, where two branches meet, comes from the branching rule only;
  *  - `area_m` on a report that is an area, not a point (`areaRadiusM`, src/segments.ts), the
  *    radius of where the animals may have been;
  *  - `relays` on a report that only relays what one of Orcasound's hydrophones heard (`relaysHydrophone`,
  *    src/relayed.ts, decision 128): the hydrophone's slug. It stays in its segment, which joins and counts
  *    it, but is skipped as a bout is, and is not an area: no tie, no gap, no range of its own;
- *  - `leg` on a sighting that the straight line from the segment's previous *sighting* does
- *    not reach across water, the route by sea between the two (`legOf`, given only when the
- *    build has the water mask). A bout between two sightings is skipped: the line runs
- *    through sightings only;
+ *  - `leg` on a sighting that the straight line from the sighting it follows does not reach across
+ *    water: the route by sea between the two (`legOf`, given only when the build has the water
+ *    mask). That sighting is the nearest one back along `follows` (`sightingBefore`), past any
+ *    bout or relayed report: the line runs through sightings only. `meet_leg` is the same along `meets`;
  *  - `gap: true` on a sighting whose line from the sighting before skips an area and does not pass
  *    through that area's range (each, if it skips several): the animals were in the range, so there
  *    is no line there (decision 126). It is written in place of a `leg`, and an absent `leg` is a
  *    straight hop, so the gap needs a mark of its own;
- *  - `tie` on the area that ends a segment (`tieAreas`, src/segments.ts), when the segment's last
- *    sighting is outside its range: the route by sea from that sighting to the nearest point of
- *    the range's edge; `tie_start` on the area that begins it, from the edge to the first sighting. `tieOf` routes it with the mask; without
- *    one it is the straight line, which a hand run or a test may draw across land.
+ *  - `tie` on the area that ends a chain of a track (`chainsOf` and `tieAreas`, src/segments.ts),
+ *    when the chain's last sighting is outside its range: the route by sea from that sighting to the
+ *    nearest point of the range's edge; `tie_start` on the area that begins it, from the edge to the
+ *    first sighting. `tieOf` routes it with the mask; without one it is the straight line, which a
+ *    hand run or a test may draw across land. On a track that does not fork there is one chain.
  *
- * The join reads `observed_at_ms`, which the browser adds on reading a file; it is added
- * here for the join only and not written. Which reports join is the join's alone: none of
- * this changes a segment.
+ * The rules read `observed_at_ms`, which the browser adds on reading a file; it is added here for
+ * them only and not written. Which reports join is the join's alone: none of this changes a segment.
  */
 export function withSegments(list: Record<string, unknown>[], distanceM?: DistanceM, legOf?: LegOf, tieOf?: TieOf): Record<string, unknown>[] {
-    const segments = occurrences2segments(list.map(doc => ({...doc, observed_at_ms: Date.parse(doc['observed_at'] as string)}) as unknown as Occurrence), distanceM);
-    const ids = new Map<string, string>();
-    const areas = new Map<string, number>();
-    const relayed = new Map<string, string>();
+    return withTracks(list, dayTracks(list, distanceM), legOf, tieOf);
+}
+
+/**
+ * The day's documents with the fields of `withSegments`, from tracks already decided: `segments`
+ * as `tracksFrom` (src/segments.ts) gives them, from any rule's places, so that a test can hand it
+ * the branching rule's (decision 134) before the build does.
+ */
+export function withTracks(list: Record<string, unknown>[], segments: readonly Segment[], legOf?: LegOf, tieOf?: TieOf): Record<string, unknown>[] {
+    const reports = new Map(segments.flatMap(s => s.occurrences.map(o => [o.id, o] as const)));
     const legs = new Map<string, [number, number][]>();
+    const meetLegs = new Map<string, [number, number][]>();
     const ties = new Map<string, [number, number][]>();
     const startTies = new Map<string, [number, number][]>();
     const gaps = new Set<string>();
-    for (const {occurrences} of segments) {
-        for (const report of occurrences) {
-            ids.set(report.id, occurrences[0]!.id);
-            const area = areaRadiusM(report as unknown as Record<string, unknown>);
-            if (area !== null) areas.set(report.id, area);
-            else {
-                const relays = relaysHydrophone(report as unknown as Record<string, unknown>);
-                if (relays !== null) relayed.set(report.id, relays);
-            }
-        }
-        // the segment's reports are already in time order, the order the join took them
-        let before: Occurrence | undefined;
-        let skipped: Occurrence[] = [];
-        let skippedRelayed = 0;
-        for (const report of occurrences) {
-            // a relayed report is skipped as if absent: it makes no gap and is no area the line must pass through,
-            // but the join took a hop to it, so a line that skips it is searched out to that hop's limit too
-            if (relayed.has(report.id)) { skippedRelayed++; continue; }
-            if (areas.has(report.id)) { skipped.push(report); continue; }
-            if (before) {
-                // A line that skips areas stands for the hops it replaces: searched out to their limits together.
-                const leg = legOf ? legOf(coord(before), coord(report), skipped.length + skippedRelayed + 1) : null;
+    for (const segment of segments) {
+        const links = linksOf(segment);
+        for (const report of segment.occurrences) {
+            if (isArea(report) || isRelayed(report)) continue;
+            for (const via of ['follows', 'meets'] as const) {
+                const {from, areas, relayed} = sightingBefore(report, links, via);
+                if (!from) continue;
+                // A line that skips areas and relayed reports stands for the hops it replaces: searched out to their limits together.
+                const leg = legOf ? legOf(coord(from), coord(report), areas.length + relayed + 1) : null;
                 // ...and is drawn only where it passes through the range of each area it skips. Otherwise it
-                // contradicts the area (the animals were in its range), and the line has a gap there.
-                const path = leg ?? [coord(before), coord(report)];
-                if (skipped.some(area => !reachesRange(path, coord(area), areas.get(area.id)!))) gaps.add(report.id);
-                else if (leg) legs.set(report.id, leg);
+                // contradicts the area (the animals were in its range), and the line has a gap there. A meet
+                // never starts or ends at an area (decision 134), so it skips none.
+                const path = leg ?? [coord(from), coord(report)];
+                if (areas.some(area => !reachesRange(path, coord(area), area.area_m!))) { if (via === 'follows') gaps.add(report.id); }
+                else if (leg) (via === 'follows' ? legs : meetLegs).set(report.id, leg);
             }
-            before = report;
-            skipped = [];
-            skippedRelayed = 0;
         }
-        const {first, last, end, start} = tieAreas(occurrences.map(report => areas.has(report.id) ? {...report, area_m: areas.get(report.id)} : relayed.has(report.id) ? {...report, relays: relayed.get(report.id)} : report));
-        if (end) {
-            const tie = tieFor(coord(last!), coord(end), areas.get(end.id)!, tieOf);
-            if (tie) ties.set(end.id, tie);
-        }
-        if (start) {
-            const tie = tieFor(coord(first!), coord(start), areas.get(start.id)!, tieOf);
-            if (tie) startTies.set(start.id, tie.reverse());
+        // Each chain's end tie, and the start tie of the track's first branch only (decision 134).
+        for (const {reports: chain, notEnd, first: firstBranch} of chainsOf(segment)) {
+            const {first, last, end, start: area} = tieAreas(chain, notEnd);
+            const start = firstBranch ? area : undefined;
+            if (end && !ties.has(end.id)) {
+                const tie = tieFor(coord(last!), coord(end), end.area_m!, tieOf);
+                if (tie) ties.set(end.id, tie);
+            }
+            if (start && !startTies.has(start.id)) {
+                const tie = tieFor(coord(first!), coord(start), start.area_m!, tieOf);
+                if (tie) startTies.set(start.id, tie.reverse());
+            }
         }
     }
+    // What a document already says of its track (a file read back, a test's rows) gives way to the
+    // tracks supplied: a field they don't give is left out, not kept from before.
+    const STALE = new Set(['follows', 'meets', 'leg', 'meet_leg', 'gap', 'tie', 'tie_start']);
     return list.map(doc => {
         const id = doc['id'] as string;
+        const report = reports.get(id)!;
         return {
-            ...doc, segment: ids.get(id),
-            ...(areas.has(id) && {area_m: areas.get(id)}),
-            ...(relayed.has(id) && {relays: relayed.get(id)}),
+            ...Object.fromEntries(Object.entries(doc).filter(([key]) => !STALE.has(key))), segment: report.segment,
+            ...(report.follows !== undefined && {follows: report.follows}),
+            ...(report.meets !== undefined && {meets: report.meets}),
+            ...(report.area_m !== undefined && {area_m: report.area_m}),
+            ...(report.relays !== undefined && {relays: report.relays}),
             ...(legs.has(id) && {leg: legs.get(id)}),
+            ...(meetLegs.has(id) && {meet_leg: meetLegs.get(id)}),
             ...(gaps.has(id) && {gap: true}),
             ...(ties.has(id) && {tie: ties.get(id)}),
             ...(startTies.has(id) && {tie_start: startTies.get(id)}),
