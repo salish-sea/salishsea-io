@@ -37,10 +37,10 @@ const OCCURRENCES = [
     // The same day, 90 km north in Saratoga Passage: a track of its own, whose report only
     // possibly names T065A5 ("possibly T65A5").
     report('saratoga-1', '2026-10-01T19:00:00+00:00', -122.50, 48.15, {identifiers: ['T65A5?']}),
-    // 20:00 that evening in Haro Strait, naming the calf: already 2 October in UTC, so it is on
-    // 1 October's day file only if the day is the Pacific one.
-    report('haro-evening', '2026-10-02T03:00:00+00:00', -123.20, 48.60, {identifiers: ['T65A6']}),
-    // 2 October: a report of nobody, on a day no subject was reported.
+    // 20:00 on 2 October in Haro Strait, naming the calf: already 3 October in UTC, a day with no
+    // file, so the encounters find it only if they look for it on the Pacific day.
+    report('haro-evening', '2026-10-03T03:00:00+00:00', -123.20, 48.60, {identifiers: ['T65A6']}),
+    // 2 October: a report of nobody, and the evening report below.
     report('quiet-1', '2026-10-02T19:00:00+00:00', -123.0, 48.5),
 ];
 
@@ -198,7 +198,7 @@ describe('calfFirsts', () => {
 describe('writeEncounters, against the day files', () => {
     test("a report made in the evening, Pacific time, is on that day's file and timeline", async () => {
         const [evening] = await encounters('individuals/0010198.json');
-        expect(evening).toMatchObject({day: '2026-10-01', ids: ['haro-evening']});
+        expect(evening).toMatchObject({day: '2026-10-02', ids: ['haro-evening']});
     });
 
     test("a subject's report that no day file holds is refused rather than left off its timeline", async () => {
