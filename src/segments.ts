@@ -912,8 +912,11 @@ export function placeInSegment(segment: Segment): Occurrence[] {
   const chain = headChain(segment);
   const endTie = chainTies(chain).end;
   const endArea = endTie?.area, end = endTie?.tie;
-  // The line starts at the first sighting, not at a bout before it (decision 126).
-  placed[sightingAt.length >= 2 ? sightingAt[0]! : 0]!.isFirst = true;
+  // The line starts at the first sighting, not at a bout before it (decision 126). A track with
+  // one sighting has a line only where that sighting's hop comes from another track's report
+  // (decision 134): the line is drawn to it, so it is the first. Without a line, the first report.
+  const lone = sightingAt.length === 1 && travelParts(segment).reached.has(occurrences[sightingAt[0]!]!.id);
+  placed[sightingAt.length >= 2 || lone ? sightingAt[0]! : 0]!.isFirst = true;
   // The label sits at the end of what is drawn. With a tie, the head is the end area's report,
   // drawn at the tie's end (`headAt`); its own point stays an ordinary dot. Without one it is the
   // last sighting, whatever bout or relayed report follows it; with no sighting, the latest report
@@ -1013,9 +1016,11 @@ export function segment2travelLine(segment: Segment): Feature<LineString | Multi
  * tab's own sighting came between) the hop is straight. A sighting with `gap` has no hop along
  * `follows`: the build says a bout between the two contradicts the route.
  */
-function travelParts(segment: Segment): {hops: [number, number][][], pieces: [number, number][][]} {
+function travelParts(segment: Segment): {hops: [number, number][][], pieces: [number, number][][], reached: Set<string>} {
   const links = linksOf(segment);
   const hops: [number, number][][] = [];
+  // The sightings a hop runs to, by id.
+  const reached = new Set<string>();
   const pieces: [number, number][][] = [];
   // The pieces that end at a report and that no hop has continued yet, by the report's id.
   const open = new Map<string, [number, number][]>();
@@ -1027,13 +1032,14 @@ function travelParts(segment: Segment): {hops: [number, number][][], pieces: [nu
       const route = via === 'follows' ? to.leg : to.meet_leg;
       const hop: [number, number][] = [coord(from), ...route && startsAt(route, coord(from)) ? route.slice(1, -1) : [], coord(to)];
       hops.push(hop);
+      reached.add(to.id);
       let piece = open.get(from.id);
       if (piece) { piece.push(...hop.slice(1)); open.delete(from.id); }
       else { piece = [...hop]; pieces.push(piece); }
       if (via === 'follows') open.set(to.id, piece);
     }
   }
-  return {hops, pieces};
+  return {hops, pieces, reached};
 }
 
 /** When a report ends: a bout's `observed_until`, else the instant it was made. */

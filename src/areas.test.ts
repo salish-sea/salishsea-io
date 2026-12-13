@@ -377,7 +377,7 @@ import shared from '../test/track-drawing.json' with { type: 'json' };
 
 type SharedReport = {id: string, at: number, until?: number, lon: number, lat: number, area_m?: number, relays?: string, leg?: number[][], tie?: number[][], tie_start?: number[][], gap?: boolean,
   segment?: string, follows?: string, meets?: string, meet_leg?: number[][], own?: boolean};
-type SharedCase = {name: string, track?: string, lines: number[][][], arrows?: number, ties: number[][][], head: string, headAt?: number[], ring?: string, reports: SharedReport[]};
+type SharedCase = {name: string, track?: string, lines: number[][][], arrows?: number, ties: number[][][], head: string, headAt?: number[], ring?: string, first?: string, reports: SharedReport[]};
 const cases = shared as unknown as {cases: SharedCase[]};
 
 /** The links the build writes under today's rule: each published report follows the one before it in its segment, oldest first and then by id. */
@@ -420,6 +420,7 @@ describe('the shared drawing cases (test/track-drawing.json)', () => {
         const placed = placeInSegment(segment).find(o => o.isLast)!;
         expect(placed.id).toBe(c.head);
         expect(placed.headAt).toEqual('headAt' in c ? c.headAt : undefined);
+        if (c.first !== undefined) expect(placeInSegment(segment).filter(o => o.isFirst).map(o => o.id)).toEqual([c.first]);
         // A card that focuses the head finds the one the map labels.
         expect(headOf(segment.occurrences, segment.links)!.id).toBe(c.head);
         if (c.ring !== undefined) {
