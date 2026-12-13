@@ -23,13 +23,20 @@
  * as before. The grouping here and the build's key expression are the same by hand
  * (pacific-day.ts's dayOf), and the build checks the directory's files against its keys.
  *
+ * The join is also given what the build knows of each day beyond its reports (`dayContexts`,
+ * decision 134): the registered animals each report names (build.occurrence_animals) and, for
+ * a day that ended less than an hour ago, the build's clock (snapshot.day_clock). The build
+ * observes both by Pacific day too, so a day whose animals or clock moved is named as one
+ * whose reports moved: today's on every build, since its clock does. Today's rule reads
+ * neither; the branching rule will.
+ *
  * Each occurrence carries `segment`, the travel segment the build put it in (decision
  * 111): the id of the segment's oldest occurrence, and `follows`, the report it follows on
  * its track (decision 134), from the day's rows as the file lists them (`dayTracks` in
  * src/day-tracks.ts), measuring distance by sea on the basemap's water
- * mask when told where it is (salish-20u7.3; the build always does, and encounters.ts is
- * given the same mask so the two join a day alike). The browser groups by it rather than joining the
- * day again. Editing this script or what it imports (the join rule included) changes the
+ * mask when told where it is (salish-20u7.3; the build always does). The browser groups by
+ * it rather than joining the day again, and so do the encounter timelines (encounters.ts),
+ * which read these files. Editing this script or what it imports (the join rule included) changes the
  * task's address, so the first build after a change rewrites every file.
  *
  * Deterministic by construction: rows are ordered by observed_at and then id
@@ -43,10 +50,11 @@ import * as path from 'node:path';
 import { access, readdir, rename, rm, writeFile } from 'node:fs/promises';
 
 import type { Occurrence } from '../../src/types.ts';
-import { dayTracks } from '../../src/day-tracks.ts';
-import { chainsOf, isArea, isRelayed, linksOf, sightingBefore, tieAreas, type DistanceM, type Segment } from '../../src/segments.ts';
+import { dayTracks, type DayContext } from '../../src/day-tracks.ts';
+import { chainsOf, headChain, isArea, isRelayed, linksOf, sightingBefore, tieAreas, type DistanceM, type Segment } from '../../src/segments.ts';
 import { nearestEdgePoint, reachesRange, type LegOf, type TieOf } from '../../src/sea-distance.ts';
 import { withSnapshot } from './duckdb-budget.ts';
+import type { DuckDBConnection } from '@duckdb/node-api';
 import { dayOf } from './pacific-day.ts';
 import { recoverDir, replaceDir } from './replace-dir.ts';
 import { waterMaskArgs } from './water-mask.ts';
@@ -111,12 +119,13 @@ export async function writeDays(
         // finished and written before the next day's rows are read. Reading every
         // row at once held the whole table three times over (DuckDB's result,
         // its JS copy, the parsed documents) and took the 1 GB Fly machine down.
+        const contextOf = await dayContexts(conn, null);
         const result = await conn.stream(`
             SELECT ${DAY_EXPR} AS day, doc
             FROM store.build.occurrences
             ORDER BY day, observed_at DESC, id
         `);
-        await replaceDir(outDir, dayFiles(result.yieldRows() as AsyncIterable<[string, string][]>, counts, distanceM, legOf, tieOf));
+        await replaceDir(outDir, dayFiles(result.yieldRows() as AsyncIterable<[string, string][]>, counts, distanceM, legOf, tieOf, contextOf));
     });
     return {...counts, mode: 'all'};
 }
@@ -145,6 +154,7 @@ async function writeSomeDays(
     if (keys.length === 0) return counts;
     try {
         await withSnapshot(snapshot, {memory: '128MB'}, async conn => {
+            const contextOf = await dayContexts(conn, keys);
             const result = await conn.stream(`
                 SELECT ${DAY_EXPR} AS day, doc
                 FROM store.build.occurrences
@@ -152,7 +162,7 @@ async function writeSomeDays(
                 ORDER BY day, observed_at DESC, id
             `);
             const written = new Set<string>();
-            for await (const [name, body] of dayFiles(result.yieldRows() as AsyncIterable<[string, string][]>, counts, distanceM, legOf, tieOf)) {
+            for await (const [name, body] of dayFiles(result.yieldRows() as AsyncIterable<[string, string][]>, counts, distanceM, legOf, tieOf, contextOf)) {
                 const final = path.join(outDir, name);
                 const partial = `${final}.partial`;
                 await writeFile(partial, body);
@@ -180,6 +190,7 @@ export async function* dayFiles(
     distanceM?: DistanceM,
     legOf?: LegOf,
     tieOf?: TieOf,
+    contextOf: (day: string) => DayContext = () => ({}),
 ): AsyncGenerator<[string, string]> {
     let day: string | null = null;
     let list: Record<string, unknown>[] = [];
@@ -189,7 +200,7 @@ export async function* dayFiles(
             if (rowDay !== day) {
                 if (day !== null) {
                     counts.files++;
-                    yield [`${day}.json`, JSON.stringify(withSegments(list, distanceM, legOf, tieOf))];
+                    yield [`${day}.json`, JSON.stringify(withSegments(list, distanceM, legOf, tieOf, contextOf(day)))];
                 }
                 day = rowDay;
                 list = [];
@@ -200,15 +211,16 @@ export async function* dayFiles(
     }
     if (day !== null) {
         counts.files++;
-        yield [`${day}.json`, JSON.stringify(withSegments(list, distanceM, legOf, tieOf))];
+        yield [`${day}.json`, JSON.stringify(withSegments(list, distanceM, legOf, tieOf, contextOf(day)))];
     }
 }
 
 /**
  * A day's documents, in the order the file lists them, each with its `segment`, and after it the
  * fields the map draws a track from (decisions 113, 126, 128 and 134). The day is joined into
- * tracks by `dayTracks` (src/day-tracks.ts), which the encounter timelines call too, and the
- * map draws each track along its links:
+ * tracks by `dayTracks` (src/day-tracks.ts); the encounter timelines group each day by the
+ * `segment` this writes (scripts/read-path/encounters.ts), and the map draws each track along
+ * its links:
  *
  *  - `follows`, the report it follows on its track: under today's rule the one before it in its
  *    segment, oldest first and then by id, bouts and relayed reports included; absent on a
@@ -228,15 +240,38 @@ export async function* dayFiles(
  *    straight hop, so the gap needs a mark of its own;
  *  - `tie` on the area that ends a chain of a track (`chainsOf` and `tieAreas`, src/segments.ts),
  *    when the chain's last sighting is outside its range: the route by sea from that sighting to the
- *    nearest point of the range's edge; `tie_start` on the area that begins it, from the edge to the
+ *    nearest point of the range's edge. Where one area ends two chains, the tie is from the head's
+ *    chain (`headChain`), the one the map labels; `tie_start` on the area that begins it, from the edge to the
  *    first sighting. `tieOf` routes it with the mask; without one it is the straight line, which a
  *    hand run or a test may draw across land. On a track that does not fork there is one chain.
  *
  * The rules read `observed_at_ms`, which the browser adds on reading a file; it is added here for
  * them only and not written. Which reports join is the join's alone: none of this changes a segment.
  */
-export function withSegments(list: Record<string, unknown>[], distanceM?: DistanceM, legOf?: LegOf, tieOf?: TieOf): Record<string, unknown>[] {
-    return withTracks(list, dayTracks(list, distanceM), legOf, tieOf);
+export function withSegments(list: Record<string, unknown>[], distanceM?: DistanceM, legOf?: LegOf, tieOf?: TieOf, context: DayContext = {}): Record<string, unknown>[] {
+    return withTracks(list, dayTracks(list, distanceM, context), legOf, tieOf);
+}
+
+/**
+ * What the build knows of each day beyond its reports (`DayContext`, decision 134), for `days` (all
+ * of them when null): the registered animals each report names, from `build.occurrence_animals`
+ * (derive-occurrence-animals.ts), and the build's clock for a day that ended less than an hour ago,
+ * from `snapshot.day_clock` (snapshot.ts). The build observes both by Pacific day, as it does the
+ * occurrences, so a change to either names the days to rewrite. A few thousand short rows: read
+ * whole, beside the stream of documents rather than joined into it, so the documents' query and the
+ * bytes it writes are as they were.
+ */
+export async function dayContexts(conn: DuckDBConnection, days: readonly string[] | null): Promise<(day: string) => DayContext> {
+    const only = (expr: string) => days === null ? '' : `WHERE ${expr} IN (${days.map(k => `'${k}'`).join(', ')})`;
+    const contexts = new Map<string, {animals: Map<string, readonly string[]>, now?: number}>();
+    const of = (day: string) => contexts.get(day) ?? contexts.set(day, {animals: new Map()}).get(day)!;
+    const animals = await conn.runAndReadAll(`
+        SELECT ${DAY_EXPR} AS day, id, to_json(animals)::VARCHAR FROM store.build.occurrence_animals ${only(DAY_EXPR)}
+    `);
+    for (const [day, id, list] of animals.getRows() as [string, string, string][]) of(day).animals.set(id, JSON.parse(list));
+    const clock = await conn.runAndReadAll(`SELECT day, epoch_ms(now) FROM store.snapshot.day_clock ${only('day')}`);
+    for (const [day, now] of clock.getRows() as [string, bigint][]) of(day).now = Number(now);
+    return day => contexts.get(day) ?? {};
 }
 
 /**
@@ -268,8 +303,12 @@ export function withTracks(list: Record<string, unknown>[], segments: readonly S
                 else if (leg) (via === 'follows' ? legs : meetLegs).set(report.id, leg);
             }
         }
-        // Each chain's end tie, and the start tie of the track's first branch only (decision 134).
-        for (const {reports: chain, notEnd, first: firstBranch} of chainsOf(segment)) {
+        // Each chain's end tie, and the start tie of the track's first branch only (decision 134). The
+        // head's chain first (`headChain`): where one bout ends two chains, its tie runs from the head
+        // chain's last sighting, so the tie the map draws is the one it puts the label at.
+        const chains = chainsOf(segment);
+        const head = headChain(segment, chains);
+        for (const {reports: chain, notEnd, first: firstBranch} of [head, ...chains.filter(c => c !== head)]) {
             const {first, last, end, start: area} = tieAreas(chain, notEnd);
             const start = firstBranch ? area : undefined;
             if (end && !ties.has(end.id)) {

@@ -6,6 +6,7 @@ import { travelSpeedFor } from './constants.ts';
 import { labelForSegment } from './symbology.ts';
 import { fromLonLat } from './map-view.ts';
 import type { LonLat } from './sea-distance.ts';
+import { BRANCH_WINDOW_MS, trackLinks, type Chain as TrackChain, type Link as TrackLink, type Links as TrackLinks } from './track-links.ts';
 
 const hour_in_ms = 60 * 60 * 1000;
 
@@ -24,161 +25,73 @@ export type Segment = {
 }
 
 /** What a report follows on its track (decision 134): the report it follows, and the second one it meets. */
-export type Link = {follows?: Occurrence, meets?: Occurrence};
+export type Link = TrackLink<Occurrence>;
 
-/** A day's links, by report id, and the reports at which a track forks (`makeLinks`). */
-export type Links = {
-  of: ReadonlyMap<string, Link>;
-  forks: ReadonlySet<string>;
-};
-
-/**
- * The links, and the forks among their reports: a report two reports `follow` within an hour of
- * it (decision 134). A fork's branch reaches back at most an hour, past the report its own branch
- * had already gone on to, so both come within the hour. A meet is not a fork: a sighting that meets
- * another branch does so through `meets`, or, where it had nothing else to follow, through
- * `follows`; either way the branch it meets was quiet for the hour after the report it meets, so
- * when that branch goes on, its next report comes later than that.
- */
-function makeLinks(entries: Iterable<readonly [Occurrence, Link]>): Links {
-  const of = new Map<string, Link>();
-  const soon = new Map<string, number>();
-  for (const [report, link] of entries) {
-    of.set(report.id, link);
-    const {follows} = link;
-    if (follows && report.observed_at_ms - follows.observed_at_ms <= BRANCH_WINDOW_MS) soon.set(follows.id, (soon.get(follows.id) ?? 0) + 1);
-  }
-  return {of, forks: new Set([...soon].filter(([, n]) => n > 1).map(([id]) => id))};
-}
-
-/** Each report following the one before it, oldest first and then by id: today's tracks, and the drawing's fallback. */
-function timeOrderLinks(reports: readonly Occurrence[]): [Occurrence, Link][] {
-  const sorted = reports.toSorted(oldestFirst);
-  return sorted.map((report, i) => [report, i > 0 ? {follows: sorted[i - 1]!} : {}]);
-}
-
-/** A segment's links: the day's, or its own reports in time order. */
-export function linksOf(segment: Segment): Links {
-  return segment.links ?? makeLinks(timeOrderLinks(segment.occurrences));
-}
-
-/**
- * The links of a day's segments, as the reports' `follows` and `meets` say them (decision
- * 134). A segment takes its published reports' links (those with a `segment`) where some has
- * one and every link names a report that is here and older (by time, then by id, as the join
- * orders them). Otherwise its reports are linked in time order, as a day file from before
- * `follows` is drawn: so are one whose link leads to a report the region left out, and one
- * whose contributor has since moved a report's time.
- *
- * A tab's own unpublished sighting in a segment (decision 111) is put in time order: it
- * follows the report before it, and the next report that followed that one follows it instead.
- * On a track that does not fork, that is time order.
- */
-export function dayLinks(segments: readonly Segment[]): Links {
-  const byId = new Map(segments.flatMap(s => s.occurrences.map(o => [o.id, o] as const)));
-  const older = (report: Occurrence, id: string | undefined) => {
-    if (id === undefined) return true;
-    const target = byId.get(id);
-    return target !== undefined && oldestFirst(target, report) < 0;
-  };
-  const entries: [Occurrence, Link][] = [];
-  for (const {occurrences} of segments) {
-    const published = occurrences.filter(o => o.segment !== undefined);
-    const linked = published.some(o => o.follows !== undefined)
-      && published.every(o => older(o, o.follows) && older(o, o.meets));
-    if (!linked) { entries.push(...timeOrderLinks(occurrences)); continue; }
-    const of = new Map<string, Link>(published.map(o => [o.id, {
-      ...(o.follows !== undefined && {follows: byId.get(o.follows)!}),
-      ...(o.meets !== undefined && {meets: byId.get(o.meets)!}),
-    }]));
-    const sorted = occurrences.toSorted(oldestFirst);
-    sorted.forEach((own, i) => {
-      if (own.segment !== undefined) return;
-      const before = sorted[i - 1];
-      const next = sorted.slice(i + 1).find(r => of.has(r.id) && of.get(r.id)!.follows === before);
-      of.set(own.id, before ? {follows: before} : {});
-      if (next) of.set(next.id, {...of.get(next.id), follows: own});
-    });
-    entries.push(...sorted.map(o => [o, of.get(o.id)!] as [Occurrence, Link]));
-  }
-  return makeLinks(entries);
-}
-
-/**
- * Where a hop to `report` starts (decisions 113, 126 and 134): the nearest sighting back along
- * its `follows` (or its `meets`), past any bout or relayed report, which the line does not run
- * through; with the bouts it passed, whose ranges the line must pass through, and how many
- * relayed reports, since the join took a hop to each. No `from` on a track's first sighting.
- * The build marks `area_m` and `relays` before it asks.
- */
-export function sightingBefore(report: Occurrence, links: Links, via: 'follows' | 'meets' = 'follows'): {from?: Occurrence, areas: Occurrence[], relayed: number} {
-  const areas: Occurrence[] = [];
-  let relayed = 0;
-  let at = links.of.get(report.id)?.[via];
-  while (at && (isArea(at) || isRelayed(at))) {
-    if (isArea(at)) areas.push(at);
-    else relayed++;
-    at = links.of.get(at.id)?.follows;
-  }
-  return {...(at && {from: at}), areas, relayed};
-}
+/** A day's links, by report id, and the reports at which a track forks (`makeLinks` in src/track-links.ts). */
+export type Links = TrackLinks<Occurrence>;
 
 /**
  * A chain of a track: its reports, oldest first; the areas on it that may not end it; and whether
  * it holds the track's oldest report, so begins the track's first branch, whose start tie is the track's.
  */
-export type Chain = {reports: Occurrence[], notEnd: ReadonlySet<string>, first: boolean};
+export type Chain = TrackChain<Occurrence>;
 
-/**
- * A segment's chains (decision 134): from each of its reports that no other report of it
- * follows, back along `follows` to where the segment begins, oldest first. On a track that
- * does not fork there is one, the whole segment. A chain stops at the segment's edge, so its
- * ties and head stay in the segment, though the line runs on along the link. A report met by
- * another branch and followed by nothing still ends a chain: it is the quiet branch's end.
- *
- * A bout on a chain at or before its last fork (`makeLinks`'s, anywhere in the day; a meet is
- * none) was heard while the branches were one, so it ends neither of them: it is in `notEnd`,
- * and `tieAreas` and `endAreaOf` pass it over at the end. Only a chain that holds the track's
- * oldest report has its start tie: where a meet joined two tracks, the later one's is not the
- * track's start (decision 134).
- */
-export function chainsOf(segment: Segment): Chain[] {
-  const links = linksOf(segment);
-  const members = new Set(segment.occurrences.map(o => o.id));
-  const followed = new Set<string>();
-  for (const o of segment.occurrences) {
-    const before = links.of.get(o.id)?.follows;
-    if (before && members.has(before.id)) followed.add(before.id);
-  }
-  const oldest = segment.occurrences.reduce((a, b) => oldestFirst(a, b) <= 0 ? a : b);
-  return segment.occurrences.filter(o => !followed.has(o.id)).map(tip => {
-    const reports: Occurrence[] = [];
-    for (let at: Occurrence | undefined = tip; at && members.has(at.id); at = links.of.get(at.id)?.follows) reports.unshift(at);
-    const lastFork = reports.findLastIndex(r => links.forks.has(r.id));
-    return {reports, notEnd: new Set(reports.slice(0, lastFork + 1).filter(isArea).map(r => r.id)), first: reports.includes(oldest)};
-  });
+/** The walk along links (src/track-links.ts), over the map's and the build's reports. */
+const walk = trackLinks<Occurrence>({
+  id: o => o.id,
+  at: o => o.observed_at_ms,
+  endsAt: o => endsAt(o),
+  isArea: o => isArea(o),
+  isRelayed: o => isRelayed(o),
+  follows: o => o.follows,
+  meets: o => o.meets,
+  published: o => o.segment !== undefined,
+});
+
+/** A segment's links: the day's, or its own reports in time order. */
+export function linksOf(segment: Segment): Links {
+  return segment.links ?? walk.makeLinks(walk.timeOrderLinks(segment.occurrences));
 }
 
 /**
- * The chain the head, its tie and the half-hour ring are worked out on (decision 134): the one
- * whose newest sighting is the segment's latest, or with no sighting, whose newest report that
- * is not relayed is the latest, or else whose newest report is. On a track that does not fork,
- * the whole segment.
+ * The links of a day's segments, as the reports' `follows` and `meets` say them (decision
+ * 134): `dayLinks` in src/track-links.ts. A segment takes its published reports' links (those
+ * with a `segment`) where some has one and every link names a report that is here and older;
+ * otherwise its reports are linked in time order. A tab's own unpublished sighting (decision
+ * 111) is put in time order among them.
  */
-function headChain(segment: Segment): Chain {
-  const newest = (reports: readonly Occurrence[]) => reports.at(-1);
-  const key = ({reports}: Chain) => [newest(sightingsOf(reports)), newest(reports.filter(o => !isRelayed(o))), newest(reports)];
-  const later = (a: Chain, b: Chain) => {
-    const [x, y] = [key(a), key(b)];
-    for (let i = 0; i < x.length; i++) {
-      if (x[i] === y[i]) continue;
-      if (!x[i]) return false;
-      if (!y[i]) return true;
-      return oldestFirst(x[i]!, y[i]!) > 0;
-    }
-    return false;
-  };
-  return chainsOf(segment).reduce((best, chain) => later(chain, best) ? chain : best);
+export function dayLinks(segments: readonly Segment[]): Links {
+  return walk.dayLinks(segments.map(s => s.occurrences));
+}
+
+/**
+ * Where a hop to `report` starts (decisions 113, 126 and 134): the nearest sighting back along
+ * its `follows` (or its `meets`), past any bout or relayed report, with the bouts and relayed
+ * reports it passed (`sightingBefore` in src/track-links.ts). The build marks `area_m` and
+ * `relays` before it asks.
+ */
+export function sightingBefore(report: Occurrence, links: Links, via: 'follows' | 'meets' = 'follows'): {from?: Occurrence, areas: Occurrence[], relayed: number} {
+  return walk.sightingBefore(report, links, via);
+}
+
+/**
+ * A segment's chains (decision 134): from each of its reports that no other report of it
+ * follows, back along `follows` to where the segment begins, oldest first, with the areas that
+ * may not end each (`chainsOf` in src/track-links.ts). On a track that does not fork there is
+ * one, the whole segment.
+ */
+export function chainsOf(segment: Segment): Chain[] {
+  return walk.chainsOf(segment.occurrences, linksOf(segment));
+}
+
+/**
+ * The chain the head, its tie, the half-hour ring and the card's "along their path" are worked
+ * out on (decision 134): the one whose newest sighting is the segment's latest (`headChain` in
+ * src/track-links.ts). On a track that does not fork, the whole segment. The build writes a
+ * bout's end tie from it first, so the tie the map draws is the one its label is at.
+ */
+export function headChain(segment: Segment, chains: readonly Chain[] = chainsOf(segment)): Chain {
+  return walk.headChain(chains);
 }
 
 /**
@@ -339,7 +252,6 @@ const branchable = (o: Occurrence): boolean =>
 
 /** How far and how long back a sighting may reach for a report that is not a branch's newest, and how long a branch must be quiet for a meet. */
 const BRANCH_REACH_M = 8000;
-const BRANCH_WINDOW_MS = hour_in_ms;
 /** The distance test of a fork: from 30 minutes after it, reports of its two sides made within 20 minutes of each other, spanning more than 30 minutes, all at least 10 km apart. */
 const SEPARATION_AFTER_MS = 30 * 60 * 1000;
 const SEPARATION_PAIRED_MS = 20 * 60 * 1000;
@@ -827,9 +739,12 @@ export type Ecotype = 'resident' | 'biggs';
 
 /**
  * How a travel segment moved, as its card says it (salish-fwyt.5): the length of the
- * path through its reports, oldest first; how far its last report is from its first;
- * the hours between them; and the direction the last report that gives one says. From
- * where reporters placed the animals, so a zigzag may be partly theirs. Whether it
+ * path through the reports of its head's chain (`headChain`, decision 134), oldest first;
+ * how far the chain's last report is from its first; the hours between them; and the
+ * direction the last report on it that gives one says. On a track that does not fork the
+ * chain is the whole segment; where a group divided, it is the branch the label is on,
+ * from the group's first report, so the path doesn't zigzag between leaders and trailers.
+ * From where reporters placed the animals, so a zigzag may be partly theirs. Whether it
  * travelled or stayed in one area is not judged here (salish-jdl2).
  */
 export interface SegmentMovement {
@@ -839,15 +754,20 @@ export interface SegmentMovement {
   lastDirection: Occurrence['direction'];
 }
 
-export function segmentMovement(occurrences: readonly Occurrence[]): SegmentMovement {
-  const placed = occurrences.filter(o => o.location?.lon != null && o.location?.lat != null);
+/** `occurrences` are a segment's, oldest first; `links`, the day's, as the map has them (absent, the reports in time order). */
+export function segmentMovement(occurrences: readonly Occurrence[], links?: Links): SegmentMovement {
+  const newest = occurrences[occurrences.length - 1];
+  const chain = newest
+    ? headChain({expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(newest.observed_at_ms), occurrences: [...occurrences], taxon: newest.taxon, ...(links && {links})}).reports
+    : [];
+  const placed = chain.filter(o => o.location?.lon != null && o.location?.lat != null);
   let pathKm = 0;
   for (let i = 1; i < placed.length; i++)
     pathKm += distance(coord(placed[i - 1]!), coord(placed[i]!), {units: 'kilometers'});
   const netKm = placed.length > 1 ? distance(coord(placed[0]!), coord(placed[placed.length - 1]!), {units: 'kilometers'}) : 0;
-  const first = occurrences[0], last = occurrences[occurrences.length - 1];
+  const first = chain[0], last = chain[chain.length - 1];
   const hours = first && last ? (last.observed_at_ms - first.observed_at_ms) / hour_in_ms : 0;
-  const lastDirection = occurrences.findLast(o => o.direction)?.direction ?? null;
+  const lastDirection = chain.findLast(o => o.direction)?.direction ?? null;
   return {pathKm, netKm, hours, lastDirection};
 }
 
@@ -1056,14 +976,7 @@ const endsAt = (o: Pick<Occurrence, 'observed_at_ms' | 'observed_until'>): numbe
  * (`chainsOf`), and `notEnd` the areas on it that may not end it (decision 134).
  */
 export function tieAreas(occurrences: readonly Occurrence[], notEnd?: ReadonlySet<string>): {first?: Occurrence, last?: Occurrence, end?: Occurrence, start?: Occurrence} {
-  const sightings = sightingsOf(occurrences);
-  if (sightings.length === 0) return {};
-  const first = sightings[0]!, last = sightings[sightings.length - 1]!;
-  if (sightings.length < 2) return {first, last};
-  const end = endAreaOf(occurrences, notEnd);
-  const start = occurrences.filter(isArea).filter(o => o.observed_at_ms < first.observed_at_ms)
-    .reduce<Occurrence | undefined>((best, o) => !best || o.observed_at_ms < best.observed_at_ms || (o.observed_at_ms === best.observed_at_ms && o.id < best.id) ? o : best, undefined);
-  return {first, last, ...(end && {end}), ...(start && {start})};
+  return walk.tieAreas(occurrences, notEnd);
 }
 
 /**
@@ -1073,10 +986,7 @@ export function tieAreas(occurrences: readonly Occurrence[], notEnd?: ReadonlySe
  * An area in `notEnd`, one heard before the chain's last fork (`chainsOf`), is passed over.
  */
 export function endAreaOf(occurrences: readonly Occurrence[], notEnd?: ReadonlySet<string>): Occurrence | undefined {
-  const sightings = sightingsOf(occurrences);
-  const lastStart = sightings.length ? sightings[sightings.length - 1]!.observed_at_ms : -Infinity;
-  return occurrences.filter(isArea).filter(o => endsAt(o) > lastStart && !notEnd?.has(o.id))
-    .reduce<Occurrence | undefined>((best, o) => !best || endsAt(o) > endsAt(best) || (endsAt(o) === endsAt(best) && o.id > best.id) ? o : best, undefined);
+  return walk.endAreaOf(occurrences, notEnd);
 }
 
 type ChainTie = {area: Occurrence, tie: [number, number][]};
