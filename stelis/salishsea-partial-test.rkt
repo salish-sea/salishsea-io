@@ -17,6 +17,8 @@
          stelis/delta
          stelis/delta-explain
          stelis/rebuild-policy
+         (only-in stelis/project project-partial-tasks)
+         (only-in stelis/fan-out-key store-keyed)
          "salishsea.rkt")
 
 (define g salishsea-graph)
@@ -69,3 +71,21 @@
             (told '(snapshot.day_clock water-mask.png)))
 
 (delete-directory/files root)
+
+;; What the cases above take as given, which a change to salishsea.rkt could take away
+;; without failing them: Stelis tells occurrence-days which days moved only if it is a partial
+;; task and its directory is keyed by the occurrences' days; and a relation it reads is
+;; observed, and so seen to change, only if the observer has a table for it.
+(test-equal? "occurrence-days is the project's one partial task"
+             (project-partial-tasks salishsea-project) '(occurrence-days))
+(test-equal? "the day files are keyed by the occurrences' days, one file a day"
+             (artifact-keyed-by (hash-ref (graph-artifacts g) 'days))
+             (store-keyed 'build.occurrences "{}.json"))
+(test-equal? "the build's clock is observed in its own table"
+             (salishsea-relation-tables 'snapshot.day_clock) '("snapshot.day_clock"))
+(test-equal? "every relation in the graph has a table to observe"
+             (for/list ([(name a) (in-hash (graph-artifacts g))]
+                        #:when (and (eq? (artifact-kind a) 'db-relation)
+                                    (not (salishsea-relation-tables name))))
+               name)
+             '())

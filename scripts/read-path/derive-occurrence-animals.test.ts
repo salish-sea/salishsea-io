@@ -24,6 +24,8 @@ beforeAll(async () => {
     await conn.run('CREATE TABLE store.build.occurrences (id VARCHAR, observed_at TIMESTAMPTZ, doc VARCHAR)');
     for (const id of ['plain', 'two', 'absent', 'rejected', 'unregistered', 'none'])
         await conn.run(`INSERT INTO store.build.occurrences VALUES ('${id}', '2026-12-07T21:00:00Z', '{}')`);
+    // 23:30 on 7 December, Pacific time; its link says 00:30 on the 8th, a time the report no longer has
+    await conn.run(`INSERT INTO store.build.occurrences VALUES ('edited', '2026-12-08T07:30:00Z', '{}')`);
     await conn.run('CREATE TABLE store.snapshot.individuals (doc VARCHAR)');
     for (const doc of [{id: 10000101, entity_id: 'SSA:0000101'}, {id: 10000102, entity_id: 'SSA:0000102'}, {id: 77, entity_id: null}])
         await conn.run(`INSERT INTO store.snapshot.individuals VALUES ('${JSON.stringify(doc)}')`);
@@ -36,6 +38,8 @@ beforeAll(async () => {
         link(10000101, 'absent', {is_present: false}), link(10000102, 'rejected', {status: 'rejected'}),
         // an animal with no register identifier
         link(77, 'unregistered'),
+        // the day key is the occurrence's: the day file holding the report is the occurrence's day
+        link(10000101, 'edited', {observed_at: '2026-12-08T08:30:00+00:00'}),
     ]) await conn.run(`INSERT INTO store.build.individual_occurrences VALUES ('${doc}')`);
     conn.closeSync();
     db.closeSync();
@@ -43,7 +47,7 @@ beforeAll(async () => {
 afterAll(async () => { await rm(dir, {recursive: true, force: true}); });
 
 test("each report naming registered animals gets their register identifiers, sorted, and the occurrence's time", async () => {
-    expect(await deriveOccurrenceAnimals(snapshot)).toBe(2);
+    expect(await deriveOccurrenceAnimals(snapshot)).toBe(3);
     const db = await DuckDBInstance.create(':memory:');
     const conn = await db.connect();
     await conn.run(`ATTACH '${snapshot}' AS s (READ_ONLY)`);
@@ -51,6 +55,7 @@ test("each report naming registered animals gets their register identifiers, sor
     conn.closeSync();
     db.closeSync();
     expect(rows).toEqual([
+        {id: 'edited', at: String(Date.parse('2026-12-08T07:30:00Z')), animals: '0000101'},
         {id: 'plain', at: String(Date.parse('2026-12-07T21:00:00Z')), animals: '0000101'},
         {id: 'two', at: String(Date.parse('2026-12-07T21:00:00Z')), animals: '0000101 0000102'},
     ]);

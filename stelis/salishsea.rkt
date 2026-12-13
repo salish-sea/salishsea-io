@@ -108,6 +108,8 @@
          SALISHSEA
          ;; for the test of what each keyed relation's key is
          (rename-out [keyed-relations salishsea-keyed-relations])
+         ;; for the test that every relation has a table for the observer to digest
+         (rename-out [relation-tables salishsea-relation-tables])
          ;; for the test that the register is where salishsea's scripts look for it
          (rename-out [snapshot-db salishsea-snapshot-db] [register-db salishsea-register-db]))
 

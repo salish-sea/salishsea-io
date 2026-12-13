@@ -119,6 +119,11 @@ describe("the clock the day files' join may read (decision 134)", () => {
         expect(await dayClock('2026-12-13T21:00:00Z')).toEqual([{day: '2026-12-13', now: '2026-12-13T21:00:00Z'}]);
     });
 
+    test("in the evening, when it is already tomorrow in UTC, the Pacific day", async () => {
+        // 18:00 PST on 2026-12-13 is 02:00 UTC on 2026-12-14
+        expect(await dayClock('2026-12-14T02:00:00Z')).toEqual([{day: '2026-12-13', now: '2026-12-14T02:00:00Z'}]);
+    });
+
     test('in the first hour after midnight, yesterday too; from 01:00, today alone', async () => {
         expect((await dayClock('2026-12-13T08:59:59Z')).map(r => r.day)).toEqual(['2026-12-12', '2026-12-13']);
         expect((await dayClock('2026-12-13T09:00:00Z')).map(r => r.day)).toEqual(['2026-12-13']);

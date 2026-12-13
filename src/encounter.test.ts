@@ -36,3 +36,17 @@ test('a day file from before the build wrote segments is refused', () => {
   const {segment: _segment, ...bare} = report('a', '2026-10-01T17:00:00+00:00', -122.50, 47.33, []) as unknown as Record<string, unknown>;
   expect(() => dayEncounters('2026-10-01', [bare as unknown as DayOccurrence], () => [])).toThrow(/no segment/);
 });
+
+test('reports made at the same moment are in the order of their ids, whatever order the file gives them', () => {
+  // Production has 1,183 segments with reports made at the same moment; their order sets an
+  // encounter's ids and identifiers, and the order of two groups whose oldest reports tie.
+  const rows = [report('b', '2026-10-01T17:00:00+00:00', -122.50, 47.33, ['T65A'], 'a'),
+                report('a', '2026-10-01T17:00:00+00:00', -122.50, 47.33, ['T65B'], 'a'),
+                report('d', '2026-10-01T18:00:00+00:00', -123.50, 48.33, [], 'd'),
+                report('c', '2026-10-01T18:00:00+00:00', -123.50, 48.33, [], 'c')];
+  for (const order of [rows, [...rows].reverse()]) {
+    const encounters = dayEncounters('2026-10-01', order, () => [{subject: 'x', via_group: null}]);
+    expect(encounters.map(([, e]) => e.ids)).toEqual([['a', 'b'], ['c'], ['d']]);
+    expect(encounters[0]![1].identifiers).toEqual([['T65B'], ['T65A']]);
+  }
+});

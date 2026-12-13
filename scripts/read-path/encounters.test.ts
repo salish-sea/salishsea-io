@@ -7,7 +7,7 @@
 
 import { describe, test, expect, afterAll, beforeAll } from 'vitest';
 import { DuckDBInstance } from '@duckdb/node-api';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -37,6 +37,9 @@ const OCCURRENCES = [
     // The same day, 90 km north in Saratoga Passage: a track of its own, whose report only
     // possibly names T065A5 ("possibly T65A5").
     report('saratoga-1', '2026-10-01T19:00:00+00:00', -122.50, 48.15, {identifiers: ['T65A5?']}),
+    // 20:00 that evening in Haro Strait, naming the calf: already 2 October in UTC, so it is on
+    // 1 October's day file only if the day is the Pacific one.
+    report('haro-evening', '2026-10-02T03:00:00+00:00', -123.20, 48.60, {identifiers: ['T65A6']}),
     // 2 October: a report of nobody, on a day no subject was reported.
     report('quiet-1', '2026-10-02T19:00:00+00:00', -123.0, 48.5),
 ];
@@ -59,6 +62,7 @@ const INDIVIDUAL_LINKS = [
     // The calf: reached through its matriline at Dalco Passage, then named itself at Saratoga.
     {individual_id: 2, ...link('dalco-1', 'T065A')},
     {individual_id: 2, ...link('saratoga-1')},
+    {individual_id: 2, ...link('haro-evening')},
 ];
 // The matriline's own report, and its members' direct claims, as derive/profile-links.sql
 // writes them (salish-fwyt.7).
@@ -114,7 +118,7 @@ describe('writeEncounters', () => {
     test('writes a file for every subject with a page, and only those', async () => {
         expect((await readdir(path.join(out, 'individuals'))).sort()).toEqual(['0010197.json', '0010198.json']);
         expect(await readdir(path.join(out, 'matrilines'))).toEqual(['0002163.json']);
-        expect((await encounters('individuals/0010198.json')).map(e => e.ids)).toEqual([['saratoga-1'], ['dalco-1']]);
+        expect((await encounters('individuals/0010198.json')).map(e => e.ids)).toEqual([['haro-evening'], ['saratoga-1'], ['dalco-1']]);
     });
 
     test("a day's two tracks far apart are two encounters, newest first", async () => {
@@ -141,7 +145,7 @@ describe('writeEncounters', () => {
     });
 
     test("a calf's first report naming it marks that encounter, on its own timeline and on its matriline's if the matriline holds it (salish-fwyt.4.2)", async () => {
-        const [saratoga, dalco] = await encounters('individuals/0010198.json');
+        const [, saratoga, dalco] = await encounters('individuals/0010198.json');
         expect(saratoga!.firsts).toEqual([{label: 'T065A6', born: 2026}]);
         expect(dalco).not.toHaveProperty('firsts');
         // the matriline holds the Saratoga track through its members' reports, so its
@@ -192,6 +196,36 @@ describe('calfFirsts', () => {
 });
 
 describe('writeEncounters, against the day files', () => {
+    test("a report made in the evening, Pacific time, is on that day's file and timeline", async () => {
+        const [evening] = await encounters('individuals/0010198.json');
+        expect(evening).toMatchObject({day: '2026-10-01', ids: ['haro-evening']});
+    });
+
+    test("a subject's report that no day file holds is refused rather than left off its timeline", async () => {
+        // a link to a report the build has no occurrence for, on a day that has a file
+        const dir = await mkdtemp(path.join(tmpdir(), 'read-path-encounters-lost-'));
+        try {
+            const snapshot = path.join(dir, 'snapshot.duckdb');
+            await cp(snapshotFile, snapshot);
+            await cp(path.join(fixtureDir, 'export', 'days'), path.join(dir, 'days'), {recursive: true});
+            const db = await DuckDBInstance.create(':memory:');
+            const conn = await db.connect();
+            try {
+                await conn.run(`ATTACH '${snapshot}' AS store`);
+                const ghost = {individual_id: 1, occurrence_id: 'ghost', observed_at: '2026-10-01T17:15:00+00:00',
+                    location: null, is_present: true, status: 'candidate', via_group: null};
+                await conn.run(`INSERT INTO store.build.individual_occurrences VALUES ('${JSON.stringify(ghost)}')`);
+                await conn.run('DETACH store');
+            } finally {
+                conn.closeSync();
+                db.closeSync();
+            }
+            await expect(writeEncounters(snapshot, dir)).rejects.toThrow(/on no day file, as ghost/);
+        } finally {
+            await rm(dir, {recursive: true, force: true});
+        }
+    });
+
     test("a subject's report on a day with no day file is refused rather than left off its timeline", async () => {
         const dir = await mkdtemp(path.join(tmpdir(), 'read-path-encounters-nodays-'));
         try {
