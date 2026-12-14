@@ -354,14 +354,15 @@ export function labelFor(occurrence: Pick<Occurrence, 'identifiers' | 'taxon'>):
 }
 
 /**
- * "Seen 3× over 10h" — the second line of a multi-point track's label.
+ * "Seen 3× over 10h" — the second line of a multi-point track's label. A track with no
+ * sighting, only bouts and reports of what a hydrophone heard, says "Heard" (salish-42ia).
  *
  * The unit is named deliberately. An earlier form read `Gray whale (3)`, and a
  * bare number beside an animal's name reads as a count of ANIMALS — which is
  * exactly what `count` means elsewhere on the same record. On a map whose job is
  * reporting how many animals are where, that is a misreading with consequences.
  */
-export function trackSummary(points: number, spanHours: number): string {
+export function trackSummary(points: number, spanHours: number, verb: 'Seen' | 'Heard' = 'Seen'): string {
   const span = spanHours < 1 ? 'in under an hour' : `over ${spanHours.toFixed(0)}h`;
-  return `Seen ${points}× ${span}`;
+  return `${verb} ${points}× ${span}`;
 }

@@ -197,6 +197,8 @@ export type SegmentPlacement = {
   segmentIdentity?: string;
   /** First sighting to last, in hours. 0 for a singleton. */
   segmentSpanHours?: number;
+  /** The segment has no sighting: every report is a bout or relays what a hydrophone heard (decisions 126, 128). */
+  segmentHeardOnly?: boolean;
 };
 
 

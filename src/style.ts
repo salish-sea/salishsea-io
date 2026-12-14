@@ -56,6 +56,13 @@ export type OccurrenceProperties = {
    */
   sort: number;
   label?: string;
+  /**
+   * A head drawn at an Orcasound hydrophone that has a label of its own that day (decision 125),
+   * on a track with no sighting: from the zoom where the hydrophone's label shows, that label
+   * speaks for the track's bouts, and the track's own label is left out (salish-42ia). The map
+   * sets it, because only the map knows which hydrophones have labels.
+   */
+  atLabelledHydrophone?: boolean;
   /** Clockwise from east, in degrees, when the report gives a direction of travel. */
   directionDeg?: number;
   /** On a head drawn at its track's tie's end (decision 126): the id of the report it stands for, which a click opens. */
@@ -122,7 +129,7 @@ export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperti
     const points = segmentLength ?? 1;
     // One label over one or two lines, so the two lines share a box and are
     // kept or dropped together when labels collide.
-    properties.label = points > 1 ? `${identity}\n${trackSummary(points, segmentSpanHours ?? 0)}` : identity;
+    properties.label = points > 1 ? `${identity}\n${trackSummary(points, segmentSpanHours ?? 0, occurrence.segmentHeardOnly ? 'Heard' : 'Seen')}` : identity;
   }
 
   if (direction)
@@ -209,7 +216,10 @@ function occurrenceLayers(source: string, prefix: string, filter?: ExpressionSpe
     },
     {
       id: `${prefix}-label`, type: 'symbol', source,
-      filter: and(['get', 'head']),
+      // A track of bouts heard at a labelled hydrophone is labelled by the hydrophone from the
+      // zoom its label shows at (salish-42ia); below that only a badge is there, so the track says it.
+      filter: and(['all', ['get', 'head'],
+        ['!', ['all', ['boolean', ['get', 'atLabelledHydrophone'], false], ['>=', ['zoom'], HYDROPHONE_LABEL_MIN_ZOOM]]]]),
       layout: {
         'text-field': ['get', 'label'],
         'text-font': sansMedium,
