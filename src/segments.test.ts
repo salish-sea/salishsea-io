@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dayLinks, daySegments, ecotypesOf, occurrences2segments, routeTo, segmentIds, placeInSegment, segment2travelLine, segmentMovement, travelArrows, type Segment } from './segments.ts';
 import type { Occurrence } from './types.ts';
+import { trackLinks } from './track-links.ts';
 import { distance } from '@turf/distance';
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
 import { seaDistanceFor, type LonLat } from './sea-distance.ts';
@@ -515,6 +516,78 @@ describe("dayLinks: a day's links as its reports name them (decision 134)", () =
   test('a link to a report here but not older (a contributor moved its time) puts the group in time order', () => {
     const b = at('b', 50, 'b'), c = at('c', 20, 'b', {follows: 'b'}), d = at('d', 30, 'b', {follows: 'b'});
     expect(named(dayLinks([seg([b, c, d])]))).toEqual({c: [undefined, undefined], d: ['c', undefined], b: ['d', undefined]});
+  });
+});
+
+describe("dayLinks: the tab's own sightings among a forked track (salish-2rki.15)", () => {
+  // A track forks at f: the north branch n1, n2, n3 and the south branch s1, s2, s3 (lon is the distance east, in degrees).
+  const rep = (id: string, minutes: number, lon: number, links: {follows?: string, meets?: string} = {}, published = true) =>
+    ({id, ...(published && {segment: 'f'}), ...links, observed_at_ms: Date.parse('2026-10-20T19:00:00Z') + minutes * 60_000, location: {lon, lat: 48.5}}) as Occurrence;
+  const seg = (occurrences: Occurrence[]) => ({expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(0), occurrences, taxon: occurrences[0]!.taxon});
+  const follows = (reports: Occurrence[]) =>
+    Object.fromEntries([...dayLinks([seg(reports)]).of].map(([id, l]) => [id, l.follows?.id]));
+  const fork = () => [
+    rep('f', 0, -123.0), rep('n1', 10, -123.1, {follows: 'f'}), rep('n2', 30, -123.2, {follows: 'n1'}), rep('n3', 60, -123.3, {follows: 'n2'}),
+    rep('s1', 15, -122.9, {follows: 'f'}), rep('s2', 35, -122.8, {follows: 's1'}), rep('s3', 50, -122.7, {follows: 's2'}),
+  ];
+
+  test('a new sighting near the far branch follows that branch, not the report before it in time', () => {
+    // At 55 minutes the newest reports are n2 (30) and s3 (50); the sighting is by n2, though s3 is the one before it in time.
+    const links = follows([...fork(), rep('own', 55, -123.19, {}, false)]);
+    expect(links.own).toBe('n2');
+    expect(links.n3).toBe('own');
+    expect(links.s3).toBe('s2');
+  });
+
+  test('a new sighting near the other branch follows the other', () => {
+    const links = follows([...fork(), rep('own', 55, -122.69, {}, false)]);
+    expect(links.own).toBe('s3');
+    expect(links.n3).toBe('n2');
+  });
+
+  test('a new sighting on a track that does not fork follows the report before it, and the report after follows it', () => {
+    const line = [rep('a', 0, -123), rep('b', 10, -123.1, {follows: 'a'}), rep('c', 30, -123.2, {follows: 'b'})];
+    expect(follows([...line, rep('own', 20, -122.5, {}, false)])).toEqual({a: undefined, b: 'a', own: 'b', c: 'own'});
+    expect(follows([...line, rep('own', 40, -122.5, {}, false)])).toEqual({a: undefined, b: 'a', c: 'b', own: 'c'});
+    expect(follows([...line, rep('own', -5, -122.5, {}, false)])).toEqual({own: undefined, a: 'own', b: 'a', c: 'b'});
+  });
+
+  test('a published sighting moved earlier than the report it follows is placed again; the rest keep their links', () => {
+    // s2 was moved from 35 to 5 minutes: its link names s1 (15), now newer. It goes after f, the only report older than it,
+    // and the reports that followed f after 5 minutes follow it instead.
+    const moved = fork().map(r => r.id === 's2' ? rep('s2', 5, -122.8, {follows: 's1'}) : r);
+    const links = follows(moved);
+    expect(links.s2).toBe('f');
+    expect(links.n1).toBe('s2');
+    expect(links.s1).toBe('s2');
+    // The others keep theirs: the track is not put in time order.
+    expect(links.n3).toBe('n2');
+    expect(links.s3).toBe('s2');
+  });
+
+  test('a published sighting moved later than the report that followed it keeps the links of those that did not move', () => {
+    // n1 was moved from 10 to 40 minutes: n2 (30) follows it, so n2 names a newer report; n1 still follows f.
+    const moved = fork().map(r => r.id === 'n1' ? rep('n1', 40, -123.1, {follows: 'f'}) : r);
+    const links = follows(moved);
+    expect(links.n1).toBe('f');
+    // n2 lost its link. At 30 minutes only f and s1 are older, and s1 follows f, so s1 is the one candidate.
+    expect(links.n2).toBe('s1');
+    expect(links.s3).toBe('s2');
+    // s2 followed s1 after n2's time, so it follows n2 now, as case 1 puts a report between.
+    expect(links.s2).toBe('n2');
+  });
+
+  test('a day file from before the field is linked in time order', () => {
+    const plain = [rep('a', 0, -123), rep('b', 10, -90), rep('c', 20, -123)];
+    expect(follows(plain)).toEqual({a: undefined, b: 'a', c: 'b'});
+  });
+
+  test('without a distance, the newest candidate is chosen', () => {
+    const reports = [...fork(), rep('own', 55, -123.19, {}, false)];
+    const walk = trackLinks<Occurrence>({id: o => o.id, at: o => o.observed_at_ms, endsAt: o => o.observed_at_ms, isArea: () => false, isRelayed: () => false,
+      follows: o => o.follows, meets: o => o.meets, published: o => o.segment !== undefined});
+    const links = walk.dayLinks([reports]);
+    expect(links.of.get('own')!.follows!.id).toBe('s3');
   });
 });
 

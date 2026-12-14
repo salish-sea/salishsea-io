@@ -136,7 +136,24 @@ export function overlayOwn<T extends {id: string, contributor_id: number | null,
     const filed = published.get(o.id);
     return filed ? {...o, segment: filed.segment!, ...(filed.follows !== undefined && {follows: filed.follows}), ...(filed.meets !== undefined && {meets: filed.meets})} : o;
   });
-  return [...file.filter(o => o.contributor_id !== contributorId), ...live]
+  // A sighting of theirs the file holds that they no longer have is gone from the day. A report
+  // that followed it follows what it followed, and likewise for a meet, so the line closes the
+  // gap instead of beginning again. A link to a report a region left out is another matter: that
+  // report is not in the file's rows at all, so it is never here to be relinked.
+  const kept = new Set(own.map(o => o.id));
+  const gone = new Map(file.filter(o => o.contributor_id === contributorId && !kept.has(o.id)).map(o => [o.id, o]));
+  const across = (target: string | undefined, via: 'follows' | 'meets'): string | undefined => {
+    const seen = new Set<string>();
+    while (target !== undefined && gone.has(target) && !seen.has(target)) { seen.add(target); target = gone.get(target)![via]; }
+    return target !== undefined && gone.has(target) ? undefined : target;
+  };
+  const relink = (o: T): T => {
+    if (gone.size === 0 || !(gone.has(o.follows ?? '') || gone.has(o.meets ?? ''))) return o;
+    const {follows: _f, meets: _m, ...bare} = o;
+    const follows = across(o.follows, 'follows'), meets = across(o.meets, 'meets');
+    return {...bare, ...(follows !== undefined && {follows}), ...(meets !== undefined && {meets})} as T;
+  };
+  return [...file.filter(o => o.contributor_id !== contributorId), ...live].map(relink)
     .sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at));
 }
 

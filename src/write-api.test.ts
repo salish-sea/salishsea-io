@@ -48,6 +48,37 @@ describe("a published sighting of the contributor's, overlaid live", () => {
   });
 });
 
+describe("a deleted sighting of the contributor's closes the gap in its track (salish-2rki.15)", () => {
+  const row = (id: string, contributor_id: number | null, follows?: string, meets?: string) =>
+    ({id, contributor_id, observed_at: '2026-10-05T18:00:00Z', segment: 's', ...(follows && {follows}), ...(meets && {meets})});
+  const links = (rows: {id: string, follows?: string, meets?: string}[]) => Object.fromEntries(rows.map(r => [r.id, [r.follows, r.meets]]));
+
+  test('the report that followed it follows what it followed, in the middle of a branch', () => {
+    const file = [row('a', 8), row('b', 7, 'a'), row('c', 8, 'b'), row('d', 8, 'c')];
+    expect(links(overlayOwn(file, [], 7))).toEqual({a: [undefined, undefined], c: ['a', undefined], d: ['c', undefined]});
+  });
+
+  test("at a branch's start, the report that followed it begins a line", () => {
+    const file = [row('b', 7), row('c', 8, 'b'), row('d', 8, 'b')];
+    expect(links(overlayOwn(file, [], 7))).toEqual({c: [undefined, undefined], d: [undefined, undefined]});
+  });
+
+  test('a meet is carried over too, and two deleted in a row are both passed', () => {
+    const file = [row('a', 8), row('x', 8), row('b', 7, 'a'), row('c', 7, 'b', 'x'), row('d', 8, 'c', 'c'), row('e', 8, 'b', 'b')];
+    expect(links(overlayOwn(file, [], 7))).toEqual({a: [undefined, undefined], x: [undefined, undefined], d: ['a', 'x'], e: ['a', undefined]});
+  });
+
+  test("a link to a report the region left out is not touched: it is not a deleted report of theirs", () => {
+    const file = [row('c', 8, 'out'), row('mine', 7, 'out')];
+    expect(links(overlayOwn(file, [row('mine', 7)], 7))).toEqual({c: ['out', undefined], mine: ['out', undefined]});
+  });
+
+  test('a sighting they still have is not deleted', () => {
+    const file = [row('b', 7), row('c', 8, 'b')];
+    expect(links(overlayOwn(file, [row('b', 7)], 7))).toEqual({b: [undefined, undefined], c: ['b', undefined]});
+  });
+});
+
 describe("the day a signed-in tab shows: the overlay, then the region's groups (decision 022, as amended)", () => {
   // The region is the box from 0 to 1 in each direction.
   const box: [number, number, number, number] = [0, 0, 1, 1];
