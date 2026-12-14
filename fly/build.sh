@@ -49,10 +49,12 @@ manifest="$READ_PATH_EXPORT_DIR/manifest.json"
 
 # salishsea's build, holding the build lock on descriptor 9, rerun while Stelis yields;
 # sets built to its exit.
+# `--first days` runs the tasks the day files need before the rest (Stelis st-8it), so the
+# map's new reports don't wait behind the profile pages; it changes the order, not what runs.
 build() {
     while :; do
         built=0
-        racket src/main.rkt --project /app/stelis/salishsea.rkt --build --all --export-dir "$READ_PATH_EXPORT_DIR" "$@" || built=$?
+        racket src/main.rkt --project /app/stelis/salishsea.rkt --build --all --first days --export-dir "$READ_PATH_EXPORT_DIR" "$@" || built=$?
         [ "$built" -eq "$YIELDED" ] || return 0
         echo "read-path build: yielded to another build; rerunning once it has finished"
         flock -u 9
