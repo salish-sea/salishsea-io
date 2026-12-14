@@ -513,7 +513,7 @@ describe("dayLinks: a day's links as its reports name them (decision 134)", () =
     expect(named(dayLinks([seg([b, c])]))).toEqual({b: [undefined, undefined], c: ['b', undefined]});
   });
 
-  test('a link to a report here but not older (a contributor moved its time) puts the group in time order', () => {
+  test('a link to a report here but not older (a contributor moved its time) is dropped, and the report placed again', () => {
     const b = at('b', 50, 'b'), c = at('c', 20, 'b', {follows: 'b'}), d = at('d', 30, 'b', {follows: 'b'});
     expect(named(dayLinks([seg([b, c, d])]))).toEqual({c: [undefined, undefined], d: ['c', undefined], b: ['d', undefined]});
   });
@@ -575,6 +575,13 @@ describe("dayLinks: the tab's own sightings among a forked track (salish-2rki.15
     expect(links.s3).toBe('s2');
     // s2 followed s1 after n2's time, so it follows n2 now, as case 1 puts a report between.
     expect(links.s2).toBe('n2');
+  });
+
+  test('a meet with a report that is now newer is dropped, and the report keeps its follow', () => {
+    const reports = fork().map(r => r.id === 'n3' ? rep('n3', 60, -123.3, {follows: 'n2', meets: 's3'}) : r.id === 's3' ? rep('s3', 70, -122.7, {follows: 's2'}) : r);
+    const links = dayLinks([seg(reports)]).of.get('n3')!;
+    expect(links.follows?.id).toBe('n2');
+    expect(links.meets).toBeUndefined();
   });
 
   test('a day file from before the field is linked in time order', () => {
