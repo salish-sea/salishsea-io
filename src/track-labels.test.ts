@@ -1,8 +1,9 @@
 /**
  * The join rule against the hand-labelled days (salish-2rki.1): for each day, the
  * parties it splits across tracks, the tracks on which it mixes parties, and how many
- * reports share a track with another party, today, and for the rule that lets tracks
- * branch, separate and meet (decision 134, not yet shipped), by the groups it makes.
+ * reports share a track with another party: for the rule the build runs (`dayTracks`, since
+ * salish-2rki.12 the rule that lets tracks branch, separate and meet, decision 134), by the
+ * groups it makes, and for today's rule before it (decision 063), for comparison.
  * The labels are the truth; this list changes when the rule does, as a reviewed edit.
  * The rule runs as the build runs it, measuring by sea on the water mask. Where a day's
  * labels record a party as divided (divisions.json, decision 133), a track holding two of
@@ -11,7 +12,8 @@
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 
-import { areaRadiusM, branchingTracks, todaysPlaces } from './segments.ts';
+import { areaRadiusM, todaysPlaces } from './segments.ts';
+import { dayTracks } from './day-tracks.ts';
 import { relaysHydrophone } from './relayed.ts';
 import { seaDistanceFor } from './sea-distance.ts';
 import type { Occurrence } from './types.ts';
@@ -80,15 +82,15 @@ describe('the join rule on the hand-labelled days', () => {
         }
         return wrong;
     };
-    test('which parties it splits and which tracks mix parties, by day', () => {
-        // The places the build writes (todaysPlaces, through src/day-tracks.ts), by their groups.
-        expect(faults(occurrences => new Map([...todaysPlaces(occurrences, bySea)].map(([id, place]) => [id, place.segment])))).toEqual(WRONG_TODAY);
+    // The labelled rows carry no register numbers, so the build's rule runs without `animals` here; with
+    // them, as the build runs it, its groups on these days are the same (compare.ts, over every day since 2022).
+    test('which parties the build splits and which tracks mix parties, by day: the branching rule (decision 134)', () => {
+        // The groups the build writes (src/day-tracks.ts), from the rows as a day file lists them.
+        expect(faults(occurrences => new Map(dayTracks(occurrences as unknown as Record<string, unknown>[], bySea)
+            .flatMap(s => s.occurrences.map(o => [o.id, o.segment!] as const))))).toEqual(WRONG_BRANCHING);
     });
-    // The labelled rows carry no register numbers, so the rule runs without `animals` here; with them,
-    // as the build will run it, its groups on these days are the same (compare.ts, over every day since 2022).
-    test('the same for the branching rule (decision 134), by the groups it makes', () => {
-        expect(faults(occurrences => new Map([...branchingTracks(occurrences, bySea).reports].map(([id, place]) => [id, place.segment]))))
-            .toEqual(WRONG_BRANCHING);
+    test("the same for today's rule (decision 063), which the build ran before", () => {
+        expect(faults(occurrences => new Map([...todaysPlaces(occurrences, bySea)].map(([id, place]) => [id, place.segment])))).toEqual(WRONG_TODAY);
     });
 
     test('the labels are well formed', () => {

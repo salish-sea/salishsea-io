@@ -395,25 +395,34 @@ describe("an open subject's sightings on the map (decision 096)", () => {
   });
 });
 
-// salish-2rki.11.1: the build writes `follows` under today's rule, and the map draws along it.
-// A day file with the links gives the map exactly what the same file without them gives: the
-// dots and labels, the lines, the ties, the arrows and the half-hour rings, with each region's
-// filter, and with a tab's own sighting added. Over the hand-labelled days written as the build
-// writes them, and over FOLLOWS_DAYS, a directory of day files, when it names one.
+// salish-2rki.11.1: a file of today's rule carries `follows`, and the map draws along it. Such
+// a file gives the map exactly what the same file without the links gives: the dots and labels,
+// the lines, the ties, the arrows and the half-hour rings, with each region's filter (which keeps
+// whole groups, `withinRegion`), and with a tab's own sighting added. Over the hand-labelled days
+// written under today's rule. Over FOLLOWS_DAYS, a directory of the build's day files (the
+// branching rule's, decision 134) when it names one, each region draws every group it shows
+// along the links its file gives, never in time order.
 describe('a day file with follows draws as one without (salish-2rki.11.1)', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
-  const {withSegments} = await import('../scripts/read-path/occurrence-days.ts');
+  const {withTracks} = await import('../scripts/read-path/occurrence-days.ts');
+  const {markedReport} = await import('./day-tracks.ts');
+  const {todaysPlaces, tracksFrom} = await import('./segments.ts');
   const {loadWaterGrid} = await import('../scripts/read-path/water-mask.ts');
   const {seaDistanceFor, seaLegFor, seaTieFor} = await import('./sea-distance.ts');
   const {REGIONS} = await import('./constants.ts');
-  const {withinExtent} = await import('./read-path.ts');
+  const {withinRegion} = await import('./read-path.ts');
+  /** A day's rows as the build writes them under today's rule (decision 063), each report following the one before it in its segment. */
+  const todays = (rows: Record<string, unknown>[]): Row[] => {
+    const reports = rows.map(markedReport);
+    return withTracks(rows, tracksFrom(reports, todaysPlaces(reports, seaDistanceFor(grid))), seaLegFor(grid), seaTieFor(grid)) as Row[];
+  };
   // jsdom's import.meta.url is not a file's; the tests run from the repository's root.
   const at = (name: string) => path.join(process.cwd(), 'scripts/read-path/fixtures', name);
   const grid = loadWaterGrid(at('water-mask/water-mask.png'), at('water-mask/water-mask.json'));
   type Row = Record<string, unknown> & {id: string, observed_at: string, location: {lon: number, lat: number}};
   const labelled = fs.readdirSync(at('tracks')).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort()
-    .map(f => ({day: f.slice(0, -5), rows: withSegments(JSON.parse(fs.readFileSync(at(`tracks/${f}`), 'utf-8')), seaDistanceFor(grid), seaLegFor(grid), seaTieFor(grid)) as Row[]}));
+    .map(f => ({day: f.slice(0, -5), rows: todays(JSON.parse(fs.readFileSync(at(`tracks/${f}`), 'utf-8')))}));
   const yearDir = process.env['FOLLOWS_DAYS'];
   const year = yearDir ? fs.readdirSync(yearDir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort()
     .map(f => ({day: f.slice(0, -5), rows: JSON.parse(fs.readFileSync(path.join(yearDir, f), 'utf-8')) as Row[]})) : [];
@@ -448,7 +457,7 @@ describe('a day file with follows draws as one without (salish-2rki.11.1)', asyn
       for (const {day, rows} of labelled) {
         expect(rows.some(r => r['follows'] !== undefined)).toBe(true);
         differ.push(...await differences(day, rows));
-        for (const region of REGIONS) if (region.extent) differ.push(...(await differences(`${day} in ${region.slug}`, withinExtent(rows, region.extent))));
+        for (const region of REGIONS) if (region.extent) differ.push(...(await differences(`${day} in ${region.slug}`, withinRegion(rows, region.extent))));
         // a tab's own sighting, five minutes after the day's third report and beside it, which the file doesn't have yet
         const third = rows.toSorted((a, b) => Date.parse(a.observed_at) - Date.parse(b.observed_at))[2]!;
         const {segment: _s, follows: _f, leg: _l, gap: _g, area_m: _a, relays: _r, tie: _t, tie_start: _ts, ...plain} = third;
@@ -462,19 +471,22 @@ describe('a day file with follows draws as one without (salish-2rki.11.1)', asyn
     }
   }, 120_000);
 
-  it.skipIf(!yearDir)('over FOLLOWS_DAYS, whole and in the default region', async () => {
+  it.skipIf(!yearDir)("over FOLLOWS_DAYS, each region draws its groups along the file's links", async () => {
     expect(year.length, `FOLLOWS_DAYS (${yearDir}) holds no YYYY-MM-DD.json files, so nothing would be compared`).toBeGreaterThan(0);
-    vi.useFakeTimers({toFake: ['Date']});
-    try {
-      const differ: string[] = [];
-      const salishSea = REGIONS.find(r => r.slug === 'salish-sea')!;
-      for (const {day, rows} of year) {
-        differ.push(...await differences(day, rows));
-        differ.push(...await differences(`${day} in salish-sea`, withinExtent(rows, salishSea.extent)));
+    const {daySegments} = await import('./segments.ts');
+    const differ: string[] = [];
+    for (const {day, rows} of year) for (const region of REGIONS) {
+      const shown = withinRegion(rows, region.extent);
+      const held = new Set(shown.map(r => r.id));
+      const segments = daySegments(shown.map(r => ({...r, observed_at_ms: Date.parse(r.observed_at)}) as unknown as Occurrence));
+      const links = segments[0]?.links;
+      // each report follows and meets what its file says, but a report the region left out
+      for (const r of shown) for (const via of ['follows', 'meets'] as const) {
+        const said = r[via] as string | undefined;
+        const drawn = links?.of.get(r.id)?.[via]?.id;
+        if (drawn !== (said !== undefined && held.has(said) ? said : undefined)) differ.push(`${day} in ${region.slug}: ${r.id} ${via} ${String(drawn)}, not ${String(said)}`);
       }
-      expect(differ).toEqual([]);
-    } finally {
-      vi.useRealTimers();
     }
+    expect(differ).toEqual([]);
   }, 1_800_000);
 });

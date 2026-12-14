@@ -5,6 +5,7 @@ import type { Subject } from './subject.ts';
 import type { Occurrence } from './types.ts';
 import './segment-summary.ts';
 import { behaviourSpells, type SegmentSummary } from './segment-summary.ts';
+import { dayLinks } from './segments.ts';
 
 setCatalogCodes({
   designations: [{ code: 'T065A5', individual: { entity_id: 'SSA:0010197', primary_designation: 'T065A5' } }],
@@ -41,6 +42,35 @@ test("a chip on a segment's card opens the animal in the sidebar, as a sighting 
   expect(opened).toEqual([{kind: 'individuals', id: '0010197'}]);
   // And says how many of the reports name it.
   expect(card.shadowRoot!.querySelector('.support')!.textContent).toBe('2 of 3');
+});
+
+describe("how far they moved, along the route to the group's latest report (decision 134)", () => {
+  const linked = (r: Occurrence, follows?: string, meets?: string) => ({...r, segment: 'p1', ...(follows && {follows}), ...(meets && {meets})}) as Occurrence;
+  const movement = async (reports: Occurrence[]) => {
+    const card = await mount(reports);
+    card.links = dayLinks([{expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(0), occurrences: reports, taxon: reports[0]!.taxon}]);
+    await card.updateComplete;
+    return card.shadowRoot!.querySelector('p.movement')!.textContent!;
+  };
+
+  test("from the card's first report, where the label's branch begins there", async () => {
+    expect(await movement([linked(report('p1', 0, null)), linked(report('p2', 20, null), 'p1'), linked(report('p3', 50, null), 'p2')]))
+      .toMatch(/ending 5\.6 km from the first report\./);
+  });
+
+  test('across a meet, back along the track that began earlier, so from the first report', async () => {
+    // p's track goes quiet at p2; q's, which began at q1, meets it at m, the newest report. m follows
+    // q1, but p's track began first, so the route is p1, p2, m: 1 h 20 min, not q1 to m's 1 h 10 min.
+    const reports = [linked(report('p1', 0, null)), linked(report('q1', 10, null)), linked(report('p2', 20, null), 'p1'), linked(report('m', 80, null), 'q1', 'p2')];
+    expect(await movement(reports)).toMatch(/ over 1 h 20 min, .*ending 8\.9 km from the first report\.$/);
+  });
+
+  test('from the first report on this branch, where the track that began first met the route nowhere', async () => {
+    // a1 began first; m follows it and meets b's track at b2, but b goes on to b3, the newest
+    // report, which follows b2: the route is b1, b2, b3, and a1 is not on it.
+    const reports = [linked(report('a1', 0, null)), linked(report('b1', 10, null)), linked(report('b2', 20, null), 'b1'), linked(report('m', 40, null), 'a1', 'b2'), linked(report('b3', 90, null), 'b2')];
+    expect(await movement(reports)).toMatch(/ over 1 h 20 min, .*from the first report on this branch\.$/);
+  });
 });
 
 test("'Latest' quotes the newest report only, and nothing when it has no words", async () => {

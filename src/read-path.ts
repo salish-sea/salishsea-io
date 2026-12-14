@@ -20,6 +20,8 @@ import type { StretchDay } from './types.ts';
 export const READ_PATH_BASE = '/read-path/';
 
 type Located = {location: {lon: number | null, lat: number | null} | null};
+/** A row as a day file holds it: with the group the build put it in (`segment`, decision 111), unless the build has not published it yet. */
+type Grouped = Located & {segment?: string};
 
 /**
  * What the last build covered (scripts/read-path/manifest.ts). Every Pacific
@@ -57,7 +59,8 @@ export async function fetchManifest(): Promise<Manifest | null> {
 }
 
 /**
- * A day's occurrences, newest first, from `days/<date>.json`, inside the region.
+ * A day's occurrences, newest first, from `days/<date>.json`, in the region: every group with a
+ * report inside it, whole (`withinRegion`).
  *
  * A day with no sightings has no file, unless it is recent (quiet-days.ts writes an
  * empty one), and neither does a day no build has reached. The manifest tells them apart: a missing day the last build covered
@@ -74,7 +77,7 @@ export class NotBuiltYet extends Error {
   override readonly name = 'NotBuiltYet';
 }
 
-export async function fetchDayOccurrences<T extends Located>(
+export async function fetchDayOccurrences<T extends Grouped>(
   date: string,
   extent: Extent | null,
 ): Promise<T[]> {
@@ -86,7 +89,24 @@ export async function fetchDayOccurrences<T extends Located>(
     if (manifest && date <= manifest.covered_through) return [];
     throw new NotBuiltYet(`${url}: not built yet (covered through ${manifest?.covered_through ?? 'nothing'})`);
   }
-  return withinExtent(rows, extent);
+  return withinRegion(rows, extent);
+}
+
+/**
+ * The rows of every group with a row inside `extent`, whole, or all of them for none (decision
+ * 022, as amended by 134). The build works a day's tracks out over the whole day, so a region
+ * shows a group as the whole day draws it: its dots outside the box too, and its line, ties,
+ * label and ring, which come from the whole group. Filtering rows one by one would cut a group at
+ * the box's edge and leave reports whose links lead out of it. A group is the rows that share a
+ * `segment`; a row without one (a tab's own unpublished sighting, or a file from before the build
+ * wrote it) is judged on its own place. Inside means `withinExtent`'s test, which the calendar's
+ * counts use too, so a day the region shows a group for never counts zero there.
+ */
+export function withinRegion<T extends Grouped>(rows: T[], extent: Extent | null): T[] {
+  if (!extent) return rows;
+  const inside = new Set(withinExtent(rows, extent));
+  const groups = new Set([...inside].flatMap(r => r.segment === undefined ? [] : [r.segment]));
+  return rows.filter(r => inside.has(r) || (r.segment !== undefined && groups.has(r.segment)));
 }
 
 /**

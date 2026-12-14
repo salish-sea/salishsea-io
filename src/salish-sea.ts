@@ -15,10 +15,10 @@ import { SEGMENT_CARD_MIN } from './segment-summary.ts';
 import './segment-summary.ts';
 import { LAYERS_PARAM, layersParam, parseLayersParam, type ReferenceLayer } from "./reference-layers.ts";
 import type { CloneSightingEvent, EditSightingEvent } from "./obs-summary.ts";
-import { fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest, withinExtent } from "./read-path.ts";
+import { fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest } from "./read-path.ts";
 import { insertStretches, stretchesWithin, type Names } from './stretches.ts';
 import './stretch-card.ts';
-import { fetchMe, fetchOwnSightings, fetchPublicSighting, overlayOwn, ownOccurrence, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
+import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, signedInDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
 import { initSentry } from "./sentry.ts";
 import { promptGoogleSignIn } from "./google-signin.ts";
 import './error-toast.ts';
@@ -940,8 +940,8 @@ export default class SalishSea extends LitElement {
     type Row = Omit<Occurrence, 'observed_at_ms'>;
     let data;
     try {
-      // The day's file (decision 056), the region filter applied to its rows in
-      // read-path.ts. The files trail the store by up to a build, and a contributor must
+      // The day's file (decision 056), with the region's groups taken in read-path.ts
+      // (`withinRegion`). The files trail the store by up to a build, and a contributor must
       // see a sighting they just saved (decision 055), so a signed-in tab overlays its
       // own sightings from the write API (decision 065). Every sign-in or out refetches.
       if (!this.user) {
@@ -954,7 +954,8 @@ export default class SalishSea extends LitElement {
         // empty for now, and a notice says the rest is on its way. Not a
         // failure of ours, so Sentry doesn't hear it (salish-xv35.22).
         let notBuiltYet = false;
-        const fileSide = fetchDayOccurrences<Row>(date, region.extent).catch((err: unknown) => {
+        // The whole day: the region's groups are taken after the overlay (`signedInDay`).
+        const fileSide = fetchDayOccurrences<Row>(date, null).catch((err: unknown) => {
           if (!(err instanceof NotBuiltYet)) throw err;
           notBuiltYet = true;
           return [] as Row[];
@@ -975,9 +976,8 @@ export default class SalishSea extends LitElement {
         if (ownFailure && date === this.date && region.slug === this.#region.slug && revision === this.#listRevision)
           reportError(this, "Couldn't load your latest sightings; showing them as last published.", {cause: ownFailure});
         const names = own?.length ? await fetchAnimalNames(own.map(o => o.entity_id)).catch(() => undefined) : undefined;
-        data = contributor && own
-          ? overlayOwn(file, withinExtent(own.map(o => ownOccurrence(o, contributor, names)) as unknown as Row[], region.extent), contributor.id)
-          : file;
+        data = signedInDay(file, contributor && own ? own.map(o => ownOccurrence(o, contributor, names)) as unknown as Row[] : null,
+          contributor?.id ?? null, region.extent);
         if (notBuiltYet && date === this.date && region.slug === this.#region.slug && revision === this.#listRevision)
           reportError(this, "Today's sightings from other sources arrive with the next update; yours are shown.", {capture: false});
       }

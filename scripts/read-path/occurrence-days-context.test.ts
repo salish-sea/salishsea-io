@@ -1,9 +1,8 @@
 /**
  * The join is given what the build knows of each day beyond its reports (decision 134): each
- * report's registered animals and the build's clock. Today's rule reads neither, so the day
- * files are the same with or without them, and only a rule that records what it receives can
- * show they arrive. This one wraps `dayTracks` and records each call, through both of
- * `writeDays`'s paths: the whole directory, and the named days rewritten in place.
+ * report's registered animals and the build's clock. This wraps `dayTracks` and records each
+ * call, through both of `writeDays`'s paths: the whole directory, and the named days rewritten
+ * in place. What the rule does with them is tested in occurrence-days.test.ts and branching.test.ts.
  */
 
 import { describe, test, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';

@@ -1,8 +1,9 @@
 /**
  * The walk along a day's links (decision 134): how the reports' `follows` and `meets` make a
- * track's line, its chains, the chain the head is on, and the bouts its ties run to. The map
- * (src/segments.ts), the build (scripts/read-path/occurrence-days.ts) and the preview-card
- * renderer (infra/lib/card-renderer/caption.ts) all walk a track this way, so it is written once.
+ * track's line, its chains, the chain the head is on, the route to its latest report, and the
+ * bouts its ties run to. The map (src/segments.ts), the build (scripts/read-path/occurrence-days.ts)
+ * and the preview-card renderer (infra/lib/card-renderer/caption.ts) all walk a track this way, so
+ * it is written once.
  *
  * The card renderer is compiled by infra's `tsc` as CommonJS and can't import from src/, so it
  * holds a copy of this file, infra/lib/card-renderer/track-links.ts, which src/track-links.test.ts
@@ -86,10 +87,12 @@ export function trackLinks<R>(shape: Shape<R>) {
 
   /**
    * The links of a day's tracks, as the reports' `follows` and `meets` say them. A track takes its
-   * published reports' links where some has one and every link names a report that is here and
-   * older (by time, then by id, as the join orders them). Otherwise its reports are linked in time
-   * order, as a day file from before `follows` is drawn: so are one whose link leads to a report
-   * the region left out, and one whose contributor has since moved a report's time.
+   * published reports' links where some has one and every link that names a report here names an
+   * older one (by time, then by id, as the join orders them). Otherwise its reports are linked in
+   * time order, as a day file from before `follows` is drawn, and as one whose contributor has
+   * since moved a report's time. A link to a report that is not here is dropped, and the report
+   * begins a line: a region shows whole groups (decision 022, as amended), so that is a group's
+   * first hop, from a report of another group the region left out.
    *
    * A tab's own unpublished sighting in a track (decision 111) is put in time order: it follows
    * the report before it, and the next report that followed that one follows it instead. On a
@@ -99,10 +102,10 @@ export function trackLinks<R>(shape: Shape<R>) {
     const byId = new Map<string, R>();
     for (const track of tracks) for (const r of track) byId.set(id(r), r);
     const older = (report: R, target: string | undefined) => {
-      if (target === undefined) return true;
-      const found = byId.get(target);
-      return found !== undefined && oldestFirst(found, report) < 0;
+      const found = target === undefined ? undefined : byId.get(target);
+      return found === undefined || oldestFirst(found, report) < 0;
     };
+    const held = (target: string | undefined) => target === undefined ? undefined : byId.get(target);
     const entries: [R, Link<R>][] = [];
     for (const reports of tracks) {
       const published = reports.filter(shape.published);
@@ -111,8 +114,8 @@ export function trackLinks<R>(shape: Shape<R>) {
       if (!linked) { entries.push(...timeOrderLinks(reports)); continue; }
       const of = new Map<string, Link<R>>();
       for (const r of published) {
-        const follows = shape.follows(r), meets = shape.meets(r);
-        of.set(id(r), {...(follows !== undefined && {follows: byId.get(follows)!}), ...(meets !== undefined && {meets: byId.get(meets)!})});
+        const follows = held(shape.follows(r)), meets = held(shape.meets(r));
+        of.set(id(r), {...(follows && {follows}), ...(meets && {meets})});
       }
       const sorted = [...reports].sort(oldestFirst);
       sorted.forEach((own, i) => {
@@ -180,7 +183,7 @@ export function trackLinks<R>(shape: Shape<R>) {
    * The chain the head, its tie and the half-hour ring are worked out on: the one whose newest
    * sighting is the track's latest, or with no sighting, whose newest report that is not relayed is
    * the latest, or else whose newest report is. On a track that does not fork, the whole track. The
-   * first such chain, where two tie. The track's "along their path" is measured on it too.
+   * first such chain, where two tie.
    */
   function headChain(chains: readonly Chain<R>[]): Chain<R> {
     const newest = (rs: readonly R[]) => rs[rs.length - 1];
@@ -196,6 +199,43 @@ export function trackLinks<R>(shape: Shape<R>) {
       return false;
     };
     return chains.reduce((best, chain) => later(chain, best) ? chain : best);
+  }
+
+  /**
+   * The route the card's "along their path" is measured on, oldest first: to the last report of
+   * the head's chain (`headChain`), where the label is, back along `follows`, and at a meet along
+   * whichever of `follows` and `meets` reaches back to the earlier beginning. That is the route
+   * that covers the most of the group's day: at a meet, the branch the report follows may have
+   * begun only shortly before, as on 8 November 2026, where a track that began at 00:30 met one
+   * seen since 17:40, and walking back along `follows` alone measured the last hour of eight. A
+   * report's beginning is the earliest report it reaches back to by either link, so a meet further
+   * back counts too. Where both reach back equally far, `follows`. On a track with no meet, the
+   * head's chain. The walk stays in the track, as `chainsOf` does, though a link may lead out.
+   */
+  function routeTo(reports: readonly R[], links: Links<R>): R[] {
+    if (reports.length === 0) return [];
+    const members = new Set(reports.map(id));
+    const inTrack = (r: R | undefined) => r && members.has(id(r)) ? r : undefined;
+    const linksOf = (r: R) => ({follows: inTrack(links.of.get(id(r))?.follows), meets: inTrack(links.of.get(id(r))?.meets)});
+    const began = new Map<string, R>();
+    const beginning = (r: R): R => {
+      const known = began.get(id(r));
+      if (known) return known;
+      const {follows, meets} = linksOf(r);
+      const [viaFollows, viaMeets] = [follows && beginning(follows), meets && beginning(meets)];
+      const start = viaFollows && viaMeets ? (at(viaMeets) < at(viaFollows) ? viaMeets : viaFollows) : viaFollows ?? viaMeets ?? r;
+      began.set(id(r), start);
+      return start;
+    };
+    const route: R[] = [];
+    const head = headChain(chainsOf(reports, links)).reports;
+    let cur: R | undefined = head[head.length - 1];
+    while (cur) {
+      route.unshift(cur);
+      const {follows, meets} = linksOf(cur);
+      cur = follows && meets ? (at(beginning(meets)) < at(beginning(follows)) ? meets : follows) : follows ?? meets;
+    }
+    return route;
   }
 
   /**
@@ -229,5 +269,5 @@ export function trackLinks<R>(shape: Shape<R>) {
     return {first, last, ...(end && {end}), ...(start && {start})};
   }
 
-  return {oldestFirst, isSighting, makeLinks, timeOrderLinks, dayLinks, sightingBefore, chainsOf, headChain, endAreaOf, tieAreas};
+  return {oldestFirst, isSighting, makeLinks, timeOrderLinks, dayLinks, sightingBefore, chainsOf, headChain, routeTo, endAreaOf, tieAreas};
 }
