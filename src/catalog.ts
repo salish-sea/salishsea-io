@@ -286,6 +286,8 @@ export type AnimalName = {
    * something that has not been saved yet and must look as it will once it is.
    */
   inaturalist_scientific_name: string | null;
+  /** The iNaturalist species of that taxon, as the build gives a native report's `taxon.species_id`. Absent from files written before it. */
+  species_id?: number | null;
 };
 
 export function groupChain<G extends SocialGroup>(groupId: number, groupsById: Map<number, G>): G[] {

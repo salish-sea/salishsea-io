@@ -56,12 +56,12 @@ export function linksOf(segment: Segment): Links {
 /**
  * The links of a day's segments, as the reports' `follows` and `meets` say them (decision
  * 134): `dayLinks` in src/track-links.ts. A segment takes its published reports' links (those
- * with a `segment`) where some has one and every link names a report that is here and older;
- * otherwise its reports are linked in time order. A tab's own unpublished sighting (decision
- * 111) is put in time order among them.
+ * with a `segment`), less a link that names a newer report; a tab's own unpublished sighting
+ * (decision 111), and a report that lost its link so, follow the nearest newest report of
+ * each branch. A segment with no published link at all is linked in time order.
  */
 export function dayLinks(segments: readonly Segment[]): Links {
-  return walk.dayLinks(segments.map(s => s.occurrences));
+  return walk.dayLinks(segments.map(s => s.occurrences), (a, b) => a.location?.lon != null && a.location.lat != null && b.location?.lon != null && b.location.lat != null ? straightLine(coord(a), coord(b)) : null);
 }
 
 /**

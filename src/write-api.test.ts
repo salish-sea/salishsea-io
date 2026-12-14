@@ -2,6 +2,8 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import { fetchPublicSighting, overlayOwn, ownOccurrence, signedInDay, sightingBody, type OwnSighting } from './write-api.ts';
 import type { UpsertObservationArgs } from './types.ts';
+import { daySegments } from './segments.ts';
+import type { Occurrence } from './types.ts';
 import { parseSighting } from '../api/sightings.ts';
 
 const sighting = (over: Partial<OwnSighting> = {}): OwnSighting => ({
@@ -45,6 +47,61 @@ describe("a published sighting of the contributor's, overlaid live", () => {
     const filed = {id: 'published', contributor_id: 7, observed_at: '2026-10-05T18:00:00Z', segment: 'oldest', follows: 'oldest', meets: 'other'};
     const live = {id: 'published', contributor_id: 7, observed_at: '2026-10-05T18:00:00Z'};
     expect(overlayOwn([filed], [live], 7)).toEqual([filed]);
+  });
+});
+
+describe("a deleted sighting of the contributor's closes the gap in its track (salish-2rki.15)", () => {
+  const row = (id: string, contributor_id: number | null, follows?: string, meets?: string) =>
+    ({id, contributor_id, observed_at: '2026-10-05T18:00:00Z', segment: 's', ...(follows && {follows}), ...(meets && {meets})});
+  const links = (rows: {id: string, follows?: string, meets?: string}[]) => Object.fromEntries(rows.map(r => [r.id, [r.follows, r.meets]]));
+
+  test('the report that followed it follows what it followed, in the middle of a branch', () => {
+    const file = [row('a', 8), row('b', 7, 'a'), row('c', 8, 'b'), row('d', 8, 'c')];
+    expect(links(overlayOwn(file, [], 7))).toEqual({a: [undefined, undefined], c: ['a', undefined], d: ['c', undefined]});
+  });
+
+  test("at a branch's start, the report that followed it begins a line", () => {
+    const file = [row('b', 7), row('c', 8, 'b'), row('d', 8, 'b')];
+    expect(links(overlayOwn(file, [], 7))).toEqual({c: [undefined, undefined], d: [undefined, undefined]});
+  });
+
+  test('a meet is carried over too, and two deleted in a row are both passed', () => {
+    const file = [row('a', 8), row('x', 8), row('b', 7, 'a'), row('c', 7, 'b', 'x'), row('d', 8, 'c', 'c'), row('e', 8, 'b', 'b')];
+    expect(links(overlayOwn(file, [], 7))).toEqual({a: [undefined, undefined], x: [undefined, undefined], d: ['a', 'x'], e: ['a', undefined]});
+  });
+
+  test("a link to a report the region left out is not touched: it is not a deleted report of theirs", () => {
+    const file = [row('c', 8, 'out'), row('mine', 7, 'out')];
+    expect(links(overlayOwn(file, [row('mine', 7)], 7))).toEqual({c: ['out', undefined], mine: ['out', undefined]});
+  });
+
+  test('a sighting they still have is not deleted', () => {
+    const file = [row('b', 7), row('c', 8, 'b')];
+    expect(links(overlayOwn(file, [row('b', 7)], 7))).toEqual({b: [undefined, undefined], c: ['b', undefined]});
+  });
+});
+
+describe("a contributor's own sighting joins a group before the build has it (salish-2rki.15)", () => {
+  const names = new Map([['SSA:0000010', {common_name: 'Southern Resident killer whale', taxon_common_name: 'Killer whale', inaturalist_scientific_name: 'Orcinus orca ater', species_id: 41521}]]);
+  const published = (id: string, minutes: number, lon: number): Occurrence => ({
+    ...ownOccurrence(sighting({id, observed_at: new Date(Date.parse('2026-12-07T18:00:00Z') + minutes * 60_000).toISOString(), location: {lon, lat: 48.5}, entity_id: 'SSA:0000010'}), {name: 'Ann'}, names),
+    contributor_id: null, segment: 'a'} as Occurrence);
+
+  test('its species is the one the build gives a report of the same entity; unknown stays null', () => {
+    expect(ownOccurrence(sighting({entity_id: 'SSA:0000010'}), {name: 'Ann'}, names).taxon.species_id).toBe(41521);
+    expect(ownOccurrence(sighting({entity_id: 'SSA:0000010'}), {name: 'Ann'}, new Map()).taxon.species_id).toBeNull();
+    expect(ownOccurrence(sighting({entity_id: 'SSA:0000010'}), {name: 'Ann'}, undefined).taxon.species_id).toBeNull();
+  });
+
+  test("near a group's newest report, it joins that group's segment", () => {
+    const own = ownOccurrence(sighting({id: 'own', observed_at: '2026-12-07T18:40:00Z', location: {lon: -123.02, lat: 48.5}, entity_id: 'SSA:0000010'}), {name: 'Ann'}, names);
+    const segments = daySegments([published('p1', 0, -123.0), published('p2', 20, -123.01), own]);
+    expect(segments.map(s => s.occurrences.map(o => o.id))).toEqual([['p1', 'p2', 'own']]);
+  });
+
+  test('without the species it starts a group of its own, as it did before', () => {
+    const own = ownOccurrence(sighting({id: 'own', observed_at: '2026-12-07T18:40:00Z', location: {lon: -123.02, lat: 48.5}, entity_id: 'SSA:0000010'}), {name: 'Ann'}, undefined);
+    expect(daySegments([published('p1', 0, -123.0), published('p2', 20, -123.01), own]).length).toBe(2);
   });
 });
 
