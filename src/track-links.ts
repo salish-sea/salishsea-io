@@ -86,46 +86,62 @@ export function trackLinks<R>(shape: Shape<R>) {
   }
 
   /**
-   * The links of a day's tracks, as the reports' `follows` and `meets` say them. A track takes its
-   * published reports' links where some has one and every link that names a report here names an
-   * older one (by time, then by id, as the join orders them). Otherwise its reports are linked in
-   * time order, as a day file from before `follows` is drawn, and as one whose contributor has
-   * since moved a report's time. A link to a report that is not here is dropped, and the report
+   * The links of a day's tracks, as the reports' `follows` and `meets` say them. A track keeps its
+   * published reports' links, except one that names a report here that is not older (by time, then
+   * by id, as the join orders them), which a contributor's moving a report's time can cause:
+   * that link is dropped. A link to a report that is not here is dropped too, and the report
    * begins a line: a region shows whole groups (decision 022, as amended), so that is a group's
-   * first hop, from a report of another group the region left out.
+   * first hop, from a report of another group the region left out. A track no published report of
+   * which has a `follows`, as a day file from before the field is, is linked in time order.
    *
-   * A tab's own unpublished sighting in a track (decision 111) is put in time order: it follows
-   * the report before it, and the next report that followed that one follows it instead. On a
-   * track that does not fork, that is time order.
+   * A tab's own unpublished sighting (decision 111), and a published report that lost its `follows`
+   * because it named a newer report, are put in place oldest first. The candidates to follow are
+   * the newest reports of each branch as of that report's time: those older than it that no older
+   * report follows. It follows the one nearest by `distance` (the browser has no water mask, so
+   * the straight line), or the newest where none is given or measurable; the report that followed
+   * that one after it follows it instead. On a track that does not fork there is one candidate,
+   * so that is time order.
    */
-  function dayLinks(tracks: readonly (readonly R[])[]): Links<R> {
+  function dayLinks(tracks: readonly (readonly R[])[], distance?: (a: R, b: R) => number | null): Links<R> {
     const byId = new Map<string, R>();
     for (const track of tracks) for (const r of track) byId.set(id(r), r);
-    const older = (report: R, target: string | undefined) => {
-      const found = target === undefined ? undefined : byId.get(target);
-      return found === undefined || oldestFirst(found, report) < 0;
-    };
     const held = (target: string | undefined) => target === undefined ? undefined : byId.get(target);
+    const newer = (report: R, target: R | undefined) => target !== undefined && oldestFirst(target, report) >= 0;
     const entries: [R, Link<R>][] = [];
     for (const reports of tracks) {
       const published = reports.filter(shape.published);
-      const linked = published.some(r => shape.follows(r) !== undefined)
-        && published.every(r => older(r, shape.follows(r)) && older(r, shape.meets(r)));
-      if (!linked) { entries.push(...timeOrderLinks(reports)); continue; }
+      if (!published.some(r => shape.follows(r) !== undefined)) { entries.push(...timeOrderLinks(reports)); continue; }
       const of = new Map<string, Link<R>>();
+      const replace = new Set<string>();
       for (const r of published) {
-        const follows = held(shape.follows(r)), meets = held(shape.meets(r));
+        let follows = held(shape.follows(r)), meets = held(shape.meets(r));
+        if (newer(r, follows)) { follows = undefined; replace.add(id(r)); }
+        if (newer(r, meets)) meets = undefined;
         of.set(id(r), {...(follows && {follows}), ...(meets && {meets})});
       }
       const sorted = [...reports].sort(oldestFirst);
       sorted.forEach((own, i) => {
-        if (shape.published(own)) return;
-        const before = sorted[i - 1];
-        const next = sorted.slice(i + 1).find(r => of.has(id(r)) && of.get(id(r))!.follows === before);
-        of.set(id(own), before ? {follows: before} : {});
-        if (next) of.set(id(next), {...of.get(id(next)), follows: own});
+        if (shape.published(own) && !replace.has(id(own))) return;
+        const older = sorted.slice(0, i);
+        const followed = new Set<string>();
+        for (const o of older) { const f = of.get(id(o))?.follows; if (f) followed.add(id(f)); }
+        const candidates = older.filter(c => !followed.has(id(c)));
+        let before: R | undefined;
+        let best = Infinity;
+        for (const c of candidates) {
+          const d = distance?.(c, own) ?? Infinity;
+          // Ties, and no measure at all, go to the newest: candidates run oldest first.
+          if (before === undefined || d <= best) { before = c; best = d; }
+        }
+        // Before the track's oldest report, the first published report that begins a line follows it.
+        const later = sorted.slice(i + 1);
+        const next = before
+          ? later.filter(r => of.get(id(r))?.follows === before)
+          : later.filter(r => of.has(id(r)) && !replace.has(id(r)) && of.get(id(r))!.follows === undefined).slice(0, 1);
+        of.set(id(own), {...of.get(id(own)), ...(before && {follows: before})});
+        for (const r of next) of.set(id(r), {...of.get(id(r)), follows: own});
       });
-      for (const r of sorted) entries.push([r, of.get(id(r))!]);
+      for (const r of sorted) entries.push([r, of.get(id(r)) ?? {}]);
     }
     return makeLinks(entries);
   }
