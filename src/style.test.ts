@@ -62,6 +62,11 @@ describe('occurrenceProperties', () => {
     expect(label?.startsWith('Humpback\n')).toBe(true);
   });
 
+  it('says a track of bouts alone was heard, not seen (salish-42ia)', () => {
+    const {label} = occurrenceProperties(humpback({isLast: true, segmentIdentity: 'Biggs', segmentLength: 2, segmentSpanHours: 0.1, segmentHeardOnly: true}));
+    expect(label).toBe('Biggs\nHeard 2× in under an hour');
+  });
+
   it('marks a possible species with a question mark (decision 054) and names the identifiers', () => {
     const {label} = occurrenceProperties(humpback({isLast: true, certainty: 'possible', segmentIdentity: 'Humpback', segmentIdentifiers: ['BCY0409']}));
     expect(label).toBe('Humpback? · BCY0409');

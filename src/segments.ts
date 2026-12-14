@@ -873,6 +873,7 @@ export function placeInSegment(segment: Segment): Occurrence[] {
     // From the first report to the latest, bouts included: the track's label counts them.
     segmentSpanHours:
       (occurrences[last]!.observed_at_ms - occurrences[0]!.observed_at_ms) / hour_in_ms,
+    ...(sightingAt.length === 0 && {segmentHeardOnly: true}),
   });
   return placed;
 }

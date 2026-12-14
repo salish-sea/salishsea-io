@@ -284,6 +284,17 @@ describe('placeInSegment head metadata', () => {
     expect((head.segmentIdentity as string).length).toBeGreaterThan(0);
   });
 
+  test('a track of bouts alone is heard, not seen; one with a sighting is not (salish-42ia)', () => {
+    // 2026-12-13: Bigg's bouts at Orcasound Lab (08:02) and Andrews Bay (08:09), one segment.
+    const [first, second] = multiPoint.occurrences;
+    const bout = (o: Occurrence) => ({...o, provider_slug: 'orcasound', accuracy: 1500, area_m: 1500});
+    const bouts = placeInSegment({...multiPoint, occurrences: [bout(first!), bout(second!)]});
+    expect(bouts.at(-1)!.isLast).toBe(true);
+    expect(bouts.at(-1)!.segmentHeardOnly).toBe(true);
+    const mixed = placeInSegment({...multiPoint, occurrences: [first!, bout(second!)]});
+    expect(mixed.find(o => o.isLast)!.segmentHeardOnly).toBeUndefined();
+  });
+
   test('a singleton is a segment of one, and is its own head', () => {
     const singleton = segments.find(s => s.occurrences.length === 1)!;
     const [only] = placeInSegment(singleton);
