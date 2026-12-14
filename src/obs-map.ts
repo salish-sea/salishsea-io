@@ -452,7 +452,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     // stretch's card, which links to the hydrophone's page (decision 125). Handled before a
     // selected sighting is deselected: opening the stretch takes the focus from the sighting
     // itself, without a history entry of its own, where deselecting adds one.
-    const marked = kind === 'Hydrophone' && top!.geometry.type === 'Point' ? this.#markedAt(top!.geometry.coordinates as [number, number]) : undefined;
+    const marked = kind === 'Hydrophone' ? this.#markedAt(top!.properties['slug']) : undefined;
     if (marked) {
       this.#select(null);
       this.#openStretch(marked);
@@ -462,7 +462,8 @@ user-location-control.inactive svg { color: var(--color-text); }
       this.#select(null);
       this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: null}));
     }
-    if (kind === 'Hydrophone' || kind === 'SalmonCountingSite')
+    // A badge has no link of its own, and a tab opened on nothing is blank (GitHub #1023).
+    if ((kind === 'Hydrophone' || kind === 'SalmonCountingSite') && top!.properties['url'])
       window.open(top!.properties['url'], '_blank');
     // Our own page, so the same tab: the map's state, this layer included, is
     // in the URL, and Back returns to it.
@@ -672,9 +673,13 @@ user-location-control.inactive svg { color: var(--color-text); }
     return day.hydrophones.some(h => atHydrophone(occurrence, h) && markLines(day, h.id, this.#names).length > 0);
   }
 
-  /** The stretch heard most recently at the hydrophone at a point, if it has a mark. */
-  #markedAt([lon, lat]: [number, number]): Stretch | undefined {
-    const hydrophone = this.#stretchDay.hydrophones.find(h => atHydrophone({location: {lon, lat}}, h));
+  /**
+   * The stretch heard most recently at the hydrophone with this slug, if it has a mark. Found
+   * by slug, not by the clicked feature's position: MapLibre gives that back rounded to its
+   * tile's grid, which at its zoom 7 moves Bush Point 1.1e-4° (GitHub #1023).
+   */
+  #markedAt(slug: string | undefined): Stretch | undefined {
+    const hydrophone = slug ? this.#stretchDay.hydrophones.find(h => h.slug === slug) : undefined;
     return hydrophone ? latestStretch(this.#stretchDay, hydrophone.id) : undefined;
   }
 
@@ -731,7 +736,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       const latest = latestStretch(day, hydrophone.id);
       if (!lines.length || !latest) continue;
       badges.push({type: 'Feature', geometry: {type: 'Point', coordinates: [hydrophone.location.lon, hydrophone.location.lat]},
-        properties: {kind: 'Hydrophone', name: hydrophone.name,
+        properties: {kind: 'Hydrophone', name: hydrophone.name, slug: hydrophone.slug,
           badge: badgeImageId(lines.map(line => [speciesColour(this.#names, line.species), line.confirmed]))}});
       let marker = this.#marks.get(hydrophone.id)?.marker;
       const side = markSide(day, hydrophone);

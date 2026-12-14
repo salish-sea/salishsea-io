@@ -151,7 +151,7 @@ test('pressing a marked hydrophone\'s icon while a sighting is selected opens th
   expect(events).toEqual(['focus-occurrence']);
   // A click on the hydrophone's icon opens the stretch: no focus-occurrence(null) before it.
   events.length = 0;
-  map.features = [{layer: {id: 'hydrophone'}, properties: {kind: 'Hydrophone', url: 'https://live.orcasound.net/listen/andrews-bay'}, geometry: {type: 'Point', coordinates: [-123.17, 48.55]}}];
+  map.features = [{layer: {id: 'hydrophone'}, properties: {kind: 'Hydrophone', slug: 'andrews-bay', url: 'https://live.orcasound.net/listen/andrews-bay'}, geometry: {type: 'Point', coordinates: [-123.17, 48.55]}}];
   map.fire('click', {point: {x: 1, y: 1}});
   expect(events).toEqual(['focus-stretch']);
 });
@@ -192,4 +192,28 @@ test('below zoom 13 a hydrophone that heard something has a badge with a dot for
   map.features = [{layer: {id: 'hydrophone-badge'}, properties: badge!.properties, geometry: {type: 'Point', coordinates: badge!.geometry.coordinates}}];
   map.fire('click', {point: {x: 1, y: 1}});
   expect(events).toEqual(['focus-stretch']);
+});
+
+// MapLibre gives a clicked point back rounded to its tile's grid: at its zoom 7 (the
+// permalink's z=8) Bush Point comes back 1.1e-4° south of where it is (GitHub #1023).
+test('a press on a badge or an icon drawn a little off the hydrophone\'s place, as MapLibre rounds it, still opens its stretch and no tab', async () => {
+  vi.setSystemTime(new Date('2026-11-19T22:00:00Z'));
+  const open = vi.spyOn(window, 'open').mockReturnValue(null);
+  try {
+    const el = await mountMap();
+    el.setStretches(day, names, '2026-11-19');
+    const [badge] = (sources.get('hydrophone-badges') as {features: {properties: Record<string, unknown>}[]}).features;
+    const events: string[] = [];
+    el.addEventListener('focus-stretch', () => events.push('focus-stretch'));
+    const map = maps.at(-1)!;
+    const rounded = {type: 'Point', coordinates: [-123.17, 48.55 - 1.1e-4]};
+    map.features = [{layer: {id: 'hydrophone-badge'}, properties: badge!.properties, geometry: rounded}];
+    map.fire('click', {point: {x: 1, y: 1}});
+    map.features = [{layer: {id: 'hydrophone'}, properties: {kind: 'Hydrophone', slug: 'andrews-bay', url: 'https://live.orcasound.net/listen/andrews-bay'}, geometry: rounded}];
+    map.fire('click', {point: {x: 1, y: 1}});
+    expect(events).toEqual(['focus-stretch', 'focus-stretch']);
+    expect(open).not.toHaveBeenCalled();
+  } finally {
+    open.mockRestore();
+  }
 });

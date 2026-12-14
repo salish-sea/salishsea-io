@@ -22,6 +22,8 @@ const features: Feature[] = body.data
         kind: 'Hydrophone',
         name: feed.attributes.name,
         operator: 'Orcasound',
+        // Which of a day's hydrophones it is, as the stretches name them (src/obs-map.ts's #markedAt).
+        slug: feed.attributes.slug,
         url: `https://live.orcasound.net/listen/${feed.attributes.slug}`,
       },
       type: 'Feature',
