@@ -65,7 +65,7 @@ CREATE OR REPLACE TABLE snapshot.matriline_members AS
 
 -- public.animal_names: for every register entity, its preferred common name, the taxon it
 -- is or sits under and that taxon's common name, and the scientific name of the
--- iNaturalist taxon it maps to (followed past retirement). Postgres reads that last from
+-- iNaturalist taxon it maps to (followed past retirement), and that taxon's species id. Postgres reads that last from
 -- its own copy of iNaturalist's taxa; here it is the mirror's (salish-xv35.9.3).
 CREATE OR REPLACE TABLE snapshot.animal_names AS
   SELECT CAST(to_json({
@@ -77,7 +77,16 @@ CREATE OR REPLACE TABLE snapshot.animal_names AS
              SELECT cur.scientific_name
              FROM source_inaturalist_taxa rec
              JOIN source_inaturalist_taxa cur ON cur.id = coalesce(rec.current_taxon_id, rec.id)
-             WHERE rec.id = it.inaturalist_taxon_id)
+             WHERE rec.id = it.inaturalist_taxon_id),
+           -- The species the native arm of the occurrences gives a report of this entity
+           -- (derive/occurrences.sql: the entity's iNaturalist taxon, followed past
+           -- retirement, then `taxa`'s species_id), so a tab's own sighting joins a track
+           -- as the build's copy of it will.
+           'species_id': (
+             SELECT t.species_id
+             FROM taxa t_recorded
+             JOIN taxa t ON t.id = coalesce(t_recorded.current_taxon_id, t_recorded.id)
+             WHERE t_recorded.id = it.inaturalist_taxon_id)
          }) AS VARCHAR) AS doc
   FROM register.entities e
   LEFT JOIN taxon_entity te ON te.entity_id = e.entity_id

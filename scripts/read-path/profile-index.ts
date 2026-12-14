@@ -101,6 +101,7 @@ export function buildAnimalNames(t: Pick<Tables, 'animal_names'>): AnimalName[] 
         .map(n => ({
             entity_id: n['entity_id'], common_name: n['common_name'] ?? null, taxon_entity_id: n['taxon_entity_id'] ?? null,
             taxon_common_name: n['taxon_common_name'] ?? null, inaturalist_scientific_name: n['inaturalist_scientific_name'] ?? null,
+            species_id: n['species_id'] ?? null,
         }));
 }
 

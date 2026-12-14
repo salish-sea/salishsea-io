@@ -23,7 +23,9 @@ export type OwnSighting = {
 };
 
 /** What the form shows of a species, as the build publishes it (animal-names.json). */
-export type SpeciesNames = {common_name: string | null, taxon_common_name: string | null, inaturalist_scientific_name: string | null};
+export type SpeciesNames = {common_name: string | null, taxon_common_name: string | null, inaturalist_scientific_name: string | null,
+  /** The iNaturalist species the report's entity maps to, as the build gives it: what a join of reports compares. Absent from names published before it. */
+  species_id?: number | null};
 
 /**
  * A sighting as saved, shaped as the map's occurrence, until a build publishes the
@@ -52,7 +54,7 @@ export function ownOccurrence(sighting: OwnSighting, contributor: Pick<Contribut
     observed_from: sighting.observed_from,
     taxon: {
       entity_id: sighting.entity_id,
-      species_id: null,
+      species_id: species?.species_id ?? null,
       scientific_name: species?.inaturalist_scientific_name ?? null,
       vernacular_name: species?.common_name ?? species?.taxon_common_name ?? null,
     },

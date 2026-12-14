@@ -434,6 +434,14 @@ describe('the derivations over the fixture', () => {
                     expect(await documents(conn, `SELECT doc FROM store.snapshot.${view}`), view)
                         .toEqual(await documents(conn, `SELECT doc FROM store.snapshot.${view}_answer`));
             });
+            // What the report form gets for an entity says the species a native report of it has (salish-2rki.15):
+            // a tab's own sighting is joined to a track by it, before the build publishes its own copy.
+            const nativeSpecies = await query(`SELECT o.id, json_extract(o.doc, '$.taxon.species_id'), json_extract(n.doc, '$.species_id')
+                FROM store.build.occurrences o JOIN store.snapshot.animal_names n
+                  ON json_extract_string(n.doc, '$.entity_id') = json_extract_string(o.doc, '$.taxon.entity_id')
+                WHERE o.id LIKE '00000000-%'`);
+            expect(nativeSpecies.length).toBeGreaterThan(0);
+            for (const [id, published, names] of nativeSpecies) expect(names, String(id)).toEqual(published);
             // The profile links: each build.<view> against snapshot.<view>.
             await deriveProfileLinks(snapshot, mirrors);
             await withStore(snapshot, async conn => {
