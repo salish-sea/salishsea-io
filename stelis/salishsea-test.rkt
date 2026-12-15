@@ -58,7 +58,7 @@
                              "the candidates and the profile links; "
                              "the mirrors and the register arrive from the ingest graph"))
 (check-equal? (set-count pruned) 15
-              (string-append "the calendar, the id index, the pages, the whales page, the encounters, the profile index, "
+              (string-append "the calendar, the id index, the pages, the animals pages, the encounters, the profile index, "
                              "the search index, the quiet days, the stretches, the manifest and the Darwin Core archive are "
                              "off the path to days"))
 
@@ -289,7 +289,7 @@
 (check-equal? (last manifest-plan) 'manifest
               "the manifest comes after every export, so it never claims a build whose files aren't in place")
 (for ([export (in-list '(calendar ecotype-pages haulout-pages individual-pages matriline-pages pod-pages
-                         occurrence-days occurrence-ids profile-index whales-page))])
+                         occurrence-days occurrence-ids profile-index))])
   (check-not-false (memq export manifest-plan) (format "the manifest waits on ~a" export)))
 
 (for ([pages (in-list '(individual-pages matriline-pages ecotype-pages pod-pages haulout-pages))])
@@ -297,13 +297,16 @@
                    "the presence table's newest year is the snapshot's, so that year is an input")
   (check-false (memq 'snapshot-meta (inputs-of pages))
                "but not the moment it was taken, which moves every build: a no-op build skips the pages"))
-;; The whales page reads every occurrence, the register's lineage to know a cetacean, and
-;; what lists killer whale as its ecotypes (decision 135).
-(check-equal? (sort (inputs-of 'whales-page) symbol<?)
-              '(animal-names-snapshot build.ecotype_occurrences build.occurrences register.ancestor
+;; The animals pages read every occurrence, the register's lineage to know a cetacean or a pinniped,
+;; what lists killer whale as its ecotypes (decision 135), and the mirror's photos, which the guide's
+;; are checked against (decision 136). A failure there must not hold the map's files back.
+(check-equal? (sort (inputs-of 'field-guide-pages) symbol<?)
+              '(animal-names-snapshot build.ecotype_occurrences build.occurrences
+                inaturalist_mirror.observation_photos inaturalist_mirror.observations register.ancestor
                 register.classification register.deprecations register.entities register.group_ranks
                 register.names register.taxon_ancestor social-groups-snapshot)
-              "the whales page's inputs are what whales.ts reads")
+              "the animals pages' inputs are what field-guide.ts reads")
+(check-false (memq 'field-guide-pages manifest-plan) "the manifest doesn't wait on the animals pages")
 (check-not-false (memq 'register.taxon_ancestor
                        (task-outputs (hash-ref (graph-tasks salishsea-ingest-graph) 'ingest-register)))
                  "the build loads the register's taxon lineage")

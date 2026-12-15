@@ -45,11 +45,18 @@ export function vendorChunk(id) {
   return VENDOR_CHUNKS.find(([, matches]) => matches(name))?.[0] ?? null;
 }
 
-// The whales page's shell, client-rendered until the build has written the page; and
-// the archive's page, at its datasetID (decision 104).
-function whalesRewrite(req, _res, next) {
-  if (/^\/whales\/?(\?.*)?$/.test(req.url ?? '')) req.url = '/whales.html';
+// The animals pages' shell, client-rendered until the build has written the pages
+// (decision 136); and the archive's page, at its datasetID (decision 104).
+function fieldGuideRewrite(req, _res, next) {
+  if (/^\/(animals|whales|pinnipeds)\/?(\?.*)?$/.test(req.url ?? '')) req.url = '/field-guide.html';
   else if (/^\/datasets\/occurrences-v1(\?.*)?$/.test(req.url ?? '')) req.url = '/dataset.html';
+  next();
+}
+
+// The table the length chart's key links: the build emits it, so in development it is the
+// checked-in file.
+function lengthsTableInDev(req, _res, next) {
+  if ((req.url ?? '').split('?')[0] === '/field-guide/lengths.tsv') req.url = '/data/field-guide/lengths.tsv';
   next();
 }
 
@@ -175,7 +182,7 @@ export default defineConfig({
         dataset: resolve(__dirname, 'dataset.html'),
         terms: resolve(__dirname, 'terms.html'),
         profile: resolve(__dirname, 'profile.html'),
-        whales: resolve(__dirname, 'whales.html'),
+        'field-guide': resolve(__dirname, 'field-guide.html'),
         'not-published': resolve(__dirname, 'not-published.html'),
         'not-in-catalog': resolve(__dirname, 'not-in-catalog.html'),
         // The search field in the nav (GH #640), an island on every prerendered page and
@@ -213,11 +220,12 @@ export default defineConfig({
       name: 'profile-pages',
       configureServer(server) {
         server.middlewares.use(prerenderedProfiles({fromSource: true}));
-        server.middlewares.use(whalesRewrite);
+        server.middlewares.use(fieldGuideRewrite);
+        server.middlewares.use(lengthsTableInDev);
       },
       configurePreviewServer(server) {
         server.middlewares.use(prerenderedProfiles({fromSource: false}));
-        server.middlewares.use(whalesRewrite);
+        server.middlewares.use(fieldGuideRewrite);
       },
     },
     {
@@ -227,6 +235,19 @@ export default defineConfig({
       },
       configurePreviewServer(server) {
         server.middlewares.use(readPathFiles);
+      },
+    },
+    {
+      // The animals pages' lengths, every figure with its source, linked under the chart
+      // (decision 136): the checked-in table itself, so the page and the file can't differ.
+      name: 'field-guide-lengths',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'field-guide/lengths.tsv',
+          source: readFileSync(resolve(__dirname, 'data/field-guide/lengths.tsv'), 'utf8'),
+        });
       },
     },
     {
@@ -261,7 +282,9 @@ export default defineConfig({
           { loc: 'https://salishsea.io/about.html', changefreq: 'monthly', priority: '0.5' },
           { loc: 'https://salishsea.io/datasets/occurrences-v1', changefreq: 'daily', priority: '0.5' },
           { loc: 'https://salishsea.io/terms.html', changefreq: 'yearly', priority: '0.3' },
+          { loc: 'https://salishsea.io/animals', changefreq: 'daily', priority: '0.6' },
           { loc: 'https://salishsea.io/whales', changefreq: 'daily', priority: '0.6' },
+          { loc: 'https://salishsea.io/pinnipeds', changefreq: 'daily', priority: '0.6' },
         ];
         const urls = pages.map(p => `  <url>
     <loc>${p.loc}</loc>

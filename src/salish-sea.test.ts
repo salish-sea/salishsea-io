@@ -158,7 +158,7 @@ test('the header carries the site nav, the map marked as the page you are on, an
   expect(links.map(a => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
     ['About', '/about.html', 'false'],
     ['Map', '/', 'page'],
-    ['Whales', '/whales', 'false'],
+    ['Animals', '/animals', 'false'],
   ]);
 
   const dialog = el.shadowRoot!.querySelector('dialog');

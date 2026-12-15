@@ -189,24 +189,31 @@
 		}
 	}
 
-	# The whales page the build writes (salish-nkbq, scripts/read-path/whales.ts); its
-	# shell, which says the list isn't ready, until the first build has run.
-	handle /whales {
+	# The animals pages the build writes (decision 136, scripts/read-path/field-guide.ts):
+	# /animals, /whales and /pinnipeds, each from its own file, or the shell, which says the
+	# pages aren't ready, until the first build has run.
+	@fieldGuide path /animals /whales /pinnipeds
+	handle @fieldGuide {
 		header Cache-Control "no-cache"
 		root * /data/export
-		@whalesBuilt file /whales.html
-		handle @whalesBuilt {
-			rewrite * /whales.html
+		@fieldGuideBuilt file {path}.html
+		handle @fieldGuideBuilt {
+			rewrite * {path}.html
 			file_server
 		}
 		handle {
 			root * /app/dist
-			rewrite * /whales.html
+			rewrite * /field-guide.html
 			file_server
 		}
 	}
+	redir /animals.html /animals permanent
+	redir /animals/ /animals permanent
 	redir /whales.html /whales permanent
 	redir /whales/ /whales permanent
+	redir /pinnipeds.html /pinnipeds permanent
+	redir /pinnipeds/ /pinnipeds permanent
+	redir /field-guide.html /animals permanent
 
 	# The archive's own page, at the address every record in it names as its
 	# datasetID and its citation gives (decision 104).

@@ -30,5 +30,19 @@ test('terms.html carries the nav too, with no page marked as the one you are on 
 test('each link keeps its name when its label is hidden (GH #640)', () => {
   const rendered = collectResultSync(render(renderSiteNav('map'))).replace(/<!--[^>]*-->/g, '');
   expect(rendered).toContain('<a class="map-link" href="/" aria-current="page" aria-label="Map" title="Map">');
-  expect(rendered).toContain('<span class="nav-label">Whales</span>');
+  expect(rendered).toContain('<span class="nav-label">Animals</span>');
+});
+
+test('dataset.html carries the nav too, with no page marked (decision 104)', () => {
+  const dataset = readFileSync(new URL('../dataset.html', import.meta.url), 'utf8');
+  const handWritten = dataset.match(/<nav class="site-nav"[^>]*>.*?<\/nav>/s)![0];
+  expect(handWritten).toBe(collectResultSync(render(renderSiteNav(null))).replace(/<!--[^>]*-->/g, ''));
+  expect(collapse(dataset)).toContain(collapse(siteNavStyles.cssText));
+});
+
+test('a group page under Animals marks Animals as the section it is in, not as the page', () => {
+  const rendered = collectResultSync(render(renderSiteNav('animals', true))).replace(/<!--[^>]*-->/g, '');
+  expect(rendered).toContain('<a class="animals-link" href="/animals" aria-current="true" aria-label="Animals" title="Animals">');
+  expect(collectResultSync(render(renderSiteNav('animals'))).replace(/<!--[^>]*-->/g, ''))
+    .toContain('<a class="animals-link" href="/animals" aria-current="page"');
 });

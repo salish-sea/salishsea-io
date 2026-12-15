@@ -269,13 +269,14 @@ export function renderPresenceTable(
 }
 
 /**
- * A profile page around its content, whatever state the content is in. The whales page
- * shares the frame, and is the one page in it the nav names.
+ * A profile page around its content, whatever state the content is in. The animals pages
+ * share the frame, and are the pages in it the nav names: `/animals` itself, and the
+ * group pages within it.
  */
-export function renderProfileFrame(content: unknown, current: NavPage | null = null) {
+export function renderProfileFrame(content: unknown, current: NavPage | null = null, within = false) {
   return html`
       <main>
-        ${renderSiteNav(current)}
+        ${renderSiteNav(current, within)}
         ${content}
       </main>
     `;

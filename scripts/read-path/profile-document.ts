@@ -2,7 +2,7 @@
  * A prerendered profile page as a whole HTML document (decision 057).
  *
  * The document starts from the shell Vite builds for the page (dist/profile.html for
- * every profile, dist/whales.html for the whales page), so its head — the CSP, the icons, the root styles — has one
+ * every profile, dist/field-guide.html for the animals pages), so its head — the CSP, the icons, the root styles — has one
  * source, and a change to it reaches the prerendered pages too. Into it go the page's
  * own title, description, link-preview and canonical tags, and in place of the shell's
  * one empty custom element, the page's own element holding the rendered content as a declarative shadow root: the same styles,
