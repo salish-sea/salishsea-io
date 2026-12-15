@@ -16,7 +16,7 @@ import { addImages, badgeImage, badgeImageId, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, 
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
 import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, speciesColour, type Names } from './stretches.ts';
-import { daySegments, imputedPositions, placeInSegment, segment2ties, segment2travelLine, travelArrows, type Segment, type TravelLineProperties } from './segments.ts';
+import { daySegments, imputedPositions, isArea, placeInSegment, segment2ties, segment2travelLine, travelArrows, type Segment, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
 import type { Extent } from './constants.ts';
@@ -452,7 +452,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     // stretch's card, which links to the hydrophone's page (decision 125). Handled before a
     // selected sighting is deselected: opening the stretch takes the focus from the sighting
     // itself, without a history entry of its own, where deselecting adds one.
-    const marked = kind === 'Hydrophone' && top!.geometry.type === 'Point' ? this.#markedAt(top!.geometry.coordinates as [number, number]) : undefined;
+    const marked = kind === 'Hydrophone' ? this.#markedAt(top!.properties['slug']) : undefined;
     if (marked) {
       this.#select(null);
       this.#openStretch(marked);
@@ -462,7 +462,8 @@ user-location-control.inactive svg { color: var(--color-text); }
       this.#select(null);
       this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: null}));
     }
-    if (kind === 'Hydrophone' || kind === 'SalmonCountingSite')
+    // A badge has no link of its own, and a tab opened on nothing is blank (GitHub #1023).
+    if ((kind === 'Hydrophone' || kind === 'SalmonCountingSite') && top!.properties['url'])
       window.open(top!.properties['url'], '_blank');
     // Our own page, so the same tab: the map's state, this layer included, is
     // in the URL, and Back returns to it.
@@ -593,12 +594,12 @@ user-location-control.inactive svg { color: var(--color-text); }
     placed.push(...segments.flatMap(s => s.occurrences).filter(o => !placedIds.has(o.id)));
     this.#placed = placed;
     this.#occurrences = new Map(placed.map(occurrence => [occurrence.id, occurrence]));
-    this.#setData('occurrences', {type: 'FeatureCollection', features: placed.flatMap(occurrenceFeatures)});
+    this.#drawOccurrences();
     // A label rolls its identifiers up to matrilines, which only the catalogue knows: drawn
     // again when it arrives, from whatever the map holds by then. Without it, labels stay as drawn.
     if (catalogCodes() === null)
       loadCatalogCodes().then(() => {
-        this.#setData('occurrences', {type: 'FeatureCollection', features: [...this.#occurrences.values()].flatMap(occurrenceFeatures)});
+        this.#drawOccurrences();
         this.#select(this.#selectedId);
       }, () => { /* labels keep every identifier, capped */ });
     this.#drawRings();
@@ -649,11 +650,36 @@ user-location-control.inactive svg { color: var(--color-text); }
     this.#stretchesDate = date;
     this.#drawRings();
     this.#drawMarks();
+    // Which tracks a hydrophone's label speaks for changed with the day's stretches.
+    this.#drawOccurrences();
+    this.#select(this.#selectedId);
   }
 
-  /** The stretch heard most recently at the hydrophone at a point, if it has a mark. */
-  #markedAt([lon, lat]: [number, number]): Stretch | undefined {
-    const hydrophone = this.#stretchDay.hydrophones.find(h => atHydrophone({location: {lon, lat}}, h));
+  /** The day's reports as the map holds them, each with its dot and, where its track is tied, its head. */
+  #drawOccurrences() {
+    this.#setData('occurrences', {type: 'FeatureCollection', features: [...this.#occurrences.values()].flatMap(o => occurrenceFeatures(o, this.#atLabelledHydrophone(o)))});
+  }
+
+  /**
+   * Whether a report is the head of a track with no sighting, drawn at a hydrophone that has a
+   * label that day (decision 125): from the zoom the label shows at, it speaks for the track's
+   * bouts, and the track's label is left out (salish-42ia). Otherwise the hydrophone's label,
+   * which gives way to a track's label, was hidden at the latest bout's hydrophone and shown at
+   * the others, so two hydrophones that heard the same animals looked different.
+   */
+  #atLabelledHydrophone(occurrence: Occurrence): boolean {
+    if (!occurrence.isLast || occurrence.headAt || !isArea(occurrence)) return false;
+    const day = this.#stretchDay;
+    return day.hydrophones.some(h => atHydrophone(occurrence, h) && markLines(day, h.id, this.#names).length > 0);
+  }
+
+  /**
+   * The stretch heard most recently at the hydrophone with this slug, if it has a mark. Found
+   * by slug, not by the clicked feature's position: MapLibre gives that back rounded to its
+   * tile's grid, which at its zoom 7 moves Bush Point 1.1e-4° (GitHub #1023).
+   */
+  #markedAt(slug: string | undefined): Stretch | undefined {
+    const hydrophone = slug ? this.#stretchDay.hydrophones.find(h => h.slug === slug) : undefined;
     return hydrophone ? latestStretch(this.#stretchDay, hydrophone.id) : undefined;
   }
 
@@ -710,7 +736,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       const latest = latestStretch(day, hydrophone.id);
       if (!lines.length || !latest) continue;
       badges.push({type: 'Feature', geometry: {type: 'Point', coordinates: [hydrophone.location.lon, hydrophone.location.lat]},
-        properties: {kind: 'Hydrophone', name: hydrophone.name,
+        properties: {kind: 'Hydrophone', name: hydrophone.name, slug: hydrophone.slug,
           badge: badgeImageId(lines.map(line => [speciesColour(this.#names, line.species), line.confirmed]))}});
       let marker = this.#marks.get(hydrophone.id)?.marker;
       const side = markSide(day, hydrophone);
@@ -763,7 +789,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       this.#map!.setFeatureState({source: 'occurrences', id: this.#selectedFeatureId}, {selected: false});
     this.#selectedId = id;
     const occurrence = id ? this.#occurrences.get(id) : undefined;
-    const features = occurrence ? occurrenceFeatures(occurrence) : [];
+    const features = occurrence ? occurrenceFeatures(occurrence, this.#atLabelledHydrophone(occurrence)) : [];
     const feature = (head ? features[1] : undefined) ?? features[0];
     this.#selectedFeatureId = occurrence && feature ? String(feature.properties!['id']) : null;
     this.#setData('selected', {type: 'FeatureCollection', features: feature ? [feature] : []});
@@ -887,13 +913,14 @@ user-location-control.inactive svg { color: var(--color-text); }
 
 const bounds = ([west, south, east, north]: Extent): LngLatBoundsLike => [[west, south], [east, north]];
 
-function occurrenceFeature(occurrence: Occurrence): Feature | undefined {
+function occurrenceFeature(occurrence: Occurrence, atLabelledHydrophone = false): Feature | undefined {
   const {lat, lon} = occurrence.location;
   if (lon == null || lat == null) {
     console.error(`Occurrence ${occurrence.id} missing location: ${JSON.stringify(occurrence.location)}`);
     return undefined;
   }
-  return {type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]}, properties: occurrenceProperties(occurrence)};
+  return {type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]},
+    properties: {...occurrenceProperties(occurrence), ...(atLabelledHydrophone && {atLabelledHydrophone})}};
 }
 
 /** What a focus of a report means where it has two marks (decision 126). */
@@ -930,8 +957,8 @@ export function markFor(focusedId: string | null | undefined, named: {id: string
  * (decision 126), the head too, at the tie's end: larger, ringed in white and labelled,
  * under an id of its own and naming the report it stands for, which a click opens.
  */
-function occurrenceFeatures(occurrence: Occurrence): Feature[] {
-  const dot = occurrenceFeature(occurrence);
+function occurrenceFeatures(occurrence: Occurrence, atLabelledHydrophone = false): Feature[] {
+  const dot = occurrenceFeature(occurrence, atLabelledHydrophone);
   if (!dot) return [];
   if (!occurrence.headAt) return [dot];
   const head: Feature = {

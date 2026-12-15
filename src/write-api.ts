@@ -17,6 +17,8 @@ export type Me = {
 };
 
 import type { OwnSighting } from './own-occurrence.ts';
+import { withinRegion } from './read-path.ts';
+import type { Extent } from './extents.ts';
 export { ownOccurrence, type OwnSighting, type SpeciesNames } from './own-occurrence.ts';
 
 export class ApiError extends Error {
@@ -123,13 +125,46 @@ export async function fetchPublicSighting(id: string): Promise<Occurrence | null
  * that is theirs goes (a sighting since deleted or changed must not linger), and their
  * sightings as saved come in, newest first as the files are.
  */
-export function overlayOwn<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string}>(
+export function overlayOwn<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string, follows?: string, meets?: string}>(
   file: T[], own: T[], contributorId: number): T[] {
   // A sighting the build has already published keeps its segment on the live copy
-  // (decision 111), so it stays with the others of its track; a new one has none and
-  // joins them when the day is grouped (daySegments).
-  const published = new Map(file.flatMap(o => o.segment === undefined ? [] : [[o.id, o.segment] as const]));
-  const live = own.map(o => published.has(o.id) ? {...o, segment: published.get(o.id)!} : o);
-  return [...file.filter(o => o.contributor_id !== contributorId), ...live]
+  // (decision 111), so it stays with the others of its track, and its links (decision
+  // 134), so the line still runs to it; a new one has none and joins them when the day
+  // is grouped (daySegments).
+  const published = new Map(file.flatMap(o => o.segment === undefined ? [] : [[o.id, o] as const]));
+  const live = own.map(o => {
+    const filed = published.get(o.id);
+    return filed ? {...o, segment: filed.segment!, ...(filed.follows !== undefined && {follows: filed.follows}), ...(filed.meets !== undefined && {meets: filed.meets})} : o;
+  });
+  // A sighting of theirs the file holds that they no longer have is gone from the day. A report
+  // that followed it follows what it followed, and likewise for a meet, so the line closes the
+  // gap instead of beginning again. A link to a report a region left out is another matter: that
+  // report is not in the file's rows at all, so it is never here to be relinked.
+  const kept = new Set(own.map(o => o.id));
+  const gone = new Map(file.filter(o => o.contributor_id === contributorId && !kept.has(o.id)).map(o => [o.id, o]));
+  const across = (target: string | undefined, via: 'follows' | 'meets'): string | undefined => {
+    const seen = new Set<string>();
+    while (target !== undefined && gone.has(target) && !seen.has(target)) { seen.add(target); target = gone.get(target)![via]; }
+    return target !== undefined && gone.has(target) ? undefined : target;
+  };
+  const relink = (o: T): T => {
+    if (gone.size === 0 || !(gone.has(o.follows ?? '') || gone.has(o.meets ?? ''))) return o;
+    const {follows: _f, meets: _m, ...bare} = o;
+    const follows = across(o.follows, 'follows'), meets = across(o.meets, 'meets');
+    return {...bare, ...(follows !== undefined && {follows}), ...(meets !== undefined && {meets})} as T;
+  };
+  return [...file.filter(o => o.contributor_id !== contributorId), ...live].map(relink)
     .sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at));
+}
+
+/**
+ * The day a signed-in tab shows: the whole day's file with the contributor's own sightings laid
+ * over it (`overlayOwn`), then the region's groups (`withinRegion`, decision 022 as amended by
+ * 134). The overlay comes first because a contributor's sighting can move: the group it is in now
+ * is the one to show or hide, so the file is not cut by the region before it. With no contributor,
+ * or their own sightings failing to load (`own` null), the file alone.
+ */
+export function signedInDay<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string, follows?: string, meets?: string, location: {lon: number | null, lat: number | null} | null}>(
+  file: T[], own: T[] | null, contributorId: number | null, extent: Extent | null): T[] {
+  return withinRegion(contributorId !== null && own ? overlayOwn(file, own, contributorId) : file, extent);
 }

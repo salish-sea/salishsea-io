@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest, type Manifest } from './read-path.ts';
+import { fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest, withinRegion, type Manifest } from './read-path.ts';
 import { idShard } from './read-path-shard.ts';
 import type { Extent } from './extents.ts';
 
@@ -8,7 +8,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-type Row = {id: string, location: {lon: number | null, lat: number | null} | null};
+type Row = {id: string, location: {lon: number | null, lat: number | null} | null, segment?: string};
 
 function serve(status: number, body: unknown = null) {
   return vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
@@ -54,6 +54,18 @@ describe('fetchDayOccurrences', () => {
     serve(200, day);
     expect((await fetchDayOccurrences<Row>('2025-03-09', box)).map(r => r.id))
       .toEqual(['inside', 'on-the-edge']);
+  });
+
+  test('a region keeps every group with a report inside it, whole (decision 022, as amended by 134)', async () => {
+    serve(200, [
+      {id: 'g-outside', segment: 'g', location: {lon: -124, lat: 48.5}},
+      {id: 'g-inside', segment: 'g', location: {lon: -122.5, lat: 48.5}},
+      {id: 'h-outside', segment: 'h', location: {lon: -124, lat: 48.6}},
+      {id: 'h-nowhere', segment: 'h', location: null},
+      {id: 'g-nowhere', segment: 'g', location: null},
+    ]);
+    expect((await fetchDayOccurrences<Row>('2025-03-09', box)).map(r => r.id))
+      .toEqual(['g-outside', 'g-inside', 'g-nowhere']);
   });
 
   test('a missing day the last build covered is a day with no sightings', async () => {
@@ -346,3 +358,16 @@ describe('findOccurrence', () => {
   });
 });
 
+describe('withinRegion', () => {
+  test('a row without a group, a tab\'s own new sighting or a row of an older file, is judged by its own place', () => {
+    expect(withinRegion<Row>([
+      {id: 'own-inside', location: {lon: -122.5, lat: 48.5}},
+      {id: 'own-outside', location: {lon: -124, lat: 48.5}},
+      {id: 'g-outside', segment: 'g', location: {lon: -124, lat: 48.5}},
+    ], box).map(r => r.id)).toEqual(['own-inside']);
+  });
+
+  test('no region, every row', () => {
+    expect(withinRegion<Row>(day, null)).toEqual(day);
+  });
+});

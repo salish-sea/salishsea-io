@@ -1,8 +1,9 @@
 import { test, expect, describe } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { daySegments, ecotypesOf, occurrences2segments, segmentIds, placeInSegment, segment2travelLine, segmentMovement, travelArrows } from './segments.ts';
+import { dayLinks, daySegments, ecotypesOf, occurrences2segments, routeTo, segmentIds, placeInSegment, segment2travelLine, segmentMovement, travelArrows, type Segment } from './segments.ts';
 import type { Occurrence } from './types.ts';
+import { trackLinks } from './track-links.ts';
 import { distance } from '@turf/distance';
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
 import { seaDistanceFor, type LonLat } from './sea-distance.ts';
@@ -284,6 +285,17 @@ describe('placeInSegment head metadata', () => {
     expect((head.segmentIdentity as string).length).toBeGreaterThan(0);
   });
 
+  test('a track of bouts alone is heard, not seen; one with a sighting is not (salish-42ia)', () => {
+    // 2026-12-13: Bigg's bouts at Orcasound Lab (08:02) and Andrews Bay (08:09), one segment.
+    const [first, second] = multiPoint.occurrences;
+    const bout = (o: Occurrence) => ({...o, provider_slug: 'orcasound', accuracy: 1500, area_m: 1500});
+    const bouts = placeInSegment({...multiPoint, occurrences: [bout(first!), bout(second!)]});
+    expect(bouts.at(-1)!.isLast).toBe(true);
+    expect(bouts.at(-1)!.segmentHeardOnly).toBe(true);
+    const mixed = placeInSegment({...multiPoint, occurrences: [first!, bout(second!)]});
+    expect(mixed.find(o => o.isLast)!.segmentHeardOnly).toBeUndefined();
+  });
+
   test('a singleton is a segment of one, and is its own head', () => {
     const singleton = segments.find(s => s.occurrences.length === 1)!;
     const [only] = placeInSegment(singleton);
@@ -400,7 +412,7 @@ describe('ecotypesOf', () => {
 
 describe("a segment's movement, as its card says it (salish-fwyt.5)", () => {
   const at = (minutes: number, lon: number, lat: number, direction: Occurrence['direction'] = null) =>
-    ({observed_at_ms: Date.parse('2026-10-20T19:00:00Z') + minutes * 60_000, location: {lon, lat}, direction}) as Occurrence;
+    ({id: `r${minutes}`, observed_at_ms: Date.parse('2026-10-20T19:00:00Z') + minutes * 60_000, location: {lon, lat}, direction}) as Occurrence;
 
   test('the path through its reports, how far the last is from the first, the hours between, the last direction given', () => {
     // North 0.1 degrees (about 11.1 km), then back south 0.05 (about 5.6 km): a path of
@@ -412,11 +424,177 @@ describe("a segment's movement, as its card says it (salish-fwyt.5)", () => {
     expect(m.lastDirection).toBe('north');
   });
 
+  test("on a track that forks, along the head's chain only, from the track's first report (decision 134)", () => {
+    // a, then leaders b and d north of it and trailers c east of it: measured in time order the path
+    // would zigzag a, b, c, d; along the head's chain (d is the newest sighting) it is a, b, d.
+    const r = (id: string, minutes: number, lon: number, lat: number, follows?: string) =>
+      ({...at(minutes, lon, lat), id, segment: 'a', ...(follows && {follows})}) as Occurrence;
+    const reports = [r('a', 0, -123, 48.5), r('b', 20, -123, 48.55, 'a'), r('c', 30, -122.95, 48.5, 'a'), r('d', 60, -123, 48.6, 'b')];
+    const links = dayLinks([{expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(0), occurrences: reports, taxon: reports[0]!.taxon}]);
+    const m = segmentMovement(reports, links);
+    expect(m.pathKm).toBeCloseTo(11.1, 1);
+    expect(m.netKm).toBeCloseTo(11.1, 1);
+    expect(m.hours).toBe(1);
+    // without the links, the reports in time order, as before
+    expect(segmentMovement(reports).pathKm).toBeGreaterThan(20);
+  });
+
   test('a report placed nowhere adds no distance', () => {
     const nowhere = {...at(30, 0, 0), location: {lon: null, lat: null}} as unknown as Occurrence;
     const m = segmentMovement([at(0, -123, 48.5), nowhere, at(60, -123, 48.6)]);
     expect(m.pathKm).toBeCloseTo(11.1, 1);
     expect(m.lastDirection).toBeNull();
+  });
+});
+
+describe("routeTo: the route to a group's head, that its card measures (decision 134)", () => {
+  const r = (id: string, minutes: number, follows?: string, meets?: string, more: Partial<Occurrence> = {}) =>
+    ({id, segment: 'g', ...(follows && {follows}), ...(meets && {meets}), observed_at_ms: Date.parse('2026-11-08T17:40:00Z') + minutes * 60_000, location: {lon: -122.4, lat: 47.7}, ...more}) as Occurrence;
+  const group = (reports: Occurrence[]) => ({expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(0), occurrences: reports, taxon: reports[0]!.taxon}) as Segment;
+  const route = (reports: Occurrence[]) => {
+    const segment = group(reports);
+    return routeTo({...segment, links: dayLinks([segment])}).map(o => o.id);
+  };
+
+  test('at a meet, back along the track that began earlier, as on 8 November 2026', () => {
+    // a track seen since 17:40 (p1 to p3); one that began at 00:30 (q1) meets it at m, and q goes
+    // on to q2, the latest. m follows q1, but p began first, so the route covers the evening.
+    expect(route([r('p1', 0), r('p2', 200, 'p1'), r('p3', 410, 'p2'), r('q1', 410), r('m', 460, 'q1', 'p3'), r('q2', 472, 'm')]))
+      .toEqual(['p1', 'p2', 'p3', 'm', 'q2']);
+  });
+
+  test('where the two tracks began at the same time, back along follows', () => {
+    expect(route([r('p1', 0), r('q1', 0), r('p2', 20, 'p1'), r('m', 80, 'q1', 'p2')])).toEqual(['q1', 'm']);
+  });
+
+  test('on a track that forks, the branch that ends latest, back to the fork and the first report', () => {
+    expect(route([r('a', 0), r('b', 20, 'a'), r('c', 30, 'a'), r('d', 60, 'b'), r('e', 70, 'c')])).toEqual(['a', 'c', 'e']);
+  });
+
+  test("a meet further back counts: a report's beginning is the earliest either link reaches back to", () => {
+    // m follows b and meets a, so m reaches back to a (0); n follows c (5) and meets m: m's side began first.
+    expect(route([r('a', 0), r('c', 5), r('b', 10), r('m', 80, 'b', 'a'), r('n', 160, 'c', 'm')])).toEqual(['a', 'm', 'n']);
+  });
+
+  test("to the head's chain's last report, where the label is, not to a later bout on the trailers' branch", () => {
+    // The leaders' newest sighting, lead2, is the latest, so the label is on their branch; B, a bout heard after it, follows the trailers.
+    expect(route([r('a', 0), r('lead1', 20, 'a'), r('trail1', 25, 'a'), r('lead2', 40, 'lead1'), r('B', 45, 'trail1', undefined, {area_m: 3000} as Partial<Occurrence>)]))
+      .toEqual(['a', 'lead1', 'lead2']);
+  });
+
+  test('the route stays in its group, though a link leads out of it', () => {
+    // x, in g, names y of another group as the report it follows, as a day file may.
+    const h = group([{...r('y', 0), segment: 'h'} as Occurrence]);
+    const g = group([r('w', 10), r('x', 20, 'y'), r('z', 30, 'x')]);
+    expect(routeTo({...g, links: dayLinks([g, h])}).map(o => o.id)).toEqual(['x', 'z']);
+  });
+
+  test('where the track that began first was met only off the route, the route begins later', () => {
+    expect(route([r('a1', 0), r('b1', 10), r('b2', 20, 'b1'), r('m', 40, 'a1', 'b2'), r('b3', 90, 'b2')])).toEqual(['b1', 'b2', 'b3']);
+  });
+});
+
+describe("dayLinks: a day's links as its reports name them (decision 134)", () => {
+  const at = (id: string, minutes: number, segment: string, links: {follows?: string, meets?: string} = {}) =>
+    ({id, segment, ...links, observed_at_ms: Date.parse('2026-10-20T19:00:00Z') + minutes * 60_000, location: {lon: -123, lat: 48.5}}) as Occurrence;
+  const seg = (occurrences: Occurrence[]) => ({expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(0), occurrences, taxon: occurrences[0]!.taxon});
+  const named = (links: ReturnType<typeof dayLinks>) =>
+    Object.fromEntries([...links.of].map(([id, {follows, meets}]) => [id, [follows?.id, meets?.id]]));
+
+  test('a link to a report the region left out is dropped, not the whole group put in time order', () => {
+    // b's group is a branch of a's that became a group of its own; a's group is outside the region.
+    // d forks from b, so in time order the line would zigzag b, c, d, e.
+    const b = at('b', 10, 'b', {follows: 'a'}), c = at('c', 20, 'b', {follows: 'b'}), d = at('d', 30, 'b', {follows: 'b'}), e = at('e', 40, 'b', {follows: 'c'});
+    expect(named(dayLinks([seg([b, c, d, e])]))).toEqual({b: [undefined, undefined], c: ['b', undefined], d: ['b', undefined], e: ['c', undefined]});
+  });
+
+  test('a meet with a report the region left out keeps the report\'s own link', () => {
+    const b = at('b', 10, 'b'), c = at('c', 80, 'b', {follows: 'b', meets: 'x'});
+    expect(named(dayLinks([seg([b, c])]))).toEqual({b: [undefined, undefined], c: ['b', undefined]});
+  });
+
+  test('a link to a report here but not older (a contributor moved its time) is dropped, and the report placed again', () => {
+    const b = at('b', 50, 'b'), c = at('c', 20, 'b', {follows: 'b'}), d = at('d', 30, 'b', {follows: 'b'});
+    expect(named(dayLinks([seg([b, c, d])]))).toEqual({c: [undefined, undefined], d: ['c', undefined], b: ['d', undefined]});
+  });
+});
+
+describe("dayLinks: the tab's own sightings among a forked track (salish-2rki.15)", () => {
+  // A track forks at f: the north branch n1, n2, n3 and the south branch s1, s2, s3 (lon is the distance east, in degrees).
+  const rep = (id: string, minutes: number, lon: number, links: {follows?: string, meets?: string} = {}, published = true) =>
+    ({id, ...(published && {segment: 'f'}), ...links, observed_at_ms: Date.parse('2026-10-20T19:00:00Z') + minutes * 60_000, location: {lon, lat: 48.5}}) as Occurrence;
+  const seg = (occurrences: Occurrence[]) => ({expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(0), occurrences, taxon: occurrences[0]!.taxon});
+  const follows = (reports: Occurrence[]) =>
+    Object.fromEntries([...dayLinks([seg(reports)]).of].map(([id, l]) => [id, l.follows?.id]));
+  const fork = () => [
+    rep('f', 0, -123.0), rep('n1', 10, -123.1, {follows: 'f'}), rep('n2', 30, -123.2, {follows: 'n1'}), rep('n3', 60, -123.3, {follows: 'n2'}),
+    rep('s1', 15, -122.9, {follows: 'f'}), rep('s2', 35, -122.8, {follows: 's1'}), rep('s3', 50, -122.7, {follows: 's2'}),
+  ];
+
+  test('a new sighting near the far branch follows that branch, not the report before it in time', () => {
+    // At 55 minutes the newest reports are n2 (30) and s3 (50); the sighting is by n2, though s3 is the one before it in time.
+    const links = follows([...fork(), rep('own', 55, -123.19, {}, false)]);
+    expect(links.own).toBe('n2');
+    expect(links.n3).toBe('own');
+    expect(links.s3).toBe('s2');
+  });
+
+  test('a new sighting near the other branch follows the other', () => {
+    const links = follows([...fork(), rep('own', 55, -122.69, {}, false)]);
+    expect(links.own).toBe('s3');
+    expect(links.n3).toBe('n2');
+  });
+
+  test('a new sighting on a track that does not fork follows the report before it, and the report after follows it', () => {
+    const line = [rep('a', 0, -123), rep('b', 10, -123.1, {follows: 'a'}), rep('c', 30, -123.2, {follows: 'b'})];
+    expect(follows([...line, rep('own', 20, -122.5, {}, false)])).toEqual({a: undefined, b: 'a', own: 'b', c: 'own'});
+    expect(follows([...line, rep('own', 40, -122.5, {}, false)])).toEqual({a: undefined, b: 'a', c: 'b', own: 'c'});
+    expect(follows([...line, rep('own', -5, -122.5, {}, false)])).toEqual({own: undefined, a: 'own', b: 'a', c: 'b'});
+  });
+
+  test('a published sighting moved earlier than the report it follows is placed again; the rest keep their links', () => {
+    // s2 was moved from 35 to 5 minutes: its link names s1 (15), now newer. It goes after f, the only report older than it,
+    // and the reports that followed f after 5 minutes follow it instead.
+    const moved = fork().map(r => r.id === 's2' ? rep('s2', 5, -122.8, {follows: 's1'}) : r);
+    const links = follows(moved);
+    expect(links.s2).toBe('f');
+    expect(links.n1).toBe('s2');
+    expect(links.s1).toBe('s2');
+    // The others keep theirs: the track is not put in time order.
+    expect(links.n3).toBe('n2');
+    expect(links.s3).toBe('s2');
+  });
+
+  test('a published sighting moved later than the report that followed it keeps the links of those that did not move', () => {
+    // n1 was moved from 10 to 40 minutes: n2 (30) follows it, so n2 names a newer report; n1 still follows f.
+    const moved = fork().map(r => r.id === 'n1' ? rep('n1', 40, -123.1, {follows: 'f'}) : r);
+    const links = follows(moved);
+    expect(links.n1).toBe('f');
+    // n2 lost its link. At 30 minutes only f and s1 are older, and s1 follows f, so s1 is the one candidate.
+    expect(links.n2).toBe('s1');
+    expect(links.s3).toBe('s2');
+    // s2 followed s1 after n2's time, so it follows n2 now, as case 1 puts a report between.
+    expect(links.s2).toBe('n2');
+  });
+
+  test('a meet with a report that is now newer is dropped, and the report keeps its follow', () => {
+    const reports = fork().map(r => r.id === 'n3' ? rep('n3', 60, -123.3, {follows: 'n2', meets: 's3'}) : r.id === 's3' ? rep('s3', 70, -122.7, {follows: 's2'}) : r);
+    const links = dayLinks([seg(reports)]).of.get('n3')!;
+    expect(links.follows?.id).toBe('n2');
+    expect(links.meets).toBeUndefined();
+  });
+
+  test('a day file from before the field is linked in time order', () => {
+    const plain = [rep('a', 0, -123), rep('b', 10, -90), rep('c', 20, -123)];
+    expect(follows(plain)).toEqual({a: undefined, b: 'a', c: 'b'});
+  });
+
+  test('without a distance, the newest candidate is chosen', () => {
+    const reports = [...fork(), rep('own', 55, -123.19, {}, false)];
+    const walk = trackLinks<Occurrence>({id: o => o.id, at: o => o.observed_at_ms, endsAt: o => o.observed_at_ms, isArea: () => false, isRelayed: () => false,
+      follows: o => o.follows, meets: o => o.meets, published: o => o.segment !== undefined});
+    const links = walk.dayLinks([reports]);
+    expect(links.of.get('own')!.follows!.id).toBe('s3');
   });
 });
 

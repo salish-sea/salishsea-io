@@ -50,7 +50,7 @@ jobs:
         run: |
           docker run --rm --user 1000:1000 -e HOME=/tmp -e SALISHSEA_DIR=/app -v "$PWD:/app" -w /app \
             --entrypoint raco "ghcr.io/rainhead/stelis@$(cat fly/stelis-digest)" \
-            test stelis/salishsea-test.rkt stelis/salishsea-checkout-test.rkt stelis/salishsea-keys-test.rkt stelis/ts-imports-test.rkt
+            test stelis/salishsea-test.rkt stelis/salishsea-checkout-test.rkt stelis/salishsea-keys-test.rkt stelis/salishsea-partial-test.rkt stelis/ts-imports-test.rkt
 
       # `infra/` is a separate pnpm project with its own lockfile, so it needs
       # its own install — the root one does not reach it.

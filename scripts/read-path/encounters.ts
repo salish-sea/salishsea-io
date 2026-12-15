@@ -2,38 +2,33 @@
  * Each animal's and matriline's encounters, for its timeline in the map page's sidebar
  * (decision 098).
  *
- *   EXPORT_DIR=… node scripts/read-path/encounters.ts <snapshot.duckdb> [--water-mask <png> <json>]
+ *   EXPORT_DIR=… node scripts/read-path/encounters.ts <snapshot.duckdb>
  *
  * Writes $EXPORT_DIR/encounters/individuals/<id>.json and encounters/matrilines/<id>.json,
  * one for every subject with a page (<id> is its register identifier's seven digits, as
  * the page's is), newest first: src/encounter.ts's Encounter. An encounter is one of a
- * day's travel segments that holds a report of the subject, so it needs every report of
- * that day, not only the subject's: the days are joined into segments here as the day
- * files' writer joins them (src/segments.ts, decision 111), from the same rows in the
- * same order, and each segment summarized for each subject it holds a report of. The
- * Distance is by sea when given the water mask, as the day files' writer is (salish-20u7.3). The
- * browser doing the same would fetch every day file a subject was reported on: 14 MB for T065A5.
+ * day's groups that holds a report of the subject, so it needs every report of that day,
+ * not only the subject's: it reads the day files the build wrote ($EXPORT_DIR/days,
+ * occurrence-days.ts) and groups each day by the `segment` the build gave each report, as
+ * the map does (decision 111), so a timeline's encounters are the map's groups by
+ * construction. The browser doing the same would fetch every day file a subject was
+ * reported on: 14 MB for T065A5.
  *
  * A subject's reports are its page's links (build.individual_occurrences and
  * build.group_occurrences, deduplicated as the page's are): a matriline's include its
- * sub-lineages' and members' (salish-fwyt.7). The directory is replaced
- * whole each run; it reruns whenever the occurrences do, as the animals pages do.
+ * sub-lineages' and members' (salish-fwyt.7). The links carry each report's time, which
+ * says which day files to read. The directory is replaced whole each run; it reruns
+ * whenever a day file or the links change.
  */
 
+import { readFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
 import { dedupeOccurrenceLinks, newestFirst as newer } from '../../src/catalog.ts';
 import { observedDate } from '../../src/constants.ts';
-import type { DistanceM } from '../../src/segments.ts';
 import { dayEncounters, type CalfFirst, type DayOccurrence, type Encounter, type SubjectReport } from '../../src/encounter.ts';
-import { withSnapshot } from './duckdb-budget.ts';
-import { dayOf } from './pacific-day.ts';
 import { recoverDir, replaceDir } from './replace-dir.ts';
-import { waterMaskArgs } from './water-mask.ts';
 import { readSnapshot, type Doc } from './snapshot-tables.ts';
-
-/** How many days each query sorts and streams. */
-const DAY_BATCH = 25;
 
 /** A subject's file, relative to encounters/: `individuals/0010197.json`. */
 type SubjectFile = string;
@@ -47,8 +42,10 @@ const localPart = (entityId: string) => entityId.replace(/^SSA:/, '');
  */
 export function subjectReports(
     t: {individuals: Doc[], social_groups: Doc[], individual_occurrences: Doc[], group_occurrences: Doc[], matriline_members: Doc[]},
-): {reports: Map<string, SubjectReport<SubjectFile>[]>, files: SubjectFile[], firsts: Map<string, (CalfFirst & {subjects: SubjectFile[]})[]>} {
+): {reports: Map<string, SubjectReport<SubjectFile>[]>, files: SubjectFile[], firsts: Map<string, (CalfFirst & {subjects: SubjectFile[]})[]>, dayOf: Map<string, string>} {
     const reports = new Map<string, SubjectReport<SubjectFile>[]>();
+    // The Pacific day of each report, from the time its links carry: the day whose file holds it.
+    const dayOf = new Map<string, string>();
     const files: SubjectFile[] = [];
     // Each individual's link rows as the build wrote them, for its first report below.
     const rowsOf = new Map<number, Doc[]>();
@@ -64,7 +61,8 @@ export function subjectReports(
             files.push(file);
             const links = dedupeOccurrenceLinks((bySubject.get(s['id']) ?? []) as never);
             if (kind === 'individuals') rowsOf.set(s['id'], bySubject.get(s['id']) ?? []);
-            for (const {occurrence_id, via_group, via_member, possibly} of links) {
+            for (const {occurrence_id, observed_at, via_group, via_member, possibly} of links) {
+                if (!dayOf.has(occurrence_id)) dayOf.set(occurrence_id, observedDate(observed_at).toString());
                 const report = {subject: file, via_group, ...(via_member ? {via_member} : {}), ...(possibly ? {possibly} : {})};
                 const list = reports.get(occurrence_id);
                 if (list) list.push(report);
@@ -75,7 +73,7 @@ export function subjectReports(
     add(t.individuals.filter(i => i['entity_id']), 'individuals', t.individual_occurrences, 'individual_id');
     // The matrilines that have pages (profiles.ts's assembleMatrilines).
     add(t.social_groups.filter(g => g['kind'] === 'matriline' && g['entity_id']), 'matrilines', t.group_occurrences, 'social_group_id');
-    return {reports, files: files.sort(), firsts: calfFirsts(t, rowsOf)};
+    return {reports, files: files.sort(), firsts: calfFirsts(t, rowsOf), dayOf};
 }
 
 /**
@@ -126,59 +124,41 @@ export function calfFirsts(
     return firsts;
 }
 
-export async function writeEncounters(snapshot: string, exportDir: string, distanceM?: DistanceM): Promise<{subjects: number, encounters: number, days: number}> {
+/**
+ * Write each subject's encounters under `exportDir/encounters`, from the day files the build
+ * wrote under `exportDir/days` (occurrence-days.ts): every day that holds a report of a subject,
+ * read one at a time and grouped as the map groups it (`dayEncounters`).
+ */
+export async function writeEncounters(snapshot: string, exportDir: string): Promise<{subjects: number, encounters: number, days: number}> {
     const outDir = path.join(exportDir, 'encounters');
     await recoverDir(outDir);
-    const {reports, files, firsts} = await readSnapshot(snapshot, async s =>
+    const {reports, files, firsts, dayOf} = await readSnapshot(snapshot, async s =>
         subjectReports(await s.tables(['individuals', 'social_groups', 'individual_occurrences', 'group_occurrences', 'matriline_members'] as const)));
 
     const bySubject = new Map<SubjectFile, Encounter[]>(files.map(f => [f, []]));
     const counts = {subjects: files.length, encounters: 0, days: 0};
-    await withSnapshot(snapshot, {memory: '128MB'}, async conn => {
-        const finish = (d: string, rows: DayOccurrence[]) => {
-            counts.days++;
-            for (const [subject, encounter] of dayEncounters(d, rows, id => reports.get(id) ?? [], id => firsts.get(id) ?? [], distanceM)) {
-                bySubject.get(subject)!.push(encounter);
-                counts.encounters++;
-            }
-        };
-        // Only the days that hold a report of a subject, and those a batch at a time. Measured
-        // on 66,000 production documents, 1,620 of whose days held a report of a subject:
-        // sorting them all at once peaked at 470 MB, above the day files' run (about 380);
-        // 25 days at a time, at 340 MB and 2.5 s. A lower cap saved nothing more. The ids go
-        // in as a table rather than SQL text.
-        await conn.run('CREATE TEMP TABLE reported (id VARCHAR)');
-        const appender = await conn.createAppender('reported');
-        for (const id of reports.keys()) { appender.appendVarchar(id); appender.endRow(); }
-        appender.closeSync();
-        const day = dayOf('observed_at');
-        const days = ((await conn.runAndReadAll(`
-            SELECT DISTINCT ${day} AS day FROM store.build.occurrences
-            WHERE id IN (SELECT id FROM reported) AND observed_at IS NOT NULL ORDER BY day
-        `)).getRows() as [string][]).map(([d]) => d);
-        for (let i = 0; i < days.length; i += DAY_BATCH) {
-            const batch = days.slice(i, i + DAY_BATCH);
-            // The day file's order, newest first and then by id, so the segments join as the map's do.
-            const result = await conn.stream(`
-                SELECT ${day} AS day, doc FROM store.build.occurrences
-                WHERE ${day} IN (${batch.map(d => `'${d}'`).join(', ')})
-                ORDER BY day, observed_at DESC, id
-            `);
-            let current: string | null = null;
-            let rows: DayOccurrence[] = [];
-            for await (const chunk of result.yieldRows() as AsyncIterable<[string, string][]>) {
-                for (const [d, doc] of chunk) {
-                    if (d !== current) {
-                        if (current !== null) finish(current, rows);
-                        current = d;
-                        rows = [];
-                    }
-                    rows.push(JSON.parse(doc));
-                }
-            }
-            if (current !== null) finish(current, rows);
+    // Only the days that hold a report of a subject: the Pacific day of each report's time as its
+    // links give it, which is the occurrence's, so the day whose file holds it (pacific-day.ts).
+    const days = [...new Set([...reports.keys()].map(id => dayOf.get(id)!))].sort();
+    const found = new Set<string>();
+    for (const d of days) {
+        let text: string;
+        try {
+            text = await readFile(path.join(exportDir, 'days', `${d}.json`), 'utf8');
+        } catch (e) {
+            throw new Error(`days/${d}.json: a subject's report is on that day, and the day files have none`, {cause: e});
         }
-    });
+        const rows = JSON.parse(text) as DayOccurrence[];
+        for (const r of rows) if (reports.has(r.id)) found.add(r.id);
+        counts.days++;
+        for (const [subject, encounter] of dayEncounters(d, rows, id => reports.get(id) ?? [], id => firsts.get(id) ?? [])) {
+            bySubject.get(subject)!.push(encounter);
+            counts.encounters++;
+        }
+    }
+    // A report the links name that no day file holds would be quietly left out of every timeline.
+    const lost = [...reports.keys()].filter(id => !found.has(id));
+    if (lost.length) throw new Error(`${lost.length} report(s) of a subject are on no day file, as ${lost.slice(0, 3).join(', ')}: the links and the day files disagree`);
     // Newest first, as the timeline lists them.
     const newestFirst = (a: Encounter, b: Encounter) => newer(a.end, b.end) || newer(a.start, b.start);
     await replaceDir(outDir, files.map(f => [f, JSON.stringify(bySubject.get(f)!.sort(newestFirst))]));
@@ -186,13 +166,13 @@ export async function writeEncounters(snapshot: string, exportDir: string, dista
 }
 
 export async function main(): Promise<void> {
-    const {rest: [snapshot, ...extra], distanceM} = waterMaskArgs(process.argv.slice(2));
+    const [snapshot, ...extra] = process.argv.slice(2);
     const exportDir = process.env['EXPORT_DIR'];
     if (!snapshot || extra.length || !exportDir) {
-        console.error('usage: EXPORT_DIR=… encounters.ts <snapshot.duckdb> [--water-mask <png> <json>]');
+        console.error('usage: EXPORT_DIR=… encounters.ts <snapshot.duckdb>');
         process.exit(2);
     }
-    const {subjects, encounters, days} = await writeEncounters(snapshot, exportDir, distanceM);
+    const {subjects, encounters, days} = await writeEncounters(snapshot, exportDir);
     console.log(`encounters/: ${encounters} encounters on ${days} days, for ${subjects} subjects`);
 }
 

@@ -65,6 +65,11 @@
 ;;                                              Orcasound detections, with the bouts
 ;;                                              among build.occurrences; decision 125)
 ;;
+;;   What the day files' join reads beside the occurrences (decision 134), each keyed by day:
+;;   derive-profile-links ▶ derive-occurrence-animals ▶ build.occurrence_animals ──┐
+;;   snapshot ▶ snapshot.day_clock ───────────────────────────────────────────────┴▶ occurrence-days
+;;   and the encounters read the day files it writes: days/ ──▶ encounters ▶ encounters/
+;;
 ;; salishsea.io itself reads these files (salish-xv35.16). Postgres stopped ingesting
 ;; all three sources (salish-xv35.9: iNaturalist and Orcasound on 2026-10-04, Maplify
 ;; the day after); its copies stay frozen, read only by the twin test.
@@ -104,6 +109,8 @@
          SALISHSEA
          ;; for the test of what each keyed relation's key is
          (rename-out [keyed-relations salishsea-keyed-relations])
+         ;; for the test that every relation has a table for the observer to digest
+         (rename-out [relation-tables salishsea-relation-tables])
          ;; for the test that the register is where salishsea's scripts look for it
          (rename-out [snapshot-db salishsea-snapshot-db] [register-db salishsea-register-db]))
 
@@ -430,6 +437,12 @@
    ;; The UTC day it was taken on, which the Darwin Core archive is dated by: moves once a
    ;; day, so the archive reruns when its data changes or the date does, not every build.
    (make-artifact 'snapshot-day 'db-relation)
+   ;; The clock the day files' join may read (salishsea decision 134: a meet waits until a
+   ;; branch has been quiet an hour): a row for each Pacific day that ended less than an
+   ;; hour ago, today and yesterday until 01:00, holding the moment. Observed by day (below),
+   ;; so today's key moves every build and occurrence-days rewrites that day alone; a day
+   ;; whose key leaves is rewritten once more, with no clock.
+   (make-artifact 'snapshot.day_clock 'db-relation)
    ;; The Darwin Core archive GBIF crawls (salish-xv35.9): the zip, its GeoParquet
    ;; sidecar and their checksums, at /dwca/ as the nightly workflow published them.
    (make-artifact 'dwca 'dir)
@@ -573,7 +586,11 @@
      (make-artifact 'register.edition 'db-relation)
      ;; Which individual or matriline each designation an occurrence names means
      ;; (salish-xv35.3), as the build derives it.
-     (make-artifact 'build.occurrence_identifier_candidates 'db-relation))
+     (make-artifact 'build.occurrence_identifier_candidates 'db-relation)
+     ;; The registered animals each occurrence names (salishsea decision 134), from the
+     ;; individuals' profile links, with the occurrence's time: observed by Pacific day, as
+     ;; the occurrences are, so a change to which animals a report names rewrites its day.
+     (make-artifact 'build.occurrence_animals 'db-relation))
     ;; Which sightings each individual, matriline, ecotype and haul-out site was seen
     ;; in (salish-xv35.13), as the build derives them: one relation per view twinned,
     ;; each holding documents in the shape of the snapshot's copy of that view.
@@ -583,7 +600,7 @@
 (define tasks
   (list
    (make-task 'snapshot 'boundary
-              #:outputs (list* 'snapshot-meta 'snapshot-year 'snapshot-day
+              #:outputs (list* 'snapshot-meta 'snapshot-year 'snapshot-day 'snapshot.day_clock
                                snapshot-input-relations)
               #:invoke (snapshot-script "snapshot.ts"))
    ;; The reference tables from their checked-in files (decision 064): a transform, not
@@ -595,9 +612,15 @@
               #:invoke (snapshot-script "reference.ts"))
    ;; Each day's reports are joined into travel segments here (decision 111), with the
    ;; distance measured by sea on the water mask (decision 063, amended): a new mask
-   ;; reruns it, and so does the encounters task below, which must join a day alike.
+   ;; reruns it. The join is also told each report's registered animals and, for a day
+   ;; that ended less than an hour ago, the build's clock (decision 134), each observed by
+   ;; day, so a change to either names the days to rewrite as the occurrences do. Today's
+   ;; is rewritten every build, since its clock moves. The animals come from the profile
+   ;; links, so the day files wait on derive-identifier-candidates, derive-profile-links
+   ;; and derive-occurrence-animals: a failure there holds new reports off the map.
    (make-task 'occurrence-days 'transform
-              #:inputs '(build.occurrences water-mask.png water-mask.json)
+              #:inputs '(build.occurrences build.occurrence_animals snapshot.day_clock
+                         water-mask.png water-mask.json)
               #:outputs '(days)
               #:invoke (node-script/code "scripts/read-path/occurrence-days.ts"
                                  '()
@@ -677,23 +700,18 @@
                                    "dist/.vite/manifest.json")
                                  (list SNAPSHOT-DB (path->string inaturalist-mirror)
                                        (path->string (in-checkout "dist")))))
-   ;; A subject's encounters (salishsea decision 098): every report of each day a subject
-   ;; was reported on, joined into segments as the map joins a day's file, so it reruns
-   ;; whenever the occurrences change, as the animals pages do. Not a manifest input: a
-   ;; failure leaves the timelines a build behind and must not hold the map's files back.
-   ;; The matrilines' members say which matrilines' timelines a calf's first report
+   ;; A subject's encounters (salishsea decision 098): the day files of each day a subject
+   ;; was reported on, grouped by the segment the build gave each report, as the map groups
+   ;; them, so the timelines match the map by construction. It reruns when a day file or
+   ;; the links change; a day file rewritten to the same bytes moves nothing. Not a manifest
+   ;; input: a failure leaves the timelines a build behind and must not hold the map's files
+   ;; back. The matrilines' members say which matrilines' timelines a calf's first report
    ;; marks (salish-fwyt.4.2).
    (make-task 'encounters 'transform
               #:inputs (append (map snapshot-relation '("individuals" "social_groups" "matriline_members"))
-                               '(build.occurrences build.individual_occurrences build.group_occurrences
-                                 water-mask.png water-mask.json))
+                               '(days build.individual_occurrences build.group_occurrences))
               #:outputs '(encounters)
-              #:invoke (node-script/code "scripts/read-path/encounters.ts"
-                                 '()
-                                 (list SNAPSHOT-DB
-                                       "--water-mask"
-                                       (path->string water-mask-png)
-                                       (path->string water-mask-json))))
+              #:invoke (snapshot-script "encounters.ts"))
    ;; The search field's index (salishsea GH #640). Its own task, not the profile
    ;; index's: it carries each animal's newest report, so it moves with every build
    ;; that brings one, while the profile index cuts off when the catalogue holds still.
@@ -807,6 +825,14 @@
               #:inputs '(build.occurrences social-groups-snapshot designations-snapshot)
               #:outputs '(build.occurrence_identifier_candidates)
               #:invoke (snapshot-script "derive-identifier-candidates.ts"))
+   ;; Each occurrence's registered animals (salishsea decision 134), for the day files' join:
+   ;; the individuals each occurrence's profile links name, a claim present and not rejected,
+   ;; as the animals' pages link them. Its own task, so a build whose links changed no
+   ;; report's animals moves nothing the day files read.
+   (make-task 'derive-occurrence-animals 'transform
+              #:inputs '(build.occurrences build.individual_occurrences individuals-snapshot)
+              #:outputs '(build.occurrence_animals)
+              #:invoke (snapshot-script "derive-occurrence-animals.ts"))
    ;; The catalogue from the register and its checked-in files (salish-9uu.2.3, decision 123),
    ;; with what Postgres derived computed here: the folded codes, and each individual's vitals
    ;; from the register.
@@ -1036,6 +1062,7 @@
     [(snapshot-meta) '("snapshot.meta")]
     [(snapshot-year) '("snapshot.year")]
     [(snapshot-day) '("snapshot.day")]
+    [(snapshot.day_clock) '("snapshot.day_clock")]
     [else
      (cond
        [(or (memq artifact derivation-input-relations)
@@ -1044,7 +1071,8 @@
             (memq artifact orcahello-relations)
             (memq artifact maplify-relations)
             (memq artifact inaturalist-relations)
-            (memq artifact '(build.occurrences build.detections build.occurrence_identifier_candidates register.edition))
+            (memq artifact '(build.occurrences build.detections build.occurrence_identifier_candidates
+                             build.occurrence_animals register.edition))
             (memq artifact profile-link-relations))
         (list (symbol->string artifact))]
        [else
@@ -1149,7 +1177,12 @@
 
 ;; artifact -> (qualified table . key expression)
 (define keyed-relations
-  (for/fold ([h (hash 'build.occurrences (cons "build.occurrences" OCCURRENCE-DAY))])
+  (for/fold ([h (hash 'build.occurrences (cons "build.occurrences" OCCURRENCE-DAY)
+                      ;; the two other inputs occurrence-days is told the days of (salishsea
+                      ;; decision 134): each report's animals by the occurrence's day, and
+                      ;; the build's clock by the day it is for
+                      'build.occurrence_animals (cons "build.occurrence_animals" OCCURRENCE-DAY)
+                      'snapshot.day_clock (cons "snapshot.day_clock" "day"))])
             ([p (in-list page-subject-keys)])
     (hash-set h (car p) (cons (car (relation-tables (car p))) (cdr p)))))
 (define keyed-memo (make-hasheq))   ; artifact -> (generation . pairs)

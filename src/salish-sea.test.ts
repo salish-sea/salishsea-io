@@ -462,6 +462,38 @@ test('a signed-out visitor reads the day file and a signed-in contributor sees t
   }
 });
 
+// Decision 022, as amended by 134: a region shows each group with a report inside it, whole. A
+// signed-in tab reads the whole day's file and takes the region's groups after laying its own
+// sightings over it, since one of theirs may have moved out of the region or into it.
+test("a signed-in tab shows the region's groups whole, judged after its own sightings are laid over the file", async () => {
+  occurrenceQuery.files = true;
+  const at = (id: string, lon: number, segment: string, contributorId: number | null = null) =>
+    ({...occurrenceFixture(id, `${el.date}T20:00:00Z`, contributorId), location: {lat: 48.5, lon}, segment});
+  // g crosses the San Juans' western edge; h is wholly west of it, the contributor's h-mine too, which
+  // they have since moved into the region; k's only report inside is the contributor's k-mine, since moved out.
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) =>
+    String(url).endsWith('manifest.json') ? new Response(null, {status: 404}) : new Response(JSON.stringify([
+      at('g-in', -123.0, 'g'), at('g-out', -124.5, 'g'), at('h-out', -124.6, 'h'), at('h-mine', -124.65, 'h', 7), at('k-mine', -123.0, 'k', 7), at('k-out', -124.7, 'k'),
+    ]), {status: 200}));
+  const el = document.createElement('salish-sea') as SalishSea;
+  try {
+    document.body.appendChild(el);
+    await el.updateComplete;
+    el.region = regionBySlug('san-juans');
+    api.own = [
+      {...ownSighting('k-mine', `${el.date}T20:00:00Z`), location: {lon: -124.8, lat: 48.5}},
+      {...ownSighting('h-mine', `${el.date}T20:00:00Z`), location: {lon: -123.0, lat: 48.5}},
+    ];
+    Object.assign(el as unknown as {user: unknown, contributor: unknown}, {user: {id: 'contributor'}, contributor: CONTRIBUTOR});
+    await el.fetchOccurrences(el.date);
+    await el.updateComplete;
+    // h comes whole, with h-out, which a file cut to the region before the overlay would have lost
+    expect(summaryIds(el).sort()).toEqual(['summary-g-in', 'summary-g-out', 'summary-h-mine', 'summary-h-out']);
+  } finally {
+    fetchSpy.mockRestore();
+  }
+});
+
 test('a day file still in flight when someone signs in does not overwrite their overlaid list', async () => {
   occurrenceQuery.files = true;
   let release!: (r: Response) => void;
@@ -824,6 +856,23 @@ test("a travel segment of three reports is one card in the day's list, opened at
   } finally {
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   }
+});
+
+test("a track's card focuses the head the map draws, along the day's links (decision 134)", async () => {
+  // A bout heard from before a fork until after both branches' last sightings: in time order it would
+  // be the track's end and its head; along the links it ends neither branch, and the head is e.
+  const orca = (id: string, at: string, over: Partial<Occurrence> = {}) =>
+    ({...occurrenceFixture(id, `2024-07-15T${at}:00Z`), taxon: {scientific_name: 'Orcinus orca', species_id: 41521}, segment: 'x', ...over}) as unknown as Occurrence;
+  const el = await mountWithSightings(
+    orca('x', '18:00', {area_m: 6000, observed_until: '2024-07-15T19:00:00Z', tie: [[-123, 48.5], [-123.01, 48.5]]}), orca('a', '18:05', {follows: 'x'}),
+    orca('b', '18:10', {follows: 'a'}), orca('c', '18:20', {follows: 'a'}), orca('d', '18:30', {follows: 'b'}), orca('e', '18:40', {follows: 'c'}),
+  );
+  const card = el.shadowRoot!.querySelector('segment-summary')!;
+  await (card as unknown as {updateComplete: Promise<unknown>}).updateComplete;
+  const heads: string[] = [];
+  card.addEventListener('focus-occurrence', event => heads.push((event as CustomEvent<Occurrence>).detail.id));
+  (card.shadowRoot!.querySelector('a.dot') as HTMLElement).click();
+  expect(heads).toEqual(['e']);
 });
 
 test('two reports stay two cards', async () => {

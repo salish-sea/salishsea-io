@@ -17,10 +17,10 @@
 
 # The node image, pinned by digest the way the workflow actions are pinned by commit, so
 # a rebuild from the same source is the same toolchain: a tag can move under it, a digest
-# cannot. This is what node:26.14-bookworm-slim named on 2026-12-01 (Node 26.14.0). To move
+# cannot. This is what node:26.14-trixie-slim named on 2026-12-13 (Node 26.14.0). To move
 # it, run `docker buildx imagetools inspect <tag>` and replace the digest and the date.
-# The version is the one in .nvmrc.
-ARG NODE_IMAGE=node:26.14-bookworm-slim@sha256:c54438ba7af5c051f986abcbd084d07111a0c442343f3c27941806a4dddcb57c
+# The version is the one in .nvmrc, and the Debian release the same as the machine's below.
+ARG NODE_IMAGE=node:26.14-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 
 # --- Stelis, the image its own CI built from the pinned commit ----------------
 # Racket at /opt/racket and the engine compiled at /opt/stelis, with its test suite
@@ -55,15 +55,19 @@ RUN --mount=type=secret,id=SENTRY_AUTH_TOKEN \
  && GITHUB_SHA="$GITHUB_SHA" pnpm build
 
 # --- the machine --------------------------------------------------------------
-FROM debian:bookworm-slim
-# libssl3 is what the Stelis trees ask of this base: the engine's sha package opens
-# libcrypto through Racket's FFI (Stelis ADR 0017). The CA store pulls it in anyway;
-# naming it keeps that from being an accident. procps gives an operator ps and pgrep on
+# Debian 13, pinned by digest like the node image: this is what debian:trixie-slim named
+# on 2026-12-13. Move the two together, so the node binary copied below runs on the
+# release it was built for.
+FROM debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+# libssl3t64 is what the Stelis trees ask of this base: the engine's sha package opens
+# libcrypto (libcrypto.so.3) through Racket's FFI (Stelis ADR 0017). On trixie the package
+# is named libssl3t64; libssl3 is only a virtual name, which apt-get install refuses. The
+# CA store pulls it in anyway; naming it keeps that from being an accident. procps gives an operator ps and pgrep on
 # the machine, which a slim base lacks (salish-6x65); fly/deploy.sh doesn't rely on it.
 # libatomic1: the node binary copied in below links against it from Node 26 on, and the
 # node image has it where this base does not.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl libatomic1 libssl3 procps util-linux \
+ && apt-get install -y --no-install-recommends ca-certificates curl libatomic1 libssl3t64 procps util-linux \
  && rm -rf /var/lib/apt/lists/*
 
 # node, the same version the site was built with; the read-path scripts run on it.
@@ -90,6 +94,8 @@ RUN test -n "$STELIS_SHA" \
  && bash /opt/stelis/scripts/preflight.sh \
  && (racket /opt/stelis/src/main.rkt --help 2>&1 | grep -q -- '--downstream' \
      || { echo "Stelis ${STELIS_SHA} predates --downstream, which the save-triggered build needs (salish-9uu.6)" >&2; exit 1; }) \
+ && (racket /opt/stelis/src/main.rkt --help 2>&1 | grep -q -- '--first' \
+     || { echo "Stelis ${STELIS_SHA} predates --first, which fly/build.sh passes so the day files are built first (st-8it)" >&2; exit 1; }) \
  && (racket -l racket/base -e '(require stelis/project)' \
      || { echo "Stelis ${STELIS_SHA} predates the stelis collection, which the graphs in stelis/ require (decision 092)" >&2; exit 1; })
 
@@ -128,7 +134,7 @@ ENV HOME=/home/app
 COPY --from=site /app /app
 RUN raco make /app/stelis/salishsea.rkt /app/stelis/salishsea-ingest.rkt \
  && cd /opt/stelis \
- && racket src/main.rkt --project /app/stelis/salishsea.rkt --commands --all > /dev/null \
+ && racket src/main.rkt --project /app/stelis/salishsea.rkt --commands --all --first days > /dev/null \
  && racket src/main.rkt --project /app/stelis/salishsea-ingest.rkt --commands --all > /dev/null
 # The DuckDB extensions the build loads, fetched now (into app's home, where DuckDB
 # looks) rather than on the first build after every restart.

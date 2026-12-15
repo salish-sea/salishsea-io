@@ -6,7 +6,7 @@ import { linkStyles } from './icons.ts';
 import { catalogCodes, catalogLookups, loadCatalogCodes, pooledAnimals, populationCodes, populationPage } from './individual-links.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { channelOf } from './encounter.ts';
-import { headOf, segmentMovement, type SegmentMovement } from './segments.ts';
+import { headOf, segmentMovement, type Links, type SegmentMovement } from './segments.ts';
 import { displayNameFor, GROUPS, taxonGroup } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 import { sightingText } from './obs-summary.ts';
@@ -224,6 +224,8 @@ export class SegmentSummary extends LitElement {
 
   /** The segment's reports, oldest first, as src/segments.ts joins them. */
   @property({attribute: false}) sightings: Occurrence[] = [];
+  /** The day's links (decision 134), so the card focuses the head the map draws; absent, the reports in time order. */
+  @property({attribute: false}) links: Links | undefined = undefined;
 
   /** The sighting focused on the map, if any: one of these opens the card at it. */
   @property({attribute: false}) focusedId: string | null = null;
@@ -283,7 +285,7 @@ export class SegmentSummary extends LitElement {
         return html`<li class="absent">${href ? html`<a href=${href}>${text}</a>` : html`<span class="name">${text}</span>`}<span class="support"
           title=${`${support} of the ${reports.length} reports say ${label} wasn't with them`}>${support} of ${reports.length}</span></li>`;
       })}</ul>` : nothing}
-      <p class="movement">${movementLine(segmentMovement(reports))}</p>
+      <p class="movement">${movementLine(segmentMovement(reports, this.links))}</p>
       ${spells.length ? html`<p class="behaviour">${spells.map(({tags, from, to}, i) => html`${
         i ? ', then ' : ''}${i ? listed(tags.map(inSentence)) : capitalised(listed(tags.map(inSentence)))} <time>${clockRange(from, to)}</time>`)}.</p>` : nothing}
       ${latest ? html`<p class="latest"><span class="label">Latest, ${clock(latest)}${latest.group_part ? `, the ${latest.group_part}` : ''}:</span>
@@ -308,7 +310,7 @@ export class SegmentSummary extends LitElement {
   private focusHead = (event: Event) => {
     event.preventDefault();
     // The head as the map draws it: where a bout follows the last sighting, that is not always the last report.
-    const head = headOf(this.sightings) ?? this.sightings[this.sightings.length - 1];
+    const head = headOf(this.sightings, this.links) ?? this.sightings[this.sightings.length - 1];
     this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: head && {...head, mark: 'head'}}));
   };
 }
@@ -372,12 +374,16 @@ function duration(hours: number): string {
 /**
  * "17 km along their path over 2 h 43 min, about 6 km/h, ending 3.5 km from the first
  * report; heading north at the last." The numbers only: what they say about behaviour
- * is salish-jdl2's.
+ * is salish-jdl2's. Measured along the route to the group's latest report (`routeTo`,
+ * decision 134), which at a meet goes back along the track that began earlier; where even
+ * that route begins after the card's first report, it is "from the first report on this
+ * branch", since the card's first report is not on it.
  */
-export function movementLine({pathKm, netKm, hours, lastDirection}: SegmentMovement): string {
+export function movementLine({pathKm, netKm, hours, lastDirection, fromFirst}: SegmentMovement): string {
   const speed = hours >= 0.25 ? `, about ${Math.round(pathKm / hours)} km/h` : '';
   const heading = lastDirection ? `; heading ${lastDirection} at the last` : '';
-  return `${km(pathKm)} along their path over ${duration(hours)}${speed}, ending ${km(netKm)} from the first report${heading}.`;
+  const first = fromFirst ? 'the first report' : 'the first report on this branch';
+  return `${km(pathKm)} along their path over ${duration(hours)}${speed}, ending ${km(netKm)} from ${first}${heading}.`;
 }
 
 /** "21 reports · via Orca Network ×19 · Orcasound · SalishSea.io", busiest channel first. */

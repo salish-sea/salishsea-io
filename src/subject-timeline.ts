@@ -8,7 +8,7 @@ import { linkStyles } from './icons.ts';
 import { catalogCodes, type CatalogLookups, catalogLookups, loadCatalogCodes, pooledAnimals } from './individual-links.ts';
 import { fetchDayOccurrences } from './read-path.ts';
 import { SEGMENT_CARD_MIN } from './segment-summary.ts';
-import { daySegments } from './segments.ts';
+import { daySegments, type Links, type Segment } from './segments.ts';
 import { openAnimalLinkInSidebar } from './subject.ts';
 import type { Occurrence } from './types.ts';
 import './obs-summary.ts';
@@ -394,6 +394,8 @@ export class EncounterCard extends LitElement {
   @property({type: Boolean}) lazy = false;
 
   @state() private reports: Occurrence[] | null | undefined = undefined;
+  /** The day's links, which the card's head is found along (decision 134). */
+  #links: Links | undefined;
 
   protected willUpdate(changed: PropertyValues<this>): void {
     // A card Lit reuses for another encounter drops the reports of the one before.
@@ -403,13 +405,15 @@ export class EncounterCard extends LitElement {
   }
 
   private async load(encounter: Encounter): Promise<void> {
-    let reports: Occurrence[] | null = null;
+    let segment: Segment | null = null;
     try {
-      reports = segmentHolding(await dayRows(encounter.day), encounter.ids[0]!);
+      segment = segmentHolding(await dayRows(encounter.day), encounter.ids[0]!);
     } catch {
       // Without its day, the line above still says what the encounter was.
     }
-    if (this.encounter === encounter) this.reports = reports;
+    if (this.encounter !== encounter) return;
+    this.#links = segment?.links;
+    this.reports = segment?.occurrences ?? null;
   }
 
   protected render() {
@@ -417,7 +421,7 @@ export class EncounterCard extends LitElement {
     const reports = this.reports;
     if (reports === undefined) return html`<p class="status">Loading the encounter…</p>`;
     if (!reports) return html`<p class="status">Couldn't load this encounter's reports.</p>`;
-    if (reports.length >= SEGMENT_CARD_MIN) return html`<segment-summary .sightings=${reports}></segment-summary>`;
+    if (reports.length >= SEGMENT_CARD_MIN) return html`<segment-summary .sightings=${reports} .links=${this.#links}></segment-summary>`;
     return html`<div class="reports">${[...reports].reverse().map(r => html`<obs-summary .sighting=${r}></obs-summary>`)}</div>`;
   }
 }
@@ -569,9 +573,9 @@ function dayRows(day: string): Promise<Occurrence[]> {
   return rows;
 }
 
-/** The reports of the day's segment that holds `id`, oldest first; null if none does. */
-export function segmentHolding(rows: Occurrence[], id: string): Occurrence[] | null {
-  return daySegments(rows).find(s => s.occurrences.some(o => o.id === id))?.occurrences ?? null;
+/** The day's segment that holds `id`, its reports oldest first; null if none does. */
+export function segmentHolding(rows: Occurrence[], id: string): Segment | null {
+  return daySegments(rows).find(s => s.occurrences.some(o => o.id === id)) ?? null;
 }
 
 // --- Words ----------------------------------------------------------------------------

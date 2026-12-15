@@ -48,14 +48,17 @@
 ;; Orcasound and the snapshot of what Postgres still holds. The ingests themselves are
 ;; the other graph's, so here the mirrors are leaves.
 (define-values (ordered pruned) (plan salishsea-graph 'days))
-(check-equal? ordered '(maplify-names reference snapshot water-mask water-regions derive-occurrences occurrence-days)
+(check-equal? ordered '(maplify-names reference snapshot water-mask water-regions catalogue derive-occurrences
+                        derive-catalogue derive-identifier-candidates derive-profile-links
+                        derive-occurrence-animals occurrence-days)
               (string-append "the day files need the name guard, the reference files, the snapshot, "
                              "the water mask (the join's distance by sea, salish-20u7.3), the water regions "
-                             "(each occurrence's place, salish-fwyt.2) and the derivation; "
+                             "(each occurrence's place, salish-fwyt.2) and the derivation; and, for each "
+                             "report's registered animals (decision 134), the catalogue, its register views, "
+                             "the candidates and the profile links; "
                              "the mirrors and the register arrive from the ingest graph"))
-(check-equal? (set-count pruned) 19
-              (string-append "the calendar, the id index, the candidates and links, the catalogue and its "
-                             "register views, the pages, the animals pages, the encounters, the profile index, "
+(check-equal? (set-count pruned) 15
+              (string-append "the calendar, the id index, the pages, the animals pages, the encounters, the profile index, "
                              "the search index, the quiet days, the stretches, the manifest and the Darwin Core archive are "
                              "off the path to days"))
 
@@ -96,9 +99,22 @@
 (check-equal? (inputs-of 'calendar) '(build.occurrences snapshot-day)
               "the calendar reads the build's occurrences, and runs at least daily")
 ;; The day files join each day into segments by sea (decision 063, amended), so they read the
-;; water mask too; the encounters join the same days and must read it likewise.
-(check-equal? (inputs-of 'occurrence-days) '(build.occurrences water-mask.png water-mask.json)
-              "the day files read the build's occurrences and the water mask")
+;; water mask too; and each report's registered animals and the build's clock (decision 134),
+;; which the branching rule reads.
+(check-equal? (inputs-of 'occurrence-days)
+              '(build.occurrences build.occurrence_animals snapshot.day_clock water-mask.png water-mask.json)
+              "the day files read the build's occurrences, each report's animals, the build's clock and the water mask")
+;; Both are observed by Pacific day, as the occurrences are, so a change to either names the
+;; days for occurrence-days to rewrite rather than rewriting every day.
+(for ([in (in-list '(build.occurrence_animals snapshot.day_clock))])
+  (check-not-false (hash-ref salishsea-keyed-relations in #f) (format "~a is keyed, by day" in)))
+(check-equal? (cdr (hash-ref salishsea-keyed-relations 'build.occurrence_animals))
+              (cdr (hash-ref salishsea-keyed-relations 'build.occurrences))
+              "a report's animals are keyed by the occurrence's Pacific day, as the occurrences are")
+(check-eq? (producer-of salishsea-graph 'snapshot.day_clock) 'snapshot "the snapshot writes the clock")
+(check-equal? (sort (inputs-of 'derive-occurrence-animals) symbol<?)
+              '(build.individual_occurrences build.occurrences individuals-snapshot)
+              "a report's animals are its individuals' profile links, with the occurrence's time")
 (check-eq? (producer-of salishsea-graph 'water-mask.png) 'water-mask)
 (check-eq? (producer-of salishsea-graph 'water-mask.json) 'water-mask)
 
@@ -294,12 +310,13 @@
 (check-not-false (memq 'register.taxon_ancestor
                        (task-outputs (hash-ref (graph-tasks salishsea-ingest-graph) 'ingest-register)))
                  "the build loads the register's taxon lineage")
-;; A subject's encounters join every report of its days into segments (decision 098), so
-;; they read every occurrence; a failure there must not hold the map's files back. The
-;; matrilines' members say whose timelines a calf's first report marks (salish-fwyt.4.2).
+;; A subject's encounters are the day files' groups that hold a report of it (decision 098), so
+;; they read the day files, not the occurrences, and join nothing again; a failure there must not
+;; hold the map's files back. The matrilines' members say whose timelines a calf's first report
+;; marks (salish-fwyt.4.2).
 (check-equal? (sort (inputs-of 'encounters) symbol<?)
-              '(build.group_occurrences build.individual_occurrences build.occurrences individuals-snapshot
-                matriline-members-snapshot social-groups-snapshot water-mask.json water-mask.png)
+              '(build.group_occurrences build.individual_occurrences days individuals-snapshot
+                matriline-members-snapshot social-groups-snapshot)
               "the encounters' inputs are what encounters.ts reads")
 (check-false (memq 'encounters manifest-plan) "the manifest doesn't wait on the encounters")
 ;; The ecotype's links pooled, and each matriline's for its small map (decision 067).

@@ -44,11 +44,11 @@
  * - seaDistance is `current` with the distance by sea (it needs WATER_MASK); to see
  *   which days differ from `current`, run with `--changed`.
  * - branching is the rule that lets tracks branch, separate and meet (decision 134), by sea
- *   (it needs WATER_MASK too), given each sighting's registered animals as the build would give
- *   them, so names choose between a fork and a branch's newest report and bar a meet;
+ *   (it needs WATER_MASK too), the rule the build runs since salish-2rki.12, given each
+ *   sighting's registered animals as the build gives them, so names choose between a fork and a branch's newest report and bar a meet;
  *   branchingNames adds its optional separation by registered animals.
  *   Its groups are the tracks the table measures, and a second table compares it with seaDistance,
- *   which is what the build does today: how many days change, its forks (and how many hold one
+ *   today's rule, which the build ran before it: how many days change, its forks (and how many hold one
  *   report), its meets inside a track and joining two, its separations, and how many pairs of
  *   reports on one group both name registered animals and share none.
  *
@@ -228,7 +228,7 @@ if (branchings.length && rules['seaDistance']) {
     }
     comparison[name] = m;
   }
-  console.log('\nthe branching rules against seaDistance, the rule the build uses (decision 134)');
+  console.log('\nthe branching rules against seaDistance, the rule the build ran before them (decision 134)');
   console.table(comparison);
 }
 
