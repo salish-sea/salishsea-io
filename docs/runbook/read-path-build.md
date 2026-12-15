@@ -150,6 +150,8 @@ fly machine update 82973dc7675348 -a salishsea-io --env READ_PATH_MAINTENANCE=1 
 fly machine update 82973dc7675348 -a salishsea-io --env READ_PATH_MAINTENANCE=0 -y   # out
 ```
 
+A deploy replaces the machine's environment with `fly.toml`'s `[env]` table, so a merge to `main` ends maintenance mode. Don't merge while the machine is in it.
+
 Each is one reboot of the machine (about ten seconds). In maintenance, Caddy, the redirect server and the preview handler run and nothing else: every published file keeps serving, Fly's health check keeps passing, and the schedule and the boot build stay off, so `/data` is yours. `/status/maintenance.json` says since when; the heartbeat reads it and reports a planned window instead of filing a stale-build issue (it still files one if a window runs past a day). The Sentry cron monitor can't read it: **mute `read-path-build` in Sentry before entering maintenance, and unmute it after**, or it opens an issue half an hour in ([below](#is-the-build-publishing-the-sentry-cron-monitor)). Visitors notice nothing except that the files stop advancing; a signed-in contributor sees their own sightings live as always. Leaving the mode boots normally, build included. (Beeline's PR #132 is the same idea for an app with a store to keep closed; here the site is static, so it can simply keep serving.)
 
 ## Is the build publishing? The Sentry cron monitor
@@ -244,11 +246,10 @@ Each month's log line says how many sightings it changed (the restored ones coun
 
 ## When the build refuses a register edition
 
-Every build asks which release of the animals register is newest and adopts it if it is new — unless it would stop naming a (name, scientific name) pair from the Maplify mirror that the edition the build holds names. Then the build keeps the edition it holds, the `register` run in `/status/ingest-runs.json` fails with the pairs named, and the heartbeat files a `stale` finding for `register` the next time it runs, which GitHub's scheduler makes hours rather than minutes. Everything else keeps publishing. The fix is the same as for the name guard below: name the pair again in the register, or accept the un-naming with a row in `data/maplify-unnamed.tsv`. To hold the build at one edition meanwhile (or roll it back), set it in the machine's environment, which reboots the machine once:
+Every build asks which release of the animals register is newest and adopts it if it is new — unless it would stop naming a (name, scientific name) pair from the Maplify mirror that the edition the build holds names. Then the build keeps the edition it holds, the `register` run in `/status/ingest-runs.json` fails with the pairs named, and the heartbeat files a `stale` finding for `register` the next time it runs, which GitHub's scheduler makes hours rather than minutes. Everything else keeps publishing. The fix is the same as for the name guard below: name the pair again in the register, or accept the un-naming with a row in `data/maplify-unnamed.tsv`. To hold the build at one edition meanwhile (or roll it back), set `REGISTER_TAG` in the `[env]` table of [`fly.toml`](../../fly.toml), and remove it to follow the newest release again; the deploy that the change's merge starts applies it. Every deploy replaces the machine's environment with that table, so a `REGISTER_TAG` set with `fly machine update --env` lasts only until the next merge to `main`. That command, which reboots the machine once, is still the quick way in an emergency, as long as the same value goes into `fly.toml` before anything else merges:
 
 ```sh
-fly machine update 82973dc7675348 -a salishsea-io --env REGISTER_TAG=2026.09.6 -y   # hold
-fly machine update 82973dc7675348 -a salishsea-io --env REGISTER_TAG= -y            # follow the newest again
+fly machine update 82973dc7675348 -a salishsea-io --env REGISTER_TAG=2026.09.6 -y   # hold until the next deploy
 ```
 
 ## When the map stops receiving new reports

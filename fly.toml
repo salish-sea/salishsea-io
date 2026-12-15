@@ -23,6 +23,11 @@ kill_timeout = 60
   # The HTML of posts sent from Facebook, kept a week (a month if unreadable) beside the
   # store, not in it (api/facebook-sends.ts, decision 117)
   FACEBOOK_SENDS_DIR = "/data/facebook-sends"
+  # Holds the build at one release of the animals register, which it otherwise adopts as
+  # soon as it is published (scripts/read-path/ingest-register.ts). Set here, not with
+  # `fly machine update --env`: a deploy replaces the machine's environment with this
+  # table. Remove the line to follow the newest release again (salish-0gok).
+  REGISTER_TAG = "2026.12.2"
 
 # One machine, always running: it holds the volume and the hourly schedule, so it
 # cannot stop when idle, and there is no second machine to share the volume with.
