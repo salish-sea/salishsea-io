@@ -1,6 +1,10 @@
 /**
- * What a kelp or eelgrass shape on the map is, in one sentence, for the note the map shows
- * under the pointer or a tap while the Habitat layer is on (salish-o1cm). The shapes are the
+ * The lines of the note the map shows for what is under the pointer, or tapped (salish-o1cm):
+ * a haul-out site's name, what a kelp or eelgrass shape is, an anchorage's name, and the water
+ * region, each while its layer is shown. The water region's line is its name alone, as a
+ * sighting's card gives it, so it needs nothing here.
+ *
+ * What a kelp or eelgrass shape on the map is, in one sentence, while the Habitat layer is on. The shapes are the
  * basemap's (its decision 033), in its `habitat` archive's layers `kelp` and `eelgrass`, each
  * with its `source` and, where the source gives them, `year`, `species`, `surveyor` and `bed`.
  *
@@ -39,4 +43,23 @@ export function habitatNote(layer: string | undefined, properties: Properties): 
     return `Eelgrass seen along the shore from the air${surveyed}`;
   }
   return null;
+}
+
+/** The basemap's layer of anchorage areas (its decision 032), each with its `name` and `kind`. */
+export const ANCHORAGE_NOTE_LAYER = 'anchorage_areas';
+
+/** An anchorage's name, and what it is for when it isn't a general anchorage, as the US charts class them. */
+export function anchorageNote(properties: Properties): string | null {
+  const name = properties['name'];
+  if (typeof name !== 'string' || !name) return null;
+  const kind = properties['kind'];
+  if (kind === 'explosives') return `${name} (for ships carrying explosives)`;
+  if (kind === 'emergency') return `${name} (for emergencies)`;
+  return name;
+}
+
+/** A haul-out site's name, saying what it is, since its label on the map shows only from zoom 12. */
+export function hauloutNote(properties: Properties): string | null {
+  const name = properties['name'];
+  return typeof name === 'string' && name ? `Haul-out site: ${name}` : null;
 }

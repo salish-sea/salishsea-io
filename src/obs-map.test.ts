@@ -37,6 +37,9 @@ const {FakeMap, maps} = vi.hoisted(() => {
       // A kelp bed under every point, in the basemap's Habitat layers.
       if (layers.includes('habitat_kelp'))
         return [{layer: {id: 'habitat_kelp'}, sourceLayer: 'kelp', properties: {source: 'crims', species: 'bull kelp', bed: true}}];
+      // And an anchorage, in its.
+      if (layers.includes('anchorage_areas'))
+        return [{layer: {id: 'anchorage_areas'}, sourceLayer: 'anchorages', properties: {name: "Captain's Pass Anchorage", kind: 'general'}}];
       return layers.includes('water_regions_fill')
         ? [{layer: {id: 'water_regions_fill'}, properties: {name: 'Mud Bay (Sucia Island)'}}]
         : [];
@@ -45,6 +48,7 @@ const {FakeMap, maps} = vi.hoisted(() => {
       const style = this.style;
       return style ? {setData: (data: unknown) => style.set(id, data)} : undefined;
     }
+    getCanvasContainer() { return this.#container; }
     addControl() {}
     addImage() {}
     setMissingStyleImageResolver() {}
@@ -125,6 +129,55 @@ describe('ObsMap', () => {
     expect(note()).toBe("Kelp bed (bull kelp), from British Columbia's coastal surveys, undated");
 
     el.visibleLayers = new Set();
+    await el.updateComplete;
+    expect(note()).toBeNull();
+    el.remove();
+  });
+
+  it('says, a line each, the anchorage and the water region under the pointer while both are shown', async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    el.visibleLayers = new Set<ReferenceLayer>(['anchorages', 'regions']);
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    map.fire('mousemove', {point: {x: 10, y: 10}, originalEvent: {buttons: 0}});
+    await el.updateComplete;
+    const lines = [...el.shadowRoot!.querySelectorAll('.map-note > div')].map(line => line.textContent);
+    expect(lines).toEqual(["Captain's Pass Anchorage", 'Mud Bay (Sucia Island)']);
+    el.remove();
+  });
+
+  it("names a haul-out site on a finger's first tap, as hovering does, and opens its page on the second", async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    el.visibleLayers = new Set<ReferenceLayer>(['habitat']);
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    const note = () => el.shadowRoot!.querySelector('.map-note > div')?.textContent ?? null;
+    const site = {layer: {id: 'haulout-marker'}, properties: {kind: 'Haulout', id: 12, name: 'Smith Island (E. side)'}};
+
+    // A mouse names it on hover.
+    map.top = site;
+    map.fire('mousemove', {point: {x: 10, y: 10}, originalEvent: {buttons: 0}});
+    await el.updateComplete;
+    expect(note()).toBe('Haul-out site: Smith Island (E. side)');
+    map.fire('mouseout');
+
+    // A finger's first tap names it and stays on the map; its second leaves the note for the site's page.
+    map.getCanvasContainer().dispatchEvent(Object.assign(new Event('pointerdown'), {pointerType: 'touch'}));
+    map.fire('click', {point: {x: 10, y: 10}});
+    await el.updateComplete;
+    expect(note()).toBe('Haul-out site: Smith Island (E. side)');
+    // The mouse events a browser makes up after a tap don't clear it.
+    map.fire('mousemove', {point: {x: 10, y: 10}, originalEvent: {buttons: 0}});
+    map.fire('mouseout');
+    await el.updateComplete;
+    expect(note()).toBe('Haul-out site: Smith Island (E. side)');
+    // jsdom won't let a test replace location.assign, so this sees only that the second tap
+    // went past the note: it clears it on its way to the site's page.
+    map.fire('click', {point: {x: 10, y: 10}});
     await el.updateComplete;
     expect(note()).toBeNull();
     el.remove();

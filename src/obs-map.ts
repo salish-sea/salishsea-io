@@ -13,7 +13,7 @@ import './obs-panel.ts';
 import './obs-summary.ts';
 
 import { addImages, badgeImage, badgeImageId, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HEARING_RING_COLOUR, HYDROPHONE_LABEL_MIN_ZOOM, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, type SourceId } from './style.ts';
-import { HABITAT_NOTE_LAYERS, habitatNote } from './habitat-note.ts';
+import { ANCHORAGE_NOTE_LAYER, anchorageNote, HABITAT_NOTE_LAYERS, habitatNote, hauloutNote } from './map-note.ts';
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
 import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, speciesColour, type Names } from './stretches.ts';
@@ -67,6 +67,9 @@ let nowOverride: number | null = null;
 const now = () => nowOverride ?? Date.now();
 
 /** A square of `tolerance` pixels each way around a point, for hit-testing. */
+/** A haul-out site's identity, for whether the note already names it. */
+const hauloutKey = (feature: MapGeoJSONFeature) => `haulout:${feature.properties['id']}`;
+
 const around = ({x, y}: {x: number, y: number}, tolerance: number): [PointLike, PointLike] =>
   [[x - tolerance, y - tolerance], [x + tolerance, y + tolerance]];
 
@@ -161,9 +164,9 @@ export class ObsMap extends LitElement {
   overflow: hidden;
   position: relative;
 }
-/* What is under the pointer, or tapped: the water region while the regions are shown, the name
-   a sighting there would be given (the basemap's decision 027); and the kelp or eelgrass while
-   Habitat is (salish-o1cm). */
+/* What is under the pointer, or tapped (salish-o1cm): a haul-out site, the kelp or eelgrass,
+   an anchorage, and the water region, the name a sighting there would be given (the basemap's
+   decision 027), each while its layer is shown. */
 .map-note {
   background: var(--color-surface);
   border-radius: 8px;
@@ -255,8 +258,8 @@ user-location-control.inactive svg { color: var(--color-text); }
     return html`
       <link rel="stylesheet" href="${maplibreCSS}" type="text/css" />
       <div ${ref(this.mapRef)} id="map"></div>
-      ${this.regionName || this.habitatNote
-        ? html`<div class="map-note" role="status">${[this.regionName, this.habitatNote].filter(Boolean).map(line => html`<div>${line}</div>`)}</div>`
+      ${this.notes.length
+        ? html`<div class="map-note" role="status">${this.notes.map(line => html`<div>${line}</div>`)}</div>`
         : nothing}
     `;
   }
@@ -346,7 +349,14 @@ user-location-control.inactive svg { color: var(--color-text); }
     });
     map.on('click', this.onClick.bind(this));
     map.on('mousemove', this.onPointerMove.bind(this));
-    map.on('mouseout', () => { this.regionName = null; this.habitatNote = null; });
+    // Not a finger's: the mouse events a browser makes up after a tap end with one, which would
+    // clear the note the tap showed.
+    map.on('mouseout', () => { if (this.#pointerType !== 'touch') this.#setNotes([]); });
+    // Whether the last press or movement was a finger's, which MapLibre's events don't say: a tap
+    // on a haul-out site names it before a second tap opens its page, and the mouse events a
+    // browser makes up after a tap are not a pointer hovering.
+    for (const type of ['pointerdown', 'pointermove'] as const)
+      map.getCanvasContainer().addEventListener(type, (e: PointerEvent) => { this.#pointerType = e.pointerType; });
     map.on('moveend', this.onMoveEnd.bind(this));
     map.on('zoom', () => this.#applyMarkZoom());
     // A report's label is placed when the map draws, so a label's overlap is checked again once it has.
@@ -430,10 +440,15 @@ user-location-control.inactive svg { color: var(--color-text); }
     const [top] = this.#map!.queryRenderedFeatures(around(evt.point, 2), {
       layers: [...SUBJECT_LAYERS, ...OCCURRENCE_LAYERS, ...CLICKABLE_REFERENCE_LAYERS],
     });
-    // A phone has no pointer to hover with: a tap on open water names its region and the kelp
-    // or eelgrass there, and a tap on anything else clears them.
-    this.regionName = top ? null : this.#regionAt(evt.point);
-    this.habitatNote = top ? null : this.#habitatAt(evt.point);
+    // A haul-out site opens its page. A finger can't hover to see the site's name first, so its
+    // first tap shows the note, as hovering does, and a second tap on the same site opens it.
+    if (top?.properties['kind'] === 'Haulout' && this.#pointerType === 'touch' && this.#noteFor !== hauloutKey(top)) {
+      this.#setNotes(this.#notesAt(evt.point, top), hauloutKey(top));
+      return;
+    }
+    // A phone has no pointer to hover with: a tap on open water says what is there, and a tap
+    // on anything else clears the note.
+    this.#setNotes(top ? [] : this.#notesAt(evt.point));
     // One of an open subject's sightings: to its day, selected, which closes the subject.
     if (top && SUBJECT_LAYERS.includes(top.layer.id)) {
       const detail = {date: top.properties['date'], occurrenceId: top.properties['id']};
@@ -476,26 +491,51 @@ user-location-control.inactive svg { color: var(--color-text); }
       window.location.assign(hauloutPath({id: top!.properties['id'], name: top!.properties['name']}));
   }
 
-  /** The water region's name at a point, as a card would say it, while the regions are shown. */
-  @state() private regionName: string | null = null;
+  /** The note's lines: what is under the pointer, or was tapped (salish-o1cm). */
+  @state() private notes: string[] = [];
+  /** The haul-out site the note names, so a second tap on it opens its page. */
+  #noteFor: string | null = null;
+  #pointerType = 'mouse';
 
-  #regionAt(point: {x: number, y: number}): string | null {
-    if (!this.visibleLayers.has('regions') || !this.#map?.getLayer(REGION_FILL)) return null;
-    const [region] = this.#map.queryRenderedFeatures([point.x, point.y], {layers: [REGION_FILL]});
-    return (region?.properties['name'] as string | undefined) ?? null;
+  #setNotes(notes: string[], noteFor: string | null = null) {
+    // A new array only when the lines change, so a pointer moving over one place doesn't redraw.
+    if (notes.length !== this.notes.length || notes.some((line, i) => line !== this.notes[i])) this.notes = notes;
+    this.#noteFor = noteFor;
   }
 
-  /** What the kelp or eelgrass at a point is (salish-o1cm), while Habitat is shown. */
-  @state() private habitatNote: string | null = null;
-
-  #habitatAt(point: {x: number, y: number}): string | null {
-    if (!this.visibleLayers.has('habitat') || !this.#map) return null;
-    // A basemap version without them has none of the layers, and MapLibre refuses to query one it lacks.
-    const layers = HABITAT_NOTE_LAYERS.filter(id => this.#map!.getLayer(id));
-    if (!layers.length) return null;
-    // A few pixels around the point, so a line along the shore can be found.
-    const [shape] = this.#map.queryRenderedFeatures(around(point, 3), {layers});
-    return shape ? habitatNote(shape.sourceLayer, shape.properties) : null;
+  /**
+   * What is at a point, a line each, while its layer is shown: the haul-out site on top, the
+   * kelp or eelgrass, the anchorage, then the water region, from the most particular to the
+   * broadest. Over a sighting, a hydrophone or a salmon counting site, only the region, which
+   * tells where it is; the rest would be about what lies under it.
+   */
+  #notesAt(point: {x: number, y: number}, top?: MapGeoJSONFeature): string[] {
+    const map = this.#map;
+    if (!map) return [];
+    // A basemap version without them has none of a layer's ids, and MapLibre refuses to query one it lacks.
+    const at = (layers: string[], tolerance: number) => {
+      const present = layers.filter(id => map.getLayer(id));
+      return present.length ? map.queryRenderedFeatures(around(point, tolerance), {layers: present})[0] : undefined;
+    };
+    const lines: (string | null)[] = [];
+    const haulout = top?.properties['kind'] === 'Haulout';
+    if (!top || haulout) {
+      if (haulout) lines.push(hauloutNote(top!.properties));
+      if (this.visibleLayers.has('habitat')) {
+        // A few pixels around the point, so a line along the shore can be found.
+        const shape = at(HABITAT_NOTE_LAYERS, 3);
+        if (shape) lines.push(habitatNote(shape.sourceLayer, shape.properties));
+      }
+      if (this.visibleLayers.has('anchorages')) {
+        const anchorage = at([ANCHORAGE_NOTE_LAYER], 0);
+        if (anchorage) lines.push(anchorageNote(anchorage.properties));
+      }
+    }
+    if (this.visibleLayers.has('regions')) {
+      const region = at([REGION_FILL], 0);
+      lines.push((region?.properties['name'] as string | undefined) ?? null);
+    }
+    return lines.filter((line): line is string => !!line);
   }
 
   #featureAt(point: {x: number, y: number}): MapGeoJSONFeature | undefined {
@@ -508,16 +548,18 @@ user-location-control.inactive svg { color: var(--color-text); }
   // hand where a click goes somewhere.
   protected onPointerMove(evt: MapMouseEvent) {
     const target = this.mapRef.value;
-    if (!target || this.drafts.busy || this.drafts.hovering || evt.originalEvent.buttons)
+    // A finger's movement is a drag, and the mouse events a browser makes up after a tap would clear its note.
+    if (!target || this.drafts.busy || this.drafts.hovering || evt.originalEvent.buttons || this.#pointerType === 'touch')
       return;
     const feature = this.#featureAt(evt.point);
     this.#map!.getCanvas().style.cursor = feature ? 'pointer' : '';
     const layer = feature?.layer.id ?? '';
-    target.title = CLICKABLE_REFERENCE_LAYERS.includes(layer) ? feature!.properties['name'] ?? ''
+    const haulout = feature?.properties['kind'] === 'Haulout';
+    // A haul-out site's name is in the note; a hydrophone's or a salmon counting site's, still the browser's tooltip.
+    target.title = CLICKABLE_REFERENCE_LAYERS.includes(layer) && !haulout ? feature!.properties['name'] ?? ''
       : SUBJECT_LAYERS.includes(layer) ? feature!.properties['title'] ?? ''
       : '';
-    this.regionName = this.#regionAt(evt.point);
-    this.habitatNote = feature ? null : this.#habitatAt(evt.point);
+    this.#setNotes(this.#notesAt(evt.point, feature), haulout ? hauloutKey(feature!) : null);
   }
 
   private skipNextMoveEvent = false;
@@ -828,8 +870,8 @@ user-location-control.inactive svg { color: var(--color-text); }
   protected willUpdate(changedProperties: PropertyValues): void {
     if (changedProperties.has('visibleLayers')) {
       this.#applyVisibility();
-      if (!this.visibleLayers.has('regions')) this.regionName = null;
-      if (!this.visibleLayers.has('habitat')) this.habitatNote = null;
+      // What the note said may be about a layer just hidden; the next move or tap says it again.
+      this.#setNotes([]);
       this.layerControl.visible = this.visibleLayers;
       if (this.visibleLayers.has('habitat'))
         this.loadHaulouts();

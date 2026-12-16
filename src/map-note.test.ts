@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import basemap from './basemap-style.json' with { type: 'json' };
-import { HABITAT_NOTE_LAYERS, habitatNote } from './habitat-note.ts';
+import { ANCHORAGE_NOTE_LAYER, anchorageNote, HABITAT_NOTE_LAYERS, habitatNote, hauloutNote } from './map-note.ts';
 
 describe('habitatNote', () => {
   it("says a Washington kelp bed's year and who monitors it", () => {
@@ -39,6 +39,22 @@ describe('habitatNote', () => {
 
   it("reads layers the basemap's style has", () => {
     const ids = new Set(basemap.layers.map(l => l.id));
-    for (const id of HABITAT_NOTE_LAYERS) expect(ids.has(id), id).toBe(true);
+    for (const id of [...HABITAT_NOTE_LAYERS, ANCHORAGE_NOTE_LAYER]) expect(ids.has(id), id).toBe(true);
+  });
+});
+
+describe('anchorageNote', () => {
+  it("is an anchorage's name, with what it is for when it isn't a general one", () => {
+    expect(anchorageNote({name: "Captain's Pass Anchorage", kind: 'general', source: 'dfo'})).toBe("Captain's Pass Anchorage");
+    expect(anchorageNote({name: 'Anchorage Number 9', kind: 'explosives', source: 'noaa'})).toBe('Anchorage Number 9 (for ships carrying explosives)');
+    expect(anchorageNote({name: 'Port Townsend Anchorage', kind: 'emergency', source: 'noaa'})).toBe('Port Townsend Anchorage (for emergencies)');
+    expect(anchorageNote({kind: 'general'})).toBeNull();
+  });
+});
+
+describe('hauloutNote', () => {
+  it("says a haul-out site's name and what it is", () => {
+    expect(hauloutNote({name: 'Smith Island (E. side)', kind: 'Haulout'})).toBe('Haul-out site: Smith Island (E. side)');
+    expect(hauloutNote({kind: 'Haulout'})).toBeNull();
   });
 });
