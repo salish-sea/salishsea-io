@@ -115,6 +115,7 @@ vi.mock('maplibre-gl', async (importOriginal) => ({
     getZoom() { return 8; }
     remove() {}
     getContainer() { return this.#container; }
+    getCanvasContainer() { return this.#container; }
   },
 }));
 
