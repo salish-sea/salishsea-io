@@ -54,23 +54,23 @@ export default class LayerControl implements IControl {
   }
 }
 
-/** Rounded areas, each [x, y, width, height, colour], tinted and outlined in their colour. */
-function marker(areas: [number, number, number, number, string | undefined][], opacity: number) {
+/** Rounded areas, each [x, y, width, height, colour], tinted and outlined in their colour, and a mark over them. */
+function marker(areas: [number, number, number, number, string | undefined][], opacity: number, over: unknown = null) {
   return html`<svg viewBox="0 0 16 16" aria-hidden="true">${areas.map(([x, y, width, height, colour]) =>
-    svg`<rect x=${x} y=${y} width=${width} height=${height} rx="2" fill=${colour ?? 'gray'} fill-opacity=${opacity} stroke=${colour ?? 'gray'} stroke-width="1.2"/>`)}</svg>`;
+    svg`<rect x=${x} y=${y} width=${width} height=${height} rx="2" fill=${colour ?? 'gray'} fill-opacity=${opacity} stroke=${colour ?? 'gray'} stroke-width="1.2"/>`)}${over}</svg>`;
 }
 
 const markers: Record<ReferenceLayer, unknown> = {
   viewpoints: html`<img src=${viewingLocationIcon} alt="">`,
   hydrophones: html`<img src=${hydrophoneIcon} alt="">`,
   salmon: html`<img src=${salmonCountingSiteIcon} alt="">`,
-  haulouts: html`<svg viewBox="0 0 16 16" aria-hidden="true">${svg`<path d="M8 2 14 8 8 14 2 8Z" fill="white" stroke=${HAULOUT_COLOR} stroke-width="2"/>`}</svg>`,
   // Two regions side by side, in hues as the basemap draws them: data colours, each region's own.
   // The basemap's own colours (its decisions 032 and 033), a little stronger than on the map
-  // so that they show at this size: an anchorage in the lanes' colour, and a kelp bed beside
-  // an eelgrass bed.
+  // so that they show at this size: an anchorage in the lanes' colour; and a kelp bed beside
+  // an eelgrass bed, with a haul-out site's diamond over them.
   anchorages: marker([[2, 3, 12, 10, basemapColour('anchorage_areas', 'fill-color')]], 0.2),
-  habitat: marker([[2, 3, 6, 10, basemapColour('habitat_kelp', 'fill-color')], [8, 3, 6, 10, basemapColour('habitat_eelgrass', 'fill-color')]], 0.45),
+  habitat: marker([[1, 3, 7, 10, basemapColour('habitat_kelp', 'fill-color')], [8, 3, 7, 10, basemapColour('habitat_eelgrass', 'fill-color')]], 0.45,
+    svg`<path d="M8 4.5 11.5 8 8 11.5 4.5 8Z" fill="white" stroke=${HAULOUT_COLOR} stroke-width="1.6"/>`),
   regions: html`<svg viewBox="0 0 16 16" aria-hidden="true">${svg`<path d="M2 3h6v10H2Z" fill="hsl(200 65% 55% / 0.45)" stroke="#1f3a5f" stroke-width="0.7"/><path d="M8 3h6v10H8Z" fill="hsl(337 65% 55% / 0.45)" stroke="#1f3a5f" stroke-width="0.7"/>`}</svg>`,
 };
 

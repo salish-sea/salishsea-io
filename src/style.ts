@@ -317,13 +317,14 @@ export const HAULOUT_COLOR = '#334155';
 
 /** Each reference layer's MapLibre layers, so the layer control can show and hide them together. */
 export const REFERENCE_LAYER_IDS = {
-  haulouts: ['haulout-ring', 'haulout-marker', 'haulout-label'],
   viewpoints: ['viewpoint-marker', 'viewpoint-label'],
   hydrophones: ['hydrophone', 'hydrophone-badge'],
   salmon: ['salmon'],
-  // The basemap's own layers (its decisions 027, 032 and 033), hidden in its style until shown.
+  // The basemap's own layers (its decisions 027, 032 and 033), hidden in its style until shown;
+  // habitat also shows our haul-out sites (decision 040).
   anchorages: ['anchorage_areas', 'anchorage_outlines', 'anchorage_names', 'anchorage_berths'],
-  habitat: ['habitat_kelp', 'habitat_kelp_outline', 'habitat_eelgrass', 'habitat_eelgrass_outline', 'habitat_eelgrass_shore'],
+  habitat: ['habitat_kelp', 'habitat_kelp_outline', 'habitat_eelgrass', 'habitat_eelgrass_outline', 'habitat_eelgrass_shore',
+    'haulout-ring', 'haulout-marker', 'haulout-label'],
   regions: ['water_regions_fill', 'water_regions_line'],
 } as const;
 
