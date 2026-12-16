@@ -4,7 +4,7 @@ import { keyed } from 'lit/directives/keyed.js';
 import { Temporal } from "temporal-polyfill";
 import './sighting-form.ts';
 import './date-calendar.ts';
-import { stepButtonStyles, stepIcon, type DateCalendar } from './date-calendar.ts';
+import { stepButtonStyles, stepIcon, type DateCalendar, type DateSelectedEvent } from './date-calendar.ts';
 import { cameraAddIcon, chevronLeftIcon, chevronRightIcon, linkStyles } from "./icons.ts";
 import { consume } from "@lit/context";
 import { userContext, type User } from "./identity.ts";
@@ -16,14 +16,18 @@ import { type Occurrence } from "./types.ts";
 import { DEFAULT_REGION_SLUG, EARLIEST_OBSERVATION_DATE, observationToday, REGIONS } from "./constants.ts";
 import { createRef, ref } from "lit/directives/ref.js";
 
-/** The date the calendar has selected, spelled out for the day-stepping row. */
-const SELECTED_DATE_LABEL = {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'} as const;
+/**
+ * The selected day, written out for the date row: "Sat, Jul 18", and with the year
+ * ("Sat, Jul 18, 2025") once it isn't this year's, where it would be ambiguous.
+ */
+export function dateLabel(date: Temporal.PlainDate, today: Temporal.PlainDate): string {
+  return date.toLocaleString(undefined, date.year === today.year
+    ? {weekday: 'short', month: 'short', day: 'numeric'}
+    : {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'});
+}
 
 // Regions live in constants.ts — they are the scope of the query now, not a
 // list of places to look at, so the map and the occurrence fetch need them too.
-
-/** The layout that puts the panel under the map, as salish-sea.ts lays the page out. */
-export const COMPACT_LAYOUT = '(max-aspect-ratio: 1)';
 
 @customElement('obs-panel')
 export class ObsPanel extends LitElement {
@@ -49,6 +53,9 @@ export class ObsPanel extends LitElement {
       margin-right: -0.5rem;
     }
     header {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
       text-align: center;
     }
     h2 {
@@ -57,48 +64,51 @@ export class ObsPanel extends LitElement {
       margin-bottom: 0;
       margin-top: 1rem;
     }
-    /* Steps the day between the arrows, mirroring the calendar's month row
-       above it. Subordinate to that heading — it restates the day the grid
-       already rings, so it reads as a readout, not a second title. */
+    /* The day on one line, as one control: the arrows step a day and the date
+       between them opens the month (salish-9hjz.2). It takes the place the month
+       grid had at the top of the panel, so the day's first sightings show
+       without scrolling; the grid's picture of the season is one tap away. Boxed
+       like a control, and as tall as a touch target (rule 12), because it is the
+       panel's main control now rather than a readout under the grid. */
     .day-nav {
-      align-items: center;
+      align-items: stretch;
+      border: 1px solid var(--color-border-strong);
+      border-radius: 4px;
       display: flex;
-      gap: 0.25rem;
-      justify-content: center;
-      margin: 0 auto;
-      max-width: 21rem;
-      padding-top: 0.25rem;
+      min-height: 2.75rem;
     }
-    /* The readout doubles as the way to seek a distant date: the calendar pages
-       a month at a time, and the corpus reaches back to 2012. Editing is behind
-       a click so the resting state stays a readout, not a form control. */
+    .day-nav .step {
+      height: auto;
+      width: 2.75rem;
+    }
     .day-nav .selected-date {
       background: none;
       border: 0;
       border-radius: 4px;
-      color: var(--color-text-secondary);
+      color: var(--color-text);
       cursor: pointer;
       flex-grow: 1;
       font-family: inherit;
-      font-size: var(--fs-body2);
+      /* The month's heading was this size, and the date now heads the panel in its place. */
+      font-size: var(--fs-body1);
       font-variant-numeric: tabular-nums;
-      padding: 0.125rem 0.25rem;
+      padding: 0 0.25rem;
       text-align: center;
       white-space: nowrap;
     }
-    /* Says the readout opens the month, when it folds away: pointing down, and up once open. */
+    /* Says the date opens the month: pointing down, and up once open. */
     .day-nav .selected-date .fold svg {
       fill: currentColor;
-      height: 1rem;
-      margin-left: 0.125rem;
+      height: 1.25rem;
+      margin-left: 0.25rem;
       rotate: 90deg;
-      vertical-align: -0.2rem;
-      width: 1rem;
+      vertical-align: -0.25rem;
+      width: 1.25rem;
     }
     .day-nav .selected-date .fold.open svg {
       rotate: -90deg;
     }
-    /* Under the open grid, when it folds: a quiet way to a date far from this month. */
+    /* Under the open grid: a quiet way to a date far from this month. */
     .type-date {
       align-self: center;
       background: none;
@@ -108,7 +118,8 @@ export class ObsPanel extends LitElement {
       cursor: pointer;
       font-family: inherit;
       font-size: var(--fs-body2);
-      padding: 0.125rem 0.5rem;
+      min-height: 2.75rem;
+      padding: 0 0.5rem;
     }
     .type-date:hover {
       background: var(--color-surface-subtle);
@@ -130,7 +141,7 @@ export class ObsPanel extends LitElement {
       outline: 2px solid var(--color-primary);
       outline-offset: 1px;
     }
-    /* Occupies the readout's slot so swapping between them doesn't shift the
+    /* Occupies the date's slot so swapping between them doesn't shift the
        arrows either side. */
     .day-nav input[type=date] {
       background: white;
@@ -140,10 +151,11 @@ export class ObsPanel extends LitElement {
       color: var(--color-text);
       flex-grow: 1;
       font-family: inherit;
-      font-size: var(--fs-body2);
+      font-size: var(--fs-body1);
       font-variant-numeric: tabular-nums;
+      margin: 0.25rem 0;
       min-width: 0;
-      padding: 0.0625rem 0.25rem;
+      padding: 0 0.25rem;
       text-align: center;
     }
     .day-nav input[type=date]:focus-visible {
@@ -159,7 +171,6 @@ export class ObsPanel extends LitElement {
       flex-wrap: wrap;
       gap: 0.375rem;
       justify-content: center;
-      margin-top: 0.875rem;
     }
     #go-to-label {
       color: var(--color-text-muted);
@@ -175,7 +186,7 @@ export class ObsPanel extends LitElement {
       font-family: inherit;
       font-size: var(--fs-body2);
       line-height: 1.4;
-      padding: 0.1875rem 0.625rem;
+      padding: 0.25rem 0.625rem;
       white-space: nowrap;
     }
     .bubble:hover:not(:disabled) {
@@ -210,12 +221,15 @@ export class ObsPanel extends LitElement {
       outline: 2px solid var(--color-primary);
       outline-offset: 1px;
     }
+    /* Under the date, the width of the panel, as the date's box is. */
     button[name=show] {
       align-items: center;
-      align-self: flex-start;
+      align-self: stretch;
       cursor: pointer;
-      display: inline-flex;
+      display: flex;
       gap: 0.5rem;
+      justify-content: center;
+      min-height: 2.75rem;
       vertical-align: middle;
       background: var(--color-primary);
       border: 1px solid var(--color-primary);
@@ -277,37 +291,18 @@ export class ObsPanel extends LitElement {
   private calendarRef = createRef<DateCalendar>();
   private seekInputRef = createRef<HTMLInputElement>();
 
-  /** Whether the date readout has been swapped for the seek input. */
+  /** Whether the date has been swapped for the seek input. */
   @state()
   private seekingDate = false;
 
   /**
-   * Whether the panel sits under the map, as it does on a phone held upright: the map
-   * then takes half the screen, and a month grid the rest, which put the day's sightings
-   * a whole screen down (salish-dvd). There the grid folds away behind the date readout,
-   * which opens it; the same media query lays the page out (salish-sea.ts).
+   * Whether the month grid is showing. It folds away behind the date, which opens it,
+   * so the day's sightings start near the top of the panel: under the map on a phone
+   * the open grid put them a whole screen down (salish-dvd), and beside it on a laptop
+   * below the fold (salish-9hjz.2).
    */
   @state()
-  private compact = false;
-
-  /** Whether the month grid is showing, when compact; otherwise it always is. */
-  @state()
   private calendarOpen = false;
-
-  #layout: MediaQueryList | undefined;
-  #onLayoutChange = () => { this.compact = this.#layout?.matches ?? false; };
-
-  connectedCallback(): void {
-    super.connectedCallback();
-    this.#layout = window.matchMedia?.(COMPACT_LAYOUT);
-    this.#layout?.addEventListener('change', this.#onLayoutChange);
-    this.#onLayoutChange();
-  }
-
-  disconnectedCallback(): void {
-    super.disconnectedCallback();
-    this.#layout?.removeEventListener('change', this.#onLayoutChange);
-  }
 
   /**
    * Set when the seek editor is dismissed from the keyboard — by Escape, or by
@@ -327,10 +322,8 @@ export class ObsPanel extends LitElement {
     const atToday = Temporal.PlainDate.compare(selected, observationToday()) >= 0;
     const atEarliest = Temporal.PlainDate.compare(selected, EARLIEST_OBSERVATION_DATE) <= 0;
     return html`
-      <header>
+      <header @keydown=${this.onHeaderKeydown}>
         <h2>Marine Mammal Observations</h2>
-        <date-calendar ${ref(this.calendarRef)} date=${this.date} regionSlug=${this.regionSlug}
-          ?hidden=${this.compact && !this.calendarOpen} @date-selected=${this.onCalendarDateSelected}></date-calendar>
         <div class="day-nav">
           <button class="step" @click=${this.onGotoYesterday} type="button" name="yesterday" ?disabled=${atEarliest} aria-label="Previous day">${stepIcon(chevronLeftIcon)}</button>
           ${this.seekingDate ? html`
@@ -349,35 +342,23 @@ export class ObsPanel extends LitElement {
             <button
               class="selected-date"
               type="button"
-              title=${this.compact ? (this.calendarOpen ? 'Hide the month' : 'Show the month') : 'Jump to a date'}
-              aria-expanded=${this.compact ? String(this.calendarOpen) : nothing}
-              @click=${this.compact ? this.toggleCalendar : this.startSeekingDate}
-            >${Temporal.PlainDate.from(this.date).toLocaleString(undefined, SELECTED_DATE_LABEL)}${this.compact
-              ? html`<span class=${classMap({fold: true, open: this.calendarOpen})}>${stepIcon(chevronRightIcon)}</span>` : nothing}</button>
+              title=${this.calendarOpen ? 'Hide the month' : 'Show the month'}
+              aria-expanded=${String(this.calendarOpen)}
+              @click=${this.toggleCalendar}
+            >${dateLabel(selected, observationToday())}<span class=${classMap({fold: true, open: this.calendarOpen})}>${stepIcon(chevronRightIcon)}</span></button>
           `}
           <button class="step" @click=${this.onGotoTomorrow} type="button" name="tomorrow" ?disabled=${atToday} aria-label="Next day">${stepIcon(chevronRightIcon)}</button>
         </div>
-        ${this.compact && this.calendarOpen && !this.seekingDate ? html`
+        <date-calendar ${ref(this.calendarRef)} date=${this.date} regionSlug=${this.regionSlug}
+          ?hidden=${!this.calendarOpen} @date-selected=${this.onCalendarDateSelected}></date-calendar>
+        ${this.calendarOpen && !this.seekingDate ? html`
           <button class="type-date" type="button" @click=${this.startSeekingDate}>Type a date</button>
         ` : nothing}
-        <div class="go-to" role="group" aria-labelledby="go-to-label">
-          <span id="go-to-label">Showing:</span>
-          ${REGIONS.map(({slug, label}) => html`
-            <button
-              class=${classMap({bubble: true, selected: slug === this.regionSlug})}
-              type="button"
-              aria-pressed=${slug === this.regionSlug ? 'true' : 'false'}
-              @click=${() => this.selectRegion(slug)}
-            >${label}</button>
-          `)}
-          <button
-            class="bubble"
-            type="button"
-            ?disabled=${!this.lastOwnOccurrence}
-            @click=${this.goToLastOwnOccurrence}
-          >My last observation</button>
-        </div>
       </header>
+      <button class=${classMap({hide: this.showForm})} @click=${this.doShowForm} type="button" name="show">
+        <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px">${cameraAddIcon}</svg>
+        <span>Add a sighting</span>
+      </button>
       ${keyed(id, html`
         <sighting-form
           ${ref(this.formRef)}
@@ -397,10 +378,23 @@ export class ObsPanel extends LitElement {
           <a href="/about.html">Learn more.</a>
         </p>
       ` : ''}
-      <button class=${classMap({hide: this.showForm})} @click=${this.doShowForm} type="button" name="show">
-        <svg xmlns="http://www.w3.org/2000/svg" height="24px" viewBox="0 -960 960 960" width="24px">${cameraAddIcon}</svg>
-        <span>Add a Sighting</span>
-      </button>
+      <div class="go-to" role="group" aria-labelledby="go-to-label">
+        <span id="go-to-label">Showing:</span>
+        ${REGIONS.map(({slug, label}) => html`
+          <button
+            class=${classMap({bubble: true, selected: slug === this.regionSlug})}
+            type="button"
+            aria-pressed=${slug === this.regionSlug ? 'true' : 'false'}
+            @click=${() => this.selectRegion(slug)}
+          >${label}</button>
+        `)}
+        <button
+          class="bubble"
+          type="button"
+          ?disabled=${!this.lastOwnOccurrence}
+          @click=${this.goToLastOwnOccurrence}
+        >My last observation</button>
+      </div>
       <slot></slot>
     `;
   }
@@ -458,19 +452,30 @@ export class ObsPanel extends LitElement {
   }
 
   /**
-   * A day picked from the grid; folded away again when compact, as the day is chosen.
-   * The day's button goes with it, so a keyboard user's focus goes back to the readout
-   * that opened the grid, as it does from the typed date (updated()).
+   * A day picked from the grid folds it away again, as the day is chosen. The day's
+   * button goes with it, so a keyboard user's focus goes back to the date that opened
+   * the grid, as it does from the typed date (updated()). An arrow key only moves the
+   * selection through the grid, which stays open until a day is pressed.
    */
-  private onCalendarDateSelected() {
-    if (this.compact && this.calendarOpen)
-      this.#returnFocusToReadout = true;
+  private onCalendarDateSelected(e: DateSelectedEvent) {
+    if (e.byArrowKey || !this.calendarOpen)
+      return;
+    this.#returnFocusToReadout = true;
+    this.calendarOpen = false;
+  }
+
+  /** Escape folds the open grid, from the date that opened it or from inside it, as it dismisses the typed date. */
+  private onHeaderKeydown(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !this.calendarOpen)
+      return;
+    e.stopPropagation();
+    this.#returnFocusToReadout = true;
     this.calendarOpen = false;
   }
 
   private startSeekingDate() {
     this.seekingDate = true;
-    // Under the map, the typed date takes the grid's place rather than sitting under it.
+    // The typed date takes the grid's place rather than sitting over it.
     this.calendarOpen = false;
     // Focus once the input exists, so typing can start straight away. The native
     // picker is left to its own indicator rather than opened from here: it would

@@ -170,7 +170,6 @@ describe('space and corners keep to their steps', () => {
     'src/icons.ts': ['0.2em'],
     'src/site.css': ['0.2em'],
     'src/obs-map.ts': ['0.3em', '0.4em', '0.6em', '0.5em', '0.2em', '0.4em', '0.2em', '0.45em'],
-    'src/obs-panel.ts': ['0.0625rem', '0.1875rem'],
     'src/obs-summary.ts': ['0.3rem'],
     'src/site-search.ts': ['0.4rem', '0.1rem', '0.45rem', '0.4rem'],
   };
