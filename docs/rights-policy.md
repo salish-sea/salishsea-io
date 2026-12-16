@@ -539,7 +539,7 @@ Nothing in the regions comes from OpenStreetMap.
 
 *Added 2026-12-16, by Peter (`salish-xg2c`).*
 
-**Use.** The map's "Habitat" layer, off by default, draws the basemap's kelp and eelgrass beds ([its decision 033](https://github.com/salish-sea/basemap/blob/930f95f/decisions/033-kelp-and-eelgrass-beds-are-one-hidden-layer-from-surveys.md)). Unlike the salmon runs (§7.3), what is shown is the sources' own outlines of beds, simplified, not facts distilled from them. Nothing of them reaches the Darwin Core archive.
+**Use.** The map's "Habitat" layer, off by default, draws the basemap's kelp and eelgrass ([its decision 033](https://github.com/salish-sea/basemap/blob/930f95f/decisions/033-kelp-and-eelgrass-beds-are-one-hidden-layer-from-surveys.md)), with our own haul-out sites (decision 040). Three kinds of shape come from the sources: outlines of kelp and eelgrass beds; lines along the shore where Canada's aerial video saw eelgrass; and Washington DNR's monitoring areas where eelgrass was recorded, which DNR warns are not continuous beds and which the map draws fainter. Unlike the salmon runs (§7.3), what is shown is the sources' own shapes, simplified, not facts distilled from them. Nothing of them reaches the Darwin Core archive.
 
 **Sources.**
 - **Washington:** the Kelp Forest Monitoring Alliance of Washington State's kelp beds, with data from the Samish Indian Nation, the Northwest Straits Commission and county marine resources committees, and Washington DNR; and Washington DNR's eelgrass monitoring areas. Both are published on public ArcGIS services with a disclaimer and no licence.
@@ -547,7 +547,7 @@ Nothing in the regions comes from OpenStreetMap.
 
 **Determination (D-27).** Used without asking permission. The two open government licences permit it with attribution. For the two Washington sources, which state no licence, Peter decided that crediting them by name is enough, as D-24 does for SWIFD's stated terms: they are published openly by public bodies and their partners for public use, and the layer is shown only to a visitor who switches it on.
 
-**Credit.** While the layer is shown, the map's attribution reads "Kelp and eelgrass: Kelp Forest Monitoring Alliance (Samish Indian Nation, Northwest Straits Commission, Washington DNR), Washington DNR, Province of British Columbia, Fisheries and Oceans Canada", from the basemap's style.
+**Credit.** While the layer is shown, the map's attribution reads "Kelp and eelgrass: Kelp Forest Monitoring Alliance (Samish Indian Nation, Northwest Straits Commission, Washington DNR), Washington DNR, Province of British Columbia, Fisheries and Oceans Canada", from the basemap's style. The two open government licences' statement is on the About page, which says that the basemap, its Habitat layer among its parts, "contains information licensed under the Open Government Licence – Canada and the Open Government Licence – British Columbia".
 
 ---
 
