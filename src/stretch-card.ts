@@ -334,7 +334,8 @@ export class StretchCard extends LitElement {
       ${this.key(colour)}
       <div class="links">
         <a class="listen" href=${`https://live.orcasound.net/listen/${hydrophone.slug}`} target="_blank" rel="noopener">Listen at ${hydrophone.name} on Orcasound</a>
-        <a class="listen replay" href=${newBoutUrl(hydrophone.slug, stretch.started_at)} target="_blank" rel="noopener">Replay or make a bout on Orcasound</a>
+        <a class="listen replay" href=${newBoutUrl(hydrophone.slug, stretch.started_at)} target="_blank" rel="noopener"
+          aria-label=${`Replay or make a bout on Orcasound: ${speciesName(names, stretch.species)} at ${hydrophone.name}, ${stretchClock(stretch)}`}>Replay or make a bout on Orcasound</a>
       </div>
     `;
   }

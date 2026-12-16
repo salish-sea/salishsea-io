@@ -207,6 +207,9 @@ describe('a stretch\'s card', () => {
     expect(url.searchParams.get('category')).toBe('biophony');
     expect(link.target).toBe('_blank');
     expect(link.textContent).toBe('Replay or make a bout on Orcasound');
+    // A day has a card for each stretch, so a screen reader's list of links tells them apart
+    // by the label, which begins with the words shown.
+    expect(link.getAttribute('aria-label')).toBe('Replay or make a bout on Orcasound: Killer whale at Andrews Bay, 04:00–05:00 PST');
   });
 });
 
