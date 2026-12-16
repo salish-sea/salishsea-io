@@ -535,6 +535,20 @@ Nothing in the regions comes from OpenStreetMap.
 
 **Takedown.** What iNaturalist takes down, we take down ([decision 081](decisions/081-what-inaturalist-takes-down-we-take-down.md)): the build checks each photo against the observation as its iNaturalist mirror holds it, and stops showing a photo that has gone from its observation, been hidden, been relicensed outside the four above, or whose observation has had a photo taken down. A photo of an observation the mirror doesn't hold (the fish, and a few mammals photographed outside the area it fetches) can't be checked that way and is shown as it was checked in.
 
+### 7.6 Kelp and Eelgrass Beds: the Basemap's Habitat Layer (D-27)
+
+*Added 2026-12-16, by Peter (`salish-xg2c`).*
+
+**Use.** The map's "Habitat" layer, off by default, draws the basemap's kelp and eelgrass ([its decision 033](https://github.com/salish-sea/basemap/blob/930f95f/decisions/033-kelp-and-eelgrass-beds-are-one-hidden-layer-from-surveys.md)), with our own haul-out sites (decision 040). Three kinds of shape come from the sources: outlines of kelp and eelgrass beds; lines along the shore where Canada's aerial video saw eelgrass; and Washington DNR's monitoring areas where eelgrass was recorded, which DNR warns are not continuous beds and which the map draws fainter. Unlike the salmon runs (§7.3), what is shown is the sources' own shapes, simplified, not facts distilled from them. Nothing of them reaches the Darwin Core archive.
+
+**Sources.**
+- **Washington:** the Kelp Forest Monitoring Alliance of Washington State's kelp beds, with data from the Samish Indian Nation, the Northwest Straits Commission and county marine resources committees, and Washington DNR; and Washington DNR's eelgrass monitoring areas. Both are published on public ArcGIS services with a disclaimer and no licence.
+- **British Columbia:** the province's CRIMS kelp beds, under the [Open Government Licence – British Columbia](https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc), and Fisheries and Oceans Canada's National Eelgrass Dataset (NETForce), under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada). NETForce's records name each surveyor's contact by email address; the basemap doesn't copy them.
+
+**Determination (D-27).** Used without asking permission. The two open government licences permit it with attribution. For the two Washington sources, which state no licence, Peter decided that crediting them by name is enough, as D-24 does for SWIFD's stated terms: they are published openly by public bodies and their partners for public use, and the layer is shown only to a visitor who switches it on.
+
+**Credit.** While the layer is shown, the map's attribution reads "Kelp and eelgrass: Kelp Forest Monitoring Alliance (Samish Indian Nation, Northwest Straits Commission, Washington DNR), Washington DNR, Province of British Columbia, Fisheries and Oceans Canada", from the basemap's style. The two open government licences' statement is on the About page, which says that the basemap, its Habitat layer among its parts, "contains information licensed under the Open Government Licence – Canada and the Open Government Licence – British Columbia".
+
 ---
 
 ## Decision Index
@@ -569,6 +583,7 @@ All D-numbers are cited in the sections above. For reference:
 | D-24 | 7.3 | Salmon runs per named river, distilled from WDFW and NWIFC's SWIFD (stated terms: "open for public consumption") and DFO's NuSEDS (Open Government Licence – Canada): facts used without asking permission (*Feist*), the compilations not reproduced, both credited in the map's attribution; courtesy notes to WDFW and NWIFC don't gate the work |
 | D-25 | 7.4 | A sighting's water region, from the basemap's government data (USGS and NOAA public domain; Canada's names and outlines under the Open Government Licence – Canada; British Columbia's shore under the Open Government Licence – British Columbia), is each archive record's `locality`; credited in the archive's metadata and on the map; the landmark stays out (ODbL) |
 | D-26 | 7.5 | The animals pages' photos: hand-picked iNaturalist photos under CC0, CC BY, CC BY-SA or CC BY-NC (non-commercial site), credited and licensed in their captions, and taken down with iNaturalist's |
+| D-27 | 7.6 | The map's Habitat layer, the basemap's kelp and eelgrass beds: British Columbia's and Canada's under their open government licences; Washington DNR's and KelpForestsWA's, which state no licence, credited by name without asking (Peter, 2026-12-16); shown only when switched on, credited in the map's attribution while it is |
 
 ---
 

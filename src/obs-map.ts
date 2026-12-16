@@ -811,7 +811,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       this.#applyVisibility();
       if (!this.visibleLayers.has('regions')) this.regionName = null;
       this.layerControl.visible = this.visibleLayers;
-      if (this.visibleLayers.has('haulouts'))
+      if (this.visibleLayers.has('habitat'))
         this.loadHaulouts();
     }
     if (changedProperties.has('focusedStretch'))
