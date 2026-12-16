@@ -16,7 +16,7 @@ Three mockups of the filter, drawn into the live sidebar on 2026-07-18 and 2026-
 
 **The top of the day's sidebar is the day in brief, not a filter.** It says what happened that day in a few lines, and the list below it stays in time order.
 
-1. **Killer whales are named as groups,** a line for each, by population where the reports say it and by the place the group was last reported: "Bigg's killer whales in Carr Inlet", "Killer whales in Admiralty Inlet". A group is a segment as the build writes it (decision 134), and its name is the one the map gives its track (`labelForSegment` in [`src/symbology.ts`](../../src/symbology.ts)). The population is the register's word, so Bigg's rather than Transient.
+1. **Killer whales are named as groups,** a line for each, by population where the reports say it and by the place the group was last reported: "Bigg's killer whales in Carr Inlet", "Killer whales in Admiralty Inlet". A group is a segment as the build writes it (decision 134), and its name is the one the map gives its track (`labelForSegment` in [`src/symbology.ts`](../../src/symbology.ts)). The population is the register's word, so Bigg's rather than Transient. **Groups of the same name last reported in the same waters are one line, listing both** (Peter, 2026-12-16): on 2026-08-12 the build kept a report of five killer whales in north Carr Inlet at 18:00 apart from a group reported off Fox Island at 17:27 and 18:36, 13 km away, because no group swims that fast; whether the animals had spread out or a report was placed wrong, a reader sees the same animals in the same waters, and two lines would say there were two events.
 
 2. **What is new is measured by how long it has been since that species, ecotype or pod was last reported.** A fin whale on 2026-10-01 is "the first in 54 days"; the T77s on 2026-06-24 were back after 199 days. The gap is its own explanation, so a line can say why it is there. Other animals are named in the brief when their gap makes them new; the rest are counted in one sentence.
 
@@ -47,6 +47,6 @@ Bigg's matrilines are most of what the measure finds, because Orca Network's rep
 
 These are carried in `salish-9hjz.3`, not settled here:
 
-- **How many lines,** and the gap that makes an animal new. On 2026-08-12 the Salish Sea held 9 killer whale groups, two of them separate tracks in Carr Inlet.
+- **How many lines,** and the gap that makes an animal new. On 2026-08-12 the Salish Sea held 9 killer whale groups; merging the two in Carr Inlet leaves 8 lines.
 - **Whether a Bigg's matriline counts** as a pod does, given how much of what the measure finds it is.
 - **The place for a report with none.** A report's `place` is the water region its point falls in, never read from its text, so it is empty when the point is in no water region: 3.8% of the year's reports in the region, mostly river otters and harbour seals in rivers and lakes, and points on land, such as a Whale Alert report of Southern Residents "passed by lime kiln" placed inland on San Juan Island.
