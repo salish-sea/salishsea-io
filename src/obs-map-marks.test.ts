@@ -35,6 +35,7 @@ const {FakeMap, FakeMarker, markers, maps, sources} = vi.hoisted(() => {
     getBounds() { return {contains: () => true}; }
     remove() {}
     getContainer() { return this.#container; }
+    getCanvasContainer() { return this.#container; }
   }
   class FakeMarker {
     options: {anchor: string, offset: number[]};
