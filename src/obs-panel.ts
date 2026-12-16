@@ -322,7 +322,7 @@ export class ObsPanel extends LitElement {
     const atToday = Temporal.PlainDate.compare(selected, observationToday()) >= 0;
     const atEarliest = Temporal.PlainDate.compare(selected, EARLIEST_OBSERVATION_DATE) <= 0;
     return html`
-      <header>
+      <header @keydown=${this.onHeaderKeydown}>
         <h2>Marine Mammal Observations</h2>
         <div class="day-nav">
           <button class="step" @click=${this.onGotoYesterday} type="button" name="yesterday" ?disabled=${atEarliest} aria-label="Previous day">${stepIcon(chevronLeftIcon)}</button>
@@ -350,7 +350,7 @@ export class ObsPanel extends LitElement {
           <button class="step" @click=${this.onGotoTomorrow} type="button" name="tomorrow" ?disabled=${atToday} aria-label="Next day">${stepIcon(chevronRightIcon)}</button>
         </div>
         <date-calendar ${ref(this.calendarRef)} date=${this.date} regionSlug=${this.regionSlug}
-          ?hidden=${!this.calendarOpen} @date-selected=${this.onCalendarDateSelected} @keydown=${this.onCalendarKeydown}></date-calendar>
+          ?hidden=${!this.calendarOpen} @date-selected=${this.onCalendarDateSelected}></date-calendar>
         ${this.calendarOpen && !this.seekingDate ? html`
           <button class="type-date" type="button" @click=${this.startSeekingDate}>Type a date</button>
         ` : nothing}
@@ -464,8 +464,8 @@ export class ObsPanel extends LitElement {
     this.calendarOpen = false;
   }
 
-  /** Escape folds the open grid, as it dismisses the typed date. */
-  private onCalendarKeydown(e: KeyboardEvent) {
+  /** Escape folds the open grid, from the date that opened it or from inside it, as it dismisses the typed date. */
+  private onHeaderKeydown(e: KeyboardEvent) {
     if (e.key !== 'Escape' || !this.calendarOpen)
       return;
     e.stopPropagation();

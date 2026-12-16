@@ -61,11 +61,11 @@ describe('the month grid', () => {
     expect(calendar().hidden).toBe(false);
   });
 
-  it('folds away on Escape, and gives focus back to the date', async () => {
+  it.each([['inside it', 'calendar'], ['on the date', 'readout']] as const)('folds away on Escape %s, and gives focus back to the date', async (_, from) => {
     const {el, root, calendar, readout} = await panel();
     readout().click();
     await el.updateComplete;
-    calendar().dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, composed: true}));
+    (from === 'calendar' ? calendar() : readout()).dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true, composed: true}));
     await el.updateComplete;
     expect(calendar().hidden).toBe(true);
     expect(root.activeElement).toBe(readout());
