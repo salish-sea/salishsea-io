@@ -24,7 +24,7 @@
  *   PUT    /api/sightings/<id>  a sighting      save it (sightings.ts): 401 signed out, 403 not
  *                                             the owner's or an editor's
  *   DELETE /api/sightings/<id>                 delete it, likewise; 404 if there is none
- *   POST   /api/photos?sighting=<id>&name=<file>  a JPEG's or JPEG 2000's bytes, at most
+ *   POST   /api/photos?sighting=<id>&name=<file>  a JPEG's, PNG's or JPEG 2000's bytes, at most
  *                                             8 MiB (photos.ts): put in the photo bucket;
  *                                             answers {url}, at salishsea.io/media/
  *   POST   /api/feedback        a message       anyone (039), a few per sender per window;
