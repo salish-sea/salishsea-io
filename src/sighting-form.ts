@@ -18,7 +18,7 @@ import { type Contributor, type License, type TravelDirection, type UpsertObserv
 import { contributorContext } from "./identity.ts";
 import { agreedToCurrent, TERMS_PATH, TERMS_VERSION } from "./terms.ts";
 import { fetchAnimalNames } from "./read-path.ts";
-import { saveSighting } from "./write-api.ts";
+import { ApiError, saveSighting } from "./write-api.ts";
 import { reportError } from "./report-error.ts";
 import { reportGeolocationError } from "./geolocation-message.ts";
 import { watchLocation } from "./watch-location.ts";
@@ -381,7 +381,7 @@ export default class SightingForm extends LitElement {
       && this.photos.filter(photo => photo.state === 'failed' || photo.state === 'uploading').length === 0
       && (!this.mustAgree || this.agreeing);
     return html`
-      <input ${ref(this.photosInputRef)} @change=${this.onFilesChanged} type="file" name="photos" accept="image/jpeg" multiple>
+      <input ${ref(this.photosInputRef)} @change=${this.onFilesChanged} type="file" name="photos" accept="image/jpeg,image/png" multiple>
       <form
         @submit=${(e: Event) => {
           e.preventDefault();
@@ -730,9 +730,13 @@ export default class SightingForm extends LitElement {
         // Say so, to both audiences (decision 031). The failed thumbnail alone
         // left the person to guess what a red border meant and left us with
         // nothing at all — bd salish-16b, which is why we cannot say what went
-        // wrong for the report that prompted this.
+        // wrong for the report that prompted this. When the API refused the
+        // photo (a 4xx), trying again won't help, so give its reason instead
+        // (salish-4ulc: a screenshot dropped onto the form, refused for its type).
+        const name = file.name || 'that photo';
+        const refused = error instanceof ApiError && error.status >= 400 && error.status < 500;
         if (this.#settlePhoto(id, errored))
-          reportError(this, `Couldn't upload ${file.name || 'that photo'}. Remove it and try again.`, {cause: error});
+          reportError(this, refused ? `Couldn't upload ${name}: ${error.message}.` : `Couldn't upload ${name}. Remove it and try again.`, {cause: error});
       });
     }
   }
