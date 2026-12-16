@@ -70,6 +70,13 @@ export const stepButtonStyles = css`
 `;
 
 /**
+ * The `date-selected` event, whose detail is the ISO date. `byArrowKey` marks a move
+ * through the grid by the keyboard, which selects the day but leaves a grid that
+ * folds away (obs-panel) open; a day pressed or clicked is the choice that closes it.
+ */
+export type DateSelectedEvent = CustomEvent<string> & {byArrowKey?: boolean};
+
+/**
  * A month calendar for picking the observation date, where each day carries a
  * circle sized by that day's sighting volume — so the shape of the season is
  * visible while choosing, and quiet days are obvious before they're clicked.
@@ -362,8 +369,10 @@ export class DateCalendar extends LitElement {
     `;
   }
 
-  private selectDate(iso: string) {
-    this.dispatchEvent(new CustomEvent('date-selected', {bubbles: true, composed: true, detail: iso}));
+  private selectDate(iso: string, byArrowKey = false) {
+    const event: DateSelectedEvent = new CustomEvent('date-selected', {bubbles: true, composed: true, detail: iso});
+    event.byArrowKey = byArrowKey;
+    this.dispatchEvent(event);
   }
 
   private pageMonth(delta: number) {
@@ -392,7 +401,7 @@ export class DateCalendar extends LitElement {
       return;
     e.preventDefault();
     this.#pendingFocus = target.toString();
-    this.selectDate(target.toString());
+    this.selectDate(target.toString(), true);
   }
 
   private async fetchCounts(month: Temporal.PlainYearMonth) {
