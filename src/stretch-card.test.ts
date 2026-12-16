@@ -206,7 +206,7 @@ describe('a stretch\'s card', () => {
     expect(url.searchParams.get('time')).toBe(new Date(killer.started_at).toISOString());
     expect(url.searchParams.get('category')).toBe('biophony');
     expect(link.target).toBe('_blank');
-    expect(link.textContent).toBe('Replay this stretch on Orcasound, or make a bout of it');
+    expect(link.textContent).toBe('Replay or make a bout on Orcasound');
   });
 });
 
