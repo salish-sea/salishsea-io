@@ -13,6 +13,7 @@ import './obs-panel.ts';
 import './obs-summary.ts';
 
 import { addImages, badgeImage, badgeImageId, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HEARING_RING_COLOUR, HYDROPHONE_LABEL_MIN_ZOOM, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, type SourceId } from './style.ts';
+import { HABITAT_NOTE_LAYERS, habitatNote } from './habitat-note.ts';
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
 import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, speciesColour, type Names } from './stretches.ts';
@@ -160,9 +161,10 @@ export class ObsMap extends LitElement {
   overflow: hidden;
   position: relative;
 }
-/* The water region under the pointer, or tapped, while the regions are shown: the name a
-   sighting there would be given (the basemap's decision 027). */
-.region-name {
+/* What is under the pointer, or tapped: the water region while the regions are shown, the name
+   a sighting there would be given (the basemap's decision 027); and the kelp or eelgrass while
+   Habitat is (salish-o1cm). */
+.map-note {
   background: var(--color-surface);
   border-radius: 8px;
   box-shadow: var(--shadow-float);
@@ -253,7 +255,9 @@ user-location-control.inactive svg { color: var(--color-text); }
     return html`
       <link rel="stylesheet" href="${maplibreCSS}" type="text/css" />
       <div ${ref(this.mapRef)} id="map"></div>
-      ${this.regionName ? html`<div class="region-name" role="status">${this.regionName}</div>` : nothing}
+      ${this.regionName || this.habitatNote
+        ? html`<div class="map-note" role="status">${[this.regionName, this.habitatNote].filter(Boolean).map(line => html`<div>${line}</div>`)}</div>`
+        : nothing}
     `;
   }
 
@@ -342,7 +346,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     });
     map.on('click', this.onClick.bind(this));
     map.on('mousemove', this.onPointerMove.bind(this));
-    map.on('mouseout', () => { this.regionName = null; });
+    map.on('mouseout', () => { this.regionName = null; this.habitatNote = null; });
     map.on('moveend', this.onMoveEnd.bind(this));
     map.on('zoom', () => this.#applyMarkZoom());
     // A report's label is placed when the map draws, so a label's overlap is checked again once it has.
@@ -426,9 +430,10 @@ user-location-control.inactive svg { color: var(--color-text); }
     const [top] = this.#map!.queryRenderedFeatures(around(evt.point, 2), {
       layers: [...SUBJECT_LAYERS, ...OCCURRENCE_LAYERS, ...CLICKABLE_REFERENCE_LAYERS],
     });
-    // A phone has no pointer to hover with: a tap on open water names its region, and a tap
-    // on anything else clears the name.
+    // A phone has no pointer to hover with: a tap on open water names its region and the kelp
+    // or eelgrass there, and a tap on anything else clears them.
     this.regionName = top ? null : this.#regionAt(evt.point);
+    this.habitatNote = top ? null : this.#habitatAt(evt.point);
     // One of an open subject's sightings: to its day, selected, which closes the subject.
     if (top && SUBJECT_LAYERS.includes(top.layer.id)) {
       const detail = {date: top.properties['date'], occurrenceId: top.properties['id']};
@@ -480,6 +485,19 @@ user-location-control.inactive svg { color: var(--color-text); }
     return (region?.properties['name'] as string | undefined) ?? null;
   }
 
+  /** What the kelp or eelgrass at a point is (salish-o1cm), while Habitat is shown. */
+  @state() private habitatNote: string | null = null;
+
+  #habitatAt(point: {x: number, y: number}): string | null {
+    if (!this.visibleLayers.has('habitat') || !this.#map) return null;
+    // A basemap version without them has none of the layers, and MapLibre refuses to query one it lacks.
+    const layers = HABITAT_NOTE_LAYERS.filter(id => this.#map!.getLayer(id));
+    if (!layers.length) return null;
+    // A few pixels around the point, so a line along the shore can be found.
+    const [shape] = this.#map.queryRenderedFeatures(around(point, 3), {layers});
+    return shape ? habitatNote(shape.sourceLayer, shape.properties) : null;
+  }
+
   #featureAt(point: {x: number, y: number}): MapGeoJSONFeature | undefined {
     return this.#map!.queryRenderedFeatures(around(point, 2), {
       layers: [...SUBJECT_LAYERS, ...OCCURRENCE_LAYERS, ...CLICKABLE_REFERENCE_LAYERS],
@@ -499,6 +517,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       : SUBJECT_LAYERS.includes(layer) ? feature!.properties['title'] ?? ''
       : '';
     this.regionName = this.#regionAt(evt.point);
+    this.habitatNote = feature ? null : this.#habitatAt(evt.point);
   }
 
   private skipNextMoveEvent = false;
@@ -810,6 +829,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     if (changedProperties.has('visibleLayers')) {
       this.#applyVisibility();
       if (!this.visibleLayers.has('regions')) this.regionName = null;
+      if (!this.visibleLayers.has('habitat')) this.habitatNote = null;
       this.layerControl.visible = this.visibleLayers;
       if (this.visibleLayers.has('habitat'))
         this.loadHaulouts();

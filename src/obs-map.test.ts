@@ -34,6 +34,9 @@ const {FakeMap, maps} = vi.hoisted(() => {
     top: unknown = null;
     queryRenderedFeatures(_at: unknown, {layers}: {layers: string[]}) {
       if (this.top) return [this.top];
+      // A kelp bed under every point, in the basemap's Habitat layers.
+      if (layers.includes('habitat_kelp'))
+        return [{layer: {id: 'habitat_kelp'}, sourceLayer: 'kelp', properties: {source: 'crims', species: 'bull kelp', bed: true}}];
       return layers.includes('water_regions_fill')
         ? [{layer: {id: 'water_regions_fill'}, properties: {name: 'Mud Bay (Sucia Island)'}}]
         : [];
@@ -81,7 +84,7 @@ describe('ObsMap', () => {
     await el.updateComplete;
     const map = maps.at(-1)!;
     map.fire('load');
-    const named = () => el.shadowRoot!.querySelector('.region-name')?.textContent ?? null;
+    const named = () => el.shadowRoot!.querySelector('.map-note')?.textContent ?? null;
 
     map.fire('mousemove', {point: {x: 10, y: 10}, originalEvent: {buttons: 0}});
     await el.updateComplete;
@@ -96,6 +99,34 @@ describe('ObsMap', () => {
     map.fire('mousemove', {point: {x: 10, y: 10}, originalEvent: {buttons: 0}});
     await el.updateComplete;
     expect(named()).toBeNull();
+    el.remove();
+  });
+
+  it("says what the kelp or eelgrass under the pointer or a tap is while Habitat is shown, and not once it's hidden", async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    el.visibleLayers = new Set<ReferenceLayer>(['habitat']);
+    document.body.append(el);
+    await el.updateComplete;
+    const map = maps.at(-1)!;
+    map.fire('load');
+    const note = () => el.shadowRoot!.querySelector('.map-note')?.textContent ?? null;
+
+    map.fire('mousemove', {point: {x: 10, y: 10}, originalEvent: {buttons: 0}});
+    await el.updateComplete;
+    expect(note()).toBe("Kelp bed (bull kelp), from British Columbia's coastal surveys, undated");
+
+    map.fire('mouseout');
+    await el.updateComplete;
+    expect(note()).toBeNull();
+
+    // A phone's tap on the bed.
+    map.fire('click', {point: {x: 10, y: 10}});
+    await el.updateComplete;
+    expect(note()).toBe("Kelp bed (bull kelp), from British Columbia's coastal surveys, undated");
+
+    el.visibleLayers = new Set();
+    await el.updateComplete;
+    expect(note()).toBeNull();
     el.remove();
   });
 
