@@ -68,8 +68,9 @@ describe('a stretch\'s card', () => {
     expect(card.shadowRoot!.querySelector('.counts')!.textContent).toContain('none confirmed yet');
   });
 
-  test('has no bouts on it', async () => {
+  test('names no bout: only the link to make one says the word', async () => {
     const root = (await mount(killer)).shadowRoot!;
+    root.querySelector('a.replay')!.remove();
     expect(root.textContent).not.toMatch(/[Bb]out/);
   });
 
@@ -196,6 +197,16 @@ describe('a stretch\'s card', () => {
     const link = (await mount(killer)).shadowRoot!.querySelector<HTMLAnchorElement>('a.listen')!;
     expect(link.href).toBe('https://live.orcasound.net/listen/andrews-bay');
     expect(link.target).toBe('_blank');
+  });
+
+  test("links to orcasite's new-bout page at the hydrophone, opened at the stretch's start", async () => {
+    const link = (await mount(killer)).shadowRoot!.querySelector<HTMLAnchorElement>('a.replay')!;
+    const url = new URL(link.href);
+    expect(url.origin + url.pathname).toBe('https://live.orcasound.net/bouts/new/andrews-bay');
+    expect(url.searchParams.get('time')).toBe(new Date(killer.started_at).toISOString());
+    expect(url.searchParams.get('category')).toBe('biophony');
+    expect(link.target).toBe('_blank');
+    expect(link.textContent).toBe('Replay this stretch on Orcasound, or make a bout of it');
   });
 });
 
