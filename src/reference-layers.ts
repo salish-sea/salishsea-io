@@ -13,7 +13,7 @@
  * and `l=` with nothing after it means every layer off.
  */
 
-export type ReferenceLayer = 'viewpoints' | 'hydrophones' | 'salmon' | 'haulouts' | 'regions';
+export type ReferenceLayer = 'viewpoints' | 'hydrophones' | 'salmon' | 'haulouts' | 'anchorages' | 'habitat' | 'regions';
 
 export const REFERENCE_LAYERS: readonly {id: ReferenceLayer, label: string, visibleByDefault: boolean}[] = [
   {id: 'viewpoints', label: 'Viewing locations', visibleByDefault: true},
@@ -22,6 +22,11 @@ export const REFERENCE_LAYERS: readonly {id: ReferenceLayer, label: string, visi
   // Off by default: 362 sites along every shoreline would bury the sightings,
   // and the question they answer ("is this a known haul-out?") is occasional.
   {id: 'haulouts', label: 'Haul-out sites', visibleByDefault: false},
+  // The basemap's anchorages, where tankers and cargo ships wait (its decision 032), and its
+  // kelp and eelgrass beds as one layer (its decision 033): off by default (Peter, 2026-12-15
+  // and 16), for a visitor who wants them. Offered only by a basemap version that has them.
+  {id: 'anchorages', label: 'Anchorages', visibleByDefault: false},
+  {id: 'habitat', label: 'Habitat', visibleByDefault: false},
   // The basemap's water regions, one per water name it labels (its decision 027), off by
   // default: shown to review the names a sighting will be given (salish-fwyt.2). Offered only
   // by a basemap version that has them.

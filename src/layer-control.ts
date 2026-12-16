@@ -3,7 +3,7 @@ import { html, LitElement, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { layersIcon } from "./icons.ts";
 import { REFERENCE_LAYERS, type ReferenceLayer } from "./reference-layers.ts";
-import { HAULOUT_COLOR } from "./style.ts";
+import { basemapColour, HAULOUT_COLOR } from "./style.ts";
 import hydrophoneIcon from './assets/hydrophone-default.svg?url';
 import salmonCountingSiteIcon from './assets/salmon-counting-site.svg?url';
 import viewingLocationIcon from './assets/viewing-location.svg?url';
@@ -54,12 +54,23 @@ export default class LayerControl implements IControl {
   }
 }
 
+/** Rounded areas, each [x, y, width, height, colour], tinted and outlined in their colour. */
+function marker(areas: [number, number, number, number, string | undefined][], opacity: number) {
+  return html`<svg viewBox="0 0 16 16" aria-hidden="true">${areas.map(([x, y, width, height, colour]) =>
+    svg`<rect x=${x} y=${y} width=${width} height=${height} rx="2" fill=${colour ?? 'gray'} fill-opacity=${opacity} stroke=${colour ?? 'gray'} stroke-width="1.2"/>`)}</svg>`;
+}
+
 const markers: Record<ReferenceLayer, unknown> = {
   viewpoints: html`<img src=${viewingLocationIcon} alt="">`,
   hydrophones: html`<img src=${hydrophoneIcon} alt="">`,
   salmon: html`<img src=${salmonCountingSiteIcon} alt="">`,
   haulouts: html`<svg viewBox="0 0 16 16" aria-hidden="true">${svg`<path d="M8 2 14 8 8 14 2 8Z" fill="white" stroke=${HAULOUT_COLOR} stroke-width="2"/>`}</svg>`,
   // Two regions side by side, in hues as the basemap draws them: data colours, each region's own.
+  // The basemap's own colours (its decisions 032 and 033), a little stronger than on the map
+  // so that they show at this size: an anchorage in the lanes' colour, and a kelp bed beside
+  // an eelgrass bed.
+  anchorages: marker([[2, 3, 12, 10, basemapColour('anchorage_areas', 'fill-color')]], 0.2),
+  habitat: marker([[2, 3, 6, 10, basemapColour('habitat_kelp', 'fill-color')], [8, 3, 6, 10, basemapColour('habitat_eelgrass', 'fill-color')]], 0.45),
   regions: html`<svg viewBox="0 0 16 16" aria-hidden="true">${svg`<path d="M2 3h6v10H2Z" fill="hsl(200 65% 55% / 0.45)" stroke="#1f3a5f" stroke-width="0.7"/><path d="M8 3h6v10H8Z" fill="hsl(337 65% 55% / 0.45)" stroke="#1f3a5f" stroke-width="0.7"/>`}</svg>`,
 };
 

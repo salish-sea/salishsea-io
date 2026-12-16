@@ -4,7 +4,7 @@ import basemapStyle from './basemap-style.json' with { type: 'json' };
 import { setCatalogCodes } from './individual-links.ts';
 import { PLACE_LISTS } from './places.ts';
 import { IMAGE_TILES, IMAGE_TILES_MAX_ZOOM } from './profile-map.ts';
-import { BASEMAP_VERSION, baseStyle, occurrenceProperties, SOURCES, uncertaintyRadius } from './style.ts';
+import { BASEMAP_VERSION, basemapColour, baseStyle, occurrenceProperties, REFERENCE_LAYER_IDS, SOURCES, uncertaintyRadius } from './style.ts';
 import { GROUPS } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 
@@ -202,6 +202,24 @@ describe('baseStyle', () => {
     ].filter((url): url is string => typeof url === 'string');
     expect(urls.length).toBeGreaterThan(2);
     for (const url of urls) expect(url.replace(/^pmtiles:\/\//, '')).toMatch(/^https:\/\/tiles\.salishsea\.io\//);
+  });
+
+  // The basemap's own reference layers (its decisions 027, 032, 033) are hidden in its style
+  // until the layer control shows them; a renamed layer would leave its row switching nothing.
+  it('has every basemap layer a reference layer switches, hidden until shown', () => {
+    for (const layer of ['anchorages', 'habitat', 'regions'] as const) {
+      for (const id of REFERENCE_LAYER_IDS[layer]) {
+        const found = style.layers.find(l => l.id === id);
+        expect(found, id).toBeDefined();
+        expect(found!.layout?.visibility, id).toBe('none');
+      }
+    }
+  });
+
+  it("colours the layer control's markers from the basemap's own paint", () => {
+    for (const [layer, property] of [['anchorage_areas', 'fill-color'], ['habitat_kelp', 'fill-color'], ['habitat_eelgrass', 'fill-color']] as const)
+      expect(basemapColour(layer, property), layer).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(basemapColour('no_such_layer', 'fill-color')).toBeUndefined();
   });
 
   it('names the basemap version it was copied from', () => {

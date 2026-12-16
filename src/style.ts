@@ -302,6 +302,16 @@ export const VIEWPOINT_MIN_ZOOM = past(10);
  */
 export const MASK_MAX_ZOOM = 8.001;
 
+/**
+ * A colour the basemap's style paints one of its layers with, so a legend matches the map
+ * without a copy of the colour; undefined if this basemap version lacks the layer.
+ */
+export function basemapColour(layer: string, property: string): string | undefined {
+  const found = (basemap.layers as {id: string, paint?: Record<string, unknown>}[]).find(l => l.id === layer);
+  const colour = found?.paint?.[property];
+  return typeof colour === 'string' ? colour : undefined;
+}
+
 /** A haul-out site (decision 040, GH #453): a hollow slate diamond, so it reads as a place and not a sighting. */
 export const HAULOUT_COLOR = '#334155';
 
@@ -311,7 +321,9 @@ export const REFERENCE_LAYER_IDS = {
   viewpoints: ['viewpoint-marker', 'viewpoint-label'],
   hydrophones: ['hydrophone', 'hydrophone-badge'],
   salmon: ['salmon'],
-  // The basemap's own layers (its decision 027), hidden in its style until shown.
+  // The basemap's own layers (its decisions 027, 032 and 033), hidden in its style until shown.
+  anchorages: ['anchorage_areas', 'anchorage_outlines', 'anchorage_names', 'anchorage_berths'],
+  habitat: ['habitat_kelp', 'habitat_kelp_outline', 'habitat_eelgrass', 'habitat_eelgrass_outline', 'habitat_eelgrass_shore'],
   regions: ['water_regions_fill', 'water_regions_line'],
 } as const;
 
