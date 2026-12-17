@@ -170,3 +170,23 @@ test("a report that names pods without codes counts towards the pods' chips, onc
   const chips = [...card.shadowRoot!.querySelectorAll('ul.animals li')].map(li => li.textContent!.replace(/\s+/g, ' ').trim());
   expect(chips).toEqual(['J pod3 of 3', 'K pod2 of 3']);
 });
+
+describe('a short track card (decision 139)', () => {
+  const press = (target: Element) => target.dispatchEvent(new MouseEvent('click', {bubbles: true, composed: true, cancelable: true}));
+
+  test('opens its newest report on the map when pressed anywhere but a link or a button, and not while whole', async () => {
+    const card = await mount([report('a', 0, 'Biggs', ['T065A5']), report('b', 30, 'Biggs'), report('c', 60, 'Biggs T65A5 westbound', ['T065A5'])]);
+    const opened: string[] = [];
+    card.addEventListener('focus-occurrence', e => opened.push((e as CustomEvent<{id: string}>).detail.id));
+    const root = card.shadowRoot!;
+    press(root.querySelector('cite')!);
+    expect(opened).toEqual([]);
+    card.short = true;
+    await card.updateComplete;
+    press(root.querySelector('cite')!);
+    expect(opened).toEqual(['c']);
+    press(root.querySelector('ul.animals a')!);
+    press(root.querySelector('button.toggle')!);
+    expect(opened).toEqual(['c']);
+  });
+});

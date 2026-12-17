@@ -282,3 +282,28 @@ describe('a hydrophone\'s mark', () => {
     expect(lineDescription(markLines(day, 'feed_A', names)[1]!)).toBe('Humpback whale 06:00–06:10 PST, none confirmed');
   });
 });
+
+describe('a short stretch card (decision 139)', () => {
+  const press = (target: Element) => target.dispatchEvent(new MouseEvent('click', {bubbles: true, composed: true, cancelable: true}));
+
+  test('opens when pressed anywhere but a link, or by its dot, which a keyboard can reach', async () => {
+    const card = await mount(killer);
+    const opened: Stretch[] = [];
+    card.addEventListener('focus-stretch', e => opened.push((e as CustomEvent<Stretch>).detail));
+    const root = card.shadowRoot!;
+    press(root.querySelector('.counts')!);
+    expect(opened).toEqual([]);
+    card.short = true;
+    await card.updateComplete;
+    press(root.querySelector('.counts')!);
+    expect(opened).toEqual([killer]);
+    press(root.querySelector('a.listen')!);
+    expect(opened).toEqual([killer]);
+    const dot = root.querySelector<HTMLAnchorElement>('a.dot')!;
+    expect(dot.getAttribute('href')).toBe('#');
+    card.short = false;
+    await card.updateComplete;
+    press(dot);
+    expect(opened).toEqual([killer, killer]);
+  });
+});
