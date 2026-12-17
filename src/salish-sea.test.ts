@@ -1058,7 +1058,7 @@ describe('the day in brief (decision 138)', () => {
 
   beforeEach(() => window.history.replaceState({}, '', '/'));
 
-  test('pressing a line narrows the list to it and selects its newest report, as one step of history; Back returns to the day', async () => {
+  test('pressing a line narrows the list to it, selecting nothing, as one step of history; Back returns to the day', async () => {
     const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'), humpback('hhh', '2024-07-15T19:23:00Z'), orca('bbb', '2024-07-15T20:23:00Z'));
     await settle(el);
     const buttons = await lineButtons(el);
@@ -1070,7 +1070,7 @@ describe('the day in brief (decision 138)', () => {
     buttons[1]!.click();
     await el.updateComplete;
     expect(summaryIds(el)).toEqual(['summary-aaa']);
-    expect([param('b'), param('o')]).toEqual(['group:aaa', 'aaa']);
+    expect([param('b'), param('o')]).toEqual(['group:aaa', null]);
     expect(window.history.length).toBe(before + 1);
     await brief(el).updateComplete;
     expect(brief(el).shadowRoot!.querySelector('.selected')!.textContent).toMatch(/^Killer whales/);

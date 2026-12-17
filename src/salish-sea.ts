@@ -948,22 +948,23 @@ export default class SalishSea extends LitElement {
   }
 
   /**
-   * A line of the brief was pressed: narrow the list to its reports, select the newest, and frame
-   * them on the map, as one step of history (`b=` and `o=` together).
+   * A line of the brief was pressed: narrow the list to its reports and frame them on the map, as
+   * one step of history (`b=`). No report is selected, so the list opens at its top, under the
+   * line's title and the way back, rather than scrolled to a card; one left selected from the
+   * day, if not in the line, is let go in the same step.
    */
   #openBriefLine(key: string) {
     const line = lineFor(this.#dayBrief(), key);
     if (!line) return;
     const reports = this.sightings.filter(s => line.ids.includes(s.id));
-    const newest = reports.reduce<Occurrence | null>((a, b) => !a || b.observed_at_ms > a.observed_at_ms ? b : a, null);
     this.briefKey = line.key;
     this.focusedStretchKey = null;
-    this.focusedMark = 'head';
-    this.#markNamed = null;
-    this.focusedOccurrenceId = newest?.id ?? null;
-    setQueryParams({[BRIEF_PARAM]: line.key, ...(newest ? {o: newest.id} : {})}, {state: {briefOpenedHere: true}});
+    const keepFocus = !!this.focusedOccurrenceId && line.ids.includes(this.focusedOccurrenceId);
+    if (!keepFocus) this.focusedOccurrenceId = null;
+    setQueryParams({[BRIEF_PARAM]: line.key}, {remove: keepFocus ? [] : ['o'], state: {briefOpenedHere: true}});
     this.mapRef.value?.frameReports(reports.flatMap(r =>
       typeof r.location?.lon === 'number' && typeof r.location?.lat === 'number' ? [[r.location.lon, r.location.lat] as [number, number]] : []));
+    void this.updateComplete.then(() => this.shadowRoot?.querySelector('day-brief')?.scrollIntoView?.({block: 'nearest'}));
   }
 
   /** Back to the day from a line: the step back in history when the line was opened here, else the line's `b=` goes. */
