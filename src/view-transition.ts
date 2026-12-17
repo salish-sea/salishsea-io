@@ -7,9 +7,10 @@ import { scroller } from './scroller.ts';
  * after a change and animate between the two.
  *
  * Which elements move is decided by names that only the page's own stylesheet can give, not a
- * component's: Firefox and Safari ignore a name set inside a shadow root. `salish-sea` draws
- * each card with `part="card"`, and `src/index.css` names every such part. The rules, with
- * the reason for each, are in the Motion section of docs/style-guide.md.
+ * component's: Firefox and Safari ignore a name set inside a shadow root. Just before a
+ * transition, the cards to move are given `part="card"`, which `src/index.css` names; the part
+ * is taken off again when the transition ends, because a named card is a layer of its own. The
+ * rules, with the reason for each, are in the Motion section of docs/style-guide.md.
  */
 
 /** The cards `salish-sea` draws in the day's list. */
@@ -25,7 +26,7 @@ interface Drawn {
 }
 
 let latest: ViewTransition | null = null;
-/** The cards carrying `part="card"` for the transition that runs, and for one it cut off. */
+/** The cards carrying `part="card"` for the transition that runs. */
 const marked = new Set<Element>();
 
 function allowed(): boolean {
@@ -44,6 +45,11 @@ export function transitionCards(host: Drawn, change: () => void): void {
     change();
     return;
   }
+  // Whatever happens next, a transition still running is cut off. The cards it named may since
+  // have scrolled under an edge of the list, so they lose their names before any are given.
+  latest?.skipTransition();
+  for (const card of marked) card.removeAttribute('part');
+  marked.clear();
   // A transition draws its named cards in a flat layer above the whole page, not clipped by the
   // list's scroll box, so a card half scrolled out of the list would draw over the header or the
   // map. Only the cards wholly inside the list's visible part are named.
@@ -56,10 +62,11 @@ export function transitionCards(host: Drawn, change: () => void): void {
     return r.top >= area.top && r.bottom <= area.bottom;
   });
   if (!named.length) {
+    latest = null;
+    document.documentElement.classList.remove(RUNNING);
     change();
     return;
   }
-  latest?.skipTransition();
   const root = document.documentElement;
   root.classList.add(RUNNING);
   for (const card of named) { card.setAttribute('part', 'card'); marked.add(card); }

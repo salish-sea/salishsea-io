@@ -22,7 +22,7 @@ html, body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* Each card of the day's list, which `salish-sea` draws with part="card" (src/view-transition.ts). */
+  /* The cards of the day's list that a transition moves: src/view-transition.ts gives them part="card" for its length. */
   salish-sea::part(card) {
     view-transition-name: match-element;
     view-transition-class: card;

@@ -109,4 +109,16 @@ describe('with view transitions', () => {
     await new Promise(r => setTimeout(r));
     expect(card.hasAttribute('part')).toBe(false);
   });
+
+  it('takes the names off the cards of a transition it cuts off, before naming its own', async () => {
+    const made = fakeTransitions();
+    const {drawn, card} = host();
+    transitionCards(drawn, () => {});
+    expect(card.getAttribute('part')).toBe('card');
+    // The card leaves the list (in the page: scrolls under its edge) before the next press.
+    card.remove();
+    transitionCards(drawn, () => {});
+    expect(made[0]!.skipped).toBe(true);
+    expect(card.hasAttribute('part')).toBe(false);
+  });
 });
