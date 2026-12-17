@@ -2,9 +2,10 @@
   Infrastructure marker; see hydrophone-default.svg for why the plate is square.
 
   The eye was also drawn in #3399CC — the same blue as an unvisited occurrence
-  marker's ring — so it collided with the occurrences twice over. It joins the
-  salmon counting site in #1e2b76 (hydrophones were too until salish-9hjz.7
-  drew them in the site's blue, since pressing one opens its card).
+  marker's ring — so it collided with the occurrences twice over. It is drawn
+  in #1e2b76, as hydrophones and salmon counting sites were until they took the
+  site's blue (salish-9hjz.7, salish-9hjz.10): pressing one of those opens
+  something, and pressing a viewpoint does not.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 255 255" width="16" height="16">
     <defs>

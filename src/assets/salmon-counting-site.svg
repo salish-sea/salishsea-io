@@ -1,4 +1,10 @@
-<!-- Infrastructure marker; see hydrophone-default.svg for why the plate is square. -->
+<!--
+  Infrastructure marker; see hydrophone-default.svg for why the plate is square.
+
+  Drawn in the site's blue (#1f7893, the primary colour in site.css), as the
+  hydrophones are, because pressing one opens Orca Salmon's page for it
+  (salish-9hjz.10). It opens nothing on this site, so it has no solid form.
+-->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 255 255" width="16" height="16">
     <defs>
         <style>
@@ -8,7 +14,7 @@
 
             .line {
                 fill: none;
-                stroke: #1e2b76;
+                stroke: #1f7893;
             }
 
             .cls-1 {
@@ -23,7 +29,7 @@
             }
 
             .dot {
-                fill: #1e2b76
+                fill: #1f7893
             }
         </style>
     </defs>
