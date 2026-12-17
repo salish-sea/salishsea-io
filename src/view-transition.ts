@@ -51,15 +51,17 @@ export function transitionCards(host: Drawn, change: () => void): void {
   for (const card of marked) card.removeAttribute('part');
   marked.clear();
   // A transition draws its named cards in a flat layer above the whole page, not clipped by the
-  // list's scroll box, so a card half scrolled out of the list would draw over the header or the
-  // map. Only the cards wholly inside the list's visible part are named.
+  // list's scroll box, so a card scrolled partly out of the top of the list would draw over the
+  // header or the map. Only the cards whose top is inside the list's visible part are named. One
+  // that runs past the bottom is named all the same: the list ends at the bottom of the page,
+  // which clips it, and an open card on a phone is taller than the list, so it would never move.
   const before = cards();
   const box = before[0] && scroller(before[0]);
   const area = box?.getBoundingClientRect();
   const named = before.filter(card => {
     if (!area) return true;
-    const r = card.getBoundingClientRect();
-    return r.top >= area.top && r.bottom <= area.bottom;
+    const {top} = card.getBoundingClientRect();
+    return top >= area.top && top < area.bottom;
   });
   if (!named.length) {
     latest = null;
@@ -95,48 +97,6 @@ export function transitionCards(host: Drawn, change: () => void): void {
     root.classList.remove(RUNNING);
   });
 }
-
-/**
- * The innermost element at a point, looking through shadow roots, as a press there would reach
- * it. A press lands on the page's root element while pictures cover the page, so this finds what
- * the visitor aimed at.
- */
-function elementAt(x: number, y: number): Element | null {
-  let found = document.elementFromPoint(x, y);
-  while (found?.shadowRoot) {
-    const inner = found.shadowRoot.elementFromPoint(x, y);
-    if (!inner || inner === found) break;
-    found = inner;
-  }
-  return found;
-}
-
-/**
- * While the pictures of a transition cover the page, a press lands on the page's root element and
- * so does nothing, whatever it was aimed at. Such a press cuts the transition off, so the page
- * answers the next one, and its click is given to the element it was aimed at, so that pressing
- * through several cards quickly still opens the last one pressed.
- */
-let cutOffAt: {x: number, y: number} | null = null;
-document.addEventListener('pointerdown', event => {
-  if (!latest || event.target !== document.documentElement) return;
-  cutOffAt = {x: event.clientX, y: event.clientY};
-  latest.skipTransition();
-}, true);
-document.addEventListener('click', event => {
-  const at = cutOffAt;
-  cutOffAt = null;
-  if (!at || event.target !== document.documentElement) return;
-  const target = elementAt(event.clientX, event.clientY);
-  // Not `target.click()`: the map reads where on the page the click was.
-  if (target && target !== document.documentElement) {
-    target.dispatchEvent(new MouseEvent('click', {
-      bubbles: true, cancelable: true, composed: true, view: window,
-      clientX: event.clientX, clientY: event.clientY, screenX: event.screenX, screenY: event.screenY,
-      button: event.button, ctrlKey: event.ctrlKey, shiftKey: event.shiftKey, altKey: event.altKey, metaKey: event.metaKey,
-    }));
-  }
-}, true);
 
 /**
  * Runs `then` once any card transition has finished, at once if none is running. A card scrolls

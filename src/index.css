@@ -34,13 +34,16 @@ html, body {
   }
 
   /*
-   * A card that grows shows its old and new pictures cross-fading. Left to stretch, the text
-   * would squash and swell with the card; pinned to the top left it keeps its size.
+   * A card's old and new pictures are shown whole, not cross-faded: halfway through a fade both
+   * are half transparent, and a card that grows a long way looks empty (seen on iOS Safari). The
+   * new picture lies over the old, so a card that opens unrolls and one that closes rolls up over
+   * what it showed. Each is pinned to the top left and as tall as the card at that moment, so the
+   * text keeps its size rather than squashing with the card.
    */
   ::view-transition-old(*.card),
   ::view-transition-new(*.card) {
-    animation-duration: var(--motion-duration);
-    animation-timing-function: var(--motion-easing);
+    animation: none;
+    mix-blend-mode: normal;
     height: 100%;
     object-fit: none;
     object-position: top left;
