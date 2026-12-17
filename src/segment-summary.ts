@@ -255,7 +255,9 @@ export class SegmentSummary extends LitElement {
   @property({type: Boolean, reflect: true}) short = false;
 
   #openShort = (event: MouseEvent) => {
-    if (!this.short || event.composedPath().some(el => el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement)) return;
+    // A report in the list the button shows is a card of its own, whole, and a press on it is not the track's.
+    if (!this.short || event.composedPath().some(el => el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement
+        || (el instanceof HTMLElement && el.localName === 'obs-summary'))) return;
     this.focusHead(event);
   };
 

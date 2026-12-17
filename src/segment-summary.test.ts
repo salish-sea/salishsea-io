@@ -188,5 +188,11 @@ describe('a short track card (decision 139)', () => {
     press(root.querySelector('ul.animals a')!);
     press(root.querySelector('button.toggle')!);
     expect(opened).toEqual(['c']);
+    // The list is open now: a press on one of its reports is that report's, not the track's.
+    await card.updateComplete;
+    const listed = root.querySelector('.reports obs-summary')!;
+    await (listed as unknown as {updateComplete: Promise<unknown>}).updateComplete;
+    press(listed.shadowRoot!.querySelector('header') ?? listed);
+    expect(opened).toEqual(['c']);
   });
 });

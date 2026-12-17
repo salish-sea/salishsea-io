@@ -118,6 +118,15 @@ export class ObsSummary extends LitElement {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    /* A text that opens with a list or a quotation is still one line: its items run on. */
+    :host([short]) .body > :first-child :is(p, li, ul, ol, blockquote) {
+      display: inline;
+    }
+    :host([short]) .body > :is(ul, ol, blockquote):first-child {
+      border: 0;
+      list-style: none;
+      padding-left: 0;
+    }
     :host(.focused) {
       background-color: var(--color-primary-tint);
       border-color: var(--color-primary);
