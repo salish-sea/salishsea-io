@@ -75,7 +75,8 @@ export class StretchCard extends LitElement {
     }
     /* A short card (decision 139): the hydrophone's own timeline, but not the hydrophones that
        hear the same water, the key or the links. */
-    :host([short]) .strip-name, :host([short]) .strip-name ~ .strip, :host([short]) .key, :host([short]) .links {
+    :host([short]) .strip-name, :host([short]) .strip-name ~ .strip, :host([short]) .strip-name ~ .visually-hidden,
+    :host([short]) .key, :host([short]) .links {
       display: none;
     }
     .title {

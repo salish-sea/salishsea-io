@@ -109,23 +109,17 @@ export class ObsSummary extends LitElement {
     }
     /* A short card (decision 139): the text's first line, cut short, which often says where the
        animals were heading; no photos, no other channel, no iNaturalist activity. */
-    :host([short]) .body > :not(:first-child), :host([short]) ul.photos, :host([short]) small.provider,
-    :host([short]) section.activity {
+    :host([short]) ul.photos, :host([short]) small.provider, :host([short]) section.activity {
       display: none;
     }
-    :host([short]) .body > :first-child {
+    /* One line of the text, whatever it holds (a list, a quotation, a line break), cut with an
+       ellipsis: clamped as a whole, since a rule for each shape of text missed the next one. */
+    :host([short]) .body {
+      -webkit-box-orient: vertical;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    /* A text that opens with a list or a quotation is still one line: its items run on. */
-    :host([short]) .body > :first-child :is(p, li, ul, ol, blockquote) {
-      display: inline;
-    }
-    :host([short]) .body > :is(ul, ol, blockquote):first-child {
-      border: 0;
-      list-style: none;
-      padding-left: 0;
     }
     :host(.focused) {
       background-color: var(--color-primary-tint);

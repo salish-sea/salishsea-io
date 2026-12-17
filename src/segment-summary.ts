@@ -42,16 +42,16 @@ export class SegmentSummary extends LitElement {
     :host([short]) p.movement, :host([short]) p.behaviour, :host([short]) ul.photos {
       display: none;
     }
+    /* One line, whatever the text holds, cut with an ellipsis (as a sighting's short card). */
     :host([short]) p.latest {
+      -webkit-box-orient: vertical;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
       overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
     :host([short]) p.latest .text > * {
       display: inline;
-    }
-    :host([short]) p.latest .text > :not(:first-child) {
-      display: none;
     }
     :host {
       background-color: var(--color-surface);
