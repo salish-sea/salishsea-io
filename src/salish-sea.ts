@@ -418,8 +418,8 @@ export default class SalishSea extends LitElement {
   /** Counts the requests for the brief's month file, so only the newest is kept. */
   #briefRequest = 0;
 
-  /** The day the list's sightings are for, once they have loaded. */
-  #sightingsDate: string | null = null;
+  /** The day and region the list's sightings are for, once they have loaded. */
+  #sightingsFor: {date: string, region: string} | null = null;
 
   @property({attribute: false})
   private sightings: Occurrence[] = []
@@ -501,7 +501,10 @@ export default class SalishSea extends LitElement {
     super.updated(changed);
     // A brief's key that names no line of the loaded day (a link from before the reports
     // changed, a line not in this region) is dropped quietly, and the list shows the whole day.
-    if (this.briefKey && this.#sightingsDate === this.date && !this.#briefSelection()) {
+    // Judged only on the day and region's own reports: Back to a line in another region sets
+    // the key before that region's reports have arrived.
+    const loaded = this.#sightingsFor?.date === this.date && this.#sightingsFor.region === this.#region.slug;
+    if (this.briefKey && loaded && !this.#briefSelection()) {
       this.briefKey = null;
       setQueryParams({}, {remove: [BRIEF_PARAM], replace: true});
     }
@@ -908,7 +911,7 @@ export default class SalishSea extends LitElement {
       : occurrences;
 
     this.sightings = merged;
-    this.#sightingsDate = forDate;
+    this.#sightingsFor = {date: forDate, region: forRegion};
     // While a subject is open the map shows its sightings; the day's wait for it to close.
     if (!this.subject) this.mapRef.value?.setOccurrences(merged);
   }

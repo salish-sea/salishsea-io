@@ -66,6 +66,8 @@ function thingNoun(thing: BriefThing): string {
     case 'community': return `${thing.label}s`;
     case 'ecotype': return `${thing.label} killer whales`;
     case 'species': return pluralName(thing.label);
+    // A kind a later build adds reads as its label.
+    default: return thing.label;
   }
 }
 
@@ -119,8 +121,8 @@ function groupTitle(reports: readonly BriefReport[]): string {
 /** For each report, what the build says it names that day. */
 function namedBy(month: BriefMonth | null, date: string): Map<string, string[]> {
   const named = new Map<string, string[]>();
-  for (const [thing, ids] of Object.entries(month?.days[date]?.reports ?? {}))
-    for (const id of ids) named.set(id, [...(named.get(id) ?? []), thing]);
+  for (const [thing, ids] of Object.entries(month?.days?.[date]?.reports ?? {}))
+    if (Array.isArray(ids)) for (const id of ids) named.set(id, [...(named.get(id) ?? []), thing]);
   return named;
 }
 
@@ -133,7 +135,8 @@ const SPECIES_ONLY: ReadonlySet<BriefThing['kind']> = new Set(['species']);
 export function dayBrief(sightings: readonly BriefReport[], month: BriefMonth | null, date: string, region: string): DayBrief {
   const byTime = [...sightings].sort((a, b) => a.observed_at.localeCompare(b.observed_at) || (a.id < b.id ? -1 : 1));
   const named = namedBy(month, date);
-  const gaps: Gaps = month?.days[date]?.gaps[region] ?? {};
+  // Read with care: a file of a later format may lack a part, and the brief must not break the list.
+  const gaps: Gaps = month?.days?.[date]?.gaps?.[region] ?? {};
   const things = month?.things ?? {};
   const isOrca = (r: BriefReport) => taxonGroup(r.taxon.scientific_name) === 'orca';
 

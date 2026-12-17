@@ -5,7 +5,7 @@
  * Emits `brief-open` with the pressed line's key, and `brief-close` from the way back; the
  * page (salish-sea.ts) keeps the key in the address, as `b=`, and narrows the list to the line.
  */
-import { css, html, LitElement, nothing } from 'lit';
+import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { observedClock } from './constants.ts';
 import { taxonDotStyles } from './segment-summary.ts';
@@ -50,10 +50,27 @@ export class DayBriefElement extends LitElement {
   /** The line pressed, when the list is narrowed to it. */
   @property({attribute: false}) selected: BriefLine | null = null;
 
+  /**
+   * The key of the line the visitor pressed, or of the line they went back from: a press
+   * replaces the button they pressed, so focus is put where they can carry on (the way back,
+   * or the line again). Not set when the change comes from history or a link.
+   */
+  #pressed: {from: string | null} | null = null;
+
+  protected updated(changed: PropertyValues<this>): void {
+    if (!changed.has('selected') || !this.#pressed) return;
+    const {from} = this.#pressed;
+    this.#pressed = null;
+    const root = this.shadowRoot!;
+    if (this.selected) { (root.querySelector('.back') as HTMLElement | null)?.focus(); return; }
+    const again = [...root.querySelectorAll<HTMLElement>('button[data-key]')].find(b => b.dataset['key'] === from);
+    (again ?? root.querySelector<HTMLElement>('h3'))?.focus();
+  }
+
   protected render() {
     if (this.selected)
       return html`<section>
-        <button class="back" type="button" @click=${() => this.#emit('brief-close', null)}>‹ Back to the day</button>
+        <button class="back" type="button" @click=${() => { this.#pressed = {from: this.selected?.key ?? null}; this.#emit('brief-close', null); }}>‹ Back to the day</button>
         <p class="selected">${lineText(this.selected)}</p>
       </section>`;
     const brief = this.brief;
@@ -61,21 +78,26 @@ export class DayBriefElement extends LitElement {
     const lines = [...brief.groups, ...brief.novel];
     if (!lines.length && !brief.rest.length) return nothing;
     return html`<section aria-label="The day in brief">
-      <h3>The day in brief</h3>
+      <h3 tabindex="-1">The day in brief</h3>
       ${lines.length ? html`<ul>${lines.map(line => html`<li>${this.#lineButton(line)}</li>`)}</ul>` : nothing}
       ${brief.rest.length ? html`<p class="rest">${lines.length ? 'Also reported: ' : 'Reported: '}${brief.rest.map((line, i) =>
-        html`${i ? ', ' : ''}<button type="button" @click=${() => this.#emit('brief-open', line.key)}>${restText(line)}</button>`)}.</p>` : nothing}
+        html`${i ? ', ' : ''}<button type="button" data-key=${line.key} @click=${() => this.#open(line)}>${restText(line)}</button>`)}.</p>` : nothing}
     </section>`;
   }
 
   #lineButton(line: BriefLine) {
-    return html`<button type="button" @click=${() => this.#emit('brief-open', line.key)}>
+    return html`<button type="button" data-key=${line.key} @click=${() => this.#open(line)}>
       <span class=${line.unconfirmed ? 'dot unconfirmed' : 'dot'}
         style="background-color: ${line.unconfirmed ? 'var(--color-surface)' : line.colour}; --taxon-color: ${line.colour}"></span>
       <span class="what">${line.title}${line.where ? html` <span class="where">${line.where}</span>` : nothing}${
         line.reason ? html`<span class="why">${line.reason}</span>` : nothing}</span>
       <span class="t">${observedClock(line.at)}</span>
     </button>`;
+  }
+
+  #open(line: BriefLine) {
+    this.#pressed = {from: line.key};
+    this.#emit('brief-open', line.key);
   }
 
   #emit(type: string, detail: unknown) {

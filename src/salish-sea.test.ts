@@ -1074,6 +1074,8 @@ describe('the day in brief (decision 138)', () => {
     expect(window.history.length).toBe(before + 1);
     await brief(el).updateComplete;
     expect(brief(el).shadowRoot!.querySelector('.selected')!.textContent).toMatch(/^Killer whales/);
+    // The pressed button is gone, so focus goes to the way back.
+    expect(brief(el).shadowRoot!.activeElement?.className).toBe('back');
 
     const back = new Promise(resolve => window.addEventListener('popstate', resolve, {once: true}));
     (brief(el).shadowRoot!.querySelector('.back') as HTMLButtonElement).click();
@@ -1119,7 +1121,9 @@ describe('the day in brief (decision 138)', () => {
     await settle(el);
     el.receiveOccurrences([humpback('hhh', `${date}T19:23:00Z`)], date, el.region.slug);
     await el.updateComplete;
-    expect(await lineButtons(el)).toEqual([]);
+    // Nothing yet: not even the humpback counted in "Also reported", where it would sit without its reason.
+    await brief(el).updateComplete;
+    expect(brief(el).shadowRoot!.querySelector('section')).toBeNull();
     release();
     await settle(el);
     await settle(el);

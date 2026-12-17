@@ -76,6 +76,13 @@ describe('a killer whale group', () => {
     expect(brief(rows, month({[KW]: ['a'], [JPOD]: ['a']}, {[JPOD]: NEW_AFTER_DAYS})).groups[0]!.reason).toBe('J pod: the first in 14 days');
   });
 
+  test('a month file missing a part gives no reasons, and breaks nothing', () => {
+    const rows = [report('a', '09:00', 'orca')];
+    const partial = {things: THINGS, days: {[DATE]: {reports: {[KW]: ['a']}}}} as unknown as BriefMonth;
+    expect(texts(brief(rows, partial).groups)).toEqual([['Killer whales in Haro Strait', null]]);
+    expect(texts(brief(rows, {things: {}, days: {}} as BriefMonth).groups)).toEqual([['Killer whales in Haro Strait', null]]);
+  });
+
   test('without a month file there are lines but no reasons', () => {
     const rows = [report('a', '09:00', 'orca'), report('s', '10:00', 'humpback')];
     const b = brief(rows, null);
