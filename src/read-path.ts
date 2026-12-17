@@ -151,7 +151,11 @@ export async function fetchBriefMonth(date: string): Promise<BriefMonth | null> 
   const month = await readJson<unknown>(`${READ_PATH_BASE}brief/${date.slice(0, 7)}.json`);
   // A file of another shape (a page served in its place, a future format) reads as none.
   const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-  return isObject(month) && isObject(month['things']) && isObject(month['days']) ? month as BriefMonth : null;
+  if (!isObject(month) || !isObject(month['things']) || !isObject(month['days'])) return null;
+  // A thing without what the brief reads of it is left out, so it names nothing and is no one's reason.
+  const things = Object.fromEntries(Object.entries(month['things']).filter(([, t]) =>
+    isObject(t) && typeof t['kind'] === 'string' && typeof t['label'] === 'string' && Array.isArray(t['under'])));
+  return {...month, things} as BriefMonth;
 }
 
 /**

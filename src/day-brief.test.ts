@@ -102,6 +102,14 @@ describe('a killer whale group', () => {
     expect(two.groups).toHaveLength(2);
   });
 
+  test('two groups naming the same animals in another order are one name', () => {
+    const rows = [
+      report('a', '09:00', 'orca', {segment: 'a', identifiers: ["Bigg's", 'T65As', 'T109s']}),
+      report('b', '10:00', 'orca', {segment: 'b', identifiers: ["Bigg's", 'T109s', 'T65As']}),
+    ];
+    expect(brief(rows, null).groups.map(l => l.ids)).toEqual([['a', 'b']]);
+  });
+
   test('a group only heard is at its hydrophone', () => {
     const rows = [report('orcasound:bout_1', '09:00', 'orca', {identifiers: ['J pod'], place: 'Andrews Bay', provider_slug: 'orcasound'})];
     expect(lineText(brief(rows, null).groups[0]!)).toBe('J pod heard at Andrews Bay');

@@ -1097,6 +1097,51 @@ describe('the day in brief (decision 138)', () => {
     expect(summaryIds(el)).toEqual(['summary-aaa', 'summary-hhh']);
   });
 
+  test("selecting a report in the line keeps the line, and the way back still lands on the day it was opened from", async () => {
+    const el = await mountWithSightings();
+    el.date = '2024-07-15';
+    // Let the new day's own fetch land first, or its empty day would replace these reports.
+    await settle(el);
+    el.receiveOccurrences([orca('aaa', '2024-07-15T18:23:00Z'), humpback('hhh', '2024-07-15T19:23:00Z')], '2024-07-15', el.region.slug);
+    await settle(el);
+    (await lineButtons(el))[0]!.click();
+    await el.updateComplete;
+    el.focusOccurrence(orca('aaa', '2024-07-15T18:23:00Z'));
+    await el.updateComplete;
+    expect([param('b'), param('o')]).toEqual(['group:aaa', 'aaa']);
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    await brief(el).updateComplete;
+    (brief(el).shadowRoot!.querySelector('.back') as HTMLButtonElement).click();
+    expect(go.mock.calls).toEqual([[-2]]);
+    go.mockRestore();
+  });
+
+  test('"Last reported" to a report outside the line lets the line go, so the list shows it', async () => {
+    window.history.replaceState({}, '', '/?d=2024-07-15');
+    const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'), humpback('hhh', '2024-07-15T19:23:00Z'));
+    await settle(el);
+    (await lineButtons(el))[0]!.click();
+    await el.updateComplete;
+    await openSubjectFrom(el, el.shadowRoot!.querySelector('main')!);
+    occurrenceQuery.single = {data: humpback('hhh', '2024-07-15T19:23:00Z'), error: null, gate: null};
+    el.shadowRoot!.querySelector('subject-view')!.dispatchEvent(new CustomEvent('go-to-occurrence',
+      {bubbles: true, composed: true, detail: {date: '2024-07-15', occurrenceId: 'hhh'}}));
+    await settle(el);
+    occurrenceQuery.single = {data: null, error: null, gate: null};
+    expect([param('b'), param('o'), param('s')]).toEqual([null, 'hhh', null]);
+    expect(summaryIds(el)).toContain('summary-hhh');
+  });
+
+  test("another day's brief isn't drawn from the day just left while its reports load", async () => {
+    const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'));
+    await settle(el);
+    expect(await lineButtons(el)).toHaveLength(1);
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    await brief(el).updateComplete;
+    expect(brief(el).shadowRoot!.querySelector('section')).toBeNull();
+  });
+
   test('a line whose reports are gone from the day is let go quietly', async () => {
     const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'), humpback('hhh', '2024-07-15T19:23:00Z'));
     await settle(el);

@@ -503,8 +503,7 @@ export default class SalishSea extends LitElement {
     // changed, a line not in this region) is dropped quietly, and the list shows the whole day.
     // Judged only on the day and region's own reports: Back to a line in another region sets
     // the key before that region's reports have arrived.
-    const loaded = this.#sightingsFor?.date === this.date && this.#sightingsFor.region === this.#region.slug;
-    if (this.briefKey && loaded && !this.#briefSelection()) {
+    if (this.briefKey && this.#sightingsLoaded() && !this.#briefSelection()) {
       this.briefKey = null;
       setQueryParams({}, {remove: [BRIEF_PARAM], replace: true});
     }
@@ -561,9 +560,12 @@ export default class SalishSea extends LitElement {
           return;
         }
         this.subject = null;
+        // A brief's line that doesn't hold the sighting would hide it from the list: let it go.
+        const leavingBrief = !!this.briefKey && !this.#briefSelection()?.ids.includes(this.focusedOccurrenceId ?? '');
+        if (leavingBrief) this.briefKey = null;
         // The day the sighting was found on, which can differ from the link's for a
         // sighting edited since the last build: the URL says what the screen shows.
-        setQueryParams({d: this.date, o: occurrenceId}, {remove: [SUBJECT_PARAM]});
+        setQueryParams({d: this.date, o: occurrenceId}, {remove: [SUBJECT_PARAM, ...(leavingBrief ? [BRIEF_PARAM] : [])]});
         this.requestUpdate();
       })
       .catch(err => reportError(this, "Couldn't find that sighting.", {cause: err}));
@@ -759,9 +761,10 @@ export default class SalishSea extends LitElement {
   protected render(): unknown {
     const {x: initialX, y: initialY, z: initialZ} = initialParams.mapPosition;
     const brief = this.#dayBrief();
-    // Drawn once its month's file has loaded or failed, so its lines don't move as reasons arrive.
-    const briefReady = this.briefMonth?.month === this.date.slice(0, 7);
-    const selected = this.briefKey ? lineFor(brief, this.briefKey) : null;
+    // Drawn once the day's reports and its month's file have loaded (or the file failed), so
+    // its lines are this day's and don't move as reasons arrive.
+    const briefReady = this.#sightingsLoaded() && this.briefMonth?.month === this.date.slice(0, 7);
+    const selected = this.#briefSelection();
 
     return html`
       <header>
@@ -929,9 +932,17 @@ export default class SalishSea extends LitElement {
     return brief;
   }
 
-  /** The line the list is narrowed to, if a key names one in today's brief. */
+  /** Whether the list's sightings are the current day's and region's, rather than those of the day or region just left. */
+  #sightingsLoaded(): boolean {
+    return this.#sightingsFor?.date === this.date && this.#sightingsFor.region === this.#region.slug;
+  }
+
+  /**
+   * The line the list is narrowed to, if a key names one in the day's brief. None until the
+   * day's reports have arrived: a key restored from history waits for them.
+   */
   #briefSelection(): BriefLine | null {
-    return this.briefKey ? lineFor(this.#dayBrief(), this.briefKey) : null;
+    return this.briefKey && this.#sightingsLoaded() ? lineFor(this.#dayBrief(), this.briefKey) : null;
   }
 
   /** The brief's month file for `date`, beside the day's occurrences: the list is right without it. */
@@ -957,6 +968,7 @@ export default class SalishSea extends LitElement {
    * day, if not in the line, is let go in the same step.
    */
   #openBriefLine(key: string) {
+    if (!this.#sightingsLoaded()) return;
     const line = lineFor(this.#dayBrief(), key);
     if (!line) return;
     const reports = this.sightings.filter(s => line.ids.includes(s.id));
@@ -964,16 +976,21 @@ export default class SalishSea extends LitElement {
     this.focusedStretchKey = null;
     const keepFocus = !!this.focusedOccurrenceId && line.ids.includes(this.focusedOccurrenceId);
     if (!keepFocus) this.focusedOccurrenceId = null;
-    setQueryParams({[BRIEF_PARAM]: line.key}, {remove: keepFocus ? [] : ['o'], state: {briefOpenedHere: true}});
+    setQueryParams({[BRIEF_PARAM]: line.key}, {remove: keepFocus ? [] : ['o'], state: {briefOpenedHere: true, briefStepsBack: 1}});
     this.mapRef.value?.frameReports(reports.flatMap(r =>
       typeof r.location?.lon === 'number' && typeof r.location?.lat === 'number' ? [[r.location.lon, r.location.lat] as [number, number]] : []));
     void this.updateComplete.then(() => this.shadowRoot?.querySelector('day-brief')?.scrollIntoView?.({block: 'nearest'}));
   }
 
-  /** Back to the day from a line: the step back in history when the line was opened here, else the line's `b=` goes. */
+  /**
+   * Back to the day from a line: back in history to where the line was opened, however many
+   * entries ago (selecting one of its reports adds one; setQueryParams counts them), else, for a
+   * line opened from a link, the line's `b=` goes.
+   */
   #closeBriefLine() {
-    if ((window.history.state as {briefOpenedHere?: boolean} | null)?.briefOpenedHere) {
-      window.history.back();
+    const state = window.history.state as {briefOpenedHere?: boolean, briefStepsBack?: number} | null;
+    if (state?.briefOpenedHere) {
+      window.history.go(-(state.briefStepsBack ?? 1));
       return;
     }
     this.briefKey = null;
@@ -1234,11 +1251,18 @@ export function setQueryParams(params: {[k: string]: string}, options: {replace?
     // A new entry while a subject opened here stays open (deselecting a sighting, say)
     // carries the subject's state on, one step further from where it was opened, so the
     // sidebar's Back still lands there.
-    const current = window.history.state as {subjectOpenedHere?: boolean, stepsBack?: number} | null;
-    const pushState = options.state
-      ?? (current?.subjectOpenedHere && url.searchParams.has(SUBJECT_PARAM)
-        ? {...current, stepsBack: (current.stepsBack ?? 1) + 1}
-        : {});
+    const current = window.history.state as {subjectOpenedHere?: boolean, stepsBack?: number, briefOpenedHere?: boolean, briefStepsBack?: number} | null;
+    // Likewise a line of the day in brief opened here (decision 138): selecting one of its
+    // reports keeps it, and its way back still lands where it was opened.
+    const carriesSubject = !!current?.subjectOpenedHere && url.searchParams.has(SUBJECT_PARAM);
+    const carriesBrief = !!current?.briefOpenedHere && url.searchParams.has(BRIEF_PARAM);
+    let pushState: object = {};
+    if (carriesSubject) {
+      const {briefOpenedHere: _b, briefStepsBack: _s, ...subject} = current!;
+      pushState = {...subject, stepsBack: (current!.stepsBack ?? 1) + 1};
+    }
+    if (carriesBrief) pushState = {...pushState, briefOpenedHere: true, briefStepsBack: (current!.briefStepsBack ?? 1) + 1};
+    if (options.state) pushState = options.state;
     if (options.replace) {
       // Replacing keeps the entry's own state unless given another: a map move rewrites
       // the URL, and must not forget that the subject on screen was opened here.

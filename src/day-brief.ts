@@ -111,11 +111,18 @@ function lastPoint(reports: readonly BriefReport[]): {lon: number, lat: number} 
   return null;
 }
 
-/** A group's title: "Bigg's killer whales (T109s, T65A5)", "J pod", "Killer whales". */
-function groupTitle(reports: readonly BriefReport[]): string {
+/**
+ * A group's title, "Bigg's killer whales (T109s, T65A5)", "J pod", "Killer whales", and what it
+ * names in an order that doesn't depend on the reports': two groups naming the same animals
+ * are the same name, whichever was reported first.
+ */
+function groupName(reports: readonly BriefReport[]): {title: string, names: string} {
   const label = labelForSegment(reports);
   const beyond = [...new Set(identifiersBeyond(label, reports.flatMap(r => r.identifiers ?? [])))];
-  return `${capitalised(segmentNoun(label))}${beyond.length ? ` (${beyond.join(', ')})` : ''}`;
+  return {
+    title: `${capitalised(segmentNoun(label))}${beyond.length ? ` (${beyond.join(', ')})` : ''}`,
+    names: [label, ...[...beyond].sort()].join('\n'),
+  };
 }
 
 /** For each report, what the build says it names that day. */
@@ -146,13 +153,13 @@ export function dayBrief(sightings: readonly BriefReport[], month: BriefMonth | 
     const key = r.segment ?? r.id;
     segments.set(key, [...(segments.get(key) ?? []), r]);
   }
-  type Group = {title: string, place: string | null, point: {lon: number, lat: number} | null, reports: BriefReport[]};
+  type Group = {title: string, names: string, place: string | null, point: {lon: number, lat: number} | null, reports: BriefReport[]};
   // Groups of the same name whose last reports are in the same waters are one line, listing
   // both (decision 138): the same animals spread out, or a report placed wrong.
   const merged: Group[] = [];
   for (const reports of segments.values()) {
-    const group: Group = {title: groupTitle(reports), place: lastPlace(reports), point: lastPoint(reports), reports};
-    const same = merged.find(g => g.title === group.title && g.place !== null && g.place === group.place
+    const group: Group = {...groupName(reports), place: lastPlace(reports), point: lastPoint(reports), reports};
+    const same = merged.find(g => g.names === group.names && g.place !== null && g.place === group.place
       && g.point && group.point && distanceKm(g.point, group.point) <= SAME_WATERS_KM);
     if (!same) { merged.push(group); continue; }
     same.reports = [...same.reports, ...reports].sort((a, b) => a.observed_at.localeCompare(b.observed_at) || (a.id < b.id ? -1 : 1));

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest, withinRegion, type Manifest } from './read-path.ts';
+import { fetchBriefMonth, fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest, withinRegion, type Manifest } from './read-path.ts';
 import { idShard } from './read-path-shard.ts';
 import type { Extent } from './extents.ts';
 
@@ -113,6 +113,22 @@ describe('fetchDayStretches', () => {
   test('any other failure throws, so the caller reports it', async () => {
     serve(503);
     await expect(fetchDayStretches('2026-11-19')).rejects.toThrow(/HTTP 503/);
+  });
+});
+
+describe('fetchBriefMonth', () => {
+  test('asks for the month\'s file, and a month without one gives no reasons', async () => {
+    const fetch = serve(404);
+    expect(await fetchBriefMonth('2026-11-19')).toBeNull();
+    expect(fetch).toHaveBeenCalledWith('/read-path/brief/2026-11.json');
+  });
+
+  test('a file of another shape reads as none, and a thing missing what the brief reads of it is left out', async () => {
+    serve(200, []);
+    expect(await fetchBriefMonth('2026-11-19')).toBeNull();
+    const whole = {kind: 'species', label: 'Humpback whale', under: []};
+    serve(200, {things: {'SSA:1': whole, 'SSA:2': {kind: 'species', under: []}, 'SSA:3': null}, days: {}});
+    expect(await fetchBriefMonth('2026-11-19')).toEqual({things: {'SSA:1': whole}, days: {}});
   });
 });
 
