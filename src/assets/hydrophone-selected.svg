@@ -1,6 +1,6 @@
 <!--
   The hydrophone whose card is open (salish-9hjz.7): hydrophone-default.svg
-  turned solid, the site's blue (--color-primary) behind white lines, as a
+  turned solid, the site's blue (#1f7893) behind white lines, as a
   pressed button is drawn.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 255 255" width="16" height="16">
