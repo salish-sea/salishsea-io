@@ -13,6 +13,8 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import type { Guide } from '../../src/field-guide.ts';
+import type { Reading } from '../../src/reading-card.ts';
+import { Temporal } from 'temporal-polyfill';
 import {
     assembleFieldGuide, assembleGroup, checkPhotos, parseLengths, readGuide, readInputs, renderFieldGuidePage,
     type Inputs, type MirrorPhoto,
@@ -192,6 +194,12 @@ const guide: Guide = {
     group_photos: {cetaceans: [{entry: 'humpback', photo: 31, label: 'Humpback whale'}], pinnipeds: [{entry: 'harbour-seal', photo: 9001, label: 'Harbour seal'}]},
     encyclopedia: {},
 };
+/** Two articles on the humpback, the older listed first. */
+const reading: Reading = {items: [
+    {subjects: ['SSA:0000901'], title: 'Humpbacks before whaling', href: 'https://example.org/old', source: 'A journal', date: '2014-06-23', summary: 'An old one.'},
+    {subjects: ['SSA:0000901'], title: 'Humpback whales of the Salish Sea', href: 'https://www.eopugetsound.org/article/humpback-whales-salish-sea',
+        source: 'Encyclopedia of Puget Sound', date: '2026-01-22', summary: 'How they came back.'},
+]};
 const lengths = parseLengths(['entity_id\tlabel\tsex\ttypical_m\tmax_m\tkind\tquote\tsource',
     'SSA:0000010\tSouthern Resident killer whale\tfemale\t6.0\t6.4\trange\tq\thttps://example.org',
     'SSA:0000010\tSouthern Resident killer whale\tmale\t6.9\t7.2\trange\tq\thttps://example.org',
@@ -281,7 +289,7 @@ describe('the field guide', () => {
 });
 
 describe('the pages', () => {
-    const data = () => assembleFieldGuide(inputs, guide, lengths);
+    const data = () => assembleFieldGuide(inputs, guide, lengths, reading);
 
     test('/whales: Animals marked as the section, the chart, killer whales first, then the rest', () => {
         const doc = renderFieldGuidePage('whales', shell, data());
@@ -295,13 +303,17 @@ describe('the pages', () => {
         expect(doc).toContain('<a href="/populations/0000010/Southern-Resident">Southern Residents</a>');
         expect(doc).toContain('aria-label="Map of where killer whales of a kind not stated have been reported"');
         expect(doc).toContain('href="https://www.eopugetsound.org/species/megaptera-novaeangliae"');
+        // Its further reading, under its photos: newest first, each card one link that leaves the site.
+        expect(doc).toMatch(/<h3>Humpback whale<\/h3>(?:(?!<h3>).)*<h4>Further reading<\/h4>(?:(?!<h3>).)*<a class="reading-card" href="https:\/\/www\.eopugetsound\.org\/article\/humpback-whales-salish-sea" target="_blank" rel="noopener noreferrer">\s*<span class="title">Humpback whales of the Salish Sea<\/span>\s*<span class="source">Encyclopedia of Puget Sound · January 2026<\/span>\s*<span class="summary">How they came back\.<\/span>(?:(?!<h3>).)*Humpbacks before whaling/s);
+        // An animal nothing has been written about has no heading for it.
+        expect(doc).not.toMatch(/<h3>Bigg’s killer whale<\/h3>(?:(?!<h3>).)*Further reading/s);
         expect(doc).toMatch(/2 more reports name a cetacean only/);
         expect(doc).not.toContain('Harbour seal');
     });
 
     test('/whales with no killer whale reports still says how to tell the two kinds apart', () => {
         const none = {...inputs, reports: inputs.reports.filter(r => r.taxon_entity_id !== 'SSA:0000900'), ecotype_links: []};
-        const doc = renderFieldGuidePage('whales', shell, assembleFieldGuide(none, guide, lengths));
+        const doc = renderFieldGuidePage('whales', shell, assembleFieldGuide(none, guide, lengths, reading));
         expect(doc).toMatch(/<h2>Killer whales<\/h2>.*<h3>Resident killer whale<\/h3>.*No reports yet.*<h3>Bigg’s killer whale<\/h3>.*No reports yet/s);
         expect(doc).not.toContain('kind not stated');
     });
@@ -329,7 +341,15 @@ describe('the pages', () => {
     });
 
     test('the checked-in guide: each entry names a known group, an entity where it has reports, and photos we may show', async () => {
-        const {guide: real, lengths: rows} = await readGuide();
+        const {guide: real, lengths: rows, reading: realReading} = await readGuide();
+        for (const i of realReading.items) {
+            expect(i.subjects.length, i.title).toBeGreaterThan(0);
+            for (const s of i.subjects) expect(s, i.title).toMatch(/^SSA:\d{7}$/);
+            expect(i.href, i.title).toMatch(/^https:\/\//);
+            expect(i.title.trim() && i.source.trim() && i.summary.trim(), i.href).toBeTruthy();
+            if (i.date) expect(Temporal.PlainDate.from(i.date).toString(), i.href).toBe(i.date);
+        }
+        expect(new Set(realReading.items.map(i => i.href)).size).toBe(realReading.items.length);
         const keys = new Set<string>();
         for (const e of real.entries) {
             expect(keys.has(e.key), e.key).toBe(false);
