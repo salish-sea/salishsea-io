@@ -696,6 +696,7 @@
               #:invoke (node-script/code "scripts/read-path/field-guide.ts"
                                  '("dist/field-guide.html" "scripts/read-path/derive/shared.sql"
                                    "data/field-guide/entries.json" "data/field-guide/lengths.tsv"
+                                   "data/reading.json"
                                    ;; which names the search field's island, the pages' one script
                                    "dist/.vite/manifest.json")
                                  (list SNAPSHOT-DB (path->string inaturalist-mirror)

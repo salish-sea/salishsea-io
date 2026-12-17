@@ -22,6 +22,19 @@ export const layersIcon = svg`<path d="M480-118 120-398l66-50 294 228 294-228 66
 // plain pages, outside any shadow root; a test keeps the two marks alike.
 export const openInNewPath = 'M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h560v-280h80v280q0 33-23.5 56.5T760-120H200Zm188-212-56-56 372-372H560v-80h280v280h-80v-144L388-332Z';
 const openInNewMask = `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960"><path d="${openInNewPath}"/></svg>`)}")`;
+/** The declarations that draw the mark, inside the `::after` it goes on: a link's, or a card's title's. */
+export const openInNewMark = css`
+    background-color: currentColor;
+    content: "";
+    content: "" / " (opens in a new tab)";
+    display: inline-block;
+    height: 0.85em;
+    margin-left: 0.2em;
+    mask: ${unsafeCSS(openInNewMask)} center / contain no-repeat;
+    vertical-align: -0.05em;
+    width: 0.85em;
+`;
+
 export const linkStyles = css`
   a {
     color: var(--color-primary);
@@ -38,14 +51,6 @@ export const linkStyles = css`
     text-decoration: underline;
   }
   a[target="_blank"]:not(:has(img))::after {
-    background-color: currentColor;
-    content: "";
-    content: "" / " (opens in a new tab)";
-    display: inline-block;
-    height: 0.85em;
-    margin-left: 0.2em;
-    mask: ${unsafeCSS(openInNewMask)} center / contain no-repeat;
-    vertical-align: -0.05em;
-    width: 0.85em;
+    ${openInNewMark}
   }
 `;

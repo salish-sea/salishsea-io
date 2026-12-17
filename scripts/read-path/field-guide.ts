@@ -18,7 +18,8 @@
  * through dedupeOccurrenceLinks as that page reads it).
  *
  * The field guide: data/field-guide/entries.json (field marks, photos, encyclopedia pages)
- * and lengths.tsv (adult lengths, each with its source). A photo whose observation the
+ * and lengths.tsv (adult lengths, each with its source), and data/reading.json (articles
+ * and news about each animal). A photo whose observation the
  * iNaturalist mirror holds is shown only while that observation still carries it, under a
  * licence we accept and with no photo of it taken down (decision 081), with the credit
  * iNaturalist gives now; so a photo taken down or relicensed there leaves the page once
@@ -34,6 +35,7 @@ import {
     fieldGuidePreview, fieldGuideStyles, renderFieldGuide,
     type FieldGuideData, type FieldGuidePage, type Guide, type GroupReports, type ReportedAnimal,
 } from '../../src/field-guide.ts';
+import type { Reading } from '../../src/reading-card.ts';
 import { PHOTO_LICENSES, type FieldPhoto, type PhotoLicense } from '../../src/field-photo.ts';
 import type { LengthRow } from '../../src/length-chart.ts';
 import type { MapDot } from '../../src/profile-map.ts';
@@ -47,6 +49,7 @@ export const GROUP_TAXA = {cetaceans: 'SSA:0000934', pinnipeds: 'SSA:0000938'} a
 export type ReportGroup = keyof typeof GROUP_TAXA;
 
 export const GUIDE_FILE = new URL('../../data/field-guide/entries.json', import.meta.url);
+export const READING_FILE = new URL('../../data/reading.json', import.meta.url);
 export const LENGTHS_FILE = new URL('../../data/field-guide/lengths.tsv', import.meta.url);
 
 /** A photo of one of the guide's observations, as the iNaturalist mirror holds it. */
@@ -356,18 +359,19 @@ export function parseLengths(tsv: string): LengthRow[] {
     });
 }
 
-export async function readGuide(): Promise<{guide: Guide, lengths: LengthRow[]}> {
-    const [guide, lengths] = await Promise.all([readFile(GUIDE_FILE, 'utf8'), readFile(LENGTHS_FILE, 'utf8')]);
-    return {guide: JSON.parse(guide) as Guide, lengths: parseLengths(lengths)};
+export async function readGuide(): Promise<{guide: Guide, lengths: LengthRow[], reading: Reading}> {
+    const [guide, lengths, reading] = await Promise.all([GUIDE_FILE, LENGTHS_FILE, READING_FILE].map(f => readFile(f, 'utf8')));
+    return {guide: JSON.parse(guide!) as Guide, lengths: parseLengths(lengths!), reading: JSON.parse(reading!) as Reading};
 }
 
-export function assembleFieldGuide(inputs: Inputs, guide: Guide, lengths: LengthRow[]): FieldGuideData & {dropped: string[], unchecked: string[]} {
+export function assembleFieldGuide(inputs: Inputs, guide: Guide, lengths: LengthRow[], reading: Reading): FieldGuideData & {dropped: string[], unchecked: string[]} {
     const checked = checkPhotos(guide, inputs.mirror);
     return {
         cetaceans: assembleGroup(inputs, 'cetaceans'),
         pinnipeds: assembleGroup(inputs, 'pinnipeds'),
         guide: checked.guide,
         lengths,
+        reading,
         dropped: checked.dropped,
         unchecked: checked.unchecked,
     };
@@ -386,9 +390,9 @@ export async function writeFieldGuide(snapshot: string, inaturalist: string, exp
     // The nav's search field is the pages' one script (GH #640).
     const manifest = JSON.parse(await readFile(path.join(dist, '.vite', 'manifest.json'), 'utf8'));
     const islands = [islandFromManifest(manifest, SEARCH_ISLAND, 'site-search')];
-    const {guide, lengths} = await readGuide();
+    const {guide, lengths, reading} = await readGuide();
     const observations = guide.entries.flatMap(e => e.photos.map(p => p.observation));
-    const data = assembleFieldGuide(await readInputs(snapshot, inaturalist, observations), guide, lengths);
+    const data = assembleFieldGuide(await readInputs(snapshot, inaturalist, observations), guide, lengths, reading);
     for (const page of FIELD_GUIDE_PAGES) {
         // Replaced with a rename, so a reader never sees half of one.
         const file = path.join(exportDir, `${page}.html`);

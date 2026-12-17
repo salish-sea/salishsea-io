@@ -15,6 +15,7 @@ import { formatDate } from './date-format.ts';
 import { fieldPhotoStyles, renderFieldPhoto, type FieldPhoto } from './field-photo.ts';
 import { lengthChartStyles, lengthNote, renderLengthChart, renderLengthKey, type LengthRow } from './length-chart.ts';
 import type { MapDot } from './profile-map.ts';
+import { readingAbout, readingStyles, renderReading, type Reading } from './reading-card.ts';
 import { renderSmallMap, renderSmallMapsCredit, smallMapStyles } from './small-multiples.ts';
 
 /** The groups of the field guide: two with pages of their own, two shown in full on `/animals`. */
@@ -79,6 +80,8 @@ export interface FieldGuideData {
   pinnipeds: GroupReports;
   guide: Guide;
   lengths: readonly LengthRow[];
+  /** Further reading about each animal: data/reading.json. */
+  reading: Reading;
 }
 
 export type FieldGuidePage = 'animals' | 'whales' | 'pinnipeds';
@@ -119,7 +122,7 @@ export function fieldGuidePreview(page: FieldGuidePage) {
   return { ...PREVIEWS[page], path: PAGE_PATHS[page] };
 }
 
-export const fieldGuideStyles = [smallMapStyles, fieldPhotoStyles, lengthChartStyles, css`
+export const fieldGuideStyles = [smallMapStyles, fieldPhotoStyles, lengthChartStyles, readingStyles, css`
   section > h2 a {
     color: inherit;
     text-decoration: none;
@@ -275,7 +278,7 @@ function renderLengthFacts(entry: GuideEntry, lengths: readonly LengthRow[]) {
  * An animal in full: name, scientific name, lengths, encyclopedia link, and its reports
  * and map, if it has any, on the left; its field marks and photos on the right.
  */
-function renderFullEntry(entry: GuideEntry, lengths: readonly LengthRow[], reported: ReportedAnimal | undefined, withReports: boolean) {
+function renderFullEntry(entry: GuideEntry, { lengths, reading }: FieldGuideData, reported: ReportedAnimal | undefined, withReports: boolean) {
   const small = reported?.reports.length ? renderSmallMap(reported.reports, mapSubject(reported)) : null;
   return html`<li>
     <div class="name">
@@ -290,12 +293,13 @@ function renderFullEntry(entry: GuideEntry, lengths: readonly LengthRow[], repor
       <p class="marks">${entry.marks}${entry.source
         ? html` (<a href=${entry.source.href} target="_blank" rel="noopener noreferrer">${entry.source.text}</a>)` : nothing}</p>
       <div class="photos">${entry.photos.map(p => renderFieldPhoto(p, entry.name))}</div>
+      ${entry.entity_id ? renderReading(readingAbout(reading, entry.entity_id)) : nothing}
     </div>
   </li>`;
 }
 
 /** A species reported here but without an entry of its own: its map, names, counts and encyclopedia page. */
-function renderSeldomSeen(animal: ReportedAnimal, encyclopedia: Record<string, string>) {
+function renderSeldomSeen(animal: ReportedAnimal, { guide, reading }: FieldGuideData) {
   const { map, shown } = renderSmallMap(animal.reports, mapSubject(animal));
   return html`<li>
     ${map}
@@ -303,7 +307,8 @@ function renderSeldomSeen(animal: ReportedAnimal, encyclopedia: Record<string, s
       <h3>${animal.common_name}</h3>
       <p class="scientific">${animal.scientific_name}</p>
       ${renderFacts(animal, shown)}
-      ${encyclopediaLink(encyclopedia[animal.entity_id])}
+      ${encyclopediaLink(guide.encyclopedia[animal.entity_id])}
+      ${renderReading(readingAbout(reading, animal.entity_id))}
     </div>
   </li>`;
 }
@@ -346,7 +351,7 @@ function withReports(guide: Guide, group: Group, reports: GroupReports) {
 }
 
 function renderKillerWhales(data: FieldGuideData) {
-  const { guide, lengths } = data;
+  const { guide } = data;
   const animals = data.cetaceans.animals.filter(a => a.species_entity_id === KILLER_WHALE);
   const entries = guide.entries.filter(e => isKillerWhale(e, data));
   // With no reports the entries still say how to tell the two kinds apart.
@@ -390,7 +395,7 @@ function renderKillerWhales(data: FieldGuideData) {
       </div>
     </div>
     <ol class="animals">
-      ${entries.map(e => renderFullEntry(e, lengths, animals.find(a => a.entity_id === e.entity_id && a.kind === 'ecotype'), true))}
+      ${entries.map(e => renderFullEntry(e, data, animals.find(a => a.entity_id === e.entity_id && a.kind === 'ecotype'), true))}
       ${unstated ? (() => {
         const small = renderSmallMap(unstated.reports, mapSubject(unstated));
         return html`<li>
@@ -406,13 +411,13 @@ function renderKillerWhales(data: FieldGuideData) {
         </li>`;
       })() : nothing}
     </ol>
-    ${others.length ? html`<ol class="species">${others.map(a => renderSeldomSeen(a, guide.encyclopedia))}</ol>` : nothing}
+    ${others.length ? html`<ol class="species">${others.map(a => renderSeldomSeen(a, data))}</ol>` : nothing}
   </section>`;
 }
 
 /** A group's page: its introduction, chart, entries in full, and the rest it has reports of. */
 function renderGroupPage(data: FieldGuideData, group: 'cetaceans' | 'pinnipeds', heading: string, otherHeading: string | null) {
-  const { guide, lengths } = data;
+  const { guide } = data;
   const reports = data[group];
   const full = withReports(guide, group, reports)
     .filter(({ entry }) => !isKillerWhale(entry, data))
@@ -425,9 +430,9 @@ function renderGroupPage(data: FieldGuideData, group: 'cetaceans' | 'pinnipeds',
     ${group === 'cetaceans' ? renderKillerWhales(data) : nothing}
     <section>
       ${otherHeading ? html`<h2>${otherHeading}</h2>` : html`<h2>${heading}</h2>`}
-      <ol class="animals">${full.map(({ entry, reported }) => renderFullEntry(entry, lengths, reported, true))}</ol>
+      <ol class="animals">${full.map(({ entry, reported }) => renderFullEntry(entry, data, reported, true))}</ol>
       ${seldom.length ? html`<h2>Seldom seen</h2>
-        <ol class="species">${seldom.map(a => renderSeldomSeen(a, guide.encyclopedia))}</ol>` : nothing}
+        <ol class="species">${seldom.map(a => renderSeldomSeen(a, data))}</ol>` : nothing}
     </section>
   `;
 }
@@ -499,7 +504,7 @@ function renderGroupSection(data: FieldGuideData, group: 'cetaceans' | 'pinniped
 }
 
 export function renderAnimals(data: FieldGuideData) {
-  const { guide, lengths } = data;
+  const { guide } = data;
   const inChart = guide.entries.filter(e => e.group !== 'fish');
   return html`
     <header class="masthead">
@@ -519,14 +524,14 @@ export function renderAnimals(data: FieldGuideData) {
       'All the seals and sea lions: how to tell them apart, and where each has been seen')}
     <section>
       <h2>Otters</h2>
-      <ol class="animals">${guide.entries.filter(e => e.group === 'otters').map(e => renderFullEntry(e, lengths, undefined, false))}</ol>
+      <ol class="animals">${guide.entries.filter(e => e.group === 'otters').map(e => renderFullEntry(e, data, undefined, false))}</ol>
     </section>
     <section>
       <h2>Fish</h2>
       <p>Chinook salmon are what Southern Resident killer whales eat most. <a href="https://salmonorca.fly.dev/"
       target="_blank" rel="noopener noreferrer">Chinook and Orca</a> shows each year’s Chinook runs beside
       Southern Resident sightings.</p>
-      <ol class="animals">${guide.entries.filter(e => e.group === 'fish').map(e => renderFullEntry(e, lengths, undefined, false))}</ol>
+      <ol class="animals">${guide.entries.filter(e => e.group === 'fish').map(e => renderFullEntry(e, data, undefined, false))}</ol>
     </section>
   `;
 }
