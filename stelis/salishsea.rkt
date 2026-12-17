@@ -462,6 +462,11 @@
    ;; computed each run and only a file that differs is written: build.detections is replaced
    ;; whole by derive-occurrences and not observed by day, so no run can be told which days moved.
    (make-artifact 'stretches 'dir)
+   ;; The day in brief's file for each Pacific month (salishsea decision 138): what each
+   ;; day's reports name, and in each region the days since each was last reported there,
+   ;; and built.json. Every month is computed each run and only a file that differs is
+   ;; written, as stretches/ is: a report arriving late for one day changes later days' gaps.
+   (make-artifact 'brief 'dir)
    ;; The calendar's day counts, one file per Pacific month, per region — what
    ;; the occurrence_days RPC returns (decision 056).
    (make-artifact 'calendar 'dir)
@@ -656,6 +661,18 @@
                                        "--water-mask"
                                        (path->string water-mask-png)
                                        (path->string water-mask-json))))
+   ;; The day in brief (salishsea decision 138): what each report names, through the
+   ;; register's ancestry and the reports' standing claims, and the gaps per region.
+   ;; Not a manifest input, for the stretches' reason: the map and the list are right
+   ;; without it, and a failure here must not hold the map's files back. snapshot-day
+   ;; runs it daily, so the age of brief/built.json tells the heartbeat it is failing.
+   (make-task 'brief 'transform
+              #:inputs (append '(build.occurrences build.ecotype_occurrences build.group_occurrences
+                                 register.entities register.ancestor register.classification
+                                 register.group_ranks register.deprecations snapshot-day)
+                               (map snapshot-relation '("social_groups" "animal_names")))
+              #:outputs '(brief)
+              #:invoke (snapshot-script "brief.ts"))
    ;; The region boxes are the map's own, so the files they come from are code.
    ;; snapshot-day runs it at least daily, so a new month has its file, empty until
    ;; the month's first sighting, from its first build.
@@ -1017,6 +1034,7 @@
     [(days) (build-path export-dir "days")]
     [(quiet-days) (build-path export-dir "quiet-days")]
     [(stretches) (build-path export-dir "stretches")]
+    [(brief) (build-path export-dir "brief")]
     [(manifest.json) (build-path export-dir "manifest.json")]
     [(calendar) (build-path export-dir "calendar")]
     [(ids) (build-path export-dir "ids")]

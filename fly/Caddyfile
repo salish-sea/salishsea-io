@@ -86,6 +86,13 @@
 		}
 		header @noStretches Content-Type application/json
 		respond @noStretches `{"hydrophones":[],"stretches":[],"species":{}}` 200
+		# A month with no reports has no brief file (decision 138), answered with an empty one.
+		@noBrief {
+			path_regexp ^/brief/[0-9]{4}-[0-9]{2}\.json$
+			not file
+		}
+		header @noBrief Content-Type application/json
+		respond @noBrief `{"things":{},"days":{}}` 200
 		file_server
 	}
 
