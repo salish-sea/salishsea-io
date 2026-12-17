@@ -1,13 +1,5 @@
-/** The nearest box that scrolls `el`, across shadow roots and slots. */
-function scroller(el: Element): Element | null {
-  let at: Element | null = el.assignedSlot ?? el.parentElement ?? (el.getRootNode() as ShadowRoot).host ?? null;
-  while (at) {
-    const {overflowY} = getComputedStyle(at);
-    if ((overflowY === 'auto' || overflowY === 'scroll') && at.scrollHeight > at.clientHeight) return at;
-    at = at.assignedSlot ?? at.parentElement ?? ((at.getRootNode() as ShadowRoot).host ?? null);
-  }
-  return null;
-}
+import { scroller } from './scroller.ts';
+import { afterCardTransition } from './view-transition.ts';
 
 /**
  * Scrolls a selected card to the middle of its list, then pulses its outline twice, so the eye
@@ -19,6 +11,11 @@ function scroller(el: Element): Element | null {
  * when another card in the list is revealed, or when `selected` says this card no longer is.
  */
 export function revealCard(card: Element, selected: () => boolean): void {
+  // Moving the card while the cards are still sliding into place would fight that motion.
+  afterCardTransition(() => { if (card.isConnected && selected()) scrollToMiddle(card, selected); });
+}
+
+function scrollToMiddle(card: Element, selected: () => boolean): void {
   // Optional because jsdom, which the tests run in, has no scrollIntoView; every browser does.
   if (!card.scrollIntoView) return;
   card.scrollIntoView({block: 'center'});

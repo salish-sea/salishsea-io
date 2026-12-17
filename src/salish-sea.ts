@@ -1,3 +1,4 @@
+import { transitionCards } from './view-transition.ts';
 import { css, html, LitElement, type PropertyValues} from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import './obs-map.ts';
@@ -633,7 +634,10 @@ export default class SalishSea extends LitElement {
       // Which mark of the report was meant (the rule is `selectsHead` in obs-map.ts); the address names none.
       this.focusedMark = occurrence?.mark ?? 'head';
       this.#markNamed = occurrence ? {id: occurrence.id, mark: this.focusedMark} : null;
-      this.focusOccurrence(occurrence);
+      // A card that opens in the list grows in place; one that brings another day or another
+      // list, or closes the animal's page, has nothing to grow from.
+      if (this.#opensInPlace(occurrence)) transitionCards(this, () => this.focusOccurrence(occurrence));
+      else this.focusOccurrence(occurrence);
     });
     this.addEventListener('date-selected', (evt) => {
       const detail: unknown = evt instanceof CustomEvent ? evt.detail : undefined;
@@ -1004,6 +1008,14 @@ export default class SalishSea extends LitElement {
     setQueryParams({}, {remove: [BRIEF_PARAM]});
   }
 
+  /** Whether focusing this report only opens or closes a card of the list on screen: the same day, the same list, no subject over it. */
+  #opensInPlace(occurrence: Occurrence | null): boolean {
+    if (this.subject) return false;
+    if (!occurrence) return true;
+    if (this.briefKey && !this.#briefSelection()?.ids.includes(occurrence.id)) return false;
+    return observedDate(occurrence.observed_at).toString() === this.date;
+  }
+
   focusOccurrence(occurrence: Occurrence | null) {
     this.focusedOccurrenceId = occurrence?.id || null;
     // A sighting takes the focus from a stretch's card.
@@ -1172,6 +1184,11 @@ export default class SalishSea extends LitElement {
   /** A hydrophone's mark, or its icon, was pressed: open the latest stretch's card, which the list scrolls to. In the page only: no address, no history entry. */
   #onFocusStretch = (evt: Event) => {
     const {hydrophone, species, started_at} = (evt as CustomEvent<Stretch>).detail;
+    if (this.subject || this.briefKey) { this.#focusStretch(hydrophone, species, started_at); return; }
+    transitionCards(this, () => this.#focusStretch(hydrophone, species, started_at));
+  };
+
+  #focusStretch(hydrophone: string, species: string, started_at: string) {
     this.focusedOccurrenceId = null;
     // A stretch is not in a brief's line, so the list widens to the day again.
     this.briefKey = null;
@@ -1179,7 +1196,7 @@ export default class SalishSea extends LitElement {
     const params = new URLSearchParams(window.location.search);
     if (params.has('o') || params.has(BRIEF_PARAM)) setQueryParams({}, {remove: ['o', BRIEF_PARAM], replace: true});
     this.focusedStretchKey = {hydrophone, species, started_at};
-  };
+  }
 
   /**
    * Open the app on the sighting a `?o=` link names: fetch it, move the day and
