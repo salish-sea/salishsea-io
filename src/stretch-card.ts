@@ -7,6 +7,7 @@ import {
   type Names,
 } from './stretches.ts';
 import { observedClockRange } from './constants.ts';
+import hydrophoneIcon from './assets/hydrophone-default.svg?url';
 import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './types.ts';
 
 /**
@@ -79,6 +80,11 @@ export class StretchCard extends LitElement {
     }
     .where, .counts {
       color: var(--color-text-secondary);
+    }
+    /* Where it was heard, after the map's icon for a hydrophone, as Brian Lodis drew it (salish-9hjz.5). */
+    .where img {
+      margin-right: 0.375rem;
+      vertical-align: -0.125rem;
     }
     ul.taxa {
       display: flex;
@@ -318,7 +324,7 @@ export class StretchCard extends LitElement {
         <span class="title"><b>${speciesName(names, stretch.species)}</b></span>
         <time>${stretchClock(stretch)}</time>
       </header>
-      <p class="where">${hydrophone.name} hydrophone</p>
+      <p class="where"><img src=${hydrophoneIcon} alt="" width="16" height="16">Heard at ${hydrophone.name}</p>
       ${ecotypes.length ? html`<ul class="taxa">${ecotypes.map(part => html`
         <li class=${part.confirmed ? '' : 'claim'} title=${`${part.detections} detections, ${part.confirmed} confirmed`}>${
           part.confirmed ? part.label : `${part.label}?`}<span class="support">${part.detections}</span></li>`)}</ul>` : nothing}

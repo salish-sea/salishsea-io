@@ -55,7 +55,7 @@ describe('a stretch\'s card', () => {
     const root = (await mount(killer)).shadowRoot!;
     expect(root.querySelector('.title')!.textContent).toBe('Killer whale');
     expect(root.querySelector('header time')!.textContent).toBe('04:00–05:00 PST');
-    expect(root.querySelector('.where')!.textContent).toBe('Andrews Bay hydrophone');
+    expect(root.querySelector('.where')!.textContent).toBe('Heard at Andrews Bay');
     expect(root.querySelector('ul.taxa')!.textContent!.replace(/\s+/g, ' ').trim()).toBe('Southern Resident3');
     expect(root.querySelector('.counts')!.textContent).toBe('3 detections, 1 confirmed, and also 2 detections of a whale, species not known, within 30 minutes.');
   });
