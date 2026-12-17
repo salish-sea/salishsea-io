@@ -57,6 +57,19 @@ export class ObsSummary extends LitElement {
   @property({attribute: false})
   private sighting!: Occurrence
 
+  /**
+   * Short until opened (decision 139): in the day's list a card shows its heading, where, the animals, the first line of
+   * its text and who reported it, and the rest
+   * waits until the card is opened. Pressing a short card anywhere but a link or a button opens
+   * it, as its dot does; the list shows the card that is open whole.
+   */
+  @property({type: Boolean, reflect: true}) short = false;
+
+  #openShort = (event: MouseEvent) => {
+    if (!this.short || event.composedPath().some(el => el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement)) return;
+    this.focusSighting(event);
+  };
+
   @property({type: Boolean, reflect: true})
   private focused = false
 
@@ -86,6 +99,27 @@ export class ObsSummary extends LitElement {
     }
     :host([own-observation]) {
       background-color: var(--color-surface-tint);
+    }
+    /* The report's text, in a box that takes no part in the layout, so a short card can find it. */
+    .body {
+      display: contents;
+    }
+    :host([short]) {
+      cursor: pointer;
+    }
+    /* A short card (decision 139): the text's first line, cut short, which often says where the
+       animals were heading; no photos, no other channel, no iNaturalist activity. */
+    :host([short]) ul.photos, :host([short]) small.provider, :host([short]) section.activity {
+      display: none;
+    }
+    /* One line of the text, whatever it holds (a list, a quotation, a line break), cut with an
+       ellipsis: clamped as a whole, since a rule for each shape of text missed the next one. */
+    :host([short]) .body {
+      -webkit-box-orient: vertical;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+      overflow: hidden;
     }
     :host(.focused) {
       background-color: var(--color-primary-tint);
@@ -397,6 +431,7 @@ export class ObsSummary extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.addEventListener('click', this.#openShort);
     if (!this.catalogLoaded)
       loadCatalogCodes().then(() => { this.catalogLoaded = true; }, () => { /* codes stay plain text */ });
   }
@@ -464,7 +499,7 @@ export class ObsSummary extends LitElement {
           return html`<li class="absent" title="The report says ${label} wasn't with them">${href ? html`<a href=${href}>${text}</a>` : text}</li>`;
         })}</ul>` : nothing;
       })}
-      ${guard([body, this.catalogLoaded], () => html`${sightingText(body, provider_slug)}`)}
+      <div class="body">${guard([body, this.catalogLoaded], () => html`${sightingText(body, provider_slug)}`)}</div>
       ${photos?.length ?
         html`<ul class="photos">${
           repeat(photos, photo => photo.src, ({attribution, src, thumb}) => html`

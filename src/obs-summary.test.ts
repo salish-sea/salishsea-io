@@ -476,3 +476,44 @@ describe('the pods a report names (salish-qr32)', () => {
     expect(chips).toEqual(['J27', 'J pod', 'K pod']);
   });
 });
+
+describe('a short sighting card (decision 139)', () => {
+  const mounted = async (short: boolean) => {
+    const el = document.createElement('obs-summary') as ObsSummary;
+    (el as unknown as {sighting: Partial<Occurrence>}).sighting = {
+      id: 'maplify:1', body: 'K pod southbound past Kingston\n\nSpread out, many breaches', confirmation: 'confirmed', disagreements: null,
+      vitality: null, count: 15, observed_at: '2026-11-19T18:00:00+00:00', photos: [], provider_slug: 'maplify', provider: 'Maplify',
+      collection: 'Orca Network', observer: null, source_url: null, organization_url: 'https://www.orcanetwork.org/', url: null,
+      attribution: null, identifiers: null, place: 'Possession Sound',
+      taxon: {scientific_name: 'Orcinus orca', vernacular_name: 'Killer whale', species_id: 41521, entity_id: null},
+    };
+    el.short = short;
+    document.body.append(el);
+    await el.updateComplete;
+    const opened: unknown[] = [];
+    el.addEventListener('focus-occurrence', e => opened.push((e as CustomEvent).detail));
+    return {el, root: el.shadowRoot!, opened};
+  };
+  const press = (target: Element) => target.dispatchEvent(new MouseEvent('click', {bubbles: true, composed: true, cancelable: true}));
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  it('keeps its text in a box of its own, the first line first, so the card can show only that', async () => {
+    const {root} = await mounted(true);
+    expect([...root.querySelectorAll('.body > p')].map(p => p.textContent)).toEqual(['K pod southbound past Kingston', 'Spread out, many breaches']);
+  });
+
+  it('opens on the map when pressed anywhere but a link or a button', async () => {
+    const {root, opened} = await mounted(true);
+    press(root.querySelector('p.place')!);
+    expect(opened).toHaveLength(1);
+    press(root.querySelector('cite a')!);
+    press(root.querySelector('button.more')!);
+    expect(opened).toHaveLength(1);
+  });
+
+  it('does nothing when pressed while whole', async () => {
+    const {root, opened} = await mounted(false);
+    press(root.querySelector('p.place')!);
+    expect(opened).toHaveLength(0);
+  });
+});

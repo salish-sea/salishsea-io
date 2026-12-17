@@ -726,19 +726,19 @@ export default class SalishSea extends LitElement {
       </header>
       <main @open-subject=${this.#openSubject} @close-subject=${this.#closeSubject} @go-to-occurrence=${this.#goToOccurrence} @subject-sightings=${this.#onSubjectSightings}>
         <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedMark=${this.focusedMark} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
-        <obs-panel ${ref(this.panelRef)} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
+        <obs-panel ${ref(this.panelRef)} @focus-stretch=${this.#onFocusStretch} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
           ${repeat(dayList(this.sightings, this.stretchDay.stretches), item => 'stretch' in item ? `${item.stretch.hydrophone}.${item.stretch.species}.${item.stretch.started_at}` : item.key, item => {
             if ('stretch' in item) {
               const focused = item.stretch === this.focusedStretch;
-              return html`<stretch-card ?focused=${focused} .stretch=${item.stretch} .day=${this.stretchDay}
+              return html`<stretch-card ?focused=${focused} ?short=${!focused} .stretch=${item.stretch} .day=${this.stretchDay}
                 .names=${this.stretchNames}></stretch-card>`;
             }
             if (item.reports)
-              return html`<segment-summary .sightings=${item.reports} .links=${item.links} .focusedId=${this.focusedOccurrenceId}></segment-summary>`;
+              return html`<segment-summary ?short=${!item.reports.some(r => r.id === this.focusedOccurrenceId)} .sightings=${item.reports} .links=${item.links} .focusedId=${this.focusedOccurrenceId}></segment-summary>`;
             const id = item.sighting.id;
             const classes = {focused: id === this.focusedOccurrenceId};
             return html`
-              <obs-summary class=${classMap(classes)} id=${`summary-${id}`} ?focused=${classes.focused} .sighting=${item.sighting}></obs-summary>
+              <obs-summary class=${classMap(classes)} id=${`summary-${id}`} ?focused=${classes.focused} ?short=${!classes.focused} .sighting=${item.sighting}></obs-summary>
             `;
           })}
         </obs-panel>
