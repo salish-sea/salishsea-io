@@ -377,6 +377,23 @@ describe('evaluateHeartbeat: the Darwin Core archive', () => {
     });
 });
 
+describe('evaluateHeartbeat: the day in brief', () => {
+    const withBrief = {...THRESHOLDS, briefMinutes: 26 * 60};
+
+    test('a marker written within the day is fine; one older, or none, is the finding', () => {
+        expect(evaluateHeartbeat({...healthy, briefAt: minutesAgo(20 * 60)}, withBrief)).toEqual([]);
+        expect(evaluateHeartbeat({...healthy, briefAt: minutesAgo(30 * 60)}, withBrief).map((f) => [f.kind, f.source]))
+            .toEqual([['brief_stale', 'brief']]);
+        expect(evaluateHeartbeat({...healthy, briefAt: null}, withBrief).map((f) => f.message))
+            .toEqual(["the day in brief's files have not been written"]);
+    });
+
+    test('is not checked when the input or the threshold is absent', () => {
+        expect(evaluateHeartbeat({...healthy, briefAt: null}, THRESHOLDS)).toEqual([]);
+        expect(evaluateHeartbeat(healthy, withBrief)).toEqual([]);
+    });
+});
+
 describe('evaluateHeartbeat: the stretches', () => {
     const withStretches = {...THRESHOLDS, stretchesMinutes: 26 * 60};
 

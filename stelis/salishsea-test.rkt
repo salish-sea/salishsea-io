@@ -57,10 +57,10 @@
                              "report's registered animals (decision 134), the catalogue, its register views, "
                              "the candidates and the profile links; "
                              "the mirrors and the register arrive from the ingest graph"))
-(check-equal? (set-count pruned) 15
+(check-equal? (set-count pruned) 16
               (string-append "the calendar, the id index, the pages, the animals pages, the encounters, the profile index, "
-                             "the search index, the quiet days, the stretches, the manifest and the Darwin Core archive are "
-                             "off the path to days"))
+                             "the search index, the quiet days, the stretches, the day in brief, the manifest and the "
+                             "Darwin Core archive are off the path to days"))
 
 ;; The catalogue's views over the register are the build's (salishsea decision 064,
 ;; salish-9uu.2.3): derive-catalogue produces them under the snapshot's names, from the
@@ -385,6 +385,21 @@
 (check-equal? ((project-path salishsea-project) 'stretches (string->path "/x"))
               (string->path "/x/stretches")
               "the stretches are a directory beside days/, in the export")
+
+;; The day in brief (salishsea decision 138): what each report names and the gaps per
+;; region, read from the occurrences, the two link tables, the register's ranks and
+;; ancestry and the catalogue's group ids and common names. Off the manifest's inputs,
+;; as the stretches are, and run daily so its marker's age means something.
+(check-equal? (sort (inputs-of 'brief) symbol<?)
+              '(animal-names-snapshot build.ecotype_occurrences build.group_occurrences build.occurrences
+                register.ancestor register.classification register.deprecations register.entities
+                register.group_ranks snapshot-day social-groups-snapshot)
+              "the brief's inputs are what brief.ts reads")
+(check-eq? (producer-of salishsea-graph 'brief) 'brief)
+(check-false (memq 'brief manifest-plan) "the manifest doesn't wait on the day in brief")
+(check-equal? ((project-path salishsea-project) 'brief (string->path "/x"))
+              (string->path "/x/brief")
+              "the day in brief is a directory beside days/, in the export")
 
 ;; Provenance that reaches a page's rows (st-wn4): key-blame recurses into an input only
 ;; when it has a per-key timeline, so every relation a page reads is keyed, or the

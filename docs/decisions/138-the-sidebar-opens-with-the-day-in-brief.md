@@ -1,6 +1,6 @@
 # 138 — The sidebar opens with the day in brief: killer whale groups by where they were last seen, and what is new by how long since it was last reported
 
-**Status:** accepted · **Decided:** 2026-12-16, by Peter · **Work:** bd `salish-9hjz.3` (epic `salish-9hjz`) · **Builds on:** [093](093-the-sidebar-shows-one-subject-at-a-time.md) (the sidebar shows one subject at a time), [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md) (a segment is one group's reports)
+**Status:** accepted, amended 2026-12-17 · **Decided:** 2026-12-16, by Peter · **Work:** bd `salish-9hjz.3` (epic `salish-9hjz`) · **Builds on:** [093](093-the-sidebar-shows-one-subject-at-a-time.md) (the sidebar shows one subject at a time), [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md) (a segment is one group's reports)
 
 ## Context
 
@@ -20,9 +20,9 @@ Three mockups of the filter, drawn into the live sidebar on 2026-07-18 and 2026-
 
 2. **What is new is measured by how long it has been since that species, ecotype or pod was last reported.** A fin whale on 2026-10-01 is "the first in 54 days"; the T77s on 2026-06-24 were back after 199 days. The gap is its own explanation, so a line can say why it is there. **An animal is new when its species, ecotype or pod has not been reported for 14 days or more** (Peter, 2026-12-16, after trying 3 to 60 days in a prototype and comparing 14 with 30 in the table below). Other animals are named in the brief when they are new; the rest are counted in one sentence. A killer whale group's line says why it is news when what its reports name has been away that long.
 
-3. **A line of the brief is a way in.** Pressing it takes the map to that occurrence or travel segment, and the sidebar to a view of just that data, a subject in decision 093's sense, with a way back to the day.
+3. **A line of the brief is a way in.** Pressing it takes the map to that occurrence or travel segment, and the sidebar to a view of just that data, with a way back to the day. *(Amended 2026-12-17: the view is the day narrowed to the line, kept in its own URL parameter, not a subject in decision 093's sense: a subject has a page of its own and a history across days, and a line is only part of one day.)*
 
-The build works out the gaps, because it has every year of reports and a browser has only the days it has fetched; the day file carries them, and the browser shows what the build published.
+The build works out the gaps, because it has every year of reports and a browser has only the days it has fetched, and the browser shows what the build published. *(Amended 2026-12-17: the gaps are in a file of their own for each month, `brief/<YYYY-MM>.json`, written by [`scripts/read-path/brief.ts`](../../scripts/read-path/brief.ts), not in the day file. A day file is rewritten only for the days whose reports changed, and a report arriving late for one day changes the gaps of later days; a day file is also a list of reports, with no place for a value per region. The month's file also says, for each report, which species, populations, pods and matrilines it names, because only the build knows through the register that a report of T77C is a report of the T77s. Gaps are counted in each of the site's regions, only from reports that aren't disputed, and only from claims that stand and aren't hedged ("J27?" is not news about the J27s) and are of the report's own species (a humpback seen "behind J pod" is a report of a humpback).)*
 
 ## Measurements
 
@@ -34,7 +34,9 @@ Gaps over the same 379 days, within the Salish Sea region, after 60 days to buil
 | 14 days | 125 | 9 | 113 · 47 · 14 · 5 |
 | 30 days | 68 | 4 | 62 · 14 · 7 · 2 |
 
-Bigg's matrilines are most of what the measure finds, because Orca Network's reports name them and they come and go. A minke whale reported four days after the last one (July 18) is not new by this measure, and the Southern Residents on August 12, six days after their last report, are not new at a 7-day threshold.
+Bigg's matrilines are most of what the measure finds, because Orca Network's reports name them and they come and go.
+
+*Measured again on 2026-12-17, on the build's own file over production's snapshot, same days and region:* at 14 days, 150 days have something new and 50 have more than two; the counts are 275 matrilines, 53 species, 14 pods and 10 populations. The build finds more matrilines than the prototype, which read only the codes in a report's text, because it rolls an animal up to every matriline it belongs to: a report of T65A5 is news about both the T65As and the T65s. It finds more populations because a report of Southern Residents is a report of the Southern Resident community and of the Residents. Neither adds lines, since a killer whale group is one line whatever its reasons; the brief's length comes from other animals, and 44 of the 319 days have one or more species new by this measure (36 one, 7 two, 1 three). A minke whale reported four days after the last one (July 18) is not new by this measure, and the Southern Residents on August 12, six days after their last report, are not new at a 7-day threshold.
 
 ## Rejected
 
@@ -45,7 +47,7 @@ Bigg's matrilines are most of what the measure finds, because Orca Network's rep
 
 ## Open
 
-These are carried in `salish-9hjz.3`, not settled here:
+Peter settled these on 2026-12-17, as the plan proposed: no limit on the number of lines for now; a Bigg's matriline counts as a pod does, to be looked at again with the measurements above; a report never reported before in the region is "the first on record"; a killer whale with no population named counts for the species, so it can be news; and a line names no place for a report with none. What follows is the record of the last:
 
 - **How many lines.** On 2026-08-12 the Salish Sea held 9 killer whale groups; merging the two in Carr Inlet leaves 8 lines.
 - **Whether a Bigg's matriline counts** as a pod does, given how much of what the measure finds it is.

@@ -28,15 +28,14 @@
  */
 
 import * as path from 'node:path';
-import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 
 import { seaDistance, type WaterGrid } from '../../src/sea-distance.ts';
 import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from '../../src/types.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { dayOf } from './pacific-day.ts';
 import { attachRegister, registerFile } from './register-file.ts';
-import { recoverDir } from './replace-dir.ts';
 import { loadWaterGrid } from './water-mask.ts';
+import { writeMarked } from './write-changed.ts';
 
 /** More than this between two detections of a species at a hydrophone and a stretch ends (125). */
 export const GAP_MS = 30 * 60 * 1000;
@@ -220,37 +219,6 @@ const SPECIES_SQL = `
     LEFT JOIN register.entities e ON e.entity_id = t.entity_id
     WHERE t.entity_id IS NOT NULL`;
 
-/** The file `writeChanged` always writes: the heartbeat reads its age. */
-export const BUILT_FILE = 'built.json';
-
-/**
- * Make `dir` hold exactly `files` (name to contents), touching only what differs: a file whose
- * bytes are already there is left alone, so its modification time (and a browser's cached
- * copy) stays, a changed one is written beside itself and renamed into place, and one that is
- * no longer wanted is removed. Returns how many were written and removed.
- */
-export async function writeChanged(
-    dir: string, files: ReadonlyMap<string, string>, keep: ReadonlySet<string> = new Set(),
-): Promise<{written: number, removed: number}> {
-    await recoverDir(dir);
-    // what an earlier whole-directory swap or a killed run left beside it
-    for (const beside of ['staging', 'previous']) await rm(`${dir}.${beside}`, {recursive: true, force: true});
-    await mkdir(dir, {recursive: true});
-    const existing = await readdir(dir);
-    for (const name of existing) if (name.endsWith('.partial')) await rm(path.join(dir, name), {force: true});
-    const had = new Set(existing.filter(name => !name.endsWith('.partial')));
-    let written = 0, removed = 0;
-    for (const [name, body] of files) {
-        const final = path.join(dir, name);
-        if (had.has(name) && await readFile(final, 'utf8') === body) continue;
-        const partial = `${final}.partial`;
-        await writeFile(partial, body);
-        await rename(partial, final);
-        written++;
-    }
-    for (const name of had) if (!files.has(name) && !keep.has(name)) { await rm(path.join(dir, name), {force: true}); removed++; }
-    return {written, removed};
-}
 
 export type Counts = {
     files: number, detections: number, skipped: number, written: number, removed: number,
@@ -311,13 +279,8 @@ export async function writeStretches(
             counts.detections += rows.length;
         }
     });
-    const {written, removed} = await writeChanged(outDir, files, new Set([BUILT_FILE]));
-    // The marker last, once every day's file is written and every gone day removed, so a run
-    // that fails partway leaves it as old as the last run that finished: the heartbeat's signal.
-    const built = path.join(outDir, BUILT_FILE);
-    await writeFile(`${built}.partial`, JSON.stringify({built_at: now.toISOString()}));
-    await rename(`${built}.partial`, built);
-    return {...counts, written: written + 1, removed};
+    const {written, removed} = await writeMarked(outDir, files, now);
+    return {...counts, written, removed};
 }
 
 export async function main(): Promise<void> {

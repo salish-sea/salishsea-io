@@ -13,9 +13,10 @@ import * as path from 'node:path';
 import { WaterGrid } from '../../src/sea-distance.ts';
 import type { StretchDay } from '../../src/types.ts';
 import {
-    BUILT_FILE, distanceM, GAP_MS, seaApart, stretchesOfDay, WHALE_ONLY, writeChanged, writeStretches,
+    distanceM, GAP_MS, seaApart, stretchesOfDay, WHALE_ONLY, writeStretches,
     type DetectionRow, type HydrophoneRow,
 } from './stretches.ts';
+import { BUILT_FILE, writeChanged } from './write-changed.ts';
 
 const KW = 'SSA:0000900', HW = 'SSA:0000901', SR = 'SSA:0000010', BG = 'SSA:0000002';
 const SPECIES: Record<string, string> = {[KW]: KW, [HW]: HW, [SR]: KW, [BG]: KW, [WHALE_ONLY]: WHALE_ONLY};

@@ -44,7 +44,7 @@ fi
 
 # --- the fixture ----------------------------------------------------------------
 # /app: the repo (read-only) with a fixture dist over it; /data/export: a small build.
-mkdir -p "$work/dist/assets" "$work/export/ids" "$work/export/days" "$work/export/aliases"
+mkdir -p "$work/dist/assets" "$work/export/ids" "$work/export/days" "$work/export/aliases" "$work/export/brief"
 cp "$root/index.html" "$work/dist/index.html"
 node -e "
 const fs = require('fs'), z = require('zlib');
@@ -58,6 +58,7 @@ fs.writeFileSync(d + 'field-guide.html', '<!doctype html><title>animals shell</t
 fs.writeFileSync(d + 'whales.html', '<!doctype html><title>whales shell</title>');
 "
 echo '{"abc123":"2025-06-03"}' > "$work/export/ids/05.json"
+echo '{"things":{"SSA:0000901":{"kind":"species","label":"Humpback whale"}},"days":{}}' > "$work/export/brief/2025-06.json"
 # Two of the three animals pages built, so /animals is still the shell.
 echo '<!doctype html><title>built whales</title>' > "$work/export/whales.html"
 echo '<!doctype html><title>built pinnipeds</title>' > "$work/export/pinnipeds.html"
@@ -176,6 +177,11 @@ answers "/animals, not yet built: the shell" 200 'animals shell' /animals
 answers "/animals.html" 301 'Location: /animals' /animals.html
 answers "/pinnipeds/" 301 'Location: /pinnipeds' /pinnipeds/
 answers "/field-guide.html, the shell's own name" 301 'Location: /animals' /field-guide.html
+
+# --- the day in brief's months (decision 138) -------------------------------------------
+answers "a brief month that was built" 200 'Humpback whale' /read-path/brief/2025-06.json
+answers "a brief month with no file: an empty one" 200 '"things":{},"days":{}' /read-path/brief/2025-07.json
+answers "a brief path that is not a month" 404 '' /read-path/brief/2025-07-01.json
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures check(s) failed" >&2

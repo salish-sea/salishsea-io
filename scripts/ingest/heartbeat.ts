@@ -93,6 +93,12 @@ const STRETCHES_URL = process.env['STRETCHES_URL'] ?? 'https://salishsea.io/read
 /** As the archive's: written at least daily, with the build that crosses midnight UTC allowed for. */
 const STRETCHES_MINUTES = Number(process.env['STRETCHES_MINUTES'] ?? 26 * 60);
 
+/** The day in brief's marker (scripts/read-path/brief.ts, decision 138), for the stretches' reason. */
+const BRIEF_URL = process.env['BRIEF_URL'] ?? 'https://salishsea.io/read-path/brief/built.json';
+
+/** As the stretches'. */
+const BRIEF_MINUTES = Number(process.env['BRIEF_MINUTES'] ?? 26 * 60);
+
 /**
  * Sources the ingest pipeline must keep fresh. The register too (decision 064): the build
  * asks for its newest release every run, and a run that fails without being transient —
@@ -139,6 +145,8 @@ export type Thresholds = {
     readonly archiveMinutes?: number;
     /** How old the stretches' marker file may be; unchecked when absent. */
     readonly stretchesMinutes?: number;
+    /** How old the day in brief's marker file may be; unchecked when absent. */
+    readonly briefMinutes?: number;
 };
 
 export type SuccessAt = {
@@ -202,10 +210,12 @@ export type HeartbeatInput = {
     readonly archivedAt?: Date | null;
     /** When the build last ran the stretches task (the marker file's Last-Modified); null when there is none. */
     readonly stretchesAt?: Date | null;
+    /** When the build last ran the brief task (the marker file's Last-Modified); null when there is none. */
+    readonly briefAt?: Date | null;
 };
 
 export type Finding = {
-    readonly kind: 'never_succeeded' | 'stale' | 'stuck' | 'gap' | 'upstream_outage' | 'unpublished' | 'archive_stale' | 'stretches_stale'
+    readonly kind: 'never_succeeded' | 'stale' | 'stuck' | 'gap' | 'upstream_outage' | 'unpublished' | 'archive_stale' | 'stretches_stale' | 'brief_stale'
         | 'maintenance_overrun' | 'defect';
     readonly source: string;
     readonly message: string;
@@ -397,17 +407,24 @@ export function evaluateHeartbeat(input: HeartbeatInput, thresholds: Thresholds)
             });
         }
     }
-    // The stretches of Orcasound detections are not a published file the manifest waits on
-    // either, and their task runs at least daily, so a marker older than that means it fails.
-    if (input.stretchesAt !== undefined && thresholds.stretchesMinutes !== undefined) {
-        const age = input.stretchesAt === null ? null : minutesBetween(input.stretchesAt, input.now);
-        if (age === null || age > thresholds.stretchesMinutes) {
+    // The stretches of Orcasound detections and the day in brief are not published files the
+    // manifest waits on either, and their tasks run at least daily, so a marker older than that
+    // means the task fails.
+    const markers = [
+        {at: input.stretchesAt, minutes: thresholds.stretchesMinutes, kind: 'stretches_stale', source: 'stretches',
+         what: 'the stretches of Orcasound detections'},
+        {at: input.briefAt, minutes: thresholds.briefMinutes, kind: 'brief_stale', source: 'brief',
+         what: "the day in brief's files"},
+    ] as const;
+    for (const {at, minutes, kind, source, what} of markers) {
+        if (at === undefined || minutes === undefined) continue;
+        const age = at === null ? null : minutesBetween(at, input.now);
+        if (age === null || age > minutes) {
             findings.push({
-                kind: 'stretches_stale',
-                source: 'stretches',
+                kind, source,
                 message: age === null
-                    ? 'the stretches of Orcasound detections have not been written'
-                    : `the stretches of Orcasound detections were last written ${age}m ago (threshold ${thresholds.stretchesMinutes}m)`,
+                    ? `${what} have not been written`
+                    : `${what} were last written ${age}m ago (threshold ${minutes}m)`,
             });
         }
     }
@@ -499,11 +516,10 @@ export async function fetchArchivedAt(url = ARCHIVE_URL): Promise<Date | null> {
 }
 
 /**
- * When the stretches task last ran (the marker's Last-Modified), or null when there is none. The
- * Fly app answers a missing file under stretches/ with an empty document and no Last-Modified
- * (fly/Caddyfile), which is none too.
+ * When a task that writes a marker last ran (the marker's Last-Modified), or null when there is
+ * none: a 404, as before the task's first run, or a response with no Last-Modified.
  */
-export async function fetchStretchesAt(url = STRETCHES_URL): Promise<Date | null> {
+export async function fetchMarkerAt(url: string): Promise<Date | null> {
     const response = await fetch(url, {method: 'HEAD', signal: AbortSignal.timeout(30_000)});
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
@@ -548,6 +564,9 @@ function reportBody(findings: readonly Finding[], input: HeartbeatInput): string
         `been written in over a day, though the task runs at least daily and holds nothing else\n` +
         `back; \`fly logs -a salishsea-io\` names the failure. The cards for those detections are\n` +
         `frozen at the last good files until it passes.\n` +
+        `brief_stale: the day in brief's files (the brief task) have not been written in over a\n` +
+        `day, for the same reasons; the brief gives stale reasons, or none for new months, until\n` +
+        `it passes.\n` +
         `defect: a scheduled run failed for a reason of ours, not the source's: a bug, a\n` +
         `response we can't parse, or the register refusing an edition. Runs either side of it\n` +
         `may have succeeded, which is why nothing else reports it (decision 042). It keeps\n` +
@@ -592,7 +611,8 @@ export async function main(): Promise<void> {
         ...heartbeatInput(await fetchRuns(), new Date()),
         publishedAt: await fetchPublishedAt(),
         archivedAt: await fetchArchivedAt(),
-        stretchesAt: await fetchStretchesAt(),
+        stretchesAt: await fetchMarkerAt(STRETCHES_URL),
+        briefAt: await fetchMarkerAt(BRIEF_URL),
     };
 
     const thresholds: Thresholds = {
@@ -602,6 +622,7 @@ export async function main(): Promise<void> {
         publishedMinutes: PUBLISHED_MINUTES,
         archiveMinutes: ARCHIVE_MINUTES,
         stretchesMinutes: STRETCHES_MINUTES,
+        briefMinutes: BRIEF_MINUTES,
     };
     const findings = evaluateHeartbeat(input, thresholds);
 
