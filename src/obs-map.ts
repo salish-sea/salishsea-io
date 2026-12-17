@@ -105,6 +105,8 @@ export class ObsMap extends LitElement {
   #placed: Occurrence[] = [];
   /** The day's stretches of detections, kept so the marks and rings are drawn again with the map (decision 125). */
   #stretchDay: StretchDay = NO_STRETCHES;
+  /** Orcasound's hydrophones as loaded, before {@link #drawHydrophones} marks the one whose card is open. */
+  #hydrophones: FeatureCollection | null = null;
   #names: Names = new Map();
   /** The Pacific day the stretches are of, checked against today at each draw: a tab left open past midnight must stop saying "heard 2 min ago" of yesterday. */
   #stretchesDate: string | null = null;
@@ -600,7 +602,12 @@ user-location-control.inactive svg { color: var(--color-text); }
   private async loadReferenceLayer(id: 'viewpoints' | 'hydrophones' | 'salmon', load: () => Promise<{default: string}>) {
     try {
       const {default: geojsonText} = await load();
-      this.#setData(id, JSON.parse(geojsonText) as FeatureCollection);
+      const collection = JSON.parse(geojsonText) as FeatureCollection;
+      if (id === 'hydrophones') {
+        this.#hydrophones = collection;
+        this.#drawHydrophones();
+      } else
+        this.#setData(id, collection);
     } catch (err) {
       console.error(`Failed to load ${id}:`, err);
     }
@@ -711,6 +718,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     this.#stretchesDate = date;
     this.#drawRings();
     this.#drawMarks();
+    this.#drawHydrophones();
     // Which tracks a hydrophone's label speaks for changed with the day's stretches.
     this.#drawOccurrences();
     this.#select(this.#selectedId);
@@ -742,6 +750,19 @@ user-location-control.inactive svg { color: var(--color-text); }
   #markedAt(slug: string | undefined): Stretch | undefined {
     const hydrophone = slug ? this.#stretchDay.hydrophones.find(h => h.slug === slug) : undefined;
     return hydrophone ? latestStretch(this.#stretchDay, hydrophone.id) : undefined;
+  }
+
+  /**
+   * The hydrophones' icons, the one whose stretch's card is open marked `selected`, which the
+   * style draws solid (salish-9hjz.7). Matched by slug, as a press on an icon is ({@link #markedAt}).
+   */
+  #drawHydrophones() {
+    const all = this.#hydrophones;
+    if (!all) return;
+    const focused = this.focusedStretch;
+    const open = focused ? this.#stretchDay.hydrophones.find(h => h.id === focused.hydrophone)?.slug : undefined;
+    this.#setData('hydrophones', {...all, features: all.features.map(feature =>
+      ({...feature, properties: {...feature.properties, selected: open !== undefined && feature.properties?.['slug'] === open}}))});
   }
 
   #openStretch(stretch: Stretch) {
@@ -876,8 +897,10 @@ user-location-control.inactive svg { color: var(--color-text); }
       if (this.visibleLayers.has('habitat'))
         this.loadHaulouts();
     }
-    if (changedProperties.has('focusedStretch'))
+    if (changedProperties.has('focusedStretch')) {
       this.#drawMarks();
+      this.#drawHydrophones();
+    }
     if (changedProperties.has('maskExtent'))
       this.#setData('mask', this.maskExtent ? maskCollection(this.maskExtent) : emptyCollection());
     if ((changedProperties.has('focusedOccurrenceId') || changedProperties.has('focusedMark')) && this.focusedOccurrenceId) {

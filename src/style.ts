@@ -2,6 +2,7 @@ import type { ExpressionSpecification, LayerSpecification, Map as MapLibreMap, S
 import basemap from './basemap-style.json' with { type: 'json' };
 import travelArrowIcon from './assets/travel-arrow.svg?url';
 import hydrophoneIcon from './assets/hydrophone-default.svg?url';
+import hydrophoneSelectedIcon from './assets/hydrophone-selected.svg?url';
 import salmonCountingSiteIcon from './assets/salmon-counting-site.svg?url';
 import viewingLocationIcon from './assets/viewing-location.svg?url';
 import { directionToRads } from './direction.ts';
@@ -421,8 +422,9 @@ const LAYERS: LayerSpecification[] = [
     layout: {'text-field': ['get', 'name'], 'text-font': sans, 'text-size': 10,
       'text-anchor': 'left', 'text-offset': [1, 0], 'text-max-width': 60},
     paint: {'text-color': '#000000'}},
+  // The one whose card is open is drawn solid (salish-9hjz.7): `selected` is set by the map.
   {id: 'hydrophone', type: 'symbol', source: 'hydrophones',
-    layout: {'icon-image': 'hydrophone', 'icon-allow-overlap': true}},
+    layout: {'icon-image': ['case', ['boolean', ['get', 'selected'], false], 'hydrophone-selected', 'hydrophone'], 'icon-allow-overlap': true}},
   {id: 'salmon', type: 'symbol', source: 'salmon',
     layout: {'icon-image': 'salmon', 'icon-allow-overlap': true}},
 
@@ -714,6 +716,7 @@ export async function addImages(map: MapLibreMap): Promise<void> {
   const icons = {
     'travel-arrow': travelArrowIcon,
     hydrophone: hydrophoneIcon,
+    'hydrophone-selected': hydrophoneSelectedIcon,
     salmon: salmonCountingSiteIcon,
     viewpoint: viewingLocationIcon,
   };

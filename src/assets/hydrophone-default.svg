@@ -7,6 +7,10 @@
   size, so on the live map a hydrophone read as a sighting (salish-fll.3).
   Shape is the one distinction that survives whatever colours decision 029's
   taxon palette lands on; colour alone would not.
+
+  Drawn in the site's blue (--color-primary, #1f7893), the colour of what a
+  visitor can act on (docs/style-guide.md), because pressing one opens its
+  card (salish-9hjz.7). The one whose card is open is hydrophone-selected.svg.
 -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 255 255" width="16" height="16">
     <defs>
@@ -17,7 +21,7 @@
 
             .line {
                 fill: none;
-                stroke: #1e2b76;
+                stroke: #1f7893;
             }
 
             .cls-1 {
