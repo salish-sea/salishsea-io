@@ -218,3 +218,18 @@ test('a press on a badge or an icon drawn a little off the hydrophone\'s place, 
     open.mockRestore();
   }
 });
+
+test('the hydrophone whose stretch\'s card is open is marked selected, so its icon is drawn solid, and only while it is open', async () => {
+  vi.setSystemTime(new Date('2026-11-19T22:00:00Z'));
+  const el = await mountMap();
+  el.setStretches(day, names, '2026-11-19');
+  type Icons = {features: {properties: {slug: string, selected: boolean}}[]};
+  const selected = () => (sources.get('hydrophones') as Icons | undefined)?.features.filter(f => f.properties.selected).map(f => f.properties.slug);
+  await vi.waitFor(() => expect(selected()).toEqual([]));
+  el.focusedStretch = day.stretches[0]!;
+  await el.updateComplete;
+  expect(selected()).toEqual(['andrews-bay']);
+  el.focusedStretch = null;
+  await el.updateComplete;
+  expect(selected()).toEqual([]);
+});
