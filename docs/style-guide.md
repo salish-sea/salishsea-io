@@ -2,7 +2,7 @@
 
 How SalishSea.io sets text, links, colour and space. Read it before changing anything a visitor sees. Each rule gives its reason, so a case it doesn't cover can be decided the same way. The values live in [`src/site.css`](../src/site.css), and the link rule in [`src/icons.ts`](../src/icons.ts) as well; [`src/style-guide.test.ts`](../src/style-guide.test.ts) fails a build that breaks the rules it can check. Why we follow Orcasound, and what was rejected: [decision 094](decisions/094-the-site-follows-orcasounds-typography.md).
 
-Not yet covered: icons other than the link mark, and motion. Until they are, match what the component's neighbours do, and give anything that moves a still form for `prefers-reduced-motion: reduce` (`src/reveal.ts`, and the locate button's pulse in `src/obs-map.ts`).
+Not yet covered: icons other than the link mark. Until they are, match what the component's neighbours do. Motion has its own section, [Motion](#motion-rule-13).
 
 ## The rules in brief
 
@@ -18,6 +18,7 @@ Not yet covered: icons other than the link mark, and motion. Until they are, mat
 10. Text a visitor must read is at least 4.5:1 against every background it can sit on (white, the pale grey, and the teal and grey washes); a field's edge, at least 3:1.
 11. Space between components is a multiple of 8px; space inside one, a multiple of 4px, or of 2px on a dense line. Corners are 4px for a control, 8px for a card or dialog, round for a pill or a dot.
 12. Anything a visitor taps is at least 44px each way.
+13. Motion shows what changed, takes 200ms with plain easing, never moves the map, and is gone under `prefers-reduced-motion: reduce`.
 
 ## Typeface and weight
 
@@ -136,6 +137,20 @@ Space is written in `rem` (or `px` for a hairline nudge), never named: unlike a 
 - **Touch targets:** 44px each way at least, by padding or by `min-height`/`min-width`, even where the visible control is smaller (a card's "…" button is 44px around a 20px mark).
 
 The test holds every margin, padding and gap to whole steps of 2px, and every corner to the four above. Values written before the rule, which it lists, are converted when their component is next changed; the list only shrinks. Whether a gap sits between components or inside one, the test can't tell, so the 8px rule is the reviewer's.
+
+## Motion (rule 13)
+
+Today one thing moves in the page's own layout: a card in the day's list that opens or closes ([decision 139](decisions/139-cards-in-the-days-list-are-short-until-opened.md)). Cards grow and shrink in place and the cards below slide, drawn by the browser's view transitions. The mechanism is in [`src/view-transition.ts`](../src/view-transition.ts) and the rules for it in [`src/index.css`](../src/index.css).
+
+- **Motion shows what changed; it never decorates.** Without it, opening a card makes every card below jump at once, and the eye loses the card it was on. A card's outline pulses after it is selected ([`src/reveal.ts`](../src/reveal.ts)) for the same reason: to say where to look.
+- **A move takes 200ms, with the plain `ease` curve.** Both are `--motion-duration` and `--motion-easing` in `src/index.css`, so one place changes them. Under about 150ms a card seems to jump anyway, and over about 250ms the list feels slow to answer a press, which the visitor does again and again while reading a day. A curve with overshoot or bounce draws attention to itself, not to the change.
+- **The map does not move on our account.** MapLibre draws the map and its marks on a canvas and animates its own camera, so a transition's fade is turned off for the page behind a moving card (`animation: none` on the root's two pictures while `card-transition` is on the root element), and the map goes on drawing live. A cross-fade of a frozen picture would stop it.
+- **Motion is for the sidebar's cards, and a card moves only when a press made it.** Anything the visitor didn't ask for (a new report arriving, a refresh of the list) changes without motion, because the page moves under their eyes while they read.
+- **Under `prefers-reduced-motion: reduce` nothing moves, and the result is the same as in a browser without view transitions:** the change happens in one frame. All the rules are inside `@media (prefers-reduced-motion: no-preference)`, and the script asks the same question before it starts a transition. Anything else that animates needs the same still form (the pulse in `src/reveal.ts`, the locate button's in `src/obs-map.ts`).
+- **A transition that is running is cut off, not queued, by the next press,** so pressing through several cards quickly never lags behind the visitor. While a transition runs the browser would swallow presses, because its pictures cover the page; a press then cuts the transition off and goes to the element under the pointer, so the last card pressed is the one that opens.
+- **A card after it opens scrolls to the middle of the list only once the move has ended,** so the scroll does not fight the slide.
+- **A card is named for the transition in the page's stylesheet, never in a component's styles.** Firefox and Safari ignore a view transition name set inside a shadow root, and Chromium honours one set with `match-element` there, so a name set in a component's styles would seem to work in Chrome and do nothing in the other two (tested 2026-12-17: Chromium 156, Firefox 162, Safari on iOS 26.5). What works in all three is a `part="card"` on the card where `salish-sea` draws it, one shadow root down, and `salish-sea::part(card) { view-transition-name: match-element; … }` in `src/index.css`. The `::view-transition-group(*.card)` rules must be there too; in a component's styles they do not apply. A part passed up from two shadow roots down is left out by Firefox 162, so a card's own parts are not named.
+- **Only cards wholly inside the list's visible part are named, and only for the length of a transition.** The browser draws a named card in a flat layer above the whole page, not clipped by the list, so a card half scrolled out of the top would draw over the header or the map for 200ms. A card without a name just changes in one frame. The name is taken off again afterwards, because a named element is a layer of its own, and forty of them at rest would cost every redraw.
 
 ## A hydrophone's mark and a stretch's card ([decision 125](decisions/125-a-hydrophones-day-is-one-mark-and-each-stretch-of-its-detections-is-a-card.md))
 
