@@ -9,11 +9,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { briefMonths, writeBrief, type BriefMonth } from './brief.ts';
 
-const KW = 'SSA:0000900', HW = 'SSA:0000901', SEALS = 'SSA:0000950';
+const KW = 'SSA:0000900', HW = 'SSA:0000901', SEALS = 'SSA:0000950', ORCINUS = 'SSA:0000960', KILLED = 'SSA:0003032';
 const BIGGS = 'SSA:0000002', RES = 'SSA:0000003', SRC = 'SSA:0000010', OLD_SR = 'SSA:0000001', JPOD = 'SSA:0000020';
 const T90S = 'SSA:0000040', T90AS = 'SSA:0000041';
 // social_groups' numeric ids, which the link tables use
-const SID: Record<string, number> = {[BIGGS]: 2, [SRC]: 10, [JPOD]: 20, [T90S]: 40, [T90AS]: 41};
+const SID: Record<string, number> = {[BIGGS]: 2, [SRC]: 10, [OLD_SR]: 1, [JPOD]: 20, [T90S]: 40, [T90AS]: 41, [KILLED]: 3032};
 
 // Haro Strait: inside the Salish Sea, the San Juans and the SRKW range, not Puget Sound
 const HARO = '{lat: 48.55, lon: -123.17}';
@@ -35,12 +35,17 @@ async function makeSnapshot(dir: string, occ: Occ[], claims: Claim[] = []): Prom
             ('${KW}', 'taxon', 'Orcinus orca'), ('${HW}', 'taxon', 'Megaptera novaeangliae'), ('${SEALS}', 'taxon', 'Pinnipedia'),
             ('${BIGGS}', 'group', 'Bigg''s'), ('${RES}', 'group', 'Resident'), ('${SRC}', 'group', 'Southern Resident'),
             ('${OLD_SR}', 'group', 'Southern Resident'), ('${JPOD}', 'group', 'J pod'),
-            ('${T90S}', 'group', 'T090s'), ('${T90AS}', 'group', 'T090As');
-        CREATE TABLE register.classification (entity_id VARCHAR, taxon_rank VARCHAR);
-        INSERT INTO register.classification VALUES ('${KW}', 'species'), ('${HW}', 'species'), ('${SEALS}', 'clade');
+            ('${T90S}', 'group', 'T090s'), ('${T90AS}', 'group', 'T090As'),
+            ('${ORCINUS}', 'taxon', 'Orcinus'), ('${KILLED}', 'group', 'K36s');
+        CREATE TABLE register.classification (entity_id VARCHAR, scientific_name VARCHAR, taxon_rank VARCHAR, genus VARCHAR);
+        INSERT INTO register.classification VALUES ('${KW}', 'Orcinus orca', 'species', 'Orcinus'),
+            ('${HW}', 'Megaptera novaeangliae', 'species', 'Megaptera'), ('${SEALS}', 'Pinnipedia', 'clade', NULL),
+            ('${ORCINUS}', 'Orcinus', 'genus', 'Orcinus');
         CREATE TABLE register.group_ranks (entity_id VARCHAR, rank VARCHAR);
+        -- as in production, every entity has a row, with no rank for a taxon
         INSERT INTO register.group_ranks VALUES ('${BIGGS}', 'ecotype'), ('${RES}', 'ecotype'), ('${SRC}', 'community'),
-            ('${OLD_SR}', 'ecotype'), ('${JPOD}', 'pod'), ('${T90S}', 'matriline'), ('${T90AS}', 'matriline');
+            ('${OLD_SR}', 'ecotype'), ('${JPOD}', 'pod'), ('${T90S}', 'matriline'), ('${T90AS}', 'matriline'),
+            ('${KILLED}', 'matriline'), ('${KW}', NULL), ('${HW}', NULL), ('${SEALS}', NULL), ('${ORCINUS}', NULL);
         CREATE TABLE register.ancestor (entity_id VARCHAR, ancestor_id VARCHAR, depth INTEGER, ancestor_kind VARCHAR);
         INSERT INTO register.ancestor VALUES
             ('${BIGGS}', '${KW}', 1, 'taxon'),
@@ -49,7 +54,8 @@ async function makeSnapshot(dir: string, occ: Occ[], claims: Claim[] = []): Prom
             ('${T90S}', '${BIGGS}', 1, 'group'), ('${T90S}', '${KW}', 2, 'taxon'),
             ('${T90AS}', '${T90S}', 1, 'group'), ('${T90AS}', '${BIGGS}', 2, 'group'), ('${T90AS}', '${KW}', 3, 'taxon');
         CREATE TABLE register.deprecations (entity_id VARCHAR, replaced_by VARCHAR);
-        INSERT INTO register.deprecations VALUES ('${OLD_SR}', '${SRC}');
+        -- the old Southern Resident ecotype is now the community; the K36s are retired, replaced by nothing
+        INSERT INTO register.deprecations VALUES ('${OLD_SR}', '${SRC}'), ('${KILLED}', NULL);
         DETACH register;`);
     conn.closeSync();
     db.closeSync();
@@ -69,11 +75,11 @@ async function makeSnapshot(dir: string, occ: Occ[], claims: Claim[] = []): Prom
     for (const [entity, sid] of Object.entries(SID))
         await conn.run(`INSERT INTO store.snapshot.social_groups VALUES ('{"id": ${sid}, "entity_id": "${entity}"}')`);
     for (const [id, at, taxon, where = HARO, confirmation = 'confirmed'] of occ) {
-        const doc = JSON.stringify({id, taxon: {entity_id: taxon}, confirmation}).replaceAll("'", "''");
+        const doc = JSON.stringify({id, taxon: taxon === 'NULL' ? null : {entity_id: taxon}, confirmation}).replaceAll("'", "''");
         await conn.run(`INSERT INTO store.build.occurrences VALUES ('${id}', '${at}', '${doc}', ${where})`);
     }
     for (const [occurrence, group, extra = {}] of claims) {
-        const matriline = group === T90S || group === T90AS;
+        const matriline = group === T90S || group === T90AS || group === KILLED;
         const doc = JSON.stringify({
             occurrence_id: occurrence, status: extra.status ?? 'candidate', certainty: extra.certainty ?? null,
             is_present: extra.is_present ?? true, [matriline ? 'social_group_id' : 'ecotype_id']: SID[group],
@@ -105,7 +111,7 @@ describe('briefMonths', () => {
         expect([gap('2026-07-01'), gap('2026-07-03'), gap('2026-07-20'), gap('2026-08-02')]).toEqual([null, 2, 17, 13]);
         expect(day(months, '2026-07-04')).toBeUndefined();
         expect(day(months, '2026-07-03')?.reports).toEqual({[HW]: ['h2']});
-        expect(months.get('2026-08.json')?.things).toEqual({[HW]: {kind: 'species', label: 'Humpback whale'}});
+        expect(months.get('2026-08.json')?.things).toEqual({[HW]: {kind: 'species', label: 'Humpback whale', under: []}});
     });
 
     test('each region counts only reports inside its box', async () => {
@@ -130,7 +136,7 @@ describe('briefMonths', () => {
         expect(Object.keys(day(months, '2026-07-02')!.reports).sort()).toEqual([SRC, RES, KW].sort());
         expect(Object.keys(day(months, '2026-07-03')!.reports).sort()).toEqual([SRC, JPOD, RES, KW].sort());
         expect(day(months, '2026-07-03')!.gaps['salish-sea']![KW]).toBe(1);
-        expect(months.get('2026-07.json')!.things[JPOD]).toEqual({kind: 'pod', label: 'J pod'});
+        expect(months.get('2026-07.json')!.things[JPOD]).toEqual({kind: 'pod', label: 'J pod', under: [SRC, RES, KW]});
     });
 
     test('claims name groups when they stand and are not hedged; a matriline is labelled as reporters write it', async () => {
@@ -149,8 +155,8 @@ describe('briefMonths', () => {
         expect(reports[T90S]).toEqual(['k1', 'k5']);
         expect(reports[T90AS]).toEqual(['k1']);
         expect(reports[KW]).toEqual(['k1', 'k2', 'k3', 'k4', 'k5']);
-        expect(months.get('2026-07.json')!.things[T90S]).toEqual({kind: 'matriline', label: 'T90s'});
-        expect(months.get('2026-07.json')!.things[T90AS]).toEqual({kind: 'matriline', label: 'T90As'});
+        expect(months.get('2026-07.json')!.things[T90S]).toEqual({kind: 'matriline', label: 'T90s', under: [BIGGS, KW]});
+        expect(months.get('2026-07.json')!.things[T90AS]).toEqual({kind: 'matriline', label: 'T90As', under: [T90S, BIGGS, KW]});
     });
 
     test('disputed reports, reports without a place, and taxa above species name nothing', async () => {
@@ -162,6 +168,64 @@ describe('briefMonths', () => {
         ]);
         const d = day(await briefMonths(snapshot), '2026-07-01');
         expect(d?.reports).toEqual({[HW]: ['u1']});
+    });
+});
+
+describe('briefMonths: what a report names', () => {
+    let dirs: string[] = [];
+    const fresh = async () => { const d = await mkdtemp(path.join(tmpdir(), 'read-path-brief-')); dirs.push(d); return d; };
+    afterEach(async () => { await Promise.all(dirs.map(d => rm(d, {recursive: true, force: true}))); dirs = []; });
+    const named = async (occ: Occ[], claims: Claim[] = []) => {
+        const months = await briefMonths(await makeSnapshot(await fresh(), occ, claims));
+        const reports = months.get('2026-07.json')?.days['2026-07-01']?.reports ?? {};
+        return Object.fromEntries(Object.entries(reports).map(([thing, ids]) => [thing, ids])) as Record<string, string[]>;
+    };
+
+    test('a claim on a pod names every group above it, and the species', async () => {
+        const reports = await named([['k1', '2026-07-01T20:00:00Z', KW]], [['k1', JPOD]]);
+        expect(Object.keys(reports).sort()).toEqual([SRC, JPOD, RES, KW].sort());
+    });
+
+    test('a report with no taxon names the species its claims are of', async () => {
+        const reports = await named([['x1', '2026-07-01T20:00:00Z', 'NULL']], [['x1', BIGGS]]);
+        expect(Object.keys(reports).sort()).toEqual([BIGGS, KW]);
+    });
+
+    test("a claim on another species' report names nothing", async () => {
+        // a humpback seen "behind J pod"
+        const reports = await named([['h1', '2026-07-01T20:00:00Z', HW]], [['h1', JPOD]]);
+        expect(reports).toEqual({[HW]: ['h1']});
+    });
+
+    test('a genus with one species in the register is that species', async () => {
+        expect(await named([['o1', '2026-07-01T20:00:00Z', ORCINUS]])).toEqual({[KW]: ['o1']});
+    });
+
+    test('a claim on a replaced group counts as its replacement; one retired with no replacement as itself', async () => {
+        const reports = await named([['k1', '2026-07-01T20:00:00Z', KW], ['k2', '2026-07-01T21:00:00Z', KW]],
+            [['k1', OLD_SR], ['k2', KILLED]]);
+        expect(reports[SRC]).toEqual(['k1']);
+        expect(reports[OLD_SR]).toBeUndefined();
+        expect(reports[KILLED]).toEqual(['k2']);
+    });
+});
+
+describe('briefMonths: gaps', () => {
+    let dirs: string[] = [];
+    const fresh = async () => { const d = await mkdtemp(path.join(tmpdir(), 'read-path-brief-')); dirs.push(d); return d; };
+    afterEach(async () => { await Promise.all(dirs.map(d => rm(d, {recursive: true, force: true}))); dirs = []; });
+
+    test('several reports on a day are one day, and a point on a box edge is inside it', async () => {
+        // Puget Sound's box is -123.15, 47.04, -122.2, 48.16: this is its north-west corner
+        const corner = '{lat: 48.16, lon: -123.15}';
+        const snapshot = await makeSnapshot(await fresh(), [
+            ['h1', '2026-07-01T20:00:00Z', HW, corner],
+            ['h2', '2026-07-03T18:00:00Z', HW, corner],
+            ['h3', '2026-07-03T19:00:00Z', HW, corner],
+        ]);
+        const d = (await briefMonths(snapshot)).get('2026-07.json')!.days['2026-07-03']!;
+        expect(d.gaps['puget-sound']).toEqual({[HW]: 2});
+        expect(d.reports[HW]).toEqual(['h2', 'h3']);
     });
 });
 

@@ -12,15 +12,18 @@
  * Files whose bytes are unchanged are left alone (`writeChanged`).
  *
  * What a report names:
- * - its species: the report's taxon when that is a species, else the taxon above the group it
- *   names (a report of Bigg's is a killer whale too). A taxon above species ("Pinniped", "Eared
- *   seal") names nothing: a rare vague identification is not news.
- * - the populations, communities and pods its taxon is or is under (a Maplify "Southern
- *   Resident killer whale" with no pod in its text);
- * - the groups its claims reach (build.ecotype_occurrences, build.group_occurrences), which roll
- *   a member or a sub-lineage up to every matriline above it. Only claims that stand count, as
- *   every other reader has it (derive-occurrence-animals.ts's STANDING), and not hedged ones:
- *   "J27?" is not news about the J27s.
+ * - its species: the report's taxon when that is a species, the taxon above the group it names
+ *   (a report of Bigg's is a killer whale too), or the one species of a genus the register has
+ *   only one of. Any other taxon above species ("Pinniped", "Eared seal") names nothing: a rare
+ *   vague identification is not news.
+ * - the group its taxon is (a Maplify "Southern Resident killer whale" with no pod in its text),
+ *   and the groups its claims name (build.ecotype_occurrences, build.group_occurrences, which
+ *   roll a member or a sub-lineage up to every matriline above it). Only claims that stand count,
+ *   as every other reader has it (derive-occurrence-animals.ts's STANDING), not hedged ones
+ *   ("J27?" is not news about the J27s), and only claims of the report's own species: a
+ *   humpback seen "behind J pod" is a report of a humpback.
+ * - every group above those in the register (J pod is Southern Resident and Resident), and the
+ *   species they are of.
  * A report without a place or a time names nothing, as in the calendar, and nor does a disputed
  * one (decision 080). An entity the register has replaced is counted as its replacement.
  *
@@ -29,20 +32,28 @@
  * last on every run, tells the heartbeat when it has been failing.
  */
 import path from 'node:path';
-import { rename, writeFile } from 'node:fs/promises';
 import { REGIONS } from '../../src/constants.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { dayOf } from './pacific-day.ts';
 import { attachRegister, registerFile } from './register-file.ts';
-import { BUILT_FILE, writeChanged } from './stretches.ts';
+import { writeMarked } from './write-changed.ts';
 
 /** The kinds of thing a line can be news about. */
 export type BriefKind = 'species' | 'ecotype' | 'community' | 'pod' | 'matriline';
 
+/** What the file says of each entity named in its month. */
+export type BriefThing = {
+    kind: BriefKind,
+    /** The register's name: a species' common name ("Humpback whale"), "Bigg's", "J pod", "T90s". */
+    label: string,
+    /** The other things it is part of, nearest first: a pod's community, ecotype and species. */
+    under: string[],
+};
+
 /** One month's file, `brief/<YYYY-MM>.json`. */
 export type BriefMonth = {
-    /** Each entity named this month: its kind and the name the brief gives it. */
-    things: Record<string, {kind: BriefKind, label: string}>,
+    /** Each entity named this month. */
+    things: Record<string, BriefThing>,
     days: Record<string, {
         /** For each entity named that day, the ids of the reports that name it. */
         reports: Record<string, string[]>,
@@ -62,7 +73,8 @@ const regionValues = () => REGIONS.map(r => r.extent
 
 /**
  * The tables the files are read from: `occ` (each report that can name something), `named`
- * (report id and entity), `things` (entity, kind, label) and `gaps` (region, entity, day, gap).
+ * (report id and entity), `things` (entity, kind, label), `under` (entity and what it is part
+ * of) and `gaps` (region, entity, day, gap).
  * Exported for the test, which runs it on a hand-made snapshot.
  */
 export const BRIEF_SQL = () => `
@@ -76,30 +88,32 @@ export const BRIEF_SQL = () => `
     WHERE observed_at IS NOT NULL AND location.lon IS NOT NULL AND location.lat IS NOT NULL
       AND coalesce(json_extract_string(doc, '$.confirmation'), '') <> 'disputed';
 
-    CREATE TEMP TABLE current AS SELECT entity_id AS old, replaced_by AS id FROM register.deprecations;
+    -- an entity as the register now names it; a deprecation with no replacement leaves it as it was
+    CREATE TEMP TABLE current AS
+    SELECT entity_id AS old, replaced_by AS id FROM register.deprecations WHERE replaced_by IS NOT NULL;
+
+    -- the species an entity is, or is of: a species itself; a group's nearest taxon (Bigg's is
+    -- a killer whale); a genus with one species in the register (Eumetopias is the Steller sea lion)
+    CREATE TEMP TABLE species_of AS
+    SELECT entity_id, entity_id AS species FROM register.classification WHERE taxon_rank = 'species'
+    UNION ALL
+    SELECT g.entity_id, (SELECT a.ancestor_id FROM register.ancestor a
+                         WHERE a.entity_id = g.entity_id AND a.ancestor_kind = 'taxon'
+                         ORDER BY a.depth LIMIT 1)
+    FROM register.entities g WHERE g.kind = 'group'
+    UNION ALL
+    SELECT genus.entity_id, any_value(sp.entity_id)
+    FROM register.classification genus
+    JOIN register.classification sp ON sp.taxon_rank = 'species' AND sp.genus = genus.scientific_name
+    WHERE genus.taxon_rank = 'genus'
+    GROUP BY genus.entity_id HAVING count(*) = 1;
 
     CREATE TEMP TABLE named AS
     WITH t AS (
         SELECT o.id, coalesce(c.id, o.taxon) AS taxon
-        FROM occ o LEFT JOIN current c ON c.old = o.taxon
-        WHERE o.taxon IS NOT NULL),
-    species AS (
-        SELECT t.id, CASE
-            WHEN cl.taxon_rank = 'species' THEN t.taxon
-            WHEN e.kind = 'group' THEN (
-                SELECT a.ancestor_id FROM register.ancestor a
-                WHERE a.entity_id = t.taxon AND a.ancestor_kind = 'taxon'
-                ORDER BY a.depth LIMIT 1)
-          END AS thing
-        FROM t
-        LEFT JOIN register.entities e ON e.entity_id = t.taxon
-        LEFT JOIN register.classification cl ON cl.entity_id = t.taxon),
-    taxon_groups AS (
-        SELECT t.id, t.taxon AS thing FROM t
-        JOIN register.group_ranks r ON r.entity_id = t.taxon
-        UNION ALL
-        SELECT t.id, a.ancestor_id FROM t
-        JOIN register.ancestor a ON a.entity_id = t.taxon AND a.ancestor_kind = 'group'),
+        FROM occ o LEFT JOIN current c ON c.old = o.taxon),
+    report AS (
+        SELECT t.id, t.taxon, s.species FROM t LEFT JOIN species_of s ON s.entity_id = t.taxon),
     social_group AS (
         SELECT CAST(json_extract_string(doc, '$.id') AS BIGINT) AS sid,
                json_extract_string(doc, '$.entity_id') AS entity_id
@@ -118,17 +132,35 @@ export const BRIEF_SQL = () => `
                json_extract_string(doc, '$.certainty'),
                json_extract_string(doc, '$.is_present')
         FROM store.build.group_occurrences),
-    claimed AS (
-        SELECT c.id, g.entity_id AS thing
-        FROM claim c JOIN social_group g USING (sid)
+    -- the groups a report names itself: its taxon, when that is a group, and its claims that
+    -- stand, aren't hedged, and are of the report's own species (a humpback seen "behind J pod"
+    -- is a report of a humpback; the orcas have reports of their own)
+    direct AS (
+        SELECT r.id, r.taxon AS grp FROM report r JOIN register.entities e ON e.entity_id = r.taxon AND e.kind = 'group'
+        UNION ALL
+        SELECT r.id, coalesce(cur.id, g.entity_id)
+        FROM claim c
+        JOIN report r ON r.id = c.id
+        JOIN social_group g USING (sid)
+        LEFT JOIN current cur ON cur.old = g.entity_id
+        LEFT JOIN species_of gs ON gs.entity_id = coalesce(cur.id, g.entity_id)
         WHERE c.status IS NOT NULL AND c.status <> 'rejected'
           AND coalesce(c.present, 'true') <> 'false'
-          AND coalesce(c.certainty, '') <> 'possible')
-    SELECT DISTINCT n.id, coalesce(c.id, n.thing) AS thing
-    FROM (SELECT * FROM species UNION ALL SELECT * FROM taxon_groups UNION ALL SELECT * FROM claimed) n
-    JOIN occ USING (id)
-    LEFT JOIN current c ON c.old = n.thing
-    WHERE n.thing IS NOT NULL;
+          AND coalesce(c.certainty, '') <> 'possible'
+          AND (r.species IS NULL OR gs.species IS NULL OR gs.species = r.species)),
+    -- and every group above those, through the register (J pod is Southern Resident and Resident)
+    grp AS (
+        SELECT id, grp FROM direct
+        UNION ALL
+        SELECT d.id, a.ancestor_id FROM direct d
+        JOIN register.ancestor a ON a.entity_id = d.grp AND a.ancestor_kind = 'group')
+    SELECT DISTINCT id, thing FROM (
+        SELECT id, species AS thing FROM report
+        UNION ALL
+        SELECT id, grp FROM grp
+        UNION ALL
+        SELECT g.id, s.species FROM grp g JOIN species_of s ON s.entity_id = g.grp)
+    WHERE thing IS NOT NULL;
 
     CREATE TEMP TABLE things AS
     SELECT thing, kind, CASE
@@ -146,6 +178,15 @@ export const BRIEF_SQL = () => `
         LEFT JOIN register.classification cl ON cl.entity_id = n.thing
         LEFT JOIN register.entities e ON e.entity_id = n.thing)
     WHERE kind IN (${KINDS.map(k => `'${k}'`).join(', ')});
+
+    -- what each thing is part of, among the things, nearest first: J pod is under Southern
+    -- Resident, Resident and killer whale; the T65As under the T65s, Bigg's and killer whale
+    CREATE TEMP TABLE under AS
+    SELECT t.thing, list(a.ancestor_id ORDER BY a.depth) AS under
+    FROM things t
+    JOIN register.ancestor a ON a.entity_id = t.thing
+    JOIN things up ON up.thing = a.ancestor_id
+    GROUP BY t.thing;
 
     CREATE TEMP TABLE gaps AS
     WITH present AS (
@@ -177,9 +218,11 @@ export async function briefMonths(snapshot: string): Promise<Map<string, BriefMo
         await attachRegister(conn, registerFile(snapshot));
         await conn.run('SET preserve_insertion_order = false');
         await conn.run(BRIEF_SQL());
-        const things = new Map<string, {kind: BriefKind, label: string}>();
-        for (const [thing, kind, label] of (await conn.runAndReadAll('SELECT thing, kind, label FROM things')).getRows() as [string, BriefKind, string][])
-            things.set(thing, {kind, label});
+        const things = new Map<string, BriefThing>();
+        const rows = await conn.runAndReadAll(`
+            SELECT t.thing, t.kind, t.label, coalesce(u.under, []) FROM things t LEFT JOIN under u USING (thing)`);
+        for (const [thing, kind, label, under] of rows.getRowsJS() as [string, BriefKind, string, string[]][])
+            things.set(thing, {kind, label, under});
         const named = await conn.runAndReadAll(`
             SELECT o.day, n.thing, list_sort(list(n.id)) AS ids
             FROM named n JOIN things USING (thing) JOIN occ o USING (id)
@@ -204,12 +247,8 @@ export async function writeBrief(snapshot: string, exportDir: string, now = new 
     const outDir = path.join(exportDir, 'brief');
     const months = await briefMonths(snapshot);
     const files = new Map([...months].map(([name, m]) => [name, JSON.stringify(m)]));
-    const {written, removed} = await writeChanged(outDir, files, new Set([BUILT_FILE]));
-    // As the stretches': last, so a run that fails partway leaves it as old as the last that finished.
-    const built = path.join(outDir, BUILT_FILE);
-    await writeFile(`${built}.partial`, JSON.stringify({built_at: now.toISOString()}));
-    await rename(`${built}.partial`, built);
-    return {files: files.size, written: written + 1, removed};
+    const {written, removed} = await writeMarked(outDir, files, now);
+    return {files: files.size, written, removed};
 }
 
 export async function main(): Promise<void> {

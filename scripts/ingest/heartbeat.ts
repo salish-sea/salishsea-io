@@ -517,8 +517,7 @@ export async function fetchArchivedAt(url = ARCHIVE_URL): Promise<Date | null> {
 
 /**
  * When a task that writes a marker last ran (the marker's Last-Modified), or null when there is
- * none. The Fly app answers a missing file under stretches/ or brief/ with an empty document and
- * no Last-Modified (fly/Caddyfile), which is none too.
+ * none: a 404, as before the task's first run, or a response with no Last-Modified.
  */
 export async function fetchMarkerAt(url: string): Promise<Date | null> {
     const response = await fetch(url, {method: 'HEAD', signal: AbortSignal.timeout(30_000)});
