@@ -346,7 +346,10 @@ export default class SalishSea extends LitElement {
   @state()
   protected contributor: Contributor | undefined;
 
-  /** Counts the sightings {@link hydrateFromOccurrenceId} has started to open. */
+  /**
+   * Counts the sightings {@link hydrateFromOccurrenceId} has started to open, and the lines of
+   * the brief opened since: either makes an opening still under way give way.
+   */
   #openings = 0;
 
   #date: string = initialParams.date;
@@ -971,6 +974,8 @@ export default class SalishSea extends LitElement {
     if (!this.#sightingsLoaded()) return;
     const line = lineFor(this.#dayBrief(), key);
     if (!line) return;
+    // A sighting still being looked up ("Last reported") was asked for before this: it gives way.
+    this.#openings++;
     const reports = this.sightings.filter(s => line.ids.includes(s.id));
     this.briefKey = line.key;
     this.focusedStretchKey = null;

@@ -1152,6 +1152,29 @@ describe('the day in brief (decision 138)', () => {
     expect(summaryIds(el)).toContain('summary-hhh');
   });
 
+  test('a line opened while "Last reported" is still looking its report up stays open', async () => {
+    window.history.replaceState({}, '', '/?d=2024-07-15');
+    const el = await mountWithSightings();
+    el.date = '2024-07-15';
+    await settle(el);
+    el.receiveOccurrences([orca('aaa', '2024-07-15T18:23:00Z'), humpback('hhh', '2024-07-15T19:23:00Z')], '2024-07-15', el.region.slug);
+    await settle(el);
+    await openSubjectFrom(el, el.shadowRoot!.querySelector('main')!);
+    let land!: () => void;
+    occurrenceQuery.single = {data: humpback('hhh', '2024-07-15T19:23:00Z'), error: null, gate: new Promise<void>(resolve => { land = resolve; })};
+    el.shadowRoot!.querySelector('subject-view')!.dispatchEvent(new CustomEvent('go-to-occurrence',
+      {bubbles: true, composed: true, detail: {date: '2024-07-15', occurrenceId: 'hhh'}}));
+    (el as unknown as {subject: unknown}).subject = null;
+    await el.updateComplete;
+    (await lineButtons(el))[0]!.click();
+    await el.updateComplete;
+    land();
+    await settle(el);
+    occurrenceQuery.single = {data: null, error: null, gate: null};
+    expect(param('b')).toBe('group:aaa');
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+  });
+
   test("another day's brief isn't drawn from the day just left while its reports load", async () => {
     const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'));
     await settle(el);
