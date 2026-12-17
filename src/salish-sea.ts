@@ -15,7 +15,7 @@ import { SEGMENT_CARD_MIN } from './segment-summary.ts';
 import './segment-summary.ts';
 import { LAYERS_PARAM, layersParam, parseLayersParam, type ReferenceLayer } from "./reference-layers.ts";
 import type { CloneSightingEvent, EditSightingEvent } from "./obs-summary.ts";
-import { fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest } from "./read-path.ts";
+import { fetchBriefMonth, fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest } from "./read-path.ts";
 import { insertStretches, stretchesWithin, type Names } from './stretches.ts';
 import './stretch-card.ts';
 import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, signedInDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
@@ -33,11 +33,13 @@ import { fromLonLat } from './map-view.ts';
 import { DEFAULT_REGION_SLUG, type Extent, isExtent, observationToday, regionBySlug, type Region, OBSERVATION_TIME_ZONE, observedDate } from "./constants.ts";
 import { ObsPanel } from "./obs-panel.ts";
 import { createRef, ref } from "lit/directives/ref.js";
-import type { Contributor, Occurrence, Stretch, StretchDay } from "./types.ts";
+import type { BriefMonth, Contributor, Occurrence, Stretch, StretchDay } from "./types.ts";
 import lockupUrl from "./assets/lockup-dark.svg?url";
 import { renderSiteNav } from './site-nav.ts';
 import './site-search.ts';
 import './subject-view.ts';
+import './day-brief-element.ts';
+import { dayBrief, lineFor, type BriefLine, type DayBrief } from './day-brief.ts';
 import type { OccurrenceTarget, SubjectView } from './subject-view.ts';
 import { parseSubject, readableSubject, sameSubject, SUBJECT_PARAM, subjectParam, type Subject } from './subject.ts';
 
@@ -72,6 +74,9 @@ const viewInitiallySmall = window.innerWidth < 800;
 
 const dateRE = /^(\d\d\d\d-\d\d-\d\d)$/;
 
+/** The address's parameter for the line of the day in brief the list is narrowed to (decision 138). */
+const BRIEF_PARAM = 'b';
+
 function parseUrlParams(searchParams: URLSearchParams) {
   const dateParam = searchParams.get('d');
   const date = dateParam && dateRE.test(dateParam)
@@ -95,7 +100,11 @@ function parseUrlParams(searchParams: URLSearchParams) {
   // The animal or matriline the sidebar shows in place of the day's list (salish-7ds1.1).
   const subject = parseSubject(searchParams.get(SUBJECT_PARAM));
 
+  // The line of the day in brief the list is narrowed to (decision 138).
+  const brief = searchParams.get(BRIEF_PARAM) || null;
+
   return {
+    brief,
     date,
     layers,
     subject,
@@ -347,19 +356,20 @@ export default class SalishSea extends LitElement {
     if (d === this.#date)
       return;
     this.#date = d;
-    // Another day's detections are not this day's.
+    // Another day's detections are not this day's, nor its brief's lines.
     this.stretchDay = NO_STRETCHES;
+    this.briefKey = null;
     this.focusedStretchKey = null;
     this.#drawStretches();
     this.refetchOccurrences(d);
     if (!this.#isRestoringFromHistory) {
       if (this.#isFocusingOccurrence) {
-        setQueryParams({d});
+        setQueryParams({d}, {remove: [BRIEF_PARAM]});
       } else {
         // A user-initiated day change clears any selected observation — it belongs to
         // another day — including its ?o= in the URL (single history entry).
         this.focusedOccurrenceId = null;
-        setQueryParams({d}, {remove: ['o']});
+        setQueryParams({d}, {remove: ['o', BRIEF_PARAM]});
       }
     }
   }
@@ -379,6 +389,8 @@ export default class SalishSea extends LitElement {
     // rings now, so that if the new region's file fails to load they are not left under it.
     this.stretchDay = NO_STRETCHES;
     this.focusedStretchKey = null;
+    // Another region's brief has other lines.
+    this.briefKey = null;
     this.#drawStretches();
     this.requestUpdate();
     this.refetchOccurrences(this.date);
@@ -387,11 +399,27 @@ export default class SalishSea extends LitElement {
     // region we just left. See date-calendar's willUpdate.
     if (!this.#isRestoringFromHistory) {
       if (r.slug === DEFAULT_REGION_SLUG)
-        setQueryParams({}, {remove: ['r']});
+        setQueryParams({}, {remove: ['r', BRIEF_PARAM]});
       else
-        setQueryParams({r: r.slug});
+        setQueryParams({r: r.slug}, {remove: [BRIEF_PARAM]});
     }
   }
+
+  /**
+   * The line of the day in brief the list is narrowed to, by its key (`b=`, decision 138), or
+   * null for the whole day. A key, not the line: the line is worked out again at each drawing,
+   * so a report a build adds to the group joins it.
+   */
+  @state() private briefKey: string | null = initialParams.brief;
+
+  /** The day in brief's month file, by month (`YYYY-MM`); its data null when it is missing or failed. */
+  @state() private briefMonth: {month: string, data: BriefMonth | null} | null = null;
+
+  /** Counts the requests for the brief's month file, so only the newest is kept. */
+  #briefRequest = 0;
+
+  /** The day the list's sightings are for, once they have loaded. */
+  #sightingsDate: string | null = null;
 
   @property({attribute: false})
   private sightings: Occurrence[] = []
@@ -471,6 +499,12 @@ export default class SalishSea extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     super.updated(changed);
+    // A brief's key that names no line of the loaded day (a link from before the reports
+    // changed, a line not in this region) is dropped quietly, and the list shows the whole day.
+    if (this.briefKey && this.#sightingsDate === this.date && !this.#briefSelection()) {
+      this.briefKey = null;
+      setQueryParams({}, {remove: [BRIEF_PARAM], replace: true});
+    }
     if (!changed.has('subject')) return;
     this.#drawMap();
     if (this.subject && this.#focusView) {
@@ -558,6 +592,8 @@ export default class SalishSea extends LitElement {
       const params = parseUrlParams(new URLSearchParams(window.location.search));
       this.region = params.region;
       this.date = params.date;
+      // After the date, whose change clears it.
+      this.briefKey = params.brief;
       this.layers = params.layers;
       this.subject = params.subject;
       this.focusedOccurrenceId = params.occurrenceId;
@@ -580,6 +616,8 @@ export default class SalishSea extends LitElement {
     });
     this.addEventListener('log-in', this.doLogIn.bind(this));
     this.addEventListener('log-out', this.doLogOut.bind(this));
+    this.addEventListener('brief-open', evt => this.#openBriefLine((evt as CustomEvent<string>).detail));
+    this.addEventListener('brief-close', () => this.#closeBriefLine());
     this.addEventListener('focus-occurrence', evt => {
       const occurrence = (evt as CustomEvent<(Occurrence & {mark?: 'head' | 'dot'}) | null>).detail;
       // Which mark of the report was meant (the rule is `selectsHead` in obs-map.ts); the address names none.
@@ -717,6 +755,10 @@ export default class SalishSea extends LitElement {
 
   protected render(): unknown {
     const {x: initialX, y: initialY, z: initialZ} = initialParams.mapPosition;
+    const brief = this.#dayBrief();
+    // Drawn once its month's file has loaded or failed, so its lines don't move as reasons arrive.
+    const briefReady = this.briefMonth?.month === this.date.slice(0, 7);
+    const selected = this.briefKey ? lineFor(brief, this.briefKey) : null;
 
     return html`
       <header>
@@ -727,7 +769,10 @@ export default class SalishSea extends LitElement {
       <main @open-subject=${this.#openSubject} @close-subject=${this.#closeSubject} @go-to-occurrence=${this.#goToOccurrence} @subject-sightings=${this.#onSubjectSightings}>
         <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedMark=${this.focusedMark} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
         <obs-panel ${ref(this.panelRef)} @focus-stretch=${this.#onFocusStretch} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
-          ${repeat(dayList(this.sightings, this.stretchDay.stretches), item => 'stretch' in item ? `${item.stretch.hydrophone}.${item.stretch.species}.${item.stretch.started_at}` : item.key, item => {
+          <day-brief .brief=${briefReady ? brief : null} .selected=${selected}></day-brief>
+          ${repeat(selected
+              ? dayList(this.sightings.filter(s => selected.ids.includes(s.id)))
+              : dayList(this.sightings, this.stretchDay.stretches), item => 'stretch' in item ? `${item.stretch.hydrophone}.${item.stretch.species}.${item.stretch.started_at}` : item.key, item => {
             if ('stretch' in item) {
               const focused = item.stretch === this.focusedStretch;
               return html`<stretch-card ?focused=${focused} ?short=${!focused} .stretch=${item.stretch} .day=${this.stretchDay}
@@ -863,8 +908,72 @@ export default class SalishSea extends LitElement {
       : occurrences;
 
     this.sightings = merged;
+    this.#sightingsDate = forDate;
     // While a subject is open the map shows its sightings; the day's wait for it to close.
     if (!this.subject) this.mapRef.value?.setOccurrences(merged);
+  }
+
+  /** The day in brief for the list on screen, worked out again only when what it reads has changed. */
+  #briefCache: {sightings: Occurrence[], month: BriefMonth | null, date: string, region: string, brief: DayBrief} | null = null;
+
+  #dayBrief(): DayBrief {
+    const month = this.briefMonth?.month === this.date.slice(0, 7) ? this.briefMonth.data : null;
+    const c = this.#briefCache;
+    if (c && c.sightings === this.sightings && c.month === month && c.date === this.date && c.region === this.#region.slug)
+      return c.brief;
+    const brief = dayBrief(this.sightings, month, this.date, this.#region.slug);
+    this.#briefCache = {sightings: this.sightings, month, date: this.date, region: this.#region.slug, brief};
+    return brief;
+  }
+
+  /** The line the list is narrowed to, if a key names one in today's brief. */
+  #briefSelection(): BriefLine | null {
+    return this.briefKey ? lineFor(this.#dayBrief(), this.briefKey) : null;
+  }
+
+  /** The brief's month file for `date`, beside the day's occurrences: the list is right without it. */
+  async #loadBrief(date: string) {
+    const request = ++this.#briefRequest;
+    const month = date.slice(0, 7);
+    let data: BriefMonth | null = null;
+    try {
+      data = await fetchBriefMonth(date);
+    } catch {
+      // An addition to the day, like the stretches; without it the brief gives no reasons.
+      // A refetch after a build keeps what it had rather than dropping the reasons.
+      if (this.briefMonth?.month === month) return;
+    }
+    if (request !== this.#briefRequest) return;
+    this.briefMonth = {month, data};
+  }
+
+  /**
+   * A line of the brief was pressed: narrow the list to its reports, select the newest, and frame
+   * them on the map, as one step of history (`b=` and `o=` together).
+   */
+  #openBriefLine(key: string) {
+    const line = lineFor(this.#dayBrief(), key);
+    if (!line) return;
+    const reports = this.sightings.filter(s => line.ids.includes(s.id));
+    const newest = reports.reduce<Occurrence | null>((a, b) => !a || b.observed_at_ms > a.observed_at_ms ? b : a, null);
+    this.briefKey = line.key;
+    this.focusedStretchKey = null;
+    this.focusedMark = 'head';
+    this.#markNamed = null;
+    this.focusedOccurrenceId = newest?.id ?? null;
+    setQueryParams({[BRIEF_PARAM]: line.key, ...(newest ? {o: newest.id} : {})}, {state: {briefOpenedHere: true}});
+    this.mapRef.value?.frameReports(reports.flatMap(r =>
+      typeof r.location?.lon === 'number' && typeof r.location?.lat === 'number' ? [[r.location.lon, r.location.lat] as [number, number]] : []));
+  }
+
+  /** Back to the day from a line: the step back in history when the line was opened here, else the line's `b=` goes. */
+  #closeBriefLine() {
+    if ((window.history.state as {briefOpenedHere?: boolean} | null)?.briefOpenedHere) {
+      window.history.back();
+      return;
+    }
+    this.briefKey = null;
+    setQueryParams({}, {remove: [BRIEF_PARAM]});
   }
 
   focusOccurrence(occurrence: Occurrence | null) {
@@ -875,6 +984,10 @@ export default class SalishSea extends LitElement {
     // sighting from the account menu) closes the subject the sidebar shows; one history entry.
     const leaving = !!occurrence && !!this.subject;
     if (leaving) this.subject = null;
+    // A report outside the brief's line the list is narrowed to (a dot on the map) widens the
+    // list to the day again, in the same history entry.
+    const leavingBrief = !!occurrence && !!this.briefKey && !this.#briefSelection()?.ids.includes(occurrence.id);
+    if (leavingBrief) this.briefKey = null;
     if (occurrence) {
       // Focusing may change the date; flag it so the date setter doesn't treat this as a
       // user day-change and clear the focus we just set.
@@ -888,7 +1001,8 @@ export default class SalishSea extends LitElement {
 
     if (!this.#isRestoringFromHistory) {
       if (this.focusedOccurrenceId) {
-        setQueryParams({o: this.focusedOccurrenceId}, leaving ? {remove: [SUBJECT_PARAM]} : {});
+        const remove = [...(leaving ? [SUBJECT_PARAM] : []), ...(leavingBrief ? [BRIEF_PARAM] : [])];
+        setQueryParams({o: this.focusedOccurrenceId}, remove.length ? {remove} : {});
       } else {
         removeQueryParam('o');
       }
@@ -934,6 +1048,7 @@ export default class SalishSea extends LitElement {
     // Beside the day's occurrences, not before them: most days have no detections, and the
     // map and the list are right without them (decision 125).
     void this.#loadStretches(date, region);
+    void this.#loadBrief(date);
     const startOfDay = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: '00:00:00'});
     const endOfDay = startOfDay.add({days: 1});
     type Row = Omit<Occurrence, 'observed_at_ms'>;
@@ -1030,8 +1145,11 @@ export default class SalishSea extends LitElement {
   #onFocusStretch = (evt: Event) => {
     const {hydrophone, species, started_at} = (evt as CustomEvent<Stretch>).detail;
     this.focusedOccurrenceId = null;
-    // The sighting's `o=` goes, but not as a step of history: the entry is replaced.
-    if (new URLSearchParams(window.location.search).has('o')) setQueryParams({}, {remove: ['o'], replace: true});
+    // A stretch is not in a brief's line, so the list widens to the day again.
+    this.briefKey = null;
+    // The sighting's `o=` and the line's `b=` go, but not as a step of history: the entry is replaced.
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('o') || params.has(BRIEF_PARAM)) setQueryParams({}, {remove: ['o', BRIEF_PARAM], replace: true});
     this.focusedStretchKey = {hydrophone, species, started_at};
   };
 

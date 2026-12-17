@@ -931,6 +931,23 @@ user-location-control.inactive svg { color: var(--color-text); }
       {padding: 40, maxZoom: mapZoom(12), animate: false});
   }
 
+  /**
+   * Frame a few reports, as a line of the day in brief opens them (decision 138), with room
+   * round them for their labels, which run right of the dot; no closer than zoom 12 (in the
+   * permalinks' numbering).
+   */
+  public frameReports(lonLats: readonly [number, number][]) {
+    const map = this.#map;
+    if (!map || !lonLats.length)
+      return;
+    const lons = lonLats.map(([lon]) => lon), lats = lonLats.map(([, lat]) => lat);
+    // On a small map the room shrinks with it: padding wider than the map frames nothing.
+    const {clientWidth: w, clientHeight: h} = map.getContainer();
+    const padding = {top: Math.min(100, h * 0.2), bottom: Math.min(80, h * 0.15), left: Math.min(120, w * 0.15), right: Math.min(240, w * 0.3)};
+    map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      {padding, maxZoom: mapZoom(12), animate: false});
+  }
+
   /** Bring a point into view, zooming in to zoom 12 (in the permalinks' numbering) to show it, if it is off screen. */
   public ensureInViewport(lonLat: [number, number]) {
     const map = this.#map;

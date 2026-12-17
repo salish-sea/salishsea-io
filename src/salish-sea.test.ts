@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 // Every test here instantiates <salish-sea>, whose constructor asks the write API who is
 // signed in and whose first render fetches a day of sightings and watches the manifest.
@@ -26,6 +26,8 @@ const stretchQuery = vi.hoisted(() => ({
   names: {} as Record<string, string>,
   namesError: null as unknown,
 }));
+/** What the day in brief's month file says, when a test doesn't serve the files itself. */
+const briefQuery = vi.hoisted(() => ({month: null as unknown}));
 const api = vi.hoisted(() => ({
   /** Who GET /api/me (and a sign-in) says is signed in. */
   me: null as unknown,
@@ -53,6 +55,8 @@ vi.mock('./read-path.ts', async (importOriginal) => {
       if (stretchQuery.error) throw stretchQuery.error;
       return stretchQuery.day ?? actual.NO_STRETCHES;
     }) as typeof actual.fetchDayStretches,
+    fetchBriefMonth: (async (...args: Parameters<typeof actual.fetchBriefMonth>) =>
+      occurrenceQuery.files ? actual.fetchBriefMonth(...args) : briefQuery.month) as typeof actual.fetchBriefMonth,
     findOccurrence: ((id: string) => {
       if (occurrenceQuery.files) return actual.findOccurrence(id);
       // Captured when the lookup is asked for, like the day's rows above.
@@ -140,6 +144,7 @@ beforeEach(() => {
   stretchQuery.gate = null;
   stretchQuery.names = {};
   stretchQuery.namesError = null;
+  briefQuery.month = null;
   api.me = null;
   api.own = [];
   captureException.mockClear();
@@ -904,7 +909,8 @@ const stretchFixture = (): StretchDay => ({
   hydrophones: [{id: 'feed_A', slug: 'andrews-bay', name: 'Andrews Bay', location: {lon: -123.17, lat: 48.55}, hearing_range_m: 5000,
     overlaps: [], detections: [[Date.parse('2024-07-15T18:40:00Z') / 1000, 'SSA:0000901', 1, 0], [Date.parse('2024-07-15T19:10:00Z') / 1000, 'SSA:0000901', 0, 0]]}],
 });
-const listOf = (el: SalishSea) => [...el.shadowRoot!.querySelectorAll('obs-panel > *')].map(card => card.tagName.toLowerCase());
+// The day's cards, without the brief above them.
+const listOf = (el: SalishSea) => [...el.shadowRoot!.querySelectorAll('obs-panel > :not(day-brief)')].map(card => card.tagName.toLowerCase());
 
 test('a stretch is a card in the day\'s list, among the sightings by its last detection', async () => {
   stretchQuery.day = stretchFixture();
@@ -1036,4 +1042,88 @@ test('pressing a mark while a sighting is open takes the focus from it without a
   expect(new URLSearchParams(window.location.search).has('o')).toBe(false);
   expect(window.history.length).toBe(entries);
   expect(focusedCard(el)).not.toBeNull();
+});
+
+describe('the day in brief (decision 138)', () => {
+  const orca = (id: string, at: string) => occurrenceFixture(id, at);
+  const humpback = (id: string, at: string) =>
+    ({...occurrenceFixture(id, at), taxon: {scientific_name: 'Megaptera novaeangliae', vernacular_name: 'Humpback whale'}}) as unknown as Occurrence;
+  const brief = (el: SalishSea) => el.shadowRoot!.querySelector('day-brief')!;
+  const lineButtons = async (el: SalishSea) => {
+    await brief(el).updateComplete;
+    return [...brief(el).shadowRoot!.querySelectorAll('li button')] as HTMLButtonElement[];
+  };
+  const param = (name: string) => new URLSearchParams(window.location.search).get(name);
+  const settle = async (el: SalishSea) => { await new Promise(resolve => setTimeout(resolve)); await el.updateComplete; };
+
+  beforeEach(() => window.history.replaceState({}, '', '/'));
+
+  test('pressing a line narrows the list to it and selects its newest report, as one step of history; Back returns to the day', async () => {
+    const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'), humpback('hhh', '2024-07-15T19:23:00Z'), orca('bbb', '2024-07-15T20:23:00Z'));
+    await settle(el);
+    const buttons = await lineButtons(el);
+    // Two killer whale reports in no segment are two groups; the humpback, not new, is counted below them.
+    expect(buttons.map(b => b.querySelector('.what')!.textContent)).toEqual([expect.stringMatching(/^Killer whales/), expect.stringMatching(/^Killer whales/)]);
+    expect(brief(el).shadowRoot!.querySelector('.rest')!.textContent).toMatch(/^Also reported: humpback.* \(1 report\)\.$/);
+
+    const before = window.history.length;
+    buttons[1]!.click();
+    await el.updateComplete;
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    expect([param('b'), param('o')]).toEqual(['group:aaa', 'aaa']);
+    expect(window.history.length).toBe(before + 1);
+    await brief(el).updateComplete;
+    expect(brief(el).shadowRoot!.querySelector('.selected')!.textContent).toMatch(/^Killer whales/);
+
+    const back = new Promise(resolve => window.addEventListener('popstate', resolve, {once: true}));
+    (brief(el).shadowRoot!.querySelector('.back') as HTMLButtonElement).click();
+    await back;
+    await el.updateComplete;
+    expect(param('b')).toBeNull();
+    expect(summaryIds(el)).toEqual(['summary-aaa', 'summary-hhh', 'summary-bbb']);
+  });
+
+  test("a report outside the line, pressed on the map, widens the list to the day again in the same step", async () => {
+    const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'), humpback('hhh', '2024-07-15T19:23:00Z'));
+    await settle(el);
+    (await lineButtons(el))[0]!.click();
+    await el.updateComplete;
+    expect(param('b')).toBe('group:aaa');
+    el.focusOccurrence(humpback('hhh', '2024-07-15T19:23:00Z'));
+    await el.updateComplete;
+    expect([param('b'), param('o')]).toEqual([null, 'hhh']);
+    expect(summaryIds(el)).toEqual(['summary-aaa', 'summary-hhh']);
+  });
+
+  test('a line whose reports are gone from the day is let go quietly', async () => {
+    const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'), humpback('hhh', '2024-07-15T19:23:00Z'));
+    await settle(el);
+    (await lineButtons(el))[0]!.click();
+    await el.updateComplete;
+    el.receiveOccurrences([humpback('hhh', '2024-07-15T19:23:00Z')], el.date, el.region.slug);
+    await settle(el);
+    expect(param('b')).toBeNull();
+    expect(summaryIds(el)).toEqual(['summary-hhh']);
+  });
+
+  test("the month file's reasons are shown, and the brief waits for the file before drawing its lines", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const el = document.createElement('salish-sea') as SalishSea;
+    const date = el.date;
+    briefQuery.month = gate.then(() => ({
+      things: {'SSA:0000901': {kind: 'species', label: 'Humpback whale', under: []}},
+      days: {[date]: {reports: {'SSA:0000901': ['hhh']}, gaps: {[el.region.slug]: {'SSA:0000901': 54}}}},
+    }));
+    document.body.appendChild(el);
+    await settle(el);
+    el.receiveOccurrences([humpback('hhh', `${date}T19:23:00Z`)], date, el.region.slug);
+    await el.updateComplete;
+    expect(await lineButtons(el)).toEqual([]);
+    release();
+    await settle(el);
+    await settle(el);
+    const [line] = await lineButtons(el);
+    expect(line!.querySelector('.why')!.textContent).toBe('the first in 54 days');
+  });
 });

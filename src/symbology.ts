@@ -290,6 +290,36 @@ export function labelForSegment(occurrences: readonly Pick<Occurrence, 'identifi
 }
 
 /**
+ * A segment's label (`labelForSegment`) as the plural a sentence names the animals by, for the
+ * day in brief (decision 138): "Biggs" is "Bigg's killer whales", "SRKW" "Southern Residents",
+ * a pod is itself. A hedged label keeps its "?". Kept beside the label so the two can't drift.
+ */
+export function segmentNoun(label: string): string {
+  const hedged = label.endsWith('?');
+  const plain = hedged ? label.slice(0, -1) : label;
+  const noun = plain === 'Biggs' ? "Bigg's killer whales"
+    : plain === 'SRKW' ? 'Southern Residents'
+    : plain === 'Resident' ? 'Resident killer whales'
+    : /^[JKL] pod$/.test(plain) ? plain
+    : pluralName(plain);
+  return hedged ? `${noun}?` : noun;
+}
+
+/** Words a species' name starts with that are names of people or places, kept capitalised inside a sentence. */
+const PROPER = /^(California|Steller|Dall's|Bigg's|Pacific|Baird's|Risso's|Cuvier's|Stejneger's|Hubbs')/;
+
+/** A common name inside a sentence: lower case, unless it starts with a person's or a place's name. */
+export function inSentence(name: string): string {
+  return PROPER.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+}
+
+/** A common name as a plural inside a sentence: "humpback whales", "Dall's porpoises". */
+export function pluralName(name: string): string {
+  const lower = inSentence(name);
+  return /s$/.test(lower) ? lower : `${lower}s`;
+}
+
+/**
  * The identifiers a label lists after its name: those the name doesn't already say
  * (decision 121). "J pod" leaves out "J pod" and "J pod?", and, when the pod is plain,
  * the Southern Resident population too; "Biggs" or "Biggs?" leaves out "Bigg's" and
