@@ -66,6 +66,18 @@ export class StretchCard extends LitElement {
     .dot.unconfirmed {
       border-color: var(--species-color);
     }
+    .dot:hover {
+      /* The symbol's ring, darker, as on a sighting's dot: a data colour. */
+      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.55);
+    }
+    :host([short]) {
+      cursor: pointer;
+    }
+    /* A short card (decision 139): the hydrophone's own timeline, but not the hydrophones that
+       hear the same water, the key or the links. */
+    :host([short]) .strip-name, :host([short]) .strip-name ~ .strip, :host([short]) .key, :host([short]) .links {
+      display: none;
+    }
     .title {
       flex-grow: 1;
     }
@@ -277,12 +289,31 @@ export class StretchCard extends LitElement {
   @property({attribute: false}) day!: StretchDay;
   @property({attribute: false}) names: Names = new Map();
   @property({type: Boolean, reflect: true}) focused = false;
+  /**
+   * Short until opened (decision 139): in the day's list a card shows its heading, where it was heard, the counts and
+   * its own timeline, and the rest
+   * waits until the card is opened. Pressing a short card anywhere but a link or a button opens
+   * it, as its dot does; the list shows the card that is open whole.
+   */
+  @property({type: Boolean, reflect: true}) short = false;
+
+  #openShort = (event: MouseEvent) => {
+    if (!this.short || event.composedPath().some(el => el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement)) return;
+    this.#open(event);
+  };
+
+  /** Open this card, as a press on the hydrophone on the map does. */
+  #open = (event: Event) => {
+    event.preventDefault();
+    this.dispatchEvent(new CustomEvent('focus-stretch', {bubbles: true, composed: true, detail: this.stretch}));
+  };
   /** How wide the timeline's track is on screen, in pixels, measured; its axis puts its labels as far apart as that allows. */
   @state() trackPx = DEFAULT_TRACK_PX;
   #resize: ResizeObserver | undefined;
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.addEventListener('click', this.#openShort);
     // Optional because jsdom has no ResizeObserver; every browser does.
     if (typeof ResizeObserver === 'undefined') return;
     this.#resize = new ResizeObserver(() => {
@@ -319,8 +350,9 @@ export class StretchCard extends LitElement {
     const others = hydrophone.overlaps.flatMap(id => day.hydrophones.filter(h => h.id === id));
     return html`
       <header>
-        <span class="dot ${unconfirmed ? 'unconfirmed' : ''}"
-          style="background-color: ${unconfirmed ? '#ffffff' : colour}; --species-color: ${colour}"></span>
+        <a class="dot ${unconfirmed ? 'unconfirmed' : ''}" href="#" @click=${this.#open}
+          aria-label="Open this card and its hydrophone on the map" title="Open on the map"
+          style="background-color: ${unconfirmed ? '#ffffff' : colour}; --species-color: ${colour}"></a>
         <span class="title"><b>${speciesName(names, stretch.species)}</b></span>
         <time>${stretchClock(stretch)}</time>
       </header>

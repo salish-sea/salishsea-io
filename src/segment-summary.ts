@@ -34,6 +34,25 @@ export const SEGMENT_CARD_MIN = 3;
 @customElement('segment-summary')
 export class SegmentSummary extends LitElement {
   static styles = [linkStyles, css`
+    :host([short]) {
+      cursor: pointer;
+    }
+    /* A short card (decision 139): no movement, behaviour or photos, and the latest report's
+       first line, cut short. */
+    :host([short]) p.movement, :host([short]) p.behaviour, :host([short]) ul.photos {
+      display: none;
+    }
+    :host([short]) p.latest {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    :host([short]) p.latest .text > * {
+      display: inline;
+    }
+    :host([short]) p.latest .text > :not(:first-child) {
+      display: none;
+    }
     :host {
       background-color: var(--color-surface);
       border: 1px solid var(--color-border);
@@ -226,6 +245,24 @@ export class SegmentSummary extends LitElement {
   @property({attribute: false}) sightings: Occurrence[] = [];
   /** The day's links (decision 134), so the card focuses the head the map draws; absent, the reports in time order. */
   @property({attribute: false}) links: Links | undefined = undefined;
+
+  /**
+   * Short until opened (decision 139): in the day's list a card shows its heading, where, the animals, the first line of
+   * the latest report's text, its sources and the button that lists its reports, and the rest
+   * waits until the card is opened. Pressing a short card anywhere but a link or a button opens
+   * it, as its dot does; the list shows the card that is open whole.
+   */
+  @property({type: Boolean, reflect: true}) short = false;
+
+  #openShort = (event: MouseEvent) => {
+    if (!this.short || event.composedPath().some(el => el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement)) return;
+    this.focusHead(event);
+  };
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.addEventListener('click', this.#openShort);
+  }
 
   /** The sighting focused on the map, if any: one of these opens the card at it. */
   @property({attribute: false}) focusedId: string | null = null;
