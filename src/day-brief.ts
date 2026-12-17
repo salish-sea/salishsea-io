@@ -12,6 +12,7 @@
  */
 import { distanceKm } from './catalog.ts';
 import { isUnconfirmed } from './occurrence.ts';
+import { atPlace } from './place.ts';
 import { displayNameFor, GROUPS, identifiersBeyond, inSentence, labelForSegment, pluralName, segmentNoun, taxonGroup } from './symbology.ts';
 import type { BriefMonth, BriefThing, Occurrence } from './types.ts';
 
@@ -117,12 +118,20 @@ function lastPoint(reports: readonly BriefReport[]): {lon: number, lat: number} 
  * are the same name, whichever was reported first.
  */
 function groupName(reports: readonly BriefReport[]): {title: string, names: string} {
-  const label = labelForSegment(reports);
-  const beyond = [...new Set(identifiersBeyond(label, reports.flatMap(r => r.identifiers ?? [])))];
-  return {
-    title: `${capitalised(segmentNoun(label))}${beyond.length ? ` (${beyond.join(', ')})` : ''}`,
-    names: [label, ...[...beyond].sort()].join('\n'),
+  const title = (rows: readonly BriefReport[]) => {
+    const label = labelForSegment(rows);
+    const beyond = [...new Set(identifiersBeyond(label, rows.flatMap(r => r.identifiers ?? [])))];
+    return `${capitalised(segmentNoun(label))}${beyond.length ? ` (${beyond.join(', ')})` : ''}`;
   };
+  // The name the map would give the same reports had they come in another order: each
+  // report's names sorted, and the reports sorted by them.
+  const sorted = reports
+    .map(r => ({...r, identifiers: [...(r.identifiers ?? [])].sort()}))
+    .sort((a, b) => {
+      const ka = `${a.taxon.scientific_name}\n${a.identifiers.join('\n')}`, kb = `${b.taxon.scientific_name}\n${b.identifiers.join('\n')}`;
+      return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
+  return {title: title(reports), names: title(sorted)};
 }
 
 /** For each report, what the build says it names that day. */
@@ -163,6 +172,7 @@ export function dayBrief(sightings: readonly BriefReport[], month: BriefMonth | 
       && g.point && group.point && distanceKm(g.point, group.point) <= SAME_WATERS_KM);
     if (!same) { merged.push(group); continue; }
     same.reports = [...same.reports, ...reports].sort((a, b) => a.observed_at.localeCompare(b.observed_at) || (a.id < b.id ? -1 : 1));
+    same.title = groupName(same.reports).title;
     same.place = lastPlace(same.reports);
     same.point = lastPoint(same.reports);
   }
@@ -174,7 +184,7 @@ export function dayBrief(sightings: readonly BriefReport[], month: BriefMonth | 
     const heard = reports.every(r => r.provider_slug === 'orcasound');
     return {
       key: `group:${ids[0]}`, ids, colour: GROUPS.orca.color, unconfirmed: isUnconfirmed(newest), title,
-      where: place ? `${heard ? 'heard at' : 'in'} ${place}` : null,
+      where: place ? (heard ? `heard ${atPlace(place, 'at')}` : atPlace(place, 'in')) : null,
       reason: news ? `${thingNoun(things[news.thing]!)}: ${since(news.gap)}` : null,
       at: newest.observed_at,
     };
@@ -196,7 +206,7 @@ export function dayBrief(sightings: readonly BriefReport[], month: BriefMonth | 
     const line: BriefLine = {
       key: `species:${name}`, ids, colour: GROUPS[taxonGroup(newest.taxon.scientific_name)].color,
       unconfirmed: isUnconfirmed(newest), title: several ? capitalised(pluralName(name)) : name,
-      where: several ? `${reports.length} reports${place ? `, the latest in ${place}` : ''}` : place ? `in ${place}` : null,
+      where: several ? `${reports.length} reports${place ? `, the latest ${atPlace(place, 'in')}` : ''}` : place ? atPlace(place, 'in') : null,
       reason: news ? since(news.gap) : null, at: newest.observed_at,
     };
     (line.reason ? novel : rest).push(line);

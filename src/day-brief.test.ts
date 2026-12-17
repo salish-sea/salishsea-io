@@ -110,6 +110,21 @@ describe('a killer whale group', () => {
     expect(brief(rows, null).groups.map(l => l.ids)).toEqual([['a', 'b']]);
   });
 
+  test('two groups each naming two pods, in another order, are one line', () => {
+    const rows = [
+      report('a', '09:00', 'orca', {segment: 'a', identifiers: ['J pod', 'K pod']}),
+      report('b', '10:00', 'orca', {segment: 'b', identifiers: ['K pod', 'J pod']}),
+    ];
+    expect(brief(rows, null).groups.map(l => l.ids)).toEqual([['a', 'b']]);
+  });
+
+  test('a place that already says where is not given "in"', () => {
+    const off = {place: 'off Vancouver Island'};
+    expect(lineText(brief([report('a', '09:00', 'orca', off)], null).groups[0]!)).toBe('Killer whales off Vancouver Island');
+    const seals = brief([report('s1', '09:00', 'seal', off), report('s2', '10:00', 'seal', off)], null).rest;
+    expect(seals[0]!.where).toBe('2 reports, the latest off Vancouver Island');
+  });
+
   test('a group only heard is at its hydrophone', () => {
     const rows = [report('orcasound:bout_1', '09:00', 'orca', {identifiers: ['J pod'], place: 'Andrews Bay', provider_slug: 'orcasound'})];
     expect(lineText(brief(rows, null).groups[0]!)).toBe('J pod heard at Andrews Bay');

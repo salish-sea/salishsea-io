@@ -1248,27 +1248,30 @@ export function setQueryParams(params: {[k: string]: string}, options: {replace?
     for (const k of options.remove ?? []) {
       url.searchParams.delete(k);
     }
-    // A new entry while a subject opened here stays open (deselecting a sighting, say)
-    // carries the subject's state on, one step further from where it was opened, so the
-    // sidebar's Back still lands there.
-    const current = window.history.state as {subjectOpenedHere?: boolean, stepsBack?: number, briefOpenedHere?: boolean, briefStepsBack?: number} | null;
-    // Likewise a line of the day in brief opened here (decision 138): selecting one of its
-    // reports keeps it, and its way back still lands where it was opened.
-    const carriesSubject = !!current?.subjectOpenedHere && url.searchParams.has(SUBJECT_PARAM);
-    const carriesBrief = !!current?.briefOpenedHere && url.searchParams.has(BRIEF_PARAM);
-    let pushState: object = {};
-    if (carriesSubject) {
-      const {briefOpenedHere: _b, briefStepsBack: _s, ...subject} = current!;
-      pushState = {...subject, stepsBack: (current!.stepsBack ?? 1) + 1};
-    }
-    if (carriesBrief) pushState = {...pushState, briefOpenedHere: true, briefStepsBack: (current!.briefStepsBack ?? 1) + 1};
-    if (options.state) pushState = options.state;
+    // An entry's state says where the sidebar's Back goes, for two things that can be open at
+    // once: a subject, and a line of the day in brief (decision 138). Each is that given here
+    // if the call names any of its fields; otherwise, while the thing opened here stays open
+    // (deselecting a sighting, say), it is carried on, a new entry one step further from where
+    // it was opened, so its Back still lands there.
+    const current = (window.history.state ?? {}) as Record<string, unknown>;
+    const given = options.state as Record<string, unknown> | undefined;
+    const step = options.replace ? 0 : 1;
+    const part = (keys: readonly string[], opened: string, steps: string, param: string): Record<string, unknown> => {
+      const pick = (from: Record<string, unknown>) => Object.fromEntries(keys.filter(k => k in from).map(k => [k, from[k]]));
+      if (given && keys.some(k => k in given)) return pick(given);
+      if (!current[opened] || !url.searchParams.has(param)) return {};
+      return {...pick(current), [steps]: ((current[steps] as number | undefined) ?? 1) + step};
+    };
+    const state = {
+      ...part(['subjectOpenedHere', 'stepsBack', 'backTo'], 'subjectOpenedHere', 'stepsBack', SUBJECT_PARAM),
+      ...part(['briefOpenedHere', 'briefStepsBack'], 'briefOpenedHere', 'briefStepsBack', BRIEF_PARAM),
+    };
     if (options.replace) {
       // Replacing keeps the entry's own state unless given another: a map move rewrites
       // the URL, and must not forget that the subject on screen was opened here.
-      window.history.replaceState(options.state ?? window.history.state ?? {}, '', readableSubject(url));
+      window.history.replaceState(given ? state : window.history.state ?? {}, '', readableSubject(url));
     } else {
-      window.history.pushState(pushState, '', readableSubject(url));
+      window.history.pushState(state, '', readableSubject(url));
     }
 }
 

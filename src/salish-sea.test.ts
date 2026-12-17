@@ -1116,6 +1116,26 @@ describe('the day in brief (decision 138)', () => {
     go.mockRestore();
   });
 
+  test("a line's way back still lands on the day after an animal's page was opened from it and a report in it selected", async () => {
+    const el = await mountWithSightings();
+    el.date = '2024-07-15';
+    await settle(el);
+    el.receiveOccurrences([orca('aaa', '2024-07-15T18:23:00Z'), humpback('hhh', '2024-07-15T19:23:00Z')], '2024-07-15', el.region.slug);
+    await settle(el);
+    (await lineButtons(el))[0]!.click();
+    await el.updateComplete;
+    await openSubjectFrom(el, el.shadowRoot!.querySelector('main')!);
+    expect(param('s')).not.toBeNull();
+    el.focusOccurrence(orca('aaa', '2024-07-15T18:23:00Z'));
+    await el.updateComplete;
+    expect([param('b'), param('o'), param('s')]).toEqual(['group:aaa', 'aaa', null]);
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    await brief(el).updateComplete;
+    (brief(el).shadowRoot!.querySelector('.back') as HTMLButtonElement).click();
+    expect(go.mock.calls).toEqual([[-3]]);
+    go.mockRestore();
+  });
+
   test('"Last reported" to a report outside the line lets the line go, so the list shows it', async () => {
     window.history.replaceState({}, '', '/?d=2024-07-15');
     const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'), humpback('hhh', '2024-07-15T19:23:00Z'));
