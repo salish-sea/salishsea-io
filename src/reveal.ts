@@ -1,4 +1,4 @@
-import { scroller } from './scroller.ts';
+import { scroller, scrollWithin } from './scroller.ts';
 import { afterCardMotion } from './card-motion.ts';
 
 /**
@@ -39,12 +39,12 @@ export function restingPlace(card: number, box: number): 'center' | 'start' {
 }
 
 function scrollIntoPlace(card: Element, selected: () => boolean): void {
-  // Optional because jsdom, which the tests run in, has no scrollIntoView; every browser does.
-  if (!card.scrollIntoView) return;
   const box = scroller(card);
-  const place = () => box ? restingPlace(card.getBoundingClientRect().height, box.clientHeight) : 'center';
-  card.scrollIntoView({block: place()});
   if (!box) { pulse(card); return; }
+  const place = () => restingPlace(card.getBoundingClientRect().height, box.clientHeight);
+  // Within the list only, and never sideways: a card sliding in from the right with a new day
+  // sticks out past the list's edge (src/scroller.ts).
+  scrollWithin(box, card, place());
   const reveal = {};
   revealing.set(box, reveal);
   let visitorScrolled = false;
@@ -67,7 +67,7 @@ function scrollIntoPlace(card: Element, selected: () => boolean): void {
       // Settled in place, or as near as the list's end allows.
       const canMove = off > 0 ? box.scrollTop + box.clientHeight < box.scrollHeight - 1 : box.scrollTop > 0;
       if (Math.abs(off) <= near || !canMove || ++tries > 4) { stop(); pulse(card); return; }
-      card.scrollIntoView({block});
+      scrollWithin(box, card, block);
       still = 0;
     }
     requestAnimationFrame(watch);

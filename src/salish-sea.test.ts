@@ -83,6 +83,13 @@ vi.mock('./read-path.ts', async (importOriginal) => {
     },
   };
 });
+/** The ways the sidebar slid, in order: the motion itself is sidebar-motion.test.ts's. */
+const slides = vi.hoisted(() => [] as string[]);
+vi.mock('./sidebar-motion.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./sidebar-motion.ts')>(),
+  slideIn: (_elements: unknown, direction: string) => { slides.push(direction); },
+}));
+
 vi.mock('./write-api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./write-api.ts')>();
   return {
@@ -134,6 +141,7 @@ import { regionBySlug } from './constants.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
+  slides.length = 0;
   occurrenceQuery.rows = [];
   occurrenceQuery.error = null;
   occurrenceQuery.gate = null;
@@ -1224,10 +1232,11 @@ describe('the day in brief (decision 138)', () => {
     const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'));
     await settle(el);
     briefQuery.month = new Promise(() => {});   // August's file never comes
-    occurrenceQuery.gate = new Promise(() => {});   // the reports come from the test, below
+    occurrenceQuery.rows = [orca('bbb', '2024-08-02T18:23:00Z')];
     el.date = '2024-08-02';
     await el.updateComplete;
-    el.receiveOccurrences([orca('bbb', '2024-08-02T18:23:00Z')], el.date, el.region.slug);
+    // The reports are in; they wait a little for their month's file.
+    await new Promise(resolve => setTimeout(resolve));
     await el.updateComplete;
     expect(summaryIds(el)).toEqual(['summary-aaa']);
     await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']), {timeout: 1000});
@@ -1245,7 +1254,7 @@ describe('the day in brief (decision 138)', () => {
     expect(summaryIds(el)).toEqual(['summary-hhh']);
   });
 
-  test("the month file's reasons are shown, and the brief waits for the file before drawing its lines", async () => {
+  test("the month file's reasons are shown, and the day's reports wait a little for the file, so the brief draws its lines with them", async () => {
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     const el = document.createElement('salish-sea') as SalishSea;
@@ -1254,17 +1263,130 @@ describe('the day in brief (decision 138)', () => {
       things: {'SSA:0000901': {kind: 'species', label: 'Humpback whale', under: []}},
       days: {[date]: {reports: {'SSA:0000901': ['hhh']}, gaps: {[el.region.slug]: {'SSA:0000901': 54}}}},
     }));
+    occurrenceQuery.rows = [humpback('hhh', `${date}T19:23:00Z`)];
     document.body.appendChild(el);
-    await settle(el);
-    el.receiveOccurrences([humpback('hhh', `${date}T19:23:00Z`)], date, el.region.slug);
     await el.updateComplete;
-    // Nothing yet: not even the humpback counted in "Also reported", where it would sit without its reason.
+    await new Promise(resolve => setTimeout(resolve));
+    await el.updateComplete;
+    // Nothing yet: the reports wait a little for their month's file, so the humpback isn't
+    // counted in "Also reported", where it would sit without its reason.
     await brief(el).updateComplete;
     expect(brief(el).shadowRoot!.querySelector('section')).toBeNull();
+    expect(summaryIds(el)).toEqual([]);
     release();
     await settle(el);
     await settle(el);
     const [line] = await lineButtons(el);
     expect(line!.querySelector('.why')!.textContent).toBe('the first in 54 days');
+  });
+});
+
+describe("a new day's list slides in from the day's side (salish-gnrf.4)", () => {
+  const settle = async (el: SalishSea) => { await new Promise(resolve => setTimeout(resolve)); await el.updateComplete; };
+  const brief = (el: SalishSea) => el.shadowRoot!.querySelector('day-brief')!;
+  /** The page on the 15th, with one report, and nothing slid yet. */
+  async function onThe15th() {
+    const el = await mountWithSightings();
+    occurrenceQuery.rows = [occurrenceFixture('aaa', '2024-07-15T18:23:00Z')];
+    el.date = '2024-07-15';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-aaa']));
+    await settle(el);
+    slides.length = 0;
+    return el;
+  }
+  /** Holds the next requests for a day's reports open until the returned function is called. */
+  function holdReports() {
+    let release!: () => void;
+    occurrenceQuery.gate = new Promise<void>(resolve => { release = resolve; });
+    return () => { occurrenceQuery.gate = null; release(); };
+  }
+
+  beforeEach(() => window.history.replaceState({}, '', '/'));
+
+  test('a later day slides in from the right once its reports arrive, not when the date changes', async () => {
+    const el = await onThe15th();
+    const release = holdReports();
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-16T18:23:00Z')];
+    el.date = '2024-07-16';
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    expect(slides).toEqual([]);
+    release();
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+    expect(slides).toEqual(['forward']);
+  });
+
+  test('an earlier day slides in from the left', async () => {
+    const el = await onThe15th();
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-14T18:23:00Z')];
+    el.date = '2024-07-14';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+    expect(slides).toEqual(['back']);
+  });
+
+  test("another region on the same day doesn't slide", async () => {
+    const el = await onThe15th();
+    el.region = regionBySlug('san-juans');
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-aaa']));
+    await settle(el);
+    expect(slides).toEqual([]);
+  });
+
+  test("a day left and come back to before the other loaded never changed, so it doesn't slide", async () => {
+    const el = await onThe15th();
+    const release = holdReports();
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    el.date = '2024-07-15';
+    await el.updateComplete;
+    release();
+    await settle(el);
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    expect(slides).toEqual([]);
+  });
+
+  test("a day whose reports failed to load doesn't leave the last day's list under its date, and doesn't slide in when a retry brings it", async () => {
+    stretchQuery.day = stretchFixture();
+    const el = await onThe15th();
+    await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+    occurrenceQuery.error = new Error('/read-path/days/2024-07-16.json: HTTP 503');
+    stretchQuery.day = null;   // the 16th had none, so a detection card left is the 15th's
+    el.date = '2024-07-16';
+    await vi.waitFor(async () => expect(await toastText(el)).toBe("Couldn't load sightings. The list may be incomplete."));
+    await settle(el);
+    expect(summaryIds(el)).toEqual([]);
+    expect(listOf(el)).not.toContain('stretch-card');
+    await brief(el).updateComplete;
+    expect(brief(el).shadowRoot!.querySelector('section')).toBeNull();
+    occurrenceQuery.error = null;
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-16T18:23:00Z')];
+    await el.fetchOccurrences(el.date);
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-bbb']);
+    expect(slides).toEqual([]);
+  });
+
+  test("a refresh of the day on screen that fails leaves its list", async () => {
+    const el = await onThe15th();
+    occurrenceQuery.error = new Error('/read-path/days/2024-07-15.json: HTTP 503');
+    expect(await el.fetchOccurrences(el.date)).toBe(false);
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+  });
+
+  test("Back to a line of the brief on a day in another month keeps the day just left whole until the new day's reports are in", async () => {
+    const el = await onThe15th();
+    const release = holdReports();
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-08-02T18:23:00Z'), occurrenceFixture('ccc', '2024-08-02T19:23:00Z')];
+    window.history.pushState({}, '', '/?d=2024-08-02&b=group:bbb');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await settle(el);
+    // Not the 15th's cards narrowed by the 2nd's line, which would leave none.
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    release();
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+    await brief(el).updateComplete;
+    expect(brief(el).shadowRoot!.querySelector('.back')).not.toBeNull();
   });
 });
