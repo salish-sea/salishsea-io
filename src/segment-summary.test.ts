@@ -5,7 +5,7 @@ import type { Subject } from './subject.ts';
 import type { Occurrence } from './types.ts';
 import './segment-summary.ts';
 import { behaviourSpells, type SegmentSummary } from './segment-summary.ts';
-import { dayLinks } from './segments.ts';
+import { dayLinks, headOf } from './segments.ts';
 
 setCatalogCodes({
   designations: [{ code: 'T065A5', individual: { entity_id: 'SSA:0010197', primary_designation: 'T065A5' } }],
@@ -188,11 +188,29 @@ describe('a short track card (decision 139)', () => {
     press(root.querySelector('ul.animals a')!);
     press(root.querySelector('button.toggle')!);
     expect(opened).toEqual(['c']);
-    // The list is open now: a press on one of its reports is that report's, not the track's.
+    // The list is open now: a press anywhere on one of its reports selects that report, not the
+    // track's latest (salish-9hjz.15).
     await card.updateComplete;
-    const listed = root.querySelector('.reports obs-summary')!;
-    await (listed as unknown as {updateComplete: Promise<unknown>}).updateComplete;
-    press(listed.shadowRoot!.querySelector('header') ?? listed);
-    expect(opened).toEqual(['c']);
+    const listed = [...root.querySelectorAll('.reports obs-summary')];
+    await Promise.all(listed.map(l => (l as unknown as {updateComplete: Promise<unknown>}).updateComplete));
+    expect(listed.map(l => l.id)).toEqual(['summary-c', 'summary-b', 'summary-a']);
+    press(listed[1]!.shadowRoot!.querySelector('p.place') ?? listed[1]!);
+    expect(opened).toEqual(['c', 'b']);
+  });
+
+  test("selects the latest report, the first in its list, even where the line the map draws ends at an earlier one (decision 139, amended)", async () => {
+    // A hydrophone's report, after the last sighting and far from it: the line ends at the sighting.
+    const heard = {...report('heard', 90, null), provider_slug: 'orcasound', accuracy: 6000, area_m: 6000, location: {lat: 48.9, lon: -123.6}} as unknown as Occurrence;
+    const reports = [report('a', 0, 'Biggs'), report('b', 30, 'Biggs'), heard];
+    const card = await mount(reports);
+    card.links = dayLinks([{expectedTravelSpeedKmph: null, lastOccurrenceAt: new Date(0), occurrences: reports, taxon: reports[0]!.taxon}]);
+    card.short = true;
+    await card.updateComplete;
+    expect(headOf(reports, card.links)!.id).toBe('b');
+    const opened: string[] = [];
+    card.addEventListener('focus-occurrence', e => opened.push((e as CustomEvent<{id: string}>).detail.id));
+    press(card.shadowRoot!.querySelector('cite')!);
+    press(card.shadowRoot!.querySelector('a.dot')!);
+    expect(opened).toEqual(['heard', 'heard']);
   });
 });

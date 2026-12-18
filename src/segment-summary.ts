@@ -6,7 +6,7 @@ import { linkStyles } from './icons.ts';
 import { catalogCodes, catalogLookups, loadCatalogCodes, pooledAnimals, populationCodes, populationPage } from './individual-links.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { channelOf } from './encounter.ts';
-import { headOf, segmentMovement, type Links, type SegmentMovement } from './segments.ts';
+import { segmentMovement, type Links, type SegmentMovement } from './segments.ts';
 import { displayNameFor, GROUPS, taxonGroup } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 import { sightingText } from './obs-summary.ts';
@@ -252,7 +252,7 @@ export class SegmentSummary extends LitElement {
 
   /** The segment's reports, oldest first, as src/segments.ts joins them. */
   @property({attribute: false}) sightings: Occurrence[] = [];
-  /** The day's links (decision 134), so the card focuses the head the map draws; absent, the reports in time order. */
+  /** The day's links (decision 134), so the card describes the movement along the line the map draws; absent, the reports in time order. */
   @property({attribute: false}) links: Links | undefined = undefined;
 
   /**
@@ -267,7 +267,7 @@ export class SegmentSummary extends LitElement {
     // A report in the list the button shows is a card of its own, whole, and a press on it is not the track's.
     if (!this.short || event.composedPath().some(el => el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement
         || (el instanceof HTMLElement && el.localName === 'obs-summary'))) return;
-    this.focusHead(event);
+    this.focusLatest(event);
   };
 
   connectedCallback() {
@@ -317,7 +317,7 @@ export class SegmentSummary extends LitElement {
     const spells = behaviourSpells(reports);
     return html`
       <header>
-        <a class="dot ${unconfirmed ? 'unconfirmed' : ''}" href="#" @click=${this.focusHead}
+        <a class="dot ${unconfirmed ? 'unconfirmed' : ''}" href="#" @click=${this.focusLatest}
            aria-label="Focus this ${group.label.toLowerCase()} on the map" title="Focus on map"
            style="background-color: ${unconfirmed ? '#ffffff' : group.color}; --taxon-color: ${group.color}"></a>
         <span class="title"><b>${namePage ? html`<a href=${namePage}>${name}</a>` : name}</b>${count ? html` <span class="count">×${count}</span>` : nothing}</span>
@@ -346,7 +346,7 @@ export class SegmentSummary extends LitElement {
         ${this.open ? 'Hide the reports' : `Show all ${reports.length} reports`}</button>
       ${this.open ? html`<div class="reports">${repeat([...reports].reverse(), r => r.id, r => {
         const focused = r.id === this.focusedId;
-        return html`<obs-summary class=${classMap({focused})} id=${`summary-${r.id}`} ?focused=${focused} .sighting=${r}></obs-summary>`;
+        return html`<obs-summary class=${classMap({focused})} id=${`summary-${r.id}`} ?focused=${focused} pressable .sighting=${r}></obs-summary>`;
       })}</div>` : nothing}
     `;
   }
@@ -355,11 +355,15 @@ export class SegmentSummary extends LitElement {
     this.open = !this.open;
   };
 
-  private focusHead = (event: Event) => {
+  /**
+   * Selects the track's latest report: the one its "Latest" line quotes and the first in its list
+   * of reports (decision 139, amended 2026-12-17). That is not always the head of the line the map
+   * draws: a hydrophone's report that the line leaves out can be later than the head.
+   */
+  private focusLatest = (event: Event) => {
     event.preventDefault();
-    // The head as the map draws it: where a bout follows the last sighting, that is not always the last report.
-    const head = headOf(this.sightings, this.links) ?? this.sightings[this.sightings.length - 1];
-    this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: head && {...head, mark: 'head'}}));
+    const latest = this.sightings[this.sightings.length - 1];
+    this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: latest && {...latest, mark: 'head'}}));
   };
 }
 

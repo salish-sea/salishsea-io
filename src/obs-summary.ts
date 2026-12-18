@@ -67,6 +67,12 @@ export class ObsSummary extends LitElement {
   @property({type: Boolean, reflect: true}) short = false;
 
   /**
+   * Whether a press anywhere but a link or a button selects the card even when it is whole, as on
+   * a report in a track's list, which is whole but not selected (salish-9hjz.15).
+   */
+  @property({type: Boolean}) pressable = false;
+
+  /**
    * Whether a short card's photos load now, though it doesn't show them: once the card comes within
    * about a screen of the visible part of the list, or a press on it begins, so that it opens with them in place rather
    * than with blank spaces that fill in (salish-9hjz.12). Until then they wait, as an open card's
@@ -77,7 +83,8 @@ export class ObsSummary extends LitElement {
   #wantPhotos = () => { if (this.short) this.photosWanted = true; };
 
   #openShort = (event: MouseEvent) => {
-    if (!this.short || event.composedPath().some(el => el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement)) return;
+    const opens = this.short || (this.pressable && !this.focused);
+    if (!opens || event.composedPath().some(el => el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement)) return;
     this.focusSighting(event);
   };
 

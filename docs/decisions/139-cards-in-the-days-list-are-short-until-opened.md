@@ -1,6 +1,6 @@
 # 139 — Cards in the day's list are short until opened, keeping the first line of the report's text
 
-**Status:** accepted · **Decided:** 2026-12-17, by Peter · **Work:** bd `salish-9hjz.5` (epic `salish-9hjz`) · **Builds on:** [093](093-the-sidebar-shows-one-subject-at-a-time.md) (the sidebar shows one subject at a time), [125](125-a-hydrophones-day-is-one-mark-and-each-stretch-of-its-detections-is-a-card.md) (a hydrophone's card), [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md) (a track's card), [138](138-the-sidebar-opens-with-the-day-in-brief.md) (the day in brief)
+**Status:** accepted · **Decided:** 2026-12-17, by Peter; amended 2026-12-17, by Peter (what a track's card selects; a press on a report in a track's list) · **Work:** bd `salish-9hjz.5` (epic `salish-9hjz`) · **Builds on:** [093](093-the-sidebar-shows-one-subject-at-a-time.md) (the sidebar shows one subject at a time), [125](125-a-hydrophones-day-is-one-mark-and-each-stretch-of-its-detections-is-a-card.md) (a hydrophone's card), [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md) (a track's card), [138](138-the-sidebar-opens-with-the-day-in-brief.md) (the day in brief)
 
 ## Context
 
@@ -17,6 +17,8 @@ Peter tried short cards in a prototype, on the day of 2026-11-19, and found the 
 - **A hydrophone's stretch** (decision 125): its heading, where it was heard, the counts and its own timeline. The key, the strips of the hydrophones that hear the same water and the links to Orcasound wait.
 
 **Pressing a short card anywhere but a link or a button opens it,** as its dot does: the card is shown whole and its report, track or hydrophone is selected on the map. A hydrophone card's dot becomes a link, as a sighting's is, so a keyboard can open one too. Opening another card makes the first short again.
+
+*Amended 2026-12-17, by Peter (`salish-9hjz.15`):* **a track's card, pressed or by its dot, selects the track's latest report:** the one its "Latest" line quotes and the first card in its list of reports. It used to select the head of the line the map draws (decision 134), which is not always the latest report: on 19 November 2026 the humpback track's card read "Latest, 22:36", an Orcasound hydrophone's report that the line leaves out, and a press selected the 16:27 report, the second card in the list, which looked like a mistake. **A press anywhere on a report in a track's list** (other than a link or a button) **selects that report,** as a press on a short card does, though the report is shown whole; before, only its dot did, and a press on the rest of it did nothing.
 
 Cards elsewhere stay whole: an animal's or group's page in the sidebar (decision 093), and the reports a track's card lists when they are shown.
 
