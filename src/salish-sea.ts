@@ -509,7 +509,7 @@ export default class SalishSea extends LitElement {
     // Judged only on the day and region's own reports: Back to a line in another region sets
     // the key before that region's reports have arrived.
     if (this.briefKey && this.#sightingsLoaded() && !this.#briefSelection()) {
-      this.#briefDropped = true;
+      this.#droppedBrief = this.briefKey;
       this.briefKey = null;
       setQueryParams({}, {remove: [BRIEF_PARAM], replace: true});
     }
@@ -533,23 +533,26 @@ export default class SalishSea extends LitElement {
   #traversal: Traversal | null = null;
   /** The history entry's index after the last update, where the browser has the Navigation API, to tell Back from Forward. */
   #entryIndex: number | null = null;
-  /** Set when a line of the brief that names nothing was let go quietly, which is no move of the visitor's. */
-  #briefDropped = false;
+  /** A line of the brief that named nothing and was let go quietly, which is no move of the visitor's, until the update that draws it. */
+  #droppedBrief: string | null = null;
   /** The day and region the sidebar last drew, null before its first drawing, which is no move. */
   #drawnList: string | null = null;
 
   /**
    * The sidebar's view changed (an animal's or group's page opened or closed, a line of the brief
    * opened or closed): its new content slides in from the side it comes from (salish-gnrf.2). Not
-   * on the first drawing, nor when the day or region changed with it, which is a new list rather
-   * than a move into or out of one.
+   * on the first drawing. A line of the brief that opens or closes with a change of day or region
+   * doesn't slide: that is a new list, not a move into or out of one. Leaving an animal's page
+   * does, even for another day's report ("Last reported"): the visitor is coming back out of it.
    */
   #slideSidebar(changed: PropertyValues) {
     const traversal = this.#traversal;
     this.#traversal = null;
     this.#entryIndex = currentEntryIndex();
-    const briefDropped = this.#briefDropped;
-    this.#briefDropped = false;
+    // The drop sets the key in one update and is drawn in the next, so it is known by the key it let go.
+    const briefDropped = changed.has('briefKey') && this.briefKey === null && this.#droppedBrief !== null
+      && changed.get('briefKey') === this.#droppedBrief;
+    if (briefDropped) this.#droppedBrief = null;
     // The day and region set themselves without telling Lit which changed, so compare them to the last drawing's.
     const list = `${this.date} ${this.region.slug}`;
     const sameList = this.#drawnList === list;
