@@ -88,6 +88,8 @@ const BRIEF_PARAM = 'b';
  * first loads; each change of day now says whether its wait ran out (`day.month_wait`, docs/site-usage.md).
  */
 const MONTH_WAIT = 300;
+/** A change of day being timed for Sentry (salish-pice): its day, its span, when it began, whether the tab was hidden during it. */
+type DayTiming = {date: string, span: Span, started: number, hidden: boolean, stopWatching: () => void};
 /** How many months' brief files the page keeps, so going back and forth across a month's end doesn't drop the reasons. */
 const BRIEF_MONTHS_KEPT = 3;
 
@@ -575,18 +577,24 @@ export default class SalishSea extends LitElement {
    * The change of day under way, timed for Sentry from the date's change to the drawing that
    * shows the new day's list (salish-pice): how long the old day's list stays on screen.
    */
-  #dayTiming: {date: string, span: Span, started: number} | null = null;
+  #dayTiming: DayTiming | null = null;
 
   /** Starts timing a change of day to `date`, ending the one under way, if any, as superseded. */
   #timeDayChange(date: string) {
     this.#endDayTiming('superseded');
     // Back to the day on screen before the other loaded: nothing waits to be shown.
     if (date === this.#sightingsFor?.date) return;
-    this.#dayTiming = {
+    // A tab put in the background at any time before the list is drawn, even if it comes back.
+    const onVisibility = () => { if (document.visibilityState === 'hidden' && timing) timing.hidden = true; };
+    document.addEventListener('visibilitychange', onVisibility);
+    const timing: DayTiming = {
       date,
       span: startInactiveSpan({name: 'day change', op: 'ui.day-change', forceTransaction: true}),
       started: performance.now(),
+      hidden: document.visibilityState === 'hidden',
+      stopWatching: () => document.removeEventListener('visibilitychange', onVisibility),
     };
+    this.#dayTiming = timing;
   }
 
   /** How the change of day under way ended: its new list drawn, its reports failed, or another day pressed first. */
@@ -594,11 +602,12 @@ export default class SalishSea extends LitElement {
     const timing = this.#dayTiming;
     if (!timing) return;
     this.#dayTiming = null;
+    timing.stopWatching();
     timing.span.setAttribute('day.outcome', outcome);
     // A list drawn behind an animal's page, or in a tab put in the background, took as long as it
     // did for reasons other than the files.
     if (this.subject) timing.span.setAttribute('day.covered', true);
-    if (document.visibilityState === 'hidden') timing.span.setAttribute('day.hidden', true);
+    if (timing.hidden || document.visibilityState === 'hidden') timing.span.setAttribute('day.hidden', true);
     timing.span.end();
   }
   /** The way the drawing now under way slides the new day's list in, set as its reports arrive. */

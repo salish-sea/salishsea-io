@@ -1565,6 +1565,34 @@ describe("Sentry times how long a change of day keeps the old day's list on scre
     expect(last.attributes).not.toHaveProperty('day.reports_ms');
   });
 
+  test('a tab put in the background and brought back while the new day loads is marked hidden', async () => {
+    const el = await onThe15th();
+    let release!: () => void;
+    occurrenceQuery.gate = new Promise<void>(resolve => { release = resolve; });
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    let state: DocumentVisibilityState = 'hidden';
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state);
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      state = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      occurrenceQuery.gate = null;
+      release();
+      await vi.waitFor(() => expect(dayChanges()[0]?.ended).toBe(true));
+    } finally {
+      visibility.mockRestore();
+    }
+    expect(dayChanges()[0]!.attributes).toEqual(expect.objectContaining({'day.outcome': 'shown', 'day.hidden': true}));
+  });
+
+  test('a change of day in a tab that stays in view is not marked hidden', async () => {
+    const el = await onThe15th();
+    el.date = '2024-07-16';
+    await vi.waitFor(() => expect(dayChanges()[0]?.ended).toBe(true));
+    expect(dayChanges()[0]!.attributes).not.toHaveProperty('day.hidden');
+  });
+
   test('a day whose reports failed to load ends as failed', async () => {
     const el = await onThe15th();
     occurrenceQuery.error = new Error('/read-path/days/2024-07-16.json: HTTP 503');
