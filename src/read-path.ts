@@ -59,13 +59,17 @@ export async function fetchManifest(): Promise<Manifest | null> {
 }
 
 /**
- * The files a change of day reads, kept in memory for the build that wrote them (decision 141), so
- * that going back to a day already seen draws it without asking the server again. The server
- * serves them no-cache (fly/Caddyfile), so the browser's own copy costs a round trip each time
- * even when it is still good. Every read of the manifest says which build is current, and a new
- * one lets every kept file go: no file is kept across builds, so a sighting the build deleted
- * isn't shown again from memory. The text is kept, not what it parses to, so no caller can change
- * another's copy; at most `KEPT_FILES`, the least recently read going first.
+ * The files a change of day waits for, kept in memory for the build that wrote them (decision
+ * 141), so that going back to a day already seen draws it without asking the server again: the
+ * day's reports, its stretches and the animal names. The server serves them no-cache
+ * (fly/Caddyfile), so the browser's own copy costs a round trip each time even when it is still
+ * good. Every read of the manifest says which build is current, and a new one lets every kept file
+ * go. The manifest is written after a build's day files and animal names, so those are never kept
+ * from one build to the next, and a sighting the build deleted isn't shown again from memory. The
+ * stretches are written beside the manifest rather than before it (stelis/salishsea.rkt), so one
+ * read just after a new manifest can be the build before's, kept until the next: a detection can
+ * reach a day gone back to one build late. The text is kept, not what it parses to, so no caller
+ * can change another's copy; at most `KEPT_FILES`, the least recently read going first.
  *
  * A tab learns of a new build when it next reads the manifest: within a minute while it is
  * visible (`watchManifest`), and then the day on screen is fetched again too. The files a tab
@@ -73,6 +77,8 @@ export async function fetchManifest(): Promise<Manifest | null> {
  * which build they came from is unknown: going back to the day it opened on asks once more.
  */
 const kept = {
+  /** Counts the times the kept files were let go. */
+  generation: 0,
   /** The build the kept files are from, by its `snapshot_taken_at`; undefined before the first manifest. */
   snapshot: undefined as string | null | undefined,
   /** By URL, the least recently read first; null for a file the build has not written. */
@@ -87,12 +93,14 @@ function keepFilesOf(snapshot: string | null) {
   if (snapshot === kept.snapshot) return;
   kept.snapshot = snapshot;
   kept.files.clear();
+  kept.generation++;
 }
 
 /** Lets every kept file go, as if no manifest had been read: for tests, which serve different files under one URL. */
 export function forgetKeptFiles() {
   kept.snapshot = undefined;
   kept.files.clear();
+  kept.generation++;
 }
 
 /**
@@ -155,9 +163,14 @@ export async function fetchDayOccurrences<T extends Grouped>(
   extent: Extent | null,
 ): Promise<T[]> {
   const url = `${READ_PATH_BASE}days/${date}.json`;
-  const rows = await readKept<T[]>(url);
+  const generation = kept.generation;
+  let rows = await readKept<T[]>(url);
   if (rows === null) {
     const manifest = await fetchManifest();
+    // A missing file kept from the build before says nothing about the build the manifest names,
+    // which may have the day.
+    if (kept.generation !== generation) rows = await readKept<T[]>(url);
+    if (rows !== null) return withinRegion(rows, extent);
     // Both are ISO dates, so they compare as strings.
     if (manifest && date <= manifest.covered_through) return [];
     throw new NotBuiltYet(`${url}: not built yet (covered through ${manifest?.covered_through ?? 'nothing'})`);
@@ -221,7 +234,7 @@ export async function fetchDayStretches(date: string): Promise<StretchDay> {
  * no reasons. Any other failure throws.
  */
 export async function fetchBriefMonth(date: string): Promise<BriefMonth | null> {
-  const month = await readKept<unknown>(`${READ_PATH_BASE}brief/${date.slice(0, 7)}.json`);
+  const month = await readJson<unknown>(`${READ_PATH_BASE}brief/${date.slice(0, 7)}.json`);
   // A file of another shape (a page served in its place, a future format) reads as none.
   const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
   if (!isObject(month) || !isObject(month['things']) || !isObject(month['days'])) return null;

@@ -422,7 +422,7 @@ describe('kept files', () => {
     expect(asked.get('days/2025-03-09.json')).toBe(2);
   });
 
-  test('the stretches, the brief\'s month and the animal names are kept too, a missing file as well', async () => {
+  test('the stretches and the animal names are kept too, a missing file as well, but not the brief\'s month', async () => {
     const {asked} = serveFiles({'manifest.json': manifest('2025-03-10'), 'animal-names.json': [{entity_id: 'a', name: 'A'}]});
     await fetchManifest();
     for (let i = 0; i < 2; i++) {
@@ -430,7 +430,19 @@ describe('kept files', () => {
       expect(await fetchBriefMonth('2025-03-09')).toBeNull();
       expect([...(await fetchAnimalNames(['a'])).keys()]).toEqual(['a']);
     }
-    expect([...asked]).toEqual([['manifest.json', 1], ['stretches/2025-03-09.json', 1], ['brief/2025-03.json', 1], ['animal-names.json', 1]]);
+    // The brief's file is written beside the manifest, not before it, and the page keeps its months itself.
+    expect([...asked]).toEqual([['manifest.json', 1], ['stretches/2025-03-09.json', 1], ['brief/2025-03.json', 2], ['animal-names.json', 1]]);
+  });
+
+  test('a day missing from the build before is read again once the manifest names a new one', async () => {
+    const files: Record<string, unknown> = {'manifest.json': manifest('2025-03-08')};
+    const {asked} = serveFiles(files);
+    await fetchManifest();
+    await expect(fetchDayOccurrences<Row>('2025-03-09', null)).rejects.toBeInstanceOf(NotBuiltYet);
+    files['manifest.json'] = manifest('2025-03-09');
+    files['days/2025-03-09.json'] = day;
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null)).toHaveLength(5);
+    expect(asked.get('days/2025-03-09.json')).toBe(2);
   });
 
   test('no caller can change what another reads', async () => {
