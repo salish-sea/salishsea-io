@@ -83,6 +83,13 @@ vi.mock('./read-path.ts', async (importOriginal) => {
     },
   };
 });
+/** The ways the sidebar slid, in order: the motion itself is sidebar-motion.test.ts's. */
+const slides = vi.hoisted(() => [] as string[]);
+vi.mock('./sidebar-motion.ts', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./sidebar-motion.ts')>(),
+  slideIn: (_elements: unknown, direction: string) => { slides.push(direction); },
+}));
+
 vi.mock('./write-api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./write-api.ts')>();
   return {
@@ -134,6 +141,7 @@ import { regionBySlug } from './constants.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
+  slides.length = 0;
   occurrenceQuery.rows = [];
   occurrenceQuery.error = null;
   occurrenceQuery.gate = null;
@@ -1000,13 +1008,17 @@ test('a stretch stays focused when a new build reloads the day', async () => {
   await vi.waitFor(() => expect(focusedCard(el)).not.toBeNull());
 });
 
-test('a change of region takes the old region\'s stretches off the list at once, so a failed load leaves none under the new one', async () => {
+test('a change of region leaves the old region\'s stretches off the new region\'s list, so a failed load leaves none under it', async () => {
   stretchQuery.day = stretchFixture();
   const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
   await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
   stretchQuery.error = new Error('/read-path/stretches/x.json: HTTP 503');
   el.region = regionBySlug('puget-sound');
   await el.updateComplete;
+  // The old region's whole list stays until the new region's reports arrive (salish-gnrf.4)...
+  el.receiveOccurrences([occurrenceFixture('aaa', '2024-07-15T18:23:00Z')], el.date, el.region.slug);
+  await el.updateComplete;
+  // ...and the new region's has none of its stretches.
   expect(listOf(el)).not.toContain('stretch-card');
   await vi.waitFor(async () => expect(await toastText(el)).toBe("Couldn't load what the hydrophones heard. The map may be missing it."));
   expect(listOf(el)).not.toContain('stretch-card');
@@ -1199,14 +1211,36 @@ describe('the day in brief (decision 138)', () => {
     expect(summaryIds(el)).toEqual(['summary-aaa']);
   });
 
-  test("another day's brief isn't drawn from the day just left while its reports load", async () => {
+  test("while another day's reports load, the day just left keeps its brief and its cards together, and the new day's brief comes with its own reports (salish-gnrf.4)", async () => {
     const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'));
     await settle(el);
     expect(await lineButtons(el)).toHaveLength(1);
+    occurrenceQuery.gate = new Promise(() => {});   // the 16th's file is on its way
     el.date = '2024-07-16';
     await el.updateComplete;
-    await brief(el).updateComplete;
-    expect(brief(el).shadowRoot!.querySelector('section')).toBeNull();
+    // The 15th's brief and card, not a brief drawn from the 15th's reports for the 16th, nor a
+    // card left in the place of a brief that went first.
+    expect(await lineButtons(el)).toHaveLength(1);
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    el.receiveOccurrences([humpback('hhh', '2024-07-16T19:23:00Z'), humpback('iii', '2024-07-16T20:23:00Z')], el.date, el.region.slug);
+    await settle(el);
+    expect(summaryIds(el)).not.toContain('summary-aaa');
+    expect(brief(el).shadowRoot!.textContent).not.toMatch(/killer whale/i);
+  });
+
+  test("a month's brief file that comes late doesn't hold the day back: after a short wait its brief is drawn without reasons", async () => {
+    const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'));
+    await settle(el);
+    briefQuery.month = new Promise(() => {});   // August's file never comes
+    occurrenceQuery.rows = [orca('bbb', '2024-08-02T18:23:00Z')];
+    el.date = '2024-08-02';
+    await el.updateComplete;
+    // The reports are in; they wait a little for their month's file.
+    await new Promise(resolve => setTimeout(resolve));
+    await el.updateComplete;
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']), {timeout: 1000});
+    expect(await lineButtons(el)).toHaveLength(1);
   });
 
   test('a line whose reports are gone from the day is let go quietly', async () => {
@@ -1220,7 +1254,7 @@ describe('the day in brief (decision 138)', () => {
     expect(summaryIds(el)).toEqual(['summary-hhh']);
   });
 
-  test("the month file's reasons are shown, and the brief waits for the file before drawing its lines", async () => {
+  test("the month file's reasons are shown, and the day's reports wait a little for the file, so the brief draws its lines with them", async () => {
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
     const el = document.createElement('salish-sea') as SalishSea;
@@ -1229,17 +1263,204 @@ describe('the day in brief (decision 138)', () => {
       things: {'SSA:0000901': {kind: 'species', label: 'Humpback whale', under: []}},
       days: {[date]: {reports: {'SSA:0000901': ['hhh']}, gaps: {[el.region.slug]: {'SSA:0000901': 54}}}},
     }));
+    occurrenceQuery.rows = [humpback('hhh', `${date}T19:23:00Z`)];
     document.body.appendChild(el);
-    await settle(el);
-    el.receiveOccurrences([humpback('hhh', `${date}T19:23:00Z`)], date, el.region.slug);
     await el.updateComplete;
-    // Nothing yet: not even the humpback counted in "Also reported", where it would sit without its reason.
+    await new Promise(resolve => setTimeout(resolve));
+    await el.updateComplete;
+    // Nothing yet: the reports wait a little for their month's file, so the humpback isn't
+    // counted in "Also reported", where it would sit without its reason.
     await brief(el).updateComplete;
     expect(brief(el).shadowRoot!.querySelector('section')).toBeNull();
+    expect(summaryIds(el)).toEqual([]);
     release();
     await settle(el);
     await settle(el);
     const [line] = await lineButtons(el);
     expect(line!.querySelector('.why')!.textContent).toBe('the first in 54 days');
+  });
+});
+
+describe("a new day's list slides in from the day's side (salish-gnrf.4)", () => {
+  const settle = async (el: SalishSea) => { await new Promise(resolve => setTimeout(resolve)); await el.updateComplete; };
+  const brief = (el: SalishSea) => el.shadowRoot!.querySelector('day-brief')!;
+  /** The page on the 15th, with one report, and nothing slid yet. */
+  async function onThe15th() {
+    const el = await mountWithSightings();
+    occurrenceQuery.rows = [occurrenceFixture('aaa', '2024-07-15T18:23:00Z')];
+    el.date = '2024-07-15';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-aaa']));
+    await settle(el);
+    slides.length = 0;
+    return el;
+  }
+  /** Holds the next requests for a day's reports open until the returned function is called. */
+  function holdReports() {
+    let release!: () => void;
+    occurrenceQuery.gate = new Promise<void>(resolve => { release = resolve; });
+    return () => { occurrenceQuery.gate = null; release(); };
+  }
+
+  beforeEach(() => window.history.replaceState({}, '', '/'));
+
+  test('a later day slides in from the right once its reports arrive, not when the date changes', async () => {
+    const el = await onThe15th();
+    const release = holdReports();
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-16T18:23:00Z')];
+    el.date = '2024-07-16';
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    expect(slides).toEqual([]);
+    release();
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+    expect(slides).toEqual(['forward']);
+  });
+
+  test('an earlier day slides in from the left', async () => {
+    const el = await onThe15th();
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-14T18:23:00Z')];
+    el.date = '2024-07-14';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+    expect(slides).toEqual(['back']);
+  });
+
+  test("another region on the same day doesn't slide", async () => {
+    const el = await onThe15th();
+    el.region = regionBySlug('san-juans');
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-aaa']));
+    await settle(el);
+    expect(slides).toEqual([]);
+  });
+
+  test("a day left and come back to before the other loaded never changed, so it doesn't slide", async () => {
+    const el = await onThe15th();
+    const release = holdReports();
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    el.date = '2024-07-15';
+    await el.updateComplete;
+    release();
+    await settle(el);
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    expect(slides).toEqual([]);
+  });
+
+  test("a day whose reports failed to load doesn't leave the last day's list under its date, and doesn't slide in when a retry brings it", async () => {
+    stretchQuery.day = stretchFixture();
+    const el = await onThe15th();
+    await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+    occurrenceQuery.error = new Error('/read-path/days/2024-07-16.json: HTTP 503');
+    stretchQuery.day = null;   // the 16th had none, so a detection card left is the 15th's
+    el.date = '2024-07-16';
+    await vi.waitFor(async () => expect(await toastText(el)).toBe("Couldn't load sightings. The list may be incomplete."));
+    await settle(el);
+    expect(summaryIds(el)).toEqual([]);
+    expect(listOf(el)).not.toContain('stretch-card');
+    await brief(el).updateComplete;
+    expect(brief(el).shadowRoot!.querySelector('section')).toBeNull();
+    occurrenceQuery.error = null;
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-16T18:23:00Z')];
+    await el.fetchOccurrences(el.date);
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-bbb']);
+    expect(slides).toEqual([]);
+  });
+
+  test("a run of presses slides the new day in from the side of the day it replaces, not the day last pressed from", async () => {
+    const el = await onThe15th();
+    const release = holdReports();
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    el.date = '2024-07-17';
+    await el.updateComplete;
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-16T18:23:00Z')];
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    release();
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+    expect(slides).toEqual(['forward']);
+  });
+
+  test("detections that come ahead of the new day's reports wait for them, and come in with them", async () => {
+    const el = await onThe15th();
+    const release = holdReports();
+    stretchQuery.day = stretchFixture();
+    occurrenceQuery.rows = [];   // the 16th has no reports, only the detections
+    el.date = '2024-07-16';
+    await settle(el);
+    await settle(el);
+    expect(listOf(el)).not.toContain('stretch-card');
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    release();
+    await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+    expect(summaryIds(el)).toEqual([]);
+  });
+
+  test("a day changed behind an animal's page doesn't slide when the page is closed", async () => {
+    const el = await onThe15th();
+    window.history.pushState({}, '', '/?d=2024-07-15&s=individuals/0010082');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await settle(el);
+    slides.length = 0;
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-16T18:23:00Z')];
+    el.date = '2024-07-16';
+    await settle(el);
+    await settle(el);
+    expect(slides).toEqual([]);
+  });
+
+  test("a line of the brief on a day whose reports failed to load is kept for the retry", async () => {
+    const el = await onThe15th();
+    occurrenceQuery.error = new Error('/read-path/days/2024-08-02.json: HTTP 503');
+    window.history.pushState({}, '', '/?d=2024-08-02&b=group:bbb');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await vi.waitFor(async () => expect(await toastText(el)).toBe("Couldn't load sightings. The list may be incomplete."));
+    await settle(el);
+    expect(new URLSearchParams(window.location.search).get('b')).toBe('group:bbb');
+    occurrenceQuery.error = null;
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-08-02T18:23:00Z'), occurrenceFixture('ccc', '2024-08-02T19:23:00Z')];
+    await el.fetchOccurrences(el.date);
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-bbb']);
+  });
+
+  test("an older request's reports, held up waiting for their month's brief file, don't replace a newer one's", async () => {
+    const el = await onThe15th();
+    briefQuery.month = new Promise(() => {});   // the first request's August file never comes
+    occurrenceQuery.rows = [occurrenceFixture('old', '2024-08-02T18:23:00Z')];
+    el.date = '2024-08-02';
+    await settle(el);
+    briefQuery.month = Promise.resolve(null);   // the second's comes at once
+    occurrenceQuery.rows = [occurrenceFixture('new', '2024-08-02T18:23:00Z')];
+    await el.fetchOccurrences(el.date);
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-new']);
+    await new Promise(resolve => setTimeout(resolve, 400));   // past the first one's wait
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-new']);
+  });
+
+  test("a refresh of the day on screen that fails leaves its list", async () => {
+    const el = await onThe15th();
+    occurrenceQuery.error = new Error('/read-path/days/2024-07-15.json: HTTP 503');
+    expect(await el.fetchOccurrences(el.date)).toBe(false);
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+  });
+
+  test("Back to a line of the brief on a day in another month keeps the day just left whole until the new day's reports are in", async () => {
+    const el = await onThe15th();
+    const release = holdReports();
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-08-02T18:23:00Z'), occurrenceFixture('ccc', '2024-08-02T19:23:00Z')];
+    window.history.pushState({}, '', '/?d=2024-08-02&b=group:bbb');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await settle(el);
+    // Not the 15th's cards narrowed by the 2nd's line, which would leave none.
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    release();
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+    await brief(el).updateComplete;
+    expect(brief(el).shadowRoot!.querySelector('.back')).not.toBeNull();
   });
 });

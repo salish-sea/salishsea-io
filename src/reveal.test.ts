@@ -2,16 +2,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { restingPlace, revealCard } from './reveal.ts';
 
-/** A list 370px tall that scrolls, holding one card of the given height. */
+/** A list 370px tall at the top of the page that scrolls, holding one card of the given height 600px down. */
 function list(cardHeight: number) {
   const box = document.createElement('div');
   box.style.overflowY = 'auto';
   Object.defineProperty(box, 'clientHeight', {value: 370});
   Object.defineProperty(box, 'scrollHeight', {value: 4000});
+  const scrolls: ScrollToOptions[] = [];
+  box.scrollBy = ((options: ScrollToOptions) => { scrolls.push(options); }) as typeof box.scrollBy;
   const card = box.appendChild(document.createElement('div'));
   card.getBoundingClientRect = () => ({top: 600, bottom: 600 + cardHeight, height: cardHeight}) as DOMRect;
-  const scrolls: ScrollIntoViewOptions[] = [];
-  card.scrollIntoView = ((options: ScrollIntoViewOptions) => { scrolls.push(options); }) as typeof card.scrollIntoView;
   document.body.append(box);
   return {card, scrolls};
 }
@@ -41,14 +41,15 @@ describe('revealCard', () => {
     noFrames();
     const {card, scrolls} = list(200);
     revealCard(card, () => true);
-    expect(scrolls).toEqual([{block: 'center'}]);
+    // Its middle, 700px down, to the list's middle, 185px down; up and down only.
+    expect(scrolls).toEqual([{top: 515}]);
   });
 
   it('scrolls a card taller than the list so its top meets the list\'s top', () => {
     noFrames();
     const {card, scrolls} = list(870);
     revealCard(card, () => true);
-    expect(scrolls).toEqual([{block: 'start'}]);
+    expect(scrolls).toEqual([{top: 600}]);
   });
 
   it('leaves a card that is no longer selected where it is', () => {
