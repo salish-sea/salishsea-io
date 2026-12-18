@@ -80,9 +80,10 @@ const dateRE = /^(\d\d\d\d-\d\d-\d\d)$/;
 /** The address's parameter for the line of the day in brief the list is narrowed to (decision 138). */
 const BRIEF_PARAM = 'b';
 /**
- * How long a new day's reports wait, once they arrive, for their month's brief file before the
- * list is drawn with a brief that gives no reasons until the file comes (salish-gnrf.4). Measured
- * on Hostess only: the file came about 130ms after the reports when the month changed.
+ * How long a day's reports wait, once they arrive, for their month's brief file when the page
+ * has none for the month (the first day loaded, and a move into another month) before the list
+ * and the map are drawn, with a brief that gives no reasons until the file comes (salish-gnrf.4).
+ * Measured from Hostess only: the file came about 100-130ms after the reports.
  */
 const MONTH_WAIT = 300;
 /** How many months' brief files the page keeps, so going back and forth across a month's end doesn't drop the reasons. */
@@ -375,8 +376,7 @@ export default class SalishSea extends LitElement {
       return;
     // The new day's list slides in from the side of the day it is on, once its reports arrive
     // (salish-gnrf.4); not on the first drawing, which sets the day from the address.
-    if (this.#drawnList !== null)
-      this.#dayMove = {date: d, direction: Temporal.PlainDate.compare(Temporal.PlainDate.from(d), Temporal.PlainDate.from(this.#date)) > 0 ? 'forward' : 'back'};
+    if (this.#drawnList !== null) this.#dayMove = d;
     this.#date = d;
     // Another day's brief has other lines. Its detections stay, on the map and in the list, with
     // the reports still shown, until the new day's arrive (receiveOccurrences).
@@ -527,8 +527,9 @@ export default class SalishSea extends LitElement {
     // A brief's key that names no line of the loaded day (a link from before the reports
     // changed, a line not in this region) is dropped quietly, and the list shows the whole day.
     // Judged only on the day and region's own reports: Back to a line in another region sets
-    // the key before that region's reports have arrived.
-    if (this.briefKey && this.#sightingsLoaded() && !this.#briefSelection()) {
+    // the key before that region's reports have arrived; nor on a day whose reports failed to
+    // load, whose key waits for the retry.
+    if (this.briefKey && this.#sightingsLoaded() && !this.#listFailed && !this.#briefSelection()) {
       this.#droppedBrief = this.briefKey;
       this.briefKey = null;
       setQueryParams({}, {remove: [BRIEF_PARAM], replace: true});
@@ -558,11 +559,13 @@ export default class SalishSea extends LitElement {
   /** The list's items before the update now drawing, when it opens or closes a line of the brief; null otherwise. */
   #listBefore: Set<Element> | null = null;
   /**
-   * Set when the day changes, to the side the new day is on (a later day is forward). The old
-   * day's list stays on screen until the new day's reports arrive, so the slide waits for them:
-   * receiveOccurrences turns it into {@link #slideDay} for the drawing that shows them.
+   * The day the visitor moved to, set when the day changes. The old day's list stays on screen
+   * until the new day's reports arrive, so the slide waits for them: receiveOccurrences turns it
+   * into {@link #slideDay}, from the side of the day on screen, for the drawing that shows them.
    */
-  #dayMove: {date: string, direction: Direction} | null = null;
+  #dayMove: string | null = null;
+  /** Whether the list on screen is for a day or region whose reports failed to load, until they do. */
+  #listFailed = false;
   /** The way the drawing now under way slides the new day's list in, set as its reports arrive. */
   #slideDay: Direction | null = null;
   /** The day and region the sidebar last drew, null before its first drawing, which is no move. */
@@ -1026,7 +1029,9 @@ export default class SalishSea extends LitElement {
 
     // Another day's or region's list replaces the one on screen, with its detections: the ones
     // that came ahead of the reports, or none. A refresh of the same list keeps its own.
-    const newList = this.#sightingsFor?.date !== forDate || this.#sightingsFor.region !== forRegion;
+    const shownDay = this.#sightingsFor?.date;
+    const newList = shownDay !== forDate || this.#sightingsFor!.region !== forRegion;
+    this.#listFailed = false;
     this.sightings = merged;
     this.#sightingsFor = {date: forDate, region: forRegion};
     if (newList) {
@@ -1037,8 +1042,11 @@ export default class SalishSea extends LitElement {
     }
     // The new day's list slides in on the drawing that shows it (salish-gnrf.4); a day left and
     // come back to before the other loaded was never replaced, so it doesn't.
-    if (this.#dayMove?.date === forDate) {
-      if (newList) this.#slideDay = this.#dayMove.direction;
+    if (this.#dayMove === forDate) {
+      // From the side of the day it replaces, which a quick run of presses may not have been
+      // the day pressed from.
+      if (newList && shownDay && shownDay !== forDate)
+        this.#slideDay = Temporal.PlainDate.compare(Temporal.PlainDate.from(forDate), Temporal.PlainDate.from(shownDay)) > 0 ? 'forward' : 'back';
       this.#dayMove = null;
     }
     // While a subject is open the map shows its sightings; the day's wait for it to close.
@@ -1102,15 +1110,22 @@ export default class SalishSea extends LitElement {
       // A refetch after a build keeps what it had rather than dropping the reasons.
       if (this.briefMonths.get(month)) return;
     }
-    if (request !== this.#briefRequests.get(month)) return;
+    // An older answer is kept only where the month has no file: a newer request that failed,
+    // or a wait that ran out, left it without one.
+    if (request !== this.#briefRequests.get(month) && (!data || this.briefMonths.get(month))) return;
     this.#keepBriefMonth(month, data);
   }
 
+  /** Keeps a month's file, letting go of the oldest, but never the month of the reports on screen. */
   #keepBriefMonth(month: string, data: BriefMonth | null) {
     const months = new Map(this.briefMonths);
     months.delete(month);
     months.set(month, data);
-    while (months.size > BRIEF_MONTHS_KEPT) months.delete(months.keys().next().value!);
+    const shown = this.#sightingsFor?.date.slice(0, 7);
+    for (const old of [...months.keys()]) {
+      if (months.size <= BRIEF_MONTHS_KEPT) break;
+      if (old !== shown && old !== month) months.delete(old);
+    }
     this.briefMonths = months;
   }
 
@@ -1213,14 +1228,18 @@ export default class SalishSea extends LitElement {
    */
   /**
    * The current day's or region's reports failed to load. If the list on screen is another's, it
-   * is emptied, with its detections, and the new day doesn't slide in when a retry brings it.
+   * is emptied, its detections are the failed day's, and the new day doesn't slide in when a
+   * retry brings it.
    */
   #failList(date: string, region: string) {
-    if (this.#dayMove?.date === date) this.#dayMove = null;
+    if (this.#dayMove === date) this.#dayMove = null;
     if (this.#sightingsFor?.date === date && this.#sightingsFor.region === region) return;
     this.sightings = [];
     this.#sightingsFor = {date, region};
-    this.stretchDay = NO_STRETCHES;
+    this.#listFailed = true;
+    // Its detections, which loaded or will, are shown, whichever came first.
+    const early = this.#earlyStretches;
+    this.stretchDay = early && early.date === date && early.region === region ? early.day : NO_STRETCHES;
     this.#earlyStretches = null;
     this.#drawStretches();
     if (!this.subject) this.mapRef.value?.setOccurrences([]);
@@ -1326,7 +1345,7 @@ export default class SalishSea extends LitElement {
     const month = date.slice(0, 7);
     if (!this.briefMonths.has(month)) {
       await Promise.race([brief, new Promise(resolve => setTimeout(resolve, MONTH_WAIT))]);
-      if (!this.briefMonths.has(month)) this.#keepBriefMonth(month, null);
+      if (!this.briefMonths.has(month) && date === this.date) this.#keepBriefMonth(month, null);
     }
 
     const occurrences = data.map(record => ({

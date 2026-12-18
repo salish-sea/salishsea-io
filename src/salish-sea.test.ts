@@ -1367,6 +1367,64 @@ describe("a new day's list slides in from the day's side (salish-gnrf.4)", () =>
     expect(slides).toEqual([]);
   });
 
+  test("a run of presses slides the new day in from the side of the day it replaces, not the day last pressed from", async () => {
+    const el = await onThe15th();
+    const release = holdReports();
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    el.date = '2024-07-17';
+    await el.updateComplete;
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-16T18:23:00Z')];
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    release();
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+    expect(slides).toEqual(['forward']);
+  });
+
+  test("detections that come ahead of the new day's reports wait for them, and come in with them", async () => {
+    const el = await onThe15th();
+    const release = holdReports();
+    stretchQuery.day = stretchFixture();
+    occurrenceQuery.rows = [];   // the 16th has no reports, only the detections
+    el.date = '2024-07-16';
+    await settle(el);
+    await settle(el);
+    expect(listOf(el)).not.toContain('stretch-card');
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    release();
+    await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
+    expect(summaryIds(el)).toEqual([]);
+  });
+
+  test("a day changed behind an animal's page doesn't slide when the page is closed", async () => {
+    const el = await onThe15th();
+    window.history.pushState({}, '', '/?d=2024-07-15&s=individuals/0010082');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await settle(el);
+    slides.length = 0;
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-16T18:23:00Z')];
+    el.date = '2024-07-16';
+    await settle(el);
+    await settle(el);
+    expect(slides).toEqual([]);
+  });
+
+  test("a line of the brief on a day whose reports failed to load is kept for the retry", async () => {
+    const el = await onThe15th();
+    occurrenceQuery.error = new Error('/read-path/days/2024-08-02.json: HTTP 503');
+    window.history.pushState({}, '', '/?d=2024-08-02&b=group:bbb');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await vi.waitFor(async () => expect(await toastText(el)).toBe("Couldn't load sightings. The list may be incomplete."));
+    await settle(el);
+    expect(new URLSearchParams(window.location.search).get('b')).toBe('group:bbb');
+    occurrenceQuery.error = null;
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-08-02T18:23:00Z'), occurrenceFixture('ccc', '2024-08-02T19:23:00Z')];
+    await el.fetchOccurrences(el.date);
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-bbb']);
+  });
+
   test("a refresh of the day on screen that fails leaves its list", async () => {
     const el = await onThe15th();
     occurrenceQuery.error = new Error('/read-path/days/2024-07-15.json: HTTP 503');

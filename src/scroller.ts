@@ -13,10 +13,10 @@ export function scroller(el: Element, {overflowing = true} = {}): Element | null
 }
 
 /**
- * Scrolls `box` up or down, never sideways, to show `el` as `scrollIntoView({block})` would:
- * its top at the box's top (`start`), its middle at the box's middle (`center`), or just far
- * enough to show it (`nearest`: its top if it is above the box or taller than it, else its
- * bottom). Not scrollIntoView, which also scrolls sideways to an element that sticks out past
+ * Scrolls `box` up or down, never sideways, to show `el`: its top at the box's top (`start`), its
+ * middle at the box's middle (`center`), or just far enough to show it (`nearest`: its top if it
+ * is above the box or taller than it, else its bottom). As `scrollIntoView({block})` would, except
+ * that `nearest` shows the top of an element taller than the box even when it already covers it. Not scrollIntoView, which also scrolls sideways to an element that sticks out past
  * the box's edge, as one sliding in from the right does (src/sidebar-motion.ts): the whole list
  * moved left until the slide ended (Peter, 2026-12-18). Nor does it scroll any box around `box`.
  * The box's own `scroll-behavior` applies.
