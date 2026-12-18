@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchBriefMonth, fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest, withinRegion, type Manifest } from './read-path.ts';
+import { fetchAnimalNames, fetchBriefMonth, fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, fetchManifest, findOccurrence, forgetKeptFiles, NO_STRETCHES, NotBuiltYet, watchManifest, withinRegion, type Manifest } from './read-path.ts';
 import { idShard } from './read-path-shard.ts';
 import type { Extent } from './extents.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
+  forgetKeptFiles();
 });
 
 type Row = {id: string, location: {lon: number | null, lat: number | null} | null, segment?: string};
@@ -126,6 +127,7 @@ describe('fetchBriefMonth', () => {
   test('a file of another shape reads as none, and a thing missing what the brief reads of it is left out', async () => {
     serve(200, []);
     expect(await fetchBriefMonth('2026-11-19')).toBeNull();
+    forgetKeptFiles();
     const whole = {kind: 'species', label: 'Humpback whale', under: []};
     serve(200, {things: {'SSA:1': whole, 'SSA:2': {kind: 'species', under: []}, 'SSA:3': null}, days: {}});
     expect(await fetchBriefMonth('2026-11-19')).toEqual({things: {'SSA:1': whole}, days: {}});
@@ -387,3 +389,110 @@ describe('withinRegion', () => {
     expect(withinRegion<Row>(day, null)).toEqual(day);
   });
 });
+
+describe('kept files', () => {
+  /** Serves `files` by the end of the URL, counting the requests for each; a missing one is a 404. */
+  function serveFiles(files: Record<string, unknown>) {
+    const asked = new Map<string, number>();
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      const name = String(url).replace('/read-path/', '');
+      asked.set(name, (asked.get(name) ?? 0) + 1);
+      const body = files[name];
+      return body === undefined ? new Response(null, {status: 404}) : new Response(JSON.stringify(body), {status: 200});
+    });
+    return {asked, fetch};
+  }
+
+  test('a day read again in the same build comes from memory, and a new build\'s file replaces it', async () => {
+    const files: Record<string, unknown> = {'manifest.json': manifest('2025-03-10'), 'days/2025-03-09.json': day};
+    const {asked} = serveFiles(files);
+    await fetchManifest();
+    expect((await fetchDayOccurrences<Row>('2025-03-09', null)).map(r => r.id)).toHaveLength(5);
+    expect((await fetchDayOccurrences<Row>('2025-03-09', box)).map(r => r.id)).toEqual(['inside', 'on-the-edge']);
+    expect(asked.get('days/2025-03-09.json')).toBe(1);
+
+    // The same build again keeps it; a new one lets it go.
+    await fetchManifest();
+    await fetchDayOccurrences<Row>('2025-03-09', null);
+    expect(asked.get('days/2025-03-09.json')).toBe(1);
+    files['manifest.json'] = manifest('2025-03-10', '2025-03-10T21:00:00.000Z');
+    files['days/2025-03-09.json'] = [day[0]];
+    await fetchManifest();
+    expect((await fetchDayOccurrences<Row>('2025-03-09', null)).map(r => r.id)).toEqual(['inside']);
+    expect(asked.get('days/2025-03-09.json')).toBe(2);
+  });
+
+  test('the stretches, the brief\'s month and the animal names are kept too, a missing file as well', async () => {
+    const {asked} = serveFiles({'manifest.json': manifest('2025-03-10'), 'animal-names.json': [{entity_id: 'a', name: 'A'}]});
+    await fetchManifest();
+    for (let i = 0; i < 2; i++) {
+      expect(await fetchDayStretches('2025-03-09')).toEqual(NO_STRETCHES);
+      expect(await fetchBriefMonth('2025-03-09')).toBeNull();
+      expect([...(await fetchAnimalNames(['a'])).keys()]).toEqual(['a']);
+    }
+    expect([...asked]).toEqual([['manifest.json', 1], ['stretches/2025-03-09.json', 1], ['brief/2025-03.json', 1], ['animal-names.json', 1]]);
+  });
+
+  test('no caller can change what another reads', async () => {
+    serveFiles({'manifest.json': manifest('2025-03-10'), 'days/2025-03-09.json': day});
+    await fetchManifest();
+    const first = await fetchDayOccurrences<Row>('2025-03-09', null);
+    first[0]!.id = 'changed';
+    first.pop();
+    expect((await fetchDayOccurrences<Row>('2025-03-09', null)).map(r => r.id)).toEqual(day.map(r => r.id));
+  });
+
+  test('a failed read, or a file that doesn\'t parse, is asked for again', async () => {
+    let status = 503;
+    let body = 'not json';
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(body, {status}));
+    await expect(fetchDayStretches('2025-03-09')).rejects.toThrow(/HTTP 503/);
+    status = 200;
+    await expect(fetchDayStretches('2025-03-09')).rejects.toThrow(SyntaxError);
+    body = JSON.stringify(NO_STRETCHES);
+    expect(await fetchDayStretches('2025-03-09')).toEqual(NO_STRETCHES);
+    expect(await fetchDayStretches('2025-03-09')).toEqual(NO_STRETCHES);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  test('reads of a file on its way share one request', async () => {
+    const {asked} = serveFiles({'stretches/2025-03-09.json': NO_STRETCHES});
+    await Promise.all([fetchDayStretches('2025-03-09'), fetchDayStretches('2025-03-09')]);
+    expect(asked.get('stretches/2025-03-09.json')).toBe(1);
+  });
+
+  test('a file on its way when a new build is named isn\'t kept for it', async () => {
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let taken = '2025-03-10T20:00:00.000Z';
+    let dayRequests = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('manifest.json')) return new Response(JSON.stringify(manifest('2025-03-10', taken)));
+      dayRequests++;
+      if (dayRequests === 1) await held;
+      return new Response(JSON.stringify(day));
+    });
+    await fetchManifest();
+    const first = fetchDayOccurrences<Row>('2025-03-09', null);
+    taken = '2025-03-10T21:00:00.000Z';
+    await fetchManifest();
+    release();
+    await first;
+    await fetchDayOccurrences<Row>('2025-03-09', null);
+    expect(dayRequests).toBe(2);
+  });
+
+  test('the least recently read file goes first once enough are kept', async () => {
+    const {asked} = serveFiles({});
+    const days = Array.from({length: 201}, (_, i) => `stretches/${new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10)}.json`);
+    const read = (name: string) => fetchDayStretches(name.slice('stretches/'.length, -'.json'.length));
+    for (const name of days.slice(0, 200)) await read(name);
+    await read(days[0]!);
+    await read(days[200]!);
+    await read(days[0]!);
+    await read(days[1]!);
+    expect(asked.get(days[0]!)).toBe(1);
+    expect(asked.get(days[1]!)).toBe(2);
+  });
+});
+
