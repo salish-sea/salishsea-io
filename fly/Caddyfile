@@ -66,7 +66,7 @@
 	# rewrites (docs/runbook/read-path-build.md). no-cache: a browser
 	# may keep a copy but must revalidate it, or it would keep showing a sighting
 	# that has since been deleted. (The map page keeps the files a change of day waits for
-	# in memory, and after each new build checks them this way: src/read-path.ts, decision 141.)
+	# in memory, and after a new build checks them this way: src/read-path.ts, decision 141.)
 	# A recent day with no sightings has its empty file in quiet-days/ rather than days/,
 	# whose files Stelis holds to the days that have sightings
 	# (scripts/read-path/quiet-days.ts, salish-518u); an older one is a real 404, which
