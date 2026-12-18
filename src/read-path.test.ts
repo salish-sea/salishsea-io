@@ -218,6 +218,25 @@ describe('watchManifest', () => {
     vi.unstubAllGlobals();
   });
 
+  test('a poll that answers after the watch stopped starts nothing', async () => {
+    vi.useFakeTimers();
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let polls = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      if (++polls === 2) await held;
+      return new Response(JSON.stringify(manifest('2025-03-09', `2025-03-09T2${polls}:00:00.000Z`)));
+    });
+    const onNewBuild = vi.fn(() => true);
+    const stop = watchManifest(onNewBuild, {intervalMs: 1000, isVisible: () => true});
+    await settle();
+    await vi.advanceTimersByTimeAsync(1000);
+    stop();
+    release();
+    await settle();
+    expect(onNewBuild).not.toHaveBeenCalled();
+  });
+
   test('a failed poll is not a new build', async () => {
     vi.useFakeTimers();
     const fetch = serve(200, manifest('2025-03-09'));
@@ -577,6 +596,30 @@ describe('kept files', () => {
     expect(dayRequests).toBe(2);
   });
 
+  test('a missing day is judged against the manifest of the build that answered', async () => {
+    let current = manifest('2025-03-08', '2025-03-10T20:00:00.000Z');
+    let hold: Promise<void> | null = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('manifest.json')) return new Response(JSON.stringify(current));
+      const wait = hold;
+      if (wait) await wait;
+      return new Response(null, {status: 404});
+    });
+    await fetchManifest();
+    await expect(fetchDayOccurrences<Row>('2025-03-09', null)).rejects.toBeInstanceOf(NotBuiltYet);
+    // Build B still stops at the 8th; the read's check for it is held while build C, which covers the 9th, lands.
+    current = manifest('2025-03-08', '2025-03-10T21:00:00.000Z');
+    let release!: () => void;
+    hold = new Promise(resolve => { release = resolve; });
+    const read = fetchDayOccurrences<Row>('2025-03-09', null);
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(5));
+    current = manifest('2025-03-09', '2025-03-10T22:00:00.000Z');
+    await fetchManifest();
+    hold = null;
+    release();
+    expect(await read).toEqual([]);
+  });
+
   test('a read for a newer build makes its own check, and the older build\'s, answering last, changes nothing', async () => {
     let taken = '2025-03-10T20:00:00.000Z';
     let rows: Row[] = day;
@@ -618,14 +661,6 @@ describe('kept files', () => {
     expect(asked.get('days/2025-03-09.json')).toBe(1);
     await fetchDayOccurrences<Row>('2025-03-09', null);
     expect(asked.get('days/2025-03-09.json')).toBe(2);
-  });
-
-  test('missing animal names are asked for again, not answered from memory', async () => {
-    const {asked} = serveFiles({'manifest.json': manifest('2025-03-10')});
-    await fetchManifest();
-    await expect(fetchAnimalNames(['a'])).rejects.toThrow(/HTTP 404/);
-    await expect(fetchAnimalNames(['a'])).rejects.toThrow(/HTTP 404/);
-    expect(asked.get('animal-names.json')).toBe(2);
   });
 
   test('no caller can change what another reads', async () => {

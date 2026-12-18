@@ -237,10 +237,15 @@ export async function fetchDayOccurrences<T extends Grouped>(
   const generation = kept.generation;
   let rows = await readKept<T[]>(url);
   if (rows === null) {
-    const manifest = await fetchManifest();
+    let manifest = await fetchManifest();
     // A missing file kept from the build before says nothing about the build the manifest names,
     // which may have the day.
-    if (kept.generation !== generation) rows = await readKept<T[]>(url);
+    if (kept.generation !== generation) {
+      const noted = kept.generation;
+      rows = await readKept<T[]>(url);
+      // Judged against the manifest of the build the answer came from, if another was noted meanwhile.
+      if (rows === null && kept.generation !== noted) manifest = await fetchManifest();
+    }
     if (rows !== null) return withinRegion(rows, extent);
     // Both are ISO dates, so they compare as strings.
     if (manifest && date <= manifest.covered_through) return [];
@@ -402,12 +407,7 @@ export async function fetchAnimalNames(entityIds: readonly (string | null)[]): P
   if (!wanted.size) return new Map();
   const url = `${READ_PATH_BASE}animal-names.json`;
   const rows = await readKept<AnimalName[]>(url);
-  if (rows === null) {
-    // Asked for again next time, not answered from memory.
-    const file = kept.files.get(url);
-    if (file) forgetKept(url, file);
-    throw new Error(`${url}: HTTP 404`);
-  }
+  if (rows === null) throw new Error(`${url}: HTTP 404`);
   return new Map(rows.filter(row => wanted.has(row.entity_id)).map(row => [row.entity_id, row]));
 }
 
@@ -447,6 +447,8 @@ export function watchManifest(
         if (seen === undefined) missedFirst = true;
         return;
       }
+      // A poll that answers after the watch stopped starts nothing.
+      if (stopped) return;
       const taken = manifest?.snapshot_taken_at ?? null;
       const changed = seen === undefined ? missedFirst : taken !== seen;
       if (changed && !(await onNewBuild())) return;
