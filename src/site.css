@@ -114,3 +114,59 @@ a[target="_blank"]:not(:has(img))::after {
   vertical-align: -0.05em;
   width: 0.85em;
 }
+
+/*
+ * Motion (docs/style-guide.md, "Motion"): how long a move takes and with what curve, on every
+ * page. src/card-motion.ts reads these two for the day's cards.
+ */
+:root {
+  --motion-duration: 200ms;
+  --motion-easing: ease;
+}
+
+/*
+ * Moving from one of the site's pages to another cross-fades the two instead of blanking the
+ * screen, and the header holds still where both pages have the same one (salish-gnrf.3). Every
+ * page links this file, which both pages of a move must do. The header is named from here
+ * because a name set inside a shadow root is ignored by Firefox and Safari: on the plain pages
+ * (About, Terms, the dataset) it is the page's own nav; on the animals and profile pages it is the
+ * nav in the page component's shadow root, which src/site-nav.ts marks part="site-nav". The map's
+ * header is a black bar with the logo and the account menu, not the white row the other pages
+ * have, so it is left out and fades with the rest of its page.
+ */
+/*
+ * The plain pages' column is 40rem, a measure for reading prose; the animals and profile pages'
+ * is 44rem. The header row of a plain page reaches out to the wider column, as far as the window
+ * allows (nothing on a phone, where both columns are the window's width), so the header is in the
+ * same place on all of them and holds still between them. Only a nav outside a shadow root, that
+ * is a plain page's, matches; `body` makes this rule outrank the page's own `nav.site-nav` margin.
+ */
+body nav.site-nav {
+  --reach: clamp(0px, (100vw - 42rem) / 2, 2rem);
+  margin-left: calc(-10px - var(--reach));
+  margin-right: calc(-1 * var(--reach));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  nav.site-nav,
+  :not(salish-sea)::part(site-nav) {
+    view-transition-name: site-nav;
+  }
+
+  /* A header out of view on either page isn't held still: it would slide in from off the screen (src/page-transitions.ts). */
+  html.header-out-of-view nav.site-nav,
+  html.header-out-of-view :not(salish-sea)::part(site-nav) {
+    view-transition-name: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: var(--motion-duration);
+    animation-timing-function: var(--motion-easing);
+  }
+}

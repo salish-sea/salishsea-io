@@ -23,6 +23,7 @@ import { customElement, query, state } from 'lit/decorators.js';
 import { loadPlaceEntries } from './places.ts';
 import { pageKind, SearchRecorder } from './search-log.ts';
 import { search, type SearchEntry, type SearchIndex } from './search.ts';
+import './page-transitions.ts';
 
 /** Where the build's files are served: src/read-path.ts's READ_PATH_BASE, not imported, to keep this island small. */
 const INDEX_URL = '/read-path/search-index.json';
