@@ -3,10 +3,13 @@ import { afterCardMotion } from './card-motion.ts';
 
 /**
  * Scrolls a selected card to the middle of its list, then pulses its outline twice, so the eye
- * finds it among its neighbours (salish-6mxa). Photos above the card load as the smooth scroll
+ * finds it among its neighbours (salish-6mxa). A card taller than the list's visible part, as an
+ * open card often is on a phone, is scrolled so its top meets the list's top instead: centred,
+ * its heading would be above the list, and the visitor would see the middle of a card with no
+ * name (salish-9hjz.13). Photos above the card load as the smooth scroll
  * passes them, pushing it down after the browser has fixed where the scroll ends, so it could
- * stop with the card off the bottom: once the list stops moving the card is scrolled to the
- * middle again, up to four times, and the pulse waits for the last of those scrolls to stop.
+ * stop with the card off the bottom: once the list stops moving the card is scrolled into place
+ * again, up to four times, and the pulse waits for the last of those scrolls to stop.
  * The watching stops, leaving the list where it is, when the visitor scrolls it themselves,
  * when another card in the list is revealed, or when `selected` says this card no longer is.
  */
@@ -20,18 +23,27 @@ export function revealCard(card: Element, selected: () => boolean): void {
   for (const type of INPUTS) box?.addEventListener(type, onInput, {passive: true});
   afterCardMotion(() => {
     for (const type of INPUTS) box?.removeEventListener(type, onInput);
-    if (!visitorScrolled && card.isConnected && selected()) scrollToMiddle(card, selected);
+    if (!visitorScrolled && card.isConnected && selected()) scrollIntoPlace(card, selected);
   });
 }
 
 /** What a visitor does to scroll a list themselves. */
 const INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
-function scrollToMiddle(card: Element, selected: () => boolean): void {
+/**
+ * Where a card rests in a list whose visible part is `box` tall: in the middle if it fits, or
+ * with its top at the list's top if it is taller, so its heading shows.
+ */
+export function restingPlace(card: number, box: number): 'center' | 'start' {
+  return card > box ? 'start' : 'center';
+}
+
+function scrollIntoPlace(card: Element, selected: () => boolean): void {
   // Optional because jsdom, which the tests run in, has no scrollIntoView; every browser does.
   if (!card.scrollIntoView) return;
-  card.scrollIntoView({block: 'center'});
   const box = scroller(card);
+  const place = () => box ? restingPlace(card.getBoundingClientRect().height, box.clientHeight) : 'center';
+  card.scrollIntoView({block: place()});
   if (!box) { pulse(card); return; }
   const reveal = {};
   revealing.set(box, reveal);
@@ -47,11 +59,15 @@ function scrollToMiddle(card: Element, selected: () => boolean): void {
     if (box.scrollTop !== last) { last = box.scrollTop; still = 0; }
     else if (++still >= 8) {
       const c = card.getBoundingClientRect(), b = box.getBoundingClientRect();
-      const off = (c.top + c.bottom) / 2 - (b.top + b.bottom) / 2;
-      // Settled near the middle, or as near as the list's end allows.
+      // The card's height may have changed as it drew, so where it belongs is decided again.
+      const block = place();
+      // How far the card is from where it belongs. Its top must be close, or the heading is cut.
+      const off = block === 'start' ? c.top - b.top : (c.top + c.bottom) / 2 - (b.top + b.bottom) / 2;
+      const near = block === 'start' ? 2 : 24;
+      // Settled in place, or as near as the list's end allows.
       const canMove = off > 0 ? box.scrollTop + box.clientHeight < box.scrollHeight - 1 : box.scrollTop > 0;
-      if (Math.abs(off) <= 24 || !canMove || ++tries > 4) { stop(); pulse(card); return; }
-      card.scrollIntoView({block: 'center'});
+      if (Math.abs(off) <= near || !canMove || ++tries > 4) { stop(); pulse(card); return; }
+      card.scrollIntoView({block});
       still = 0;
     }
     requestAnimationFrame(watch);
