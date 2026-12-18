@@ -365,7 +365,7 @@ export default class SalishSea extends LitElement {
     // The new day's list slides in from the side of the day it is on, once its reports arrive
     // (salish-gnrf.4); not on the first drawing, which sets the day from the address.
     if (this.#drawnList !== null)
-      this.#dayMove = Temporal.PlainDate.compare(Temporal.PlainDate.from(d), Temporal.PlainDate.from(this.#date)) > 0 ? 'forward' : 'back';
+      this.#dayMove = {date: d, direction: Temporal.PlainDate.compare(Temporal.PlainDate.from(d), Temporal.PlainDate.from(this.#date)) > 0 ? 'forward' : 'back'};
     this.#date = d;
     // Another day's detections are not this day's, nor its brief's lines.
     this.stretchDay = NO_STRETCHES;
@@ -546,7 +546,7 @@ export default class SalishSea extends LitElement {
    * when its reports arrive: the old day's list stays on screen until then, so the move is
    * shown when the list changes, not when the date does.
    */
-  #dayMove: Direction | null = null;
+  #dayMove: {date: string, direction: Direction} | null = null;
   /** The day and region the sidebar last drew, null before its first drawing, which is no move. */
   #drawnList: string | null = null;
 
@@ -573,8 +573,8 @@ export default class SalishSea extends LitElement {
     if (first) return;
     // A day's list arriving while an animal's page covers it, or with the page closing, has its own move or none.
     if (this.subject || changed.has('subject')) this.#dayMove = null;
-    if (this.#dayMove && changed.has('sightings') && this.#sightingsFor?.date === this.date) {
-      const direction = this.#dayMove;
+    if (this.#dayMove?.date === this.date && changed.has('sightings') && this.#sightingsFor?.date === this.date) {
+      const {direction} = this.#dayMove;
       this.#dayMove = null;
       const panel = this.panelRef.value;
       if (panel) slideIn(() => panel.children, direction);
@@ -1142,11 +1142,16 @@ export default class SalishSea extends LitElement {
    * are exactly the ones that repaint the list, a sighting list silently
    * frozen on the previous day.
    */
+  #dropDayMove(date: string) {
+    if (this.#dayMove?.date === date) this.#dayMove = null;
+  }
+
   private refetchOccurrences(date: string): Promise<void> {
     return this.fetchOccurrences(date)
-      // A day whose reports failed to load doesn't slide in when a retry brings them later.
-      .then(loaded => { if (!loaded) this.#dayMove = null; }, err => {
-        this.#dayMove = null;
+      // A day whose reports failed to load doesn't slide in when a retry brings them later; a
+      // failure for a day already left is no reason to stop the next one's.
+      .then(loaded => { if (!loaded) this.#dropDayMove(date); }, err => {
+        this.#dropDayMove(date);
         reportError(this, "Couldn't refresh sightings. The list may be out of date.", {cause: err, persist: true});
       });
   }
