@@ -23,6 +23,7 @@ import { insertStretches, stretchesWithin, type Names } from './stretches.ts';
 import './stretch-card.ts';
 import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, signedInDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
 import { initSentry } from "./sentry.ts";
+import { startInactiveSpan, type Span } from "@sentry/browser";
 import { promptGoogleSignIn } from "./google-signin.ts";
 import './error-toast.ts';
 import type ErrorToast from './error-toast.ts';
@@ -83,7 +84,8 @@ const BRIEF_PARAM = 'b';
  * How long a day's reports wait, once they arrive, for their month's brief file when the page
  * has none for the month (the first day loaded, and a move into another month) before the list
  * and the map are drawn, with a brief that gives no reasons until the file comes (salish-gnrf.4).
- * Measured from Hostess only: the file came about 100-130ms after the reports.
+ * On phones over 30 days to 2026-12-18 the file came more than 300ms after the reports in 2 of 55
+ * first loads; each change of day now says whether its wait ran out (`day.month_wait`, docs/site-usage.md).
  */
 const MONTH_WAIT = 300;
 /** How many months' brief files the page keeps, so going back and forth across a month's end doesn't drop the reasons. */
@@ -376,7 +378,10 @@ export default class SalishSea extends LitElement {
       return;
     // The new day's list slides in from the side of the day it is on, once its reports arrive
     // (salish-gnrf.4); not on the first drawing, which sets the day from the address.
-    if (this.#drawnList !== null) this.#dayMove = d;
+    if (this.#drawnList !== null) {
+      this.#dayMove = d;
+      this.#timeDayChange(d);
+    }
     this.#date = d;
     // Another day's brief has other lines. Its detections stay, on the map and in the list, with
     // the reports still shown, until the new day's arrive (receiveOccurrences).
@@ -566,6 +571,36 @@ export default class SalishSea extends LitElement {
   #dayMove: string | null = null;
   /** Whether the list on screen is for a day or region whose reports failed to load, until they do. */
   #listFailed = false;
+  /**
+   * The change of day under way, timed for Sentry from the date's change to the drawing that
+   * shows the new day's list (salish-pice): how long the old day's list stays on screen.
+   */
+  #dayTiming: {date: string, span: Span, started: number} | null = null;
+
+  /** Starts timing a change of day to `date`, ending the one under way, if any, as superseded. */
+  #timeDayChange(date: string) {
+    this.#endDayTiming('superseded');
+    // Back to the day on screen before the other loaded: nothing waits to be shown.
+    if (date === this.#sightingsFor?.date) return;
+    this.#dayTiming = {
+      date,
+      span: startInactiveSpan({name: 'day change', op: 'ui.day-change', forceTransaction: true}),
+      started: performance.now(),
+    };
+  }
+
+  /** How the change of day under way ended: its new list drawn, its reports failed, or another day pressed first. */
+  #endDayTiming(outcome: 'shown' | 'failed' | 'superseded') {
+    const timing = this.#dayTiming;
+    if (!timing) return;
+    this.#dayTiming = null;
+    timing.span.setAttribute('day.outcome', outcome);
+    // A list drawn behind an animal's page, or in a tab put in the background, took as long as it
+    // did for reasons other than the files.
+    if (this.subject) timing.span.setAttribute('day.covered', true);
+    if (document.visibilityState === 'hidden') timing.span.setAttribute('day.hidden', true);
+    timing.span.end();
+  }
   /** The way the drawing now under way slides the new day's list in, set as its reports arrive. */
   #slideDay: Direction | null = null;
   /** The day and region the sidebar last drew, null before its first drawing, which is no move. */
@@ -594,6 +629,8 @@ export default class SalishSea extends LitElement {
     if (first) return;
     // A day's list arriving while an animal's page covers it, or with the page closing, has its own move or none.
     if (this.subject || changed.has('subject')) this.#dayMove = this.#slideDay = null;
+    if (changed.has('sightings') && this.#dayTiming && this.#dayTiming.date === this.#sightingsFor?.date && !this.#listFailed)
+      this.#endDayTiming('shown');
     if (this.#slideDay && changed.has('sightings')) {
       const direction = this.#slideDay;
       this.#slideDay = null;
@@ -1233,6 +1270,7 @@ export default class SalishSea extends LitElement {
    */
   #failList(date: string, region: string) {
     if (this.#dayMove === date) this.#dayMove = null;
+    if (this.#dayTiming?.date === date) this.#endDayTiming('failed');
     if (this.#sightingsFor?.date === date && this.#sightingsFor.region === region) return;
     this.sightings = [];
     this.#sightingsFor = {date, region};
@@ -1278,6 +1316,8 @@ export default class SalishSea extends LitElement {
     // Beside the day's occurrences, not before them: most days have no detections, and the
     // map and the list are right without them (decision 125).
     void this.#loadStretches(date, region);
+    // Whether the page already had the month's brief file, for the timing of a change of day.
+    const monthKept = this.briefMonths.has(date.slice(0, 7));
     const brief = this.#loadBrief(date);
     const startOfDay = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: '00:00:00'});
     const endOfDay = startOfDay.add({days: 1});
@@ -1345,9 +1385,16 @@ export default class SalishSea extends LitElement {
     // A new month's reports wait a little for the month's brief file, so the brief comes with its
     // reports and gives its reasons from the start; one that comes later adds them when it does.
     const month = date.slice(0, 7);
+    const timing = this.#dayTiming?.date === date ? this.#dayTiming.span : null;
+    timing?.setAttribute('day.reports_ms', Math.round(performance.now() - this.#dayTiming!.started));
     if (!this.briefMonths.has(month)) {
       await Promise.race([brief, new Promise(resolve => setTimeout(resolve, MONTH_WAIT))]);
-      if (!this.briefMonths.has(month) && date === this.date) this.#keepBriefMonth(month, null);
+      const ranOut = !this.briefMonths.has(month);
+      timing?.setAttribute('day.month_wait', ranOut ? 'ran_out' : 'waited');
+      if (ranOut && date === this.date) this.#keepBriefMonth(month, null);
+    } else {
+      // Kept from before, or its file came ahead of the reports.
+      timing?.setAttribute('day.month_wait', monthKept ? 'kept' : 'came_first');
     }
 
     const occurrences = data.map(record => ({

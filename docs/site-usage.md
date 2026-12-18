@@ -62,6 +62,19 @@ In the 30 days to 9 November 2026, programs made about four of every five of the
 
 The full record is published for this kind of use as a [Darwin Core archive](https://salishsea.io/datasets/occurrences-v1), with its license and how to cite it; the day files carry neither.
 
+## How long a change of day takes
+
+When a visitor moves the map to another day, the old day's list stays on screen until the new day's reports arrive, and then the new list slides in (see Motion in the [style guide](style-guide.md#motion-rule-13)). How long that takes is measured on visitors' own devices, not in these logs: each change of day sends Sentry, which the site already uses for errors, one span named `day change`, from the press to the drawing that shows the new list. To read them, sign in to Sentry (organization `beam-reach`), open **Explore → Traces**, search for `span.op:ui.day-change`, and chart `p50`, `p75` and `p95` of `span.duration`; add `user_agent.original:*Mobile*` for phones.
+
+Each span says:
+
+- `day.outcome`: `shown` when the new list was drawn; `failed` when its reports didn't load; `superseded` when the visitor pressed another day first. Only `shown` measures what people waited for.
+- `day.reports_ms`: how long the day's reports took to arrive, the part that is the network.
+- `day.month_wait`: whether the list also waited for the month's file of the day in brief: `kept` (the page had it already), `came_first` (it arrived before the reports), `waited` (it came within the page's wait, at most 300 ms, `MONTH_WAIT` in [`src/salish-sea.ts`](../src/salish-sea.ts)), or `ran_out` (it didn't, and the list was drawn without the brief's reasons). Many `ran_out` on phones means the wait is too short for them.
+- `day.covered` and `day.hidden`, when present: the list was drawn behind an animal's page, or in a tab in the background. Leave these out: their time says nothing about the files.
+
+The first day drawn when the page opens is no change of day and isn't counted; Sentry's `pageload` span covers it.
+
 ## For whoever maintains this
 
 How the logs, the tables and the saved queries are set up, and how to change them: [infra/athena/README.md](../infra/athena/README.md).
