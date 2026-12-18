@@ -178,18 +178,20 @@ describe('watchManifest', () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(manifest('2025-03-09', taken))));
     const onNewBuild = vi.fn(() => true);
     const stop = watchManifest(onNewBuild, {intervalMs: 60_000});
-    doc.visibilityState = 'visible';
-    doc.dispatchEvent(new Event('visibilitychange'));
-    await settle();
-    taken = '2025-03-09T21:00:00.000Z';
-    doc.visibilityState = 'hidden';
-    doc.dispatchEvent(new Event('visibilitychange'));
-    await settle();
-    expect(onNewBuild).not.toHaveBeenCalled();
+    // Opened in the background, the page drew its day with no baseline, so the first look counts.
     doc.visibilityState = 'visible';
     doc.dispatchEvent(new Event('visibilitychange'));
     await settle();
     expect(onNewBuild).toHaveBeenCalledTimes(1);
+    taken = '2025-03-09T21:00:00.000Z';
+    doc.visibilityState = 'hidden';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(onNewBuild).toHaveBeenCalledTimes(1);
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(onNewBuild).toHaveBeenCalledTimes(2);
     stop();
     vi.unstubAllGlobals();
   });
@@ -235,6 +237,21 @@ describe('watchManifest', () => {
     release();
     await settle();
     expect(onNewBuild).not.toHaveBeenCalled();
+  });
+
+  test('a page opened in the background counts a build that landed before it was shown', async () => {
+    vi.useFakeTimers();
+    let visible = false;
+    let taken = '2025-03-09T20:00:00.000Z';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(manifest('2025-03-09', taken))));
+    const onNewBuild = vi.fn(() => true);
+    const stop = watchManifest(onNewBuild, {intervalMs: 1000, isVisible: () => visible});
+    await settle();
+    taken = '2025-03-09T21:00:00.000Z';
+    visible = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(onNewBuild).toHaveBeenCalledTimes(1);
+    stop();
   });
 
   test('a failed poll is not a new build', async () => {
@@ -618,6 +635,21 @@ describe('kept files', () => {
     hold = null;
     release();
     expect(await read).toEqual([]);
+  });
+
+  test('a missing day isn\'t judged by a manifest answer older than the build already noted', async () => {
+    // Build A stops at the 8th; B covers the 9th, which is quiet. A's answer to a manifest request arrives after B's.
+    const older = manifest('2025-03-08', '2025-03-10T20:00:00.000Z');
+    const newer = manifest('2025-03-09', '2025-03-10T21:00:00.000Z');
+    let answer: Manifest = older;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) =>
+      String(url).endsWith('manifest.json') ? new Response(JSON.stringify(answer)) : new Response(null, {status: 404}));
+    await fetchManifest();
+    await expect(fetchDayOccurrences<Row>('2025-03-09', null)).rejects.toBeInstanceOf(NotBuiltYet);
+    answer = newer;
+    await fetchManifest();
+    answer = older;
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null)).toEqual([]);
   });
 
   test('a read for a newer build makes its own check, and the older build\'s, answering last, changes nothing', async () => {

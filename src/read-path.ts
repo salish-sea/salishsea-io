@@ -54,7 +54,7 @@ export async function fetchManifest(): Promise<Manifest | null> {
   const url = `${READ_PATH_BASE}manifest.json`;
   const manifest = await readJson<Manifest>(url);
   if (manifest !== null && manifest.version !== 1) throw new Error(`${url}: unknown version ${manifest.version}`);
-  noteBuild(manifest?.snapshot_taken_at ?? null);
+  noteBuild(manifest);
   return manifest;
 }
 
@@ -94,6 +94,8 @@ type Kept = {
 const kept = {
   /** The current build, by its `snapshot_taken_at`; undefined before the first manifest. */
   snapshot: undefined as string | null | undefined,
+  /** The current build's manifest, or null when nothing has been built. */
+  manifest: null as Manifest | null,
   /** Counts the builds noted. */
   generation: 0,
   /** By URL, the least recently read first. */
@@ -113,16 +115,19 @@ function isCurrent(file: Kept): boolean {
  * a later one counts: `snapshot_taken_at` is an ISO time, and a manifest answer that arrives after
  * a newer one would otherwise pass an older build's files as current.
  */
-function noteBuild(snapshot: string | null) {
+function noteBuild(manifest: Manifest | null) {
+  const snapshot = manifest?.snapshot_taken_at ?? null;
   if (snapshot === kept.snapshot) return;
   if (typeof kept.snapshot === 'string' && (snapshot === null || snapshot < kept.snapshot)) return;
   kept.snapshot = snapshot;
+  kept.manifest = manifest;
   kept.generation++;
 }
 
 /** Lets every kept file go, as if no manifest had been read: for tests, which serve different files under one URL. */
 export function forgetKeptFiles() {
   kept.snapshot = undefined;
+  kept.manifest = null;
   kept.files.clear();
   kept.generation++;
 }
@@ -234,24 +239,21 @@ export async function fetchDayOccurrences<T extends Grouped>(
   extent: Extent | null,
 ): Promise<T[]> {
   const url = `${READ_PATH_BASE}days/${date}.json`;
-  const generation = kept.generation;
-  let rows = await readKept<T[]>(url);
-  if (rows === null) {
-    let manifest = await fetchManifest();
-    // A missing file kept from the build before says nothing about the build the manifest names,
-    // which may have the day.
-    if (kept.generation !== generation) {
-      const noted = kept.generation;
-      rows = await readKept<T[]>(url);
-      // Judged against the manifest of the build the answer came from, if another was noted meanwhile.
-      if (rows === null && kept.generation !== noted) manifest = await fetchManifest();
-    }
+  for (;;) {
+    const generation = kept.generation;
+    // The day as the current build has it (readKept checks a copy from another).
+    const rows = await readKept<T[]>(url);
     if (rows !== null) return withinRegion(rows, extent);
+    if (kept.generation !== generation) continue;
+    // A missing day is told apart by the manifest of the build that answered: a newer build noted
+    // meanwhile may have the day, and is asked again; an older manifest's answer changes nothing.
+    await fetchManifest();
+    if (kept.generation !== generation) continue;
+    const manifest = kept.manifest;
     // Both are ISO dates, so they compare as strings.
     if (manifest && date <= manifest.covered_through) return [];
     throw new NotBuiltYet(`${url}: not built yet (covered through ${manifest?.covered_through ?? 'nothing'})`);
   }
-  return withinRegion(rows, extent);
 }
 
 /**
@@ -437,7 +439,13 @@ export function watchManifest(
   const tick = async () => {
     // One poll at a time: on a slow connection a poll and its refetch can outlast
     // the interval, and an older one must not land after a newer one.
-    if (running || !isVisible()) return;
+    if (running) return;
+    if (!isVisible()) {
+      // A page opened in the background draws its day without a baseline; a build that lands
+      // before it is shown must count as a change when it is.
+      if (seen === undefined) missedFirst = true;
+      return;
+    }
     running = true;
     try {
       let manifest;
