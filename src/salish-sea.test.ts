@@ -131,9 +131,19 @@ vi.mock('maplibre-gl', async (importOriginal) => ({
 }));
 
 const captureException = vi.hoisted(() => vi.fn());
+/** The spans the page started, with what was set on each and whether it ended. */
+const spans = vi.hoisted(() => [] as {name: string, op?: string, attributes: Record<string, unknown>, ended: boolean}[]);
 vi.mock('@sentry/browser', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@sentry/browser')>()),
   captureException,
+  startInactiveSpan: ({name, op}: {name: string, op?: string}) => {
+    const span = {name, op, attributes: {} as Record<string, unknown>, ended: false};
+    spans.push(span);
+    return {
+      setAttribute(key: string, value: unknown) { if (!span.ended) span.attributes[key] = value; return this; },
+      end() { span.ended = true; },
+    };
+  },
 }));
 
 import SalishSea from './salish-sea.ts';
@@ -142,6 +152,7 @@ import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
   slides.length = 0;
+  spans.length = 0;
   occurrenceQuery.rows = [];
   occurrenceQuery.error = null;
   occurrenceQuery.gate = null;
@@ -1462,5 +1473,152 @@ describe("a new day's list slides in from the day's side (salish-gnrf.4)", () =>
     await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
     await brief(el).updateComplete;
     expect(brief(el).shadowRoot!.querySelector('.back')).not.toBeNull();
+  });
+});
+
+describe("Sentry times how long a change of day keeps the old day's list on screen (salish-pice)", () => {
+  const settle = async (el: SalishSea) => { await new Promise(resolve => setTimeout(resolve)); await el.updateComplete; };
+  const dayChanges = () => spans.filter(span => span.op === 'ui.day-change');
+  async function onThe15th() {
+    const el = await mountWithSightings();
+    occurrenceQuery.rows = [occurrenceFixture('aaa', '2024-07-15T18:23:00Z')];
+    el.date = '2024-07-15';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-aaa']));
+    await settle(el);
+    spans.length = 0;
+    return el;
+  }
+
+  beforeEach(() => window.history.replaceState({}, '', '/'));
+
+  test('the first day drawn is no change of day, and is not timed', async () => {
+    const el = await mountWithSightings();
+    await settle(el);
+    expect(dayChanges()).toEqual([]);
+  });
+
+  test("a change of day is timed until the drawing that shows the new day's list, with how long its reports took and whether it waited for a month's file", async () => {
+    const el = await onThe15th();
+    let release!: () => void;
+    occurrenceQuery.gate = new Promise<void>(resolve => { release = resolve; });
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-16T18:23:00Z')];
+    el.date = '2024-07-16';
+    await settle(el);
+    expect(dayChanges()).toEqual([expect.objectContaining({name: 'day change', ended: false})]);
+    occurrenceQuery.gate = null;
+    release();
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+    const [span] = dayChanges();
+    expect(span!.ended).toBe(true);
+    expect(span!.attributes).toEqual(expect.objectContaining({'day.outcome': 'shown', 'day.month_wait': 'kept'}));
+    expect(span!.attributes['day.reports_ms']).toEqual(expect.any(Number));
+  });
+
+  test("a new month's file that doesn't come in time is recorded as a wait that ran out", async () => {
+    const el = await onThe15th();
+    briefQuery.month = new Promise(() => {});
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-08-02T18:23:00Z')];
+    el.date = '2024-08-02';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']), {timeout: 1000});
+    expect(dayChanges()[0]!.attributes).toEqual(expect.objectContaining({'day.outcome': 'shown', 'day.month_wait': 'ran_out'}));
+  });
+
+  test("a new month's file that comes ahead of the reports, or within the wait, is recorded as such", async () => {
+    const el = await onThe15th();
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-08-02T18:23:00Z')];
+    el.date = '2024-08-02';   // August's file answers at once, before the reports
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+    let release!: (month: null) => void;
+    briefQuery.month = new Promise(resolve => { release = resolve; });
+    occurrenceQuery.rows = [occurrenceFixture('ccc', '2024-09-02T18:23:00Z')];
+    el.date = '2024-09-02';
+    await new Promise(resolve => setTimeout(resolve, 50));
+    release(null);   // September's comes after the reports, inside the wait
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-ccc']));
+    expect(dayChanges().map(span => span.attributes['day.month_wait'])).toEqual(['came_first', 'waited']);
+  });
+
+  test("a sighting opened on another day while a change of day loads ends that change as superseded", async () => {
+    const el = await onThe15th();
+    occurrenceQuery.gate = new Promise(() => {});
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    occurrenceQuery.single = {data: occurrenceFixture('abc', '2024-07-17T18:23:00Z'), error: null, gate: null};
+    void hydrate(el, 'abc');
+    await vi.waitFor(() => expect(el.date).toBe('2024-07-17'));
+    expect(dayChanges().map(span => [span.ended, span.attributes['day.outcome']])).toEqual([[true, 'superseded']]);
+  });
+
+  test("an older request's reports, shown for a day pressed again, don't put their times on the newer change", async () => {
+    const el = await onThe15th();
+    briefQuery.month = new Promise(() => {});   // August's file never comes, so each request waits
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-08-02T18:23:00Z')];
+    el.date = '2024-08-02';   // the first request: its reports arrive and wait
+    await new Promise(resolve => setTimeout(resolve, 20));
+    occurrenceQuery.gate = new Promise(() => {});   // the later requests never answer
+    el.date = '2024-08-03';
+    await el.updateComplete;
+    el.date = '2024-08-02';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']), {timeout: 1000});
+    const last = dayChanges().at(-1)!;
+    expect(last.attributes['day.outcome']).toBe('shown');
+    expect(last.attributes).not.toHaveProperty('day.reports_ms');
+  });
+
+  test('a tab put in the background and brought back while the new day loads is marked hidden', async () => {
+    const el = await onThe15th();
+    let release!: () => void;
+    occurrenceQuery.gate = new Promise<void>(resolve => { release = resolve; });
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    let state: DocumentVisibilityState = 'hidden';
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => state);
+    try {
+      document.dispatchEvent(new Event('visibilitychange'));
+      state = 'visible';
+      document.dispatchEvent(new Event('visibilitychange'));
+      occurrenceQuery.gate = null;
+      release();
+      await vi.waitFor(() => expect(dayChanges()[0]?.ended).toBe(true));
+    } finally {
+      visibility.mockRestore();
+    }
+    expect(dayChanges()[0]!.attributes).toEqual(expect.objectContaining({'day.outcome': 'shown', 'day.hidden': true}));
+  });
+
+  test('a change of day in a tab that stays in view is not marked hidden', async () => {
+    const el = await onThe15th();
+    el.date = '2024-07-16';
+    await vi.waitFor(() => expect(dayChanges()[0]?.ended).toBe(true));
+    expect(dayChanges()[0]!.attributes).not.toHaveProperty('day.hidden');
+  });
+
+  test('a page taken off the document while a change of day loads ends that change', async () => {
+    const el = await onThe15th();
+    occurrenceQuery.gate = new Promise(() => {});
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    el.remove();
+    expect(dayChanges().map(span => [span.ended, span.attributes['day.outcome']])).toEqual([[true, 'superseded']]);
+  });
+
+  test('a day whose reports failed to load ends as failed', async () => {
+    const el = await onThe15th();
+    occurrenceQuery.error = new Error('/read-path/days/2024-07-16.json: HTTP 503');
+    el.date = '2024-07-16';
+    await vi.waitFor(() => expect(dayChanges()[0]?.ended).toBe(true));
+    expect(dayChanges()[0]!.attributes['day.outcome']).toBe('failed');
+  });
+
+  test('another day pressed before the first loaded ends the first as superseded; back to the day on screen starts nothing', async () => {
+    const el = await onThe15th();
+    occurrenceQuery.gate = new Promise(() => {});
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    el.date = '2024-07-17';
+    await el.updateComplete;
+    el.date = '2024-07-15';
+    await settle(el);
+    expect(dayChanges().map(span => [span.ended, span.attributes['day.outcome']])).toEqual([[true, 'superseded'], [true, 'superseded']]);
   });
 });
