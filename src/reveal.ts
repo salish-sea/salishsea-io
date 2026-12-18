@@ -13,7 +13,8 @@ import { afterCardMotion } from './card-motion.ts';
 export function revealCard(card: Element, selected: () => boolean): void {
   // Moving the card while the cards are still sliding into place would fight that motion. A
   // visitor who scrolls the list meanwhile has chosen where it rests, so it isn't moved after.
-  const box = scroller(card);
+  // The list may fit until the card has grown, so listen on it whether or not it scrolls yet.
+  const box = scroller(card, {overflowing: false});
   let visitorScrolled = false;
   const onInput = () => { visitorScrolled = true; };
   for (const type of INPUTS) box?.addEventListener(type, onInput, {passive: true});
