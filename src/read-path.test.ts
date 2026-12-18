@@ -170,6 +170,30 @@ describe('watchManifest', () => {
     stop();
   });
 
+  test('a tab that becomes visible looks at once rather than at the next tick', async () => {
+    vi.useFakeTimers();
+    const doc = Object.assign(new EventTarget(), {visibilityState: 'hidden'});
+    vi.stubGlobal('document', doc);
+    let taken = '2025-03-09T20:00:00.000Z';
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify(manifest('2025-03-09', taken))));
+    const onNewBuild = vi.fn(() => true);
+    const stop = watchManifest(onNewBuild, {intervalMs: 60_000});
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    taken = '2025-03-09T21:00:00.000Z';
+    doc.visibilityState = 'hidden';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(onNewBuild).not.toHaveBeenCalled();
+    doc.visibilityState = 'visible';
+    doc.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(onNewBuild).toHaveBeenCalledTimes(1);
+    stop();
+    vi.unstubAllGlobals();
+  });
+
   test('a failed poll is not a new build', async () => {
     vi.useFakeTimers();
     const fetch = serve(200, manifest('2025-03-09'));
@@ -500,13 +524,83 @@ describe('kept files', () => {
     await fetchManifest();
     fail = true;
     const onNewer = vi.fn();
-    expect(await fetchDayOccurrences<Row>('2025-03-09', null, {onNewer})).toHaveLength(5);
-    await vi.waitFor(() => expect(dayRequests).toBe(2));
-    // Without onNewer the failed check is the caller's to report.
+    const onCheckFailed = vi.fn();
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null, {onNewer, onCheckFailed})).toHaveLength(5);
+    await vi.waitFor(() => expect(onCheckFailed).toHaveBeenCalledTimes(1));
+    expect(dayRequests).toBe(2);
+    // Without onNewer the failed check is the caller's to report, and the copy stays all the same.
     await expect(fetchDayOccurrences<Row>('2025-03-09', null)).rejects.toThrow(/HTTP 503/);
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null, {onNewer, onCheckFailed})).toHaveLength(5);
+    await vi.waitFor(() => expect(onCheckFailed).toHaveBeenCalledTimes(2));
     fail = false;
     expect(await fetchDayOccurrences<Row>('2025-03-09', null)).toHaveLength(5);
+    expect(dayRequests).toBe(5);
     expect(onNewer).not.toHaveBeenCalled();
+  });
+
+  test('a read that joins a check made for the build before makes another for this one', async () => {
+    let taken = '2025-03-10T20:00:00.000Z';
+    let rows: Row[] = day;
+    let hold: Promise<void> | null = null;
+    let dayRequests = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('manifest.json')) return new Response(JSON.stringify(manifest('2025-03-10', taken)));
+      dayRequests++;
+      const answer = JSON.stringify(rows);
+      if (hold) await hold;
+      return new Response(answer);
+    });
+    await fetchManifest();
+    await fetchDayOccurrences<Row>('2025-03-09', null);
+    // Build 2: a check starts and is held, answering with build 2's day.
+    taken = '2025-03-10T21:00:00.000Z';
+    await fetchManifest();
+    let release!: () => void;
+    hold = new Promise(resolve => { release = resolve; });
+    rows = day.slice(0, 2);
+    const first = fetchDayOccurrences<Row>('2025-03-09', null);
+    await vi.waitFor(() => expect(dayRequests).toBe(2));
+    // Build 3 deletes another report while that check is out; a read waits for the day as build 3 has it.
+    taken = '2025-03-10T22:00:00.000Z';
+    await fetchManifest();
+    hold = null;
+    rows = day.slice(0, 1);
+    const second = fetchDayOccurrences<Row>('2025-03-09', null);
+    release();
+    expect(await first).toHaveLength(2);
+    expect((await second).map(r => r.id)).toEqual(['inside']);
+    expect(dayRequests).toBe(3);
+  });
+
+  test('a check that gets a file that doesn\'t parse leaves the copy as it was', async () => {
+    let taken = '2025-03-10T20:00:00.000Z';
+    let body = JSON.stringify(day);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) =>
+      String(url).endsWith('manifest.json') ? new Response(JSON.stringify(manifest('2025-03-10', taken))) : new Response(body));
+    await fetchManifest();
+    await fetchDayOccurrences<Row>('2025-03-09', null);
+    taken = '2025-03-10T21:00:00.000Z';
+    await fetchManifest();
+    body = '[{"id": "cut off';
+    await expect(fetchDayOccurrences<Row>('2025-03-09', null)).rejects.toThrow(SyntaxError);
+    const onNewer = vi.fn();
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null, {onNewer})).toHaveLength(5);
+  });
+
+  test('with no manifest yet every read of a kept file asks again, but reads of one on its way share it', async () => {
+    const {asked} = serveFiles({'days/2025-03-09.json': day});
+    await Promise.all([fetchDayOccurrences<Row>('2025-03-09', null), fetchDayOccurrences<Row>('2025-03-09', null)]);
+    expect(asked.get('days/2025-03-09.json')).toBe(1);
+    await fetchDayOccurrences<Row>('2025-03-09', null);
+    expect(asked.get('days/2025-03-09.json')).toBe(2);
+  });
+
+  test('missing animal names are asked for again, not answered from memory', async () => {
+    const {asked} = serveFiles({'manifest.json': manifest('2025-03-10')});
+    await fetchManifest();
+    await expect(fetchAnimalNames(['a'])).rejects.toThrow(/HTTP 404/);
+    await expect(fetchAnimalNames(['a'])).rejects.toThrow(/HTTP 404/);
+    expect(asked.get('animal-names.json')).toBe(2);
   });
 
   test('no caller can change what another reads', async () => {
@@ -521,14 +615,20 @@ describe('kept files', () => {
   test('a failed read, or a file that doesn\'t parse, is asked for again', async () => {
     let status = 503;
     let body = 'not json';
-    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(body, {status}));
+    let stretchRequests = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('manifest.json')) return new Response(JSON.stringify(manifest('2025-03-10')));
+      stretchRequests++;
+      return new Response(body, {status});
+    });
+    await fetchManifest();
     await expect(fetchDayStretches('2025-03-09')).rejects.toThrow(/HTTP 503/);
     status = 200;
     await expect(fetchDayStretches('2025-03-09')).rejects.toThrow(SyntaxError);
     body = JSON.stringify(NO_STRETCHES);
     expect(await fetchDayStretches('2025-03-09')).toEqual(NO_STRETCHES);
     expect(await fetchDayStretches('2025-03-09')).toEqual(NO_STRETCHES);
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(stretchRequests).toBe(3);
   });
 
   test('reads of a file on its way share one request', async () => {
@@ -559,7 +659,8 @@ describe('kept files', () => {
   });
 
   test('the least recently read file goes first once enough are kept', async () => {
-    const {asked} = serveFiles({});
+    const {asked} = serveFiles({'manifest.json': manifest('2025-08-01')});
+    await fetchManifest();
     const days = Array.from({length: 201}, (_, i) => `stretches/${new Date(Date.UTC(2025, 0, 1 + i)).toISOString().slice(0, 10)}.json`);
     const read = (name: string) => fetchDayStretches(name.slice('stretches/'.length, -'.json'.length));
     for (const name of days.slice(0, 200)) await read(name);

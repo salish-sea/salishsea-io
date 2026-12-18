@@ -1332,11 +1332,15 @@ export default class SalishSea extends LitElement {
     // Beside the day's occurrences, not before them: most days have no detections, and the
     // map and the list are right without them (decision 125).
     void this.#loadStretches(date, region, showKept);
-    // A kept copy of the day's file that turns out to have changed is loaded again, if the list still wants it.
-    const onNewer = showKept ? () => {
-      if (request === this.#occurrenceRequest && date === this.date && region.slug === this.#region.slug && revision === this.#listRevision)
-        void this.refetchOccurrences(date);
-    } : undefined;
+    // A kept copy of the day's file that turns out to have changed is loaded again, if the list
+    // still wants it; one that couldn't be checked says the list may be out of date.
+    const stillShown = () => request === this.#occurrenceRequest && date === this.date && region.slug === this.#region.slug && revision === this.#listRevision;
+    const kept = showKept ? {
+      onNewer: () => { if (stillShown()) void this.refetchOccurrences(date); },
+      onCheckFailed: (err: unknown) => {
+        if (stillShown()) reportError(this, "Couldn't refresh sightings. The list may be out of date.", {cause: err, persist: true});
+      },
+    } : {};
     // The change of day this request was made for, if any, and whether the page already had the
     // month's brief file: its times go on that change only, never on a later one's.
     const timing = this.#dayTiming?.date === date ? this.#dayTiming : null;
@@ -1352,7 +1356,7 @@ export default class SalishSea extends LitElement {
       // see a sighting they just saved (decision 055), so a signed-in tab overlays its
       // own sightings from the write API (decision 065). Every sign-in or out refetches.
       if (!this.user) {
-        data = await fetchDayOccurrences<Row>(date, region.extent, {onNewer});
+        data = await fetchDayOccurrences<Row>(date, region.extent, kept);
       } else {
         // Between Pacific midnight and the first build of the new day, the day
         // has no file yet. A signed-out tab is told so (below, as an error); a
@@ -1362,7 +1366,7 @@ export default class SalishSea extends LitElement {
         // failure of ours, so Sentry doesn't hear it (salish-xv35.22).
         let notBuiltYet = false;
         // The whole day: the region's groups are taken after the overlay (`signedInDay`).
-        const fileSide = fetchDayOccurrences<Row>(date, null, {onNewer}).catch((err: unknown) => {
+        const fileSide = fetchDayOccurrences<Row>(date, null, kept).catch((err: unknown) => {
           if (!(err instanceof NotBuiltYet)) throw err;
           notBuiltYet = true;
           return [] as Row[];
@@ -1448,11 +1452,15 @@ export default class SalishSea extends LitElement {
    */
   async #loadStretches(date: string, region: Region, showKept = false) {
     const request = ++this.#stretchRequest;
-    const onNewer = showKept ? () => {
-      if (request === this.#stretchRequest) void this.#loadStretches(date, region, true);
-    } : undefined;
+    const kept = showKept ? {
+      onNewer: () => { if (request === this.#stretchRequest) void this.#loadStretches(date, region, true); },
+      onCheckFailed: (err: unknown) => {
+        if (request === this.#stretchRequest)
+          reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: err});
+      },
+    } : {};
     try {
-      const day = stretchesWithin(await fetchDayStretches(date, {onNewer}), region.extent);
+      const day = stretchesWithin(await fetchDayStretches(date, kept), region.extent);
       const entities = new Set([...Object.keys(day.species), ...Object.values(day.species)]);
       const names = day.stretches.length ? await fetchAnimalNames([...entities]).catch(() => undefined) : undefined;
       if (request !== this.#stretchRequest || date !== this.date || region.slug !== this.#region.slug) return;

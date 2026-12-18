@@ -148,7 +148,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 
 import SalishSea from './salish-sea.ts';
 import { regionBySlug } from './constants.ts';
-import { fetchManifest, forgetKeptFiles } from './read-path.ts';
+import { fetchManifest, forgetKeptFiles, NO_STRETCHES } from './read-path.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
@@ -469,7 +469,7 @@ test('a signed-out visitor reads the day file and a signed-in contributor sees t
   try {
     document.body.appendChild(el);
     await el.updateComplete;
-    // The build is known, so the day's file is kept for it from here on (salish-h4uf).
+    // The manifest has come back (nothing built, here), so the day's file is kept from here on.
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
     api.own = [ownSighting('live-native', `${el.date}T21:00:00Z`)];
 
@@ -527,6 +527,43 @@ test("a signed-in tab shows the region's groups whole, judged after its own sigh
     // h comes whole, with h-out, which a file cut to the region before the overlay would have lost
     expect(summaryIds(el).sort()).toEqual(['summary-g-in', 'summary-g-out', 'summary-h-mine', 'summary-h-out']);
   } finally {
+    fetchSpy.mockRestore();
+  }
+});
+
+test('a sign-in while the day file is on its way shares that request, and shows the file with their own over it', async () => {
+  occurrenceQuery.files = true;
+  let held: Promise<void> | null = null;
+  let dayRequests = 0;
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+    if (String(url).endsWith('manifest.json')) return new Response(null, {status: 404});
+    if (!String(url).includes('/read-path/days/')) return new Response(null, {status: 404});
+    dayRequests++;
+    if (held) await held;
+    return new Response(JSON.stringify([occurrenceFixture('from-file', `${el.date}T19:00:00Z`)]));
+  });
+  const el = document.createElement('salish-sea') as SalishSea;
+  try {
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-from-file']));
+    // From a known build with nothing kept.
+    forgetKeptFiles();
+    await fetchManifest();
+    let release!: () => void;
+    held = new Promise<void>(resolve => { release = resolve; });
+    api.own = [ownSighting('live-native', `${el.date}T20:00:00Z`)];
+    const before = dayRequests;
+    const signedOut = el.fetchOccurrences(el.date);
+    api.me = {user_id: 'contributor', contributor: CONTRIBUTOR};
+    await el.receiveIdToken('token', 'nonce');
+    release();
+    await signedOut;
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-live-native', 'summary-from-file']));
+    // One request, which the signed-in read shared.
+    expect(dayRequests).toBe(before + 1);
+  } finally {
+    el.remove();
     fetchSpy.mockRestore();
   }
 });
@@ -682,6 +719,107 @@ test('a day gone back to after a new build is drawn from memory at once, then as
   } finally {
     el.remove();
     fetchSpy.mockRestore();
+  }
+});
+
+/**
+ * Serves the read-path files from `files`, by the end of their URL (a missing one is a 404), with a
+ * manifest naming build `build.taken`; a file named in `held` waits for its gate, and one in
+ * `failing` answers 503.
+ */
+function serveBuild(files: Record<string, unknown>) {
+  const state = {taken: '2024-07-16T20:00:00.000Z', held: new Map<string, Promise<void>>(), failing: new Set<string>(), asked: [] as string[]};
+  const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+    const name = String(url).replace(/^.*\/read-path\//, '');
+    if (name === 'manifest.json')
+      return new Response(JSON.stringify({version: 1, snapshot_taken_at: state.taken, covered_through: '2099-01-01'}));
+    state.asked.push(name);
+    const answer = files[name];
+    await state.held.get(name);
+    if (state.failing.has(name)) return new Response(null, {status: 503});
+    return answer === undefined ? new Response(null, {status: 404}) : new Response(JSON.stringify(answer));
+  });
+  return {state, spy};
+}
+
+/** A page on 15 July 2024, with the 14th visited and the 15th's files kept, and then a new build noted. */
+async function keptAndRebuilt(files: Record<string, unknown>) {
+  occurrenceQuery.files = true;
+  const served = serveBuild(files);
+  const el = document.createElement('salish-sea') as SalishSea;
+  document.body.appendChild(el);
+  await el.updateComplete;
+  await vi.waitFor(() => expect(served.spy).toHaveBeenCalledWith('/read-path/manifest.json'));
+  el.date = '2024-07-15';
+  await vi.waitFor(() => expect(el.date === '2024-07-15' && summaryIds(el).length > 0).toBe(true));
+  el.date = '2024-07-14';
+  await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-other-day']));
+  served.state.taken = '2024-07-16T21:00:00.000Z';
+  await fetchManifest();
+  return {el, ...served};
+}
+
+test('a kept day whose check answers after the visitor has moved on draws nothing, and says nothing', async () => {
+  const files: Record<string, unknown> = {
+    'days/2024-07-15.json': [occurrenceFixture('before', '2024-07-15T20:00:00Z')],
+    'days/2024-07-14.json': [occurrenceFixture('other-day', '2024-07-14T20:00:00Z')],
+  };
+  const {el, state, spy} = await keptAndRebuilt(files);
+  try {
+    files['days/2024-07-15.json'] = [occurrenceFixture('after', '2024-07-15T20:00:00Z')];
+    let answer!: () => void;
+    state.held.set('days/2024-07-15.json', new Promise(resolve => { answer = resolve; }));
+    el.date = '2024-07-15';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-before']));
+    el.date = '2024-07-14';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-other-day']));
+    const asked = state.asked.length;
+    answer();
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(summaryIds(el)).toEqual(['summary-other-day']);
+    expect(state.asked.slice(asked).filter(name => name.startsWith('days/'))).toEqual([]);
+    expect(await toastText(el)).toBeNull();
+  } finally {
+    el.remove();
+    spy.mockRestore();
+  }
+});
+
+test('a kept day that can\'t be checked stays on screen, and says the list may be out of date', async () => {
+  const files: Record<string, unknown> = {
+    'days/2024-07-15.json': [occurrenceFixture('before', '2024-07-15T20:00:00Z')],
+    'days/2024-07-14.json': [occurrenceFixture('other-day', '2024-07-14T20:00:00Z')],
+  };
+  const {el, state, spy} = await keptAndRebuilt(files);
+  try {
+    state.failing.add('days/2024-07-15.json');
+    el.date = '2024-07-15';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-before']));
+    await vi.waitFor(async () => expect(await toastText(el)).toBe("Couldn't refresh sightings. The list may be out of date."));
+  } finally {
+    el.remove();
+    spy.mockRestore();
+  }
+});
+
+test('kept stretches come back with their day at once, and go if the check finds them gone', async () => {
+  const files: Record<string, unknown> = {
+    'days/2024-07-15.json': [occurrenceFixture('before', '2024-07-15T20:00:00Z')],
+    'stretches/2024-07-15.json': stretchFixture(),
+    'days/2024-07-14.json': [occurrenceFixture('other-day', '2024-07-14T20:00:00Z')],
+  };
+  const {el, state, spy} = await keptAndRebuilt(files);
+  try {
+    files['stretches/2024-07-15.json'] = NO_STRETCHES;
+    let answer!: () => void;
+    state.held.set('stretches/2024-07-15.json', new Promise(resolve => { answer = resolve; }));
+    el.date = '2024-07-15';
+    await vi.waitFor(() => expect(listOf(el)).toEqual(['obs-summary', 'stretch-card']));
+    answer();
+    await vi.waitFor(() => expect(listOf(el)).toEqual(['obs-summary']));
+  } finally {
+    el.remove();
+    spy.mockRestore();
   }
 });
 

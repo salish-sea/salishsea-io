@@ -71,8 +71,8 @@ export async function fetchManifest(): Promise<Manifest | null> {
  * answers "not modified". A caller that can draw again shows the older copy at once and is told
  * if the check finds the file changed (stale-while-revalidate); any other read waits for the
  * check. A missing file from an older build is always checked first, so a day that wasn't built
- * yet then never shows as quiet or as an error. A file read before the first manifest came back
- * is checked too, because which build it came from is unknown.
+ * yet then never shows as quiet or as an error. A file read while no manifest has come back is
+ * checked on every read, because which build it came from is unknown.
  *
  * The manifest is written after a build's day files and animal names, so a check after a new
  * manifest gets that build's copy or a newer one. The stretches are written beside the manifest
@@ -89,6 +89,8 @@ type Kept = {
   text: Promise<string | null>,
   /** The check under way, which resolves true if the file had changed. */
   check?: Promise<boolean>,
+  /** Whether the first request for the file has answered. */
+  answered?: boolean,
 };
 
 const kept = {
@@ -102,6 +104,11 @@ const kept = {
 
 /** Enough for a visitor's back and forth over weeks of days; a day's file is about 15 KB. */
 const KEPT_FILES = 200;
+
+/** Whether a kept file is the current build's, so it needs no check. */
+function isCurrent(file: Kept): boolean {
+  return file.build !== undefined && file.build === kept.snapshot;
+}
 
 /** Notes the build a manifest names: a kept file from any other is checked before it is used as current. */
 function noteBuild(snapshot: string | null) {
@@ -125,12 +132,21 @@ async function fetchText(url: string): Promise<string | null> {
   return await response.text();
 }
 
-/** Asks the server for a kept file again, keeping what it answers; true if the file had changed. One check at a time. */
+/** Lets a kept file go. */
+function forgetKept(url: string, file: Kept) {
+  if (kept.files.get(url) === file) kept.files.delete(url);
+}
+
+/**
+ * Asks the server for a kept file again, keeping what it answers; true if the file had changed. One
+ * check at a time. A check that fails, or gets a file that doesn't parse, leaves the copy as it was.
+ */
 function check(url: string, file: Kept): Promise<boolean> {
   file.check ??= (async () => {
     const build = kept.snapshot;
     try {
       const text = await fetchText(url);
+      if (text !== null) JSON.parse(text);
       const changed = text !== await file.text.catch(() => undefined);
       file.text = Promise.resolve(text);
       // As of the build current when it was asked for: a newer one noted meanwhile checks it again.
@@ -143,40 +159,61 @@ function check(url: string, file: Kept): Promise<boolean> {
   return file.check;
 }
 
+/** How a read may use a copy kept from an older build. */
+export type KeptOptions = {
+  /** Given, the copy is used at once and checked after, and this is called if the file had changed. */
+  onNewer?: () => void,
+  /** Called if that check fails; the copy stays as it was, to be checked again on the next read. */
+  onCheckFailed?: (err: unknown) => void,
+};
+
 /**
  * As readJson, from memory when the file has been read before. One from an older build is
- * checked first, or, with `onNewer`, used at once and checked after, `onNewer` being called if
- * it had changed. A failed read, or a file that doesn't parse, isn't kept, so the next read asks
- * again. Reads of a file already on its way share the one request.
+ * checked first, or, with `onNewer`, used at once and checked after. A failed read, or a file that
+ * doesn't parse, isn't kept, so the next read asks again. Reads of a file already on its way
+ * share the one request.
  */
-async function readKept<T>(url: string, onNewer?: () => void): Promise<T | null> {
-  const file = kept.files.get(url) ?? {build: kept.snapshot, text: fetchText(url)};
+async function readKept<T>(url: string, {onNewer, onCheckFailed}: KeptOptions = {}): Promise<T | null> {
+  let file = kept.files.get(url);
+  if (!file) {
+    const asked: Kept = {build: kept.snapshot, text: fetchText(url)};
+    asked.text.then(() => { asked.answered = true; }, () => {});
+    file = asked;
+  }
+  // A read that shares a request still under way gets the answer a request of its own would.
+  const sharing = !file.answered;
   // Last in the map is the most recently read.
   kept.files.delete(url);
   while (kept.files.size >= KEPT_FILES) kept.files.delete(kept.files.keys().next().value!);
   kept.files.set(url, file);
-  const forget = () => { if (kept.files.get(url) === file) kept.files.delete(url); };
   let text;
   try {
-    text = await file.text;
-    if (file.build !== kept.snapshot) {
-      if (onNewer && text !== null) {
-        // A failed check leaves the copy as it was, to be checked again on the next read.
-        check(url, file).then(changed => { if (changed) onNewer(); }, () => {});
-      } else {
-        await check(url, file);
-        text = await file.text;
-      }
-    }
+    const read = file.text;
+    text = await read;
+    // A check that finished while this read waited has the newer text.
+    if (file.text !== read) text = await file.text;
   } catch (err) {
-    forget();
+    forgetKept(url, file);
     throw err;
+  }
+  if (!isCurrent(file) && !(sharing && file.build === kept.snapshot)) {
+    if (onNewer && text !== null) {
+      check(url, file).then(changed => { if (changed) onNewer(); }, err => onCheckFailed?.(err));
+    } else {
+      // A check under way for an older build is joined, and then another made for this one.
+      for (;;) {
+        const build = kept.snapshot;
+        await check(url, file);
+        if (isCurrent(file) || file.build === build) break;
+      }
+      text = await file.text;
+    }
   }
   if (text === null) return null;
   try {
     return JSON.parse(text) as T;
   } catch (err) {
-    forget();
+    forgetKept(url, file);
     throw err;
   }
 }
@@ -197,7 +234,8 @@ async function readKept<T>(url: string, onNewer?: () => void): Promise<T | null>
  * those alone rather than nothing (salish-xv35.22).
  *
  * With `onNewer`, a copy kept from an older build is given at once and `onNewer` is called if the
- * server's has changed since, for the caller to ask again; without, the server is asked first.
+ * server's has changed since, for the caller to ask again, or `onCheckFailed` if asking failed;
+ * without, the server is asked first.
  */
 export class NotBuiltYet extends Error {
   override readonly name = 'NotBuiltYet';
@@ -206,11 +244,11 @@ export class NotBuiltYet extends Error {
 export async function fetchDayOccurrences<T extends Grouped>(
   date: string,
   extent: Extent | null,
-  {onNewer}: {onNewer?: () => void} = {},
+  options: KeptOptions = {},
 ): Promise<T[]> {
   const url = `${READ_PATH_BASE}days/${date}.json`;
   const generation = kept.generation;
-  let rows = await readKept<T[]>(url, onNewer);
+  let rows = await readKept<T[]>(url, options);
   if (rows === null) {
     const manifest = await fetchManifest();
     // A missing file kept from the build before says nothing about the build the manifest names,
@@ -267,10 +305,10 @@ export const NO_STRETCHES: StretchDay = {hydrophones: [], stretches: [], species
  * both read as no stretches rather than an error, unlike a day's occurrences: the file is
  * an addition to the day, so the map and its list are right without it, and the manifest
  * cannot tell the two cases apart for a day whose detections have not arrived. Any other
- * failure throws, and the caller reports it. `onNewer` as for `fetchDayOccurrences`.
+ * failure throws, and the caller reports it. `options` as for `fetchDayOccurrences`.
  */
-export async function fetchDayStretches(date: string, {onNewer}: {onNewer?: () => void} = {}): Promise<StretchDay> {
-  return await readKept<StretchDay>(`${READ_PATH_BASE}stretches/${date}.json`, onNewer) ?? NO_STRETCHES;
+export async function fetchDayStretches(date: string, options: KeptOptions = {}): Promise<StretchDay> {
+  return await readKept<StretchDay>(`${READ_PATH_BASE}stretches/${date}.json`, options) ?? NO_STRETCHES;
 }
 
 /**
@@ -379,14 +417,19 @@ export async function fetchAnimalNames(entityIds: readonly (string | null)[]): P
   const wanted = new Set(entityIds.filter((id): id is string => !!id));
   if (!wanted.size) return new Map();
   const url = `${READ_PATH_BASE}animal-names.json`;
-  const rows = await readKept<AnimalName[]>(url, () => {});
-  if (rows === null) throw new Error(`${url}: HTTP 404`);
+  const rows = await readKept<AnimalName[]>(url, {onNewer: () => {}});
+  if (rows === null) {
+    // Asked for again next time, not answered from memory.
+    const file = kept.files.get(url);
+    if (file) forgetKept(url, file);
+    throw new Error(`${url}: HTTP 404`);
+  }
   return new Map(rows.filter(row => wanted.has(row.entity_id)).map(row => [row.entity_id, row]));
 }
 
 /**
  * Call `onNewBuild` whenever the manifest names a new snapshot, checking every
- * `intervalMs` while the page is visible. The first manifest seen is the
+ * `intervalMs` while the page is visible, and when it becomes visible again. The first manifest seen is the
  * baseline, not a change. A failed poll is left for the next tick, and so is a
  * new build whose `onNewBuild` resolves false: the snapshot counts as seen only
  * once the page has actually caught up with it. Returns a function that stops
@@ -427,6 +470,13 @@ export function watchManifest(
   };
   void tick();
   const timer = setInterval(() => void tick(), intervalMs);
-  return () => clearInterval(timer);
+  // A tab back from the background may have missed builds, and its kept files would pass as
+  // current until the next tick (decision 141): look at once.
+  const onVisibility = () => void tick();
+  globalThis.document?.addEventListener('visibilitychange', onVisibility);
+  return () => {
+    clearInterval(timer);
+    globalThis.document?.removeEventListener('visibilitychange', onVisibility);
+  };
 }
 
