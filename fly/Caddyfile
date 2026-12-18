@@ -61,8 +61,9 @@
 		reverse_proxy 127.0.0.1:8082
 	}
 
-	# The read-path files, on the volume, rebuilt every five minutes (fly/crontab), each file
-	# rewritten only when it changes. no-cache: a browser
+	# The read-path files, on the volume, rebuilt every five minutes (fly/crontab). A file is
+	# rewritten only when its content changes, except today's day file, which every build
+	# rewrites (docs/runbook/read-path-build.md). no-cache: a browser
 	# may keep a copy but must revalidate it, or it would keep showing a sighting
 	# that has since been deleted. A recent day with no sightings has its empty file in
 	# quiet-days/ rather than days/, whose files Stelis holds to the days that have
