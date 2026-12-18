@@ -19,6 +19,7 @@ import { catalogCodes, catalogLookups, injectIndividualLinks, loadCatalogCodes, 
 import { openAnimalLinkInSidebar } from './subject.ts';
 import { linkStyles } from './icons.ts';
 import { revealCard } from './reveal.ts';
+import { whenNearView } from './near-view.ts';
 import { placeLine } from './place.ts';
 import { observedClock, observedDate } from './constants.ts';
 
@@ -64,6 +65,16 @@ export class ObsSummary extends LitElement {
    * it, as its dot does; the list shows the card that is open whole.
    */
   @property({type: Boolean, reflect: true}) short = false;
+
+  /**
+   * Whether a short card's photos load now, though it doesn't show them: once the card nears the
+   * visible part of the list, or a press on it begins, so that it opens with them in place rather
+   * than with blank spaces that fill in (salish-9hjz.12). Until then they wait, as an open card's
+   * photos below the list's visible part do, so a busy day doesn't fetch every photo it has.
+   */
+  @state() private photosWanted = false;
+  #stopWaitingForView: (() => void) | undefined;
+  #wantPhotos = () => { if (this.short) this.photosWanted = true; };
 
   #openShort = (event: MouseEvent) => {
     if (!this.short || event.composedPath().some(el => el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement)) return;
@@ -432,6 +443,9 @@ export class ObsSummary extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this.addEventListener('click', this.#openShort);
+    this.addEventListener('pointerdown', this.#wantPhotos);
+    // A card moved in the list is disconnected and connected again, and isn't drawn anew.
+    if (this.hasUpdated) this.#waitForView();
     if (!this.catalogLoaded)
       loadCatalogCodes().then(() => { this.catalogLoaded = true; }, () => { /* codes stay plain text */ });
   }
@@ -503,7 +517,7 @@ export class ObsSummary extends LitElement {
       ${photos?.length ?
         html`<ul class="photos">${
           repeat(photos, photo => photo.src, ({attribution, src, thumb}) => html`
-            <li><a target="_blank" href=${url || src}><img alt=${attribution || 'photo of subject'} height="75" loading="lazy" src=${thumb || src}></a></li>
+            <li><a target="_blank" href=${url || src}><img alt=${attribution || 'photo of subject'} height="75" loading=${this.photosWanted ? 'eager' : 'lazy'} src=${thumb || src}></a></li>
           `)
         }</ul>`
       : undefined}
@@ -629,6 +643,8 @@ export class ObsSummary extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.setMenuOpen(false);
+    this.#stopWaitingForView?.();
+    this.#stopWaitingForView = undefined;
   }
 
   // Renders the provenance line(s) from the v1.3 provenance graph:
@@ -690,6 +706,13 @@ export class ObsSummary extends LitElement {
 
   protected updated(changedProperties: PropertyValues): void {
     if (changedProperties.has('focused') && this.focused) revealCard(this, () => this.focused);
+    this.#waitForView();
+  }
+
+  /** Starts watching for the card to near the list's visible part, if it is short, has photos, and isn't watched yet. */
+  #waitForView() {
+    if (this.short && !this.photosWanted && !this.#stopWaitingForView && this.sighting?.photos?.length)
+      this.#stopWaitingForView = whenNearView(this, () => { this.#stopWaitingForView = undefined; this.#wantPhotos(); });
   }
 
   private async onClone(e: Event) {

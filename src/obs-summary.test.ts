@@ -516,4 +516,41 @@ describe('a short sighting card (decision 139)', () => {
     press(root.querySelector('p.place')!);
     expect(opened).toHaveLength(0);
   });
+
+  describe('with photos (salish-9hjz.12)', () => {
+    // An IntersectionObserver that never reports the card near, so only a press can ask for the photos.
+    const farAway = () => vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} });
+    const withPhotos = async () => {
+      const el = document.createElement('obs-summary') as ObsSummary;
+      (el as unknown as {sighting: Partial<Occurrence>}).sighting = {
+        id: 'inaturalist:1', body: null, confirmation: null, disagreements: null, vitality: null, count: null,
+        observed_at: '2026-11-19T23:30:00+00:00', photos: [{src: 'https://example.com/1.jpg', thumb: 'https://example.com/1-small.jpg', attribution: null, mimetype: null, license: null}],
+        provider_slug: 'inaturalist', provider: 'iNaturalist', collection: 'iNaturalist', observer: null, source_url: null,
+        organization_url: null, url: null, attribution: null, identifiers: null, place: 'Mouat Channel',
+        taxon: {scientific_name: 'Megaptera novaeangliae', vernacular_name: 'Humpback whale', species_id: 41482, entity_id: null},
+      } as Partial<Occurrence>;
+      el.short = true;
+      document.body.append(el);
+      await el.updateComplete;
+      return el;
+    };
+    const loading = (el: ObsSummary) => el.shadowRoot!.querySelector('ul.photos img')!.getAttribute('loading');
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('waits to load them until a press on the card begins', async () => {
+      farAway();
+      const el = await withPhotos();
+      expect(loading(el)).toBe('lazy');
+      el.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+      await el.updateComplete;
+      expect(loading(el)).toBe('eager');
+    });
+
+    it('loads them at once where the browser cannot tell how near the card is', async () => {
+      vi.stubGlobal('IntersectionObserver', undefined);
+      const el = await withPhotos();
+      await el.updateComplete;
+      expect(loading(el)).toBe('eager');
+    });
+  });
 });
