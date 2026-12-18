@@ -114,3 +114,40 @@ a[target="_blank"]:not(:has(img))::after {
   vertical-align: -0.05em;
   width: 0.85em;
 }
+
+/*
+ * Motion (docs/style-guide.md, "Motion"): how long a move takes and with what curve, on every
+ * page. src/card-motion.ts reads these two for the day's cards.
+ */
+:root {
+  --motion-duration: 200ms;
+  --motion-easing: ease;
+}
+
+/*
+ * Moving from one of the site's pages to another cross-fades the two instead of blanking the
+ * screen, and the header holds still where both pages have the same one (salish-gnrf.3). Every
+ * page links this file, which both pages of a move must do. The header is named from here
+ * because a name set inside a shadow root is ignored by Firefox and Safari: on the plain pages
+ * (About, Terms, the dataset) it is the page's own nav; on the animals and profile pages it is the
+ * nav in the page component's shadow root, which src/site-nav.ts marks part="site-nav". The map's
+ * header is a black bar with the logo and the account menu, not the white row the other pages
+ * have, so it is left out and fades with the rest of its page.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  nav.site-nav,
+  :not(salish-sea)::part(site-nav) {
+    view-transition-name: site-nav;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: var(--motion-duration);
+    animation-timing-function: var(--motion-easing);
+  }
+}

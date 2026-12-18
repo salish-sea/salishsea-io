@@ -39,7 +39,8 @@ const LINKS: readonly { page: NavPage, href: string, label: string, icon: unknow
  */
 export function renderSiteNav(current: NavPage | null, within = false) {
   const marked = within ? 'true' : 'page';
-  return html`<nav class="site-nav" aria-label="Site">${LINKS.map(({ page, href, label, icon }) =>
+  // The part lets the page's stylesheet name the header so it holds still from page to page (src/site.css).
+  return html`<nav class="site-nav" part="site-nav" aria-label="Site">${LINKS.map(({ page, href, label, icon }) =>
     html`<a class=${`${page}-link`} href=${href} aria-current=${page === current ? marked : 'false'} aria-label=${label} title=${label}>${icon}<span class="nav-label">${label}</span></a>`)}<site-search></site-search></nav>`;
 }
 
