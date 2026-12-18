@@ -367,7 +367,7 @@ describe('which bout is at which end of a track (decision 126)', () => {
     expect(tieAreas([...sightings, after]).end?.id).toBe('after');
   });
 
-  test('the card focuses the head as the map draws it: the last sighting when no tie speaks for the bout', () => {
+  test('the head as the map draws it is the last sighting when no tie speaks for the bout', () => {
     expect(headOf([...sightings, bout('b', 250, -123.1)])!.id).toBe('s3');
   });
 });

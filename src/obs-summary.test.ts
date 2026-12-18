@@ -517,6 +517,19 @@ describe('a short sighting card (decision 139)', () => {
     expect(opened).toHaveLength(0);
   });
 
+  it('opens when pressed while whole if it may be pressed, as a report in a track\'s list, unless it is the selected one (salish-9hjz.15)', async () => {
+    const {el, root, opened} = await mounted(false);
+    el.pressable = true;
+    press(root.querySelector('p.place')!);
+    expect(opened).toHaveLength(1);
+    press(root.querySelector('cite a')!);
+    expect(opened).toHaveLength(1);
+    (el as unknown as {focused: boolean}).focused = true;
+    await el.updateComplete;
+    press(root.querySelector('p.place')!);
+    expect(opened).toHaveLength(1);
+  });
+
   describe('with photos (salish-9hjz.12)', () => {
     // An IntersectionObserver that records what it watches and never reports a card near, so only a
     // press can ask for the photos. One class for every test here, because the helper keeps the
