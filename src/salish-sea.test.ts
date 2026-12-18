@@ -148,6 +148,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 
 import SalishSea from './salish-sea.ts';
 import { regionBySlug } from './constants.ts';
+import { forgetKeptFiles } from './read-path.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
@@ -158,6 +159,7 @@ beforeEach(() => {
   occurrenceQuery.gate = null;
   occurrenceQuery.single = {data: null, error: null, gate: null};
   occurrenceQuery.files = false;
+  forgetKeptFiles();
   stretchQuery.day = null;
   stretchQuery.error = null;
   stretchQuery.gate = null;
@@ -454,7 +456,7 @@ const CONTRIBUTOR = {id: 7, name: 'Contributor', picture: null, editor: false, o
 // contributor's tab overlays their own sightings from the write API, because the
 // files trail the store and a contributor must see a sighting they just saved
 // (decision 055).
-test('a signed-out visitor reads the day file and a signed-in contributor sees their own sightings as saved', async () => {
+test('a signed-out visitor reads the day file and a signed-in contributor sees their own sightings as saved, the file from memory', async () => {
   occurrenceQuery.files = true;
   const fromFile = (date: string) => new Response(JSON.stringify([
     occurrenceFixture('from-file', `${date}T20:00:00Z`),
@@ -467,6 +469,8 @@ test('a signed-out visitor reads the day file and a signed-in contributor sees t
   try {
     document.body.appendChild(el);
     await el.updateComplete;
+    // The build is known, so the day's file is kept for it from here on (salish-h4uf).
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
     api.own = [ownSighting('live-native', `${el.date}T21:00:00Z`)];
 
     await el.fetchOccurrences(el.date);
@@ -478,10 +482,18 @@ test('a signed-out visitor reads the day file and a signed-in contributor sees t
     Object.assign(el as unknown as {user: unknown, contributor: unknown}, {user: {id: 'contributor'}, contributor: CONTRIBUTOR});
     await el.fetchOccurrences(el.date);
     await el.updateComplete;
-    expect(fetchSpy).toHaveBeenCalledWith(`/read-path/days/${el.date}.json`);
+    // The file comes from memory; their own sightings are read live every time.
+    expect(fetchSpy).not.toHaveBeenCalledWith(`/read-path/days/${el.date}.json`);
     // The file's upstream sighting and their own as saved, newest first; the file's
     // copy of their sighting goes, since it may have been deleted or moved since.
     expect(summaryIds(el)).toEqual(['summary-live-native', 'summary-from-file']);
+
+    // One they save now shows at once, though the day's file is the build's from before it.
+    api.own = [...api.own, ownSighting('just-saved', `${el.date}T22:00:00Z`)];
+    await el.fetchOccurrences(el.date);
+    await el.updateComplete;
+    expect(fetchSpy).not.toHaveBeenCalledWith(`/read-path/days/${el.date}.json`);
+    expect(summaryIds(el)).toEqual(['summary-just-saved', 'summary-live-native', 'summary-from-file']);
   } finally {
     fetchSpy.mockRestore();
   }

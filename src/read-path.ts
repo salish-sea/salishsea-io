@@ -49,13 +49,94 @@ export async function requireJson<T>(url: string): Promise<T> {
   return parsed;
 }
 
-/** The current manifest, or null when nothing has been built yet. */
+/** The current manifest, or null when nothing has been built yet. Kept files from another build are let go. */
 export async function fetchManifest(): Promise<Manifest | null> {
   const url = `${READ_PATH_BASE}manifest.json`;
   const manifest = await readJson<Manifest>(url);
-  if (manifest === null) return null;
-  if (manifest.version !== 1) throw new Error(`${url}: unknown version ${manifest.version}`);
+  if (manifest !== null && manifest.version !== 1) throw new Error(`${url}: unknown version ${manifest.version}`);
+  keepFilesOf(manifest?.snapshot_taken_at ?? null);
   return manifest;
+}
+
+/**
+ * The files a change of day waits for, kept in memory for the build that wrote them (decision
+ * 141), so that going back to a day already seen draws it without asking the server again: the
+ * day's reports, its stretches and the animal names. The server serves them no-cache
+ * (fly/Caddyfile), so the browser's own copy costs a round trip each time even when it is still
+ * good. Every read of the manifest says which build is current, and a new one lets every kept file
+ * go. The manifest is written after a build's day files and animal names, so those are never kept
+ * from one build to the next, and a sighting the build deleted isn't shown again from memory. The
+ * stretches are written beside the manifest rather than before it (stelis/salishsea.rkt), so one
+ * read just after a new manifest can be the build before's, kept until the next: a detection can
+ * reach a day gone back to one build late. The text is kept, not what it parses to, so no caller
+ * can change another's copy; at most `KEPT_FILES`, the least recently read going first.
+ *
+ * A tab learns of a new build when it next reads the manifest: within a minute while it is
+ * visible (`watchManifest`), and then the day on screen is fetched again too. The files a tab
+ * reads as it opens, before its first manifest has come back, are let go when it does, because
+ * which build they came from is unknown: going back to the day it opened on asks once more.
+ */
+const kept = {
+  /** Counts the times the kept files were let go. */
+  generation: 0,
+  /** The build the kept files are from, by its `snapshot_taken_at`; undefined before the first manifest. */
+  snapshot: undefined as string | null | undefined,
+  /** By URL, the least recently read first; null for a file the build has not written. */
+  files: new Map<string, Promise<string | null>>(),
+};
+
+/** Enough for a visitor's back and forth over weeks of days; a day's file is about 15 KB. */
+const KEPT_FILES = 200;
+
+/** Lets the kept files go unless they are from the build `snapshot` names. */
+function keepFilesOf(snapshot: string | null) {
+  if (snapshot === kept.snapshot) return;
+  kept.snapshot = snapshot;
+  kept.files.clear();
+  kept.generation++;
+}
+
+/** Lets every kept file go, as if no manifest had been read: for tests, which serve different files under one URL. */
+export function forgetKeptFiles() {
+  kept.snapshot = undefined;
+  kept.files.clear();
+  kept.generation++;
+}
+
+/**
+ * As readJson, from memory when this build's file has been read before. A failed read, or a file
+ * that doesn't parse, isn't kept, so the next read asks again. Reads of a file already on its way
+ * share the one request.
+ */
+async function readKept<T>(url: string): Promise<T | null> {
+  let file = kept.files.get(url);
+  if (file) {
+    kept.files.delete(url);
+  } else {
+    file = (async () => {
+      const response = await fetch(url);
+      if (response.status === 404) return null;
+      if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+      return await response.text();
+    })();
+    while (kept.files.size >= KEPT_FILES) kept.files.delete(kept.files.keys().next().value!);
+  }
+  kept.files.set(url, file);
+  const forget = () => { if (kept.files.get(url) === file) kept.files.delete(url); };
+  let text;
+  try {
+    text = await file;
+  } catch (err) {
+    forget();
+    throw err;
+  }
+  if (text === null) return null;
+  try {
+    return JSON.parse(text) as T;
+  } catch (err) {
+    forget();
+    throw err;
+  }
 }
 
 /**
@@ -82,9 +163,14 @@ export async function fetchDayOccurrences<T extends Grouped>(
   extent: Extent | null,
 ): Promise<T[]> {
   const url = `${READ_PATH_BASE}days/${date}.json`;
-  const rows = await readJson<T[]>(url);
+  const generation = kept.generation;
+  let rows = await readKept<T[]>(url);
   if (rows === null) {
     const manifest = await fetchManifest();
+    // A missing file kept from the build before says nothing about the build the manifest names,
+    // which may have the day.
+    if (kept.generation !== generation) rows = await readKept<T[]>(url);
+    if (rows !== null) return withinRegion(rows, extent);
     // Both are ISO dates, so they compare as strings.
     if (manifest && date <= manifest.covered_through) return [];
     throw new NotBuiltYet(`${url}: not built yet (covered through ${manifest?.covered_through ?? 'nothing'})`);
@@ -138,7 +224,7 @@ export const NO_STRETCHES: StretchDay = {hydrophones: [], stretches: [], species
  * failure throws, and the caller reports it.
  */
 export async function fetchDayStretches(date: string): Promise<StretchDay> {
-  return await readJson<StretchDay>(`${READ_PATH_BASE}stretches/${date}.json`) ?? NO_STRETCHES;
+  return await readKept<StretchDay>(`${READ_PATH_BASE}stretches/${date}.json`) ?? NO_STRETCHES;
 }
 
 /**
@@ -243,7 +329,9 @@ export async function fetchHauloutSites(): Promise<HauloutSite[]> {
 export async function fetchAnimalNames(entityIds: readonly (string | null)[]): Promise<Map<string, AnimalName>> {
   const wanted = new Set(entityIds.filter((id): id is string => !!id));
   if (!wanted.size) return new Map();
-  const rows = await requireJson<AnimalName[]>(`${READ_PATH_BASE}animal-names.json`);
+  const url = `${READ_PATH_BASE}animal-names.json`;
+  const rows = await readKept<AnimalName[]>(url);
+  if (rows === null) throw new Error(`${url}: HTTP 404`);
   return new Map(rows.filter(row => wanted.has(row.entity_id)).map(row => [row.entity_id, row]));
 }
 
