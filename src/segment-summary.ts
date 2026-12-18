@@ -16,6 +16,30 @@ import { placeSpan } from './place.ts';
 import { observedClock, observedClockRange } from './constants.ts';
 import { bare, inSentence, isPossible } from './behaviour.ts';
 
+/**
+ * The dot a card or a line of the day in brief puts before an animal's name, drawn as the map
+ * draws the report (decision 029): the taxon's colour with a white edge and a faint ring, and,
+ * unconfirmed (decision 080), white inside and edged in the colour. Set its `background-color`
+ * and `--taxon-color` in place. It sits on the first line of a row whose line height is 1.5.
+ */
+export const taxonDotStyles = css`
+    .dot {
+      align-self: flex-start;
+      border: 2px solid #ffffff;
+      border-radius: 50%;
+      /* The head's dot, as the track's head is drawn: a data colour, the taxon's. */
+      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.25);
+      display: inline-block;
+      flex: none;
+      height: 0.75rem;
+      margin-top: calc((1.5em - 1rem) / 2);
+      width: 0.75rem;
+    }
+    .dot.unconfirmed {
+      border-color: var(--taxon-color);
+    }
+`;
+
 /** A segment becomes one card from this many reports up; fewer stay cards of their own (Peter, 2026-10-28). */
 export const SEGMENT_CARD_MIN = 3;
 
@@ -33,7 +57,7 @@ export const SEGMENT_CARD_MIN = 3;
  */
 @customElement('segment-summary')
 export class SegmentSummary extends LitElement {
-  static styles = [linkStyles, css`
+  static styles = [linkStyles, taxonDotStyles, css`
     :host([short]) {
       cursor: pointer;
     }
@@ -66,21 +90,6 @@ export class SegmentSummary extends LitElement {
       align-items: baseline;
       display: flex;
       gap: 0.375rem;
-    }
-    .dot {
-      align-self: flex-start;
-      border: 2px solid #ffffff;
-      border-radius: 50%;
-      /* The head's dot, as the track's head is drawn: a data colour, the taxon's. */
-      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.25);
-      display: inline-block;
-      flex: none;
-      height: 0.75rem;
-      margin-top: calc((1.5em - 1rem) / 2);
-      width: 0.75rem;
-    }
-    .dot.unconfirmed {
-      border-color: var(--taxon-color);
     }
     .dot:hover {
       /* The symbol's ring, darker: a data colour. */

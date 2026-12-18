@@ -347,3 +347,34 @@ export type Stretch = {
    */
   whale_only: {detections: number, confirmed: number};
 };
+
+/** What the day in brief can say is news about (decision 138). */
+export type BriefKind = 'species' | 'ecotype' | 'community' | 'pod' | 'matriline';
+
+/** What a month's brief file says of each entity named in its month. */
+export type BriefThing = {
+  kind: BriefKind,
+  /** The register's name: a species' common name ("Humpback whale"), "Bigg's", "J pod", "T90s". */
+  label: string,
+  /** The other things it is part of, nearest first: a pod's community, ecotype and species. */
+  under: string[],
+};
+
+/**
+ * One month's file, `brief/<YYYY-MM>.json`, written by the build (scripts/read-path/brief.ts,
+ * decision 138): for each Pacific day, what its reports name, and for each region the whole
+ * days since each was last reported inside the region's box.
+ */
+export type BriefMonth = {
+  /** Each entity named this month, by register id. */
+  things: Record<string, BriefThing>,
+  days: Record<string, {
+    /** For each entity named that day, the ids of the reports that name it. */
+    reports: Record<string, string[]>,
+    /**
+     * For each region, each entity named inside its box that day, and the whole days since
+     * it was last named there; null when the build holds no earlier report of it there.
+     */
+    gaps: Record<string, Record<string, number | null>>,
+  }>,
+};

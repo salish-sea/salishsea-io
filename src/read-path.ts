@@ -10,7 +10,7 @@
 import type { Extent } from './extents.ts';
 import { findOccurrenceWith } from './read-path-shard.ts';
 import { HAULOUT_SITES_FILE, type AnimalName, type HauloutSite } from './catalog.ts';
-import type { StretchDay } from './types.ts';
+import type { BriefMonth, StretchDay } from './types.ts';
 
 /**
  * Where the files are served. Same origin as the page, so the CSP's
@@ -139,6 +139,23 @@ export const NO_STRETCHES: StretchDay = {hydrophones: [], stretches: [], species
  */
 export async function fetchDayStretches(date: string): Promise<StretchDay> {
   return await readJson<StretchDay>(`${READ_PATH_BASE}stretches/${date}.json`) ?? NO_STRETCHES;
+}
+
+/**
+ * The day in brief's file for the month of `date` (`brief/<YYYY-MM>.json`, decision 138): what
+ * each day's reports name, and in each region the days since each was last reported. An
+ * addition, as the stretches are: a month with no file reads as null, and the brief then gives
+ * no reasons. Any other failure throws.
+ */
+export async function fetchBriefMonth(date: string): Promise<BriefMonth | null> {
+  const month = await readJson<unknown>(`${READ_PATH_BASE}brief/${date.slice(0, 7)}.json`);
+  // A file of another shape (a page served in its place, a future format) reads as none.
+  const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+  if (!isObject(month) || !isObject(month['things']) || !isObject(month['days'])) return null;
+  // A thing without what the brief reads of it is left out, so it names nothing and is no one's reason.
+  const things = Object.fromEntries(Object.entries(month['things']).filter(([, t]) =>
+    isObject(t) && typeof t['kind'] === 'string' && typeof t['label'] === 'string' && Array.isArray(t['under'])));
+  return {...month, things} as BriefMonth;
 }
 
 /**

@@ -7,7 +7,8 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { briefMonths, writeBrief, type BriefMonth } from './brief.ts';
+import type { BriefMonth } from '../../src/types.ts';
+import { briefMonths, writeBrief } from './brief.ts';
 
 const KW = 'SSA:0000900', HW = 'SSA:0000901', SEALS = 'SSA:0000950', ORCINUS = 'SSA:0000960', KILLED = 'SSA:0003032';
 const BIGGS = 'SSA:0000002', RES = 'SSA:0000003', SRC = 'SSA:0000010', OLD_SR = 'SSA:0000001', JPOD = 'SSA:0000020';

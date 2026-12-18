@@ -33,37 +33,11 @@
  */
 import path from 'node:path';
 import { REGIONS } from '../../src/constants.ts';
+import type { BriefKind, BriefMonth, BriefThing } from '../../src/types.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { dayOf } from './pacific-day.ts';
 import { attachRegister, registerFile } from './register-file.ts';
 import { writeMarked } from './write-changed.ts';
-
-/** The kinds of thing a line can be news about. */
-export type BriefKind = 'species' | 'ecotype' | 'community' | 'pod' | 'matriline';
-
-/** What the file says of each entity named in its month. */
-export type BriefThing = {
-    kind: BriefKind,
-    /** The register's name: a species' common name ("Humpback whale"), "Bigg's", "J pod", "T90s". */
-    label: string,
-    /** The other things it is part of, nearest first: a pod's community, ecotype and species. */
-    under: string[],
-};
-
-/** One month's file, `brief/<YYYY-MM>.json`. */
-export type BriefMonth = {
-    /** Each entity named this month. */
-    things: Record<string, BriefThing>,
-    days: Record<string, {
-        /** For each entity named that day, the ids of the reports that name it. */
-        reports: Record<string, string[]>,
-        /**
-         * For each region, each entity named inside its box that day, and the whole days since
-         * it was last named there; null when the build holds no earlier report of it there.
-         */
-        gaps: Record<string, Record<string, number | null>>,
-    }>,
-};
 
 const KINDS: readonly BriefKind[] = ['species', 'ecotype', 'community', 'pod', 'matriline'];
 
