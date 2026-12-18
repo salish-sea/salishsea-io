@@ -1425,6 +1425,22 @@ describe("a new day's list slides in from the day's side (salish-gnrf.4)", () =>
     expect(summaryIds(el)).toEqual(['summary-bbb']);
   });
 
+  test("an older request's reports, held up waiting for their month's brief file, don't replace a newer one's", async () => {
+    const el = await onThe15th();
+    briefQuery.month = new Promise(() => {});   // the first request's August file never comes
+    occurrenceQuery.rows = [occurrenceFixture('old', '2024-08-02T18:23:00Z')];
+    el.date = '2024-08-02';
+    await settle(el);
+    briefQuery.month = Promise.resolve(null);   // the second's comes at once
+    occurrenceQuery.rows = [occurrenceFixture('new', '2024-08-02T18:23:00Z')];
+    await el.fetchOccurrences(el.date);
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-new']);
+    await new Promise(resolve => setTimeout(resolve, 400));   // past the first one's wait
+    await settle(el);
+    expect(summaryIds(el)).toEqual(['summary-new']);
+  });
+
   test("a refresh of the day on screen that fails leaves its list", async () => {
     const el = await onThe15th();
     occurrenceQuery.error = new Error('/read-path/days/2024-07-15.json: HTTP 503');

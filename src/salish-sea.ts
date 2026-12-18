@@ -1260,6 +1260,8 @@ export default class SalishSea extends LitElement {
   #listRevision = 0;
   /** Counts the requests for a day's reports, so only the newest one's failure empties the list. */
   #occurrenceRequest = 0;
+  /** The request whose reports are on screen, so an older one's that lands later doesn't replace them. */
+  #occurrenceShown = 0;
 
   /**
    * Resolves false when the load failed (and was reported), so a caller that can
@@ -1355,6 +1357,12 @@ export default class SalishSea extends LitElement {
 
     if (revision !== this.#listRevision)
       return true;
+    // An older request's reports, held up by the wait above, don't replace a newer one's that
+    // came first (CodeRabbit). One for a day or region already left decides nothing.
+    if (date === this.date && region.slug === this.#region.slug) {
+      if (request < this.#occurrenceShown) return true;
+      this.#occurrenceShown = request;
+    }
     this.receiveOccurrences(occurrences as Occurrence[], date, region.slug);
     return true;
   }
