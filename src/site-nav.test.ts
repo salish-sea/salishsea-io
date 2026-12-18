@@ -46,3 +46,15 @@ test('a group page under Animals marks Animals as the section it is in, not as t
   expect(collectResultSync(render(renderSiteNav('animals'))).replace(/<!--[^>]*-->/g, ''))
     .toContain('<a class="animals-link" href="/animals" aria-current="page"');
 });
+
+test('the nav is a part named site-nav, so the page\'s stylesheet can name it for a transition between pages (salish-gnrf.3)', () => {
+  expect(collectResultSync(render(renderSiteNav('animals')))).toMatch(/^(<!--[^>]*-->)?<nav class="site-nav" part="site-nav" /);
+});
+
+test('moving between pages is opted into only where the visitor allows motion, and the map\'s header is left out', () => {
+  const site = readFileSync(new URL('./site.css', import.meta.url), 'utf8');
+  const motion = site.slice(site.indexOf('@media (prefers-reduced-motion: no-preference)'));
+  expect(site.indexOf('@view-transition')).toBeGreaterThan(site.indexOf('@media (prefers-reduced-motion: no-preference)'));
+  expect(motion).toMatch(/@view-transition\s*\{\s*navigation: auto;/);
+  expect(motion).toMatch(/nav\.site-nav,\s*:not\(salish-sea\)::part\(site-nav\)\s*\{\s*view-transition-name: site-nav;/);
+});

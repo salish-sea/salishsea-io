@@ -134,6 +134,19 @@ a[target="_blank"]:not(:has(img))::after {
  * header is a black bar with the logo and the account menu, not the white row the other pages
  * have, so it is left out and fades with the rest of its page.
  */
+/*
+ * The plain pages' column is 40rem, a measure for reading prose; the animals and profile pages'
+ * is 44rem. The header row of a plain page reaches out to the wider column, as far as the window
+ * allows (nothing on a phone, where both columns are the window's width), so the header is in the
+ * same place on all of them and holds still between them. Only a nav outside a shadow root, that
+ * is a plain page's, matches; `body` makes this rule outrank the page's own `nav.site-nav` margin.
+ */
+body nav.site-nav {
+  --reach: clamp(0px, (100vw - 42rem) / 2, 2rem);
+  margin-left: calc(-10px - var(--reach));
+  margin-right: calc(-1 * var(--reach));
+}
+
 @media (prefers-reduced-motion: no-preference) {
   @view-transition {
     navigation: auto;
