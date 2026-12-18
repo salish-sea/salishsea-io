@@ -42,7 +42,7 @@ describe('whenNearView', () => {
     expect(then).toHaveBeenCalledTimes(1);
   });
 
-  it('runs once the element comes within a list-height of the list\'s visible part, and only once', async () => {
+  it('runs once the element comes within 800px of the list\'s visible part, and only once', async () => {
     const made = stubObserver();
     const {whenNearView} = await import('./near-view.ts');
     const {box, cards: [card]} = list(1);
@@ -50,7 +50,7 @@ describe('whenNearView', () => {
     whenNearView(card!, then);
     expect(made).toHaveLength(1);
     expect(made[0]!.root).toBe(box);
-    expect(made[0]!.rootMargin).toBe('100% 0px');
+    expect(made[0]!.rootMargin).toBe('800px 0px');
     made[0]!.report(card!, false);
     expect(then).not.toHaveBeenCalled();
     made[0]!.report(card!, true);

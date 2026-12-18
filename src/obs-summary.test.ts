@@ -518,8 +518,12 @@ describe('a short sighting card (decision 139)', () => {
   });
 
   describe('with photos (salish-9hjz.12)', () => {
-    // An IntersectionObserver that never reports the card near, so only a press can ask for the photos.
-    const farAway = () => vi.stubGlobal('IntersectionObserver', class { observe() {} unobserve() {} });
+    // An IntersectionObserver that records what it watches and never reports a card near, so only a
+    // press can ask for the photos. One class for every test here, because the helper keeps the
+    // observer it first made.
+    const watched = new Set<Element>();
+    class NeverNear { observe(el: Element) { watched.add(el); } unobserve(el: Element) { watched.delete(el); } }
+    const farAway = () => { watched.clear(); vi.stubGlobal('IntersectionObserver', NeverNear); };
     const withPhotos = async () => {
       const el = document.createElement('obs-summary') as ObsSummary;
       (el as unknown as {sighting: Partial<Occurrence>}).sighting = {
@@ -544,6 +548,17 @@ describe('a short sighting card (decision 139)', () => {
       el.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
       await el.updateComplete;
       expect(loading(el)).toBe('eager');
+    });
+
+    it('stops watching a card that leaves the page, even if it is drawn again after', async () => {
+      farAway();
+      const el = await withPhotos();
+      expect(watched.has(el)).toBe(true);
+      el.remove();
+      expect(watched.has(el)).toBe(false);
+      el.requestUpdate();
+      await el.updateComplete;
+      expect(watched.has(el)).toBe(false);
     });
 
     it('loads them at once where the browser cannot tell how near the card is', async () => {

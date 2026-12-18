@@ -67,8 +67,8 @@ export class ObsSummary extends LitElement {
   @property({type: Boolean, reflect: true}) short = false;
 
   /**
-   * Whether a short card's photos load now, though it doesn't show them: once the card nears the
-   * visible part of the list, or a press on it begins, so that it opens with them in place rather
+   * Whether a short card's photos load now, though it doesn't show them: once the card comes within
+   * about a screen of the visible part of the list, or a press on it begins, so that it opens with them in place rather
    * than with blank spaces that fill in (salish-9hjz.12). Until then they wait, as an open card's
    * photos below the list's visible part do, so a busy day doesn't fetch every photo it has.
    */
@@ -711,7 +711,8 @@ export class ObsSummary extends LitElement {
 
   /** Starts watching for the card to near the list's visible part, if it is short, has photos, and isn't watched yet. */
   #waitForView() {
-    if (this.short && !this.photosWanted && !this.#stopWaitingForView && this.sighting?.photos?.length)
+    // Lit can draw a card after it has left the page, which must not start watching it again.
+    if (this.isConnected && this.short && !this.photosWanted && !this.#stopWaitingForView && this.sighting?.photos?.length)
       this.#stopWaitingForView = whenNearView(this, () => { this.#stopWaitingForView = undefined; this.#wantPhotos(); });
   }
 
