@@ -497,6 +497,8 @@ export default class SalishSea extends LitElement {
 
   protected willUpdate(changed: PropertyValues): void {
     super.willUpdate(changed);
+    // The list's items before a line of the brief opens or closes: those still there after it don't move.
+    this.#listBefore = changed.has('briefKey') ? new Set(this.panelRef.value?.children ?? []) : null;
     // Another subject's sightings, or none: the last one's go before its view sends these.
     if (changed.has('subject')) this.#subjectSightings = null;
     // A link, Back and Forward, a reload name a report, not a mark: they mean the head. A press that
@@ -546,6 +548,8 @@ export default class SalishSea extends LitElement {
    * when its reports arrive: the old day's list stays on screen until then, so the move is
    * shown when the list changes, not when the date does.
    */
+  /** The list's items before the update now drawing, when it opens or closes a line of the brief; null otherwise. */
+  #listBefore: Set<Element> | null = null;
   #dayMove: {change: number, date: string, arrived: boolean, direction: Direction} | null = null;
   /** Counts changes of day, so a request knows whether the pending slide is its own. */
   #dayChanges = 0;
@@ -600,7 +604,11 @@ export default class SalishSea extends LitElement {
       if (was === undefined || was === this.briefKey) return;
       const panel = this.panelRef.value;
       if (!panel) return;
-      slideIn(() => panel.children, directionOf({gained: !!this.briefKey, lost: !!was, traversal}));
+      // Only what changed moves (Peter, 2026-12-18): the brief, whose content is replaced, and the
+      // cards new to the list. A card that was there before stays where it is.
+      const before = this.#listBefore ?? new Set<Element>();
+      slideIn(() => [...panel.children].filter(item => item.localName === 'day-brief' || !before.has(item)),
+        directionOf({gained: !!this.briefKey, lost: !!was, traversal}));
     }
   }
 
