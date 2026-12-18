@@ -1000,13 +1000,17 @@ test('a stretch stays focused when a new build reloads the day', async () => {
   await vi.waitFor(() => expect(focusedCard(el)).not.toBeNull());
 });
 
-test('a change of region takes the old region\'s stretches off the list at once, so a failed load leaves none under the new one', async () => {
+test('a change of region leaves the old region\'s stretches off the new region\'s list, so a failed load leaves none under it', async () => {
   stretchQuery.day = stretchFixture();
   const el = await mountWithSightings(occurrenceFixture('aaa', '2024-07-15T18:23:00Z'));
   await vi.waitFor(() => expect(listOf(el)).toContain('stretch-card'));
   stretchQuery.error = new Error('/read-path/stretches/x.json: HTTP 503');
   el.region = regionBySlug('puget-sound');
   await el.updateComplete;
+  // The old region's whole list stays until the new region's reports arrive (salish-gnrf.4)...
+  el.receiveOccurrences([occurrenceFixture('aaa', '2024-07-15T18:23:00Z')], el.date, el.region.slug);
+  await el.updateComplete;
+  // ...and the new region's has none of its stretches.
   expect(listOf(el)).not.toContain('stretch-card');
   await vi.waitFor(async () => expect(await toastText(el)).toBe("Couldn't load what the hydrophones heard. The map may be missing it."));
   expect(listOf(el)).not.toContain('stretch-card');
@@ -1199,14 +1203,35 @@ describe('the day in brief (decision 138)', () => {
     expect(summaryIds(el)).toEqual(['summary-aaa']);
   });
 
-  test("another day's brief isn't drawn from the day just left while its reports load", async () => {
+  test("while another day's reports load, the day just left keeps its brief and its cards together, and the new day's brief comes with its own reports (salish-gnrf.4)", async () => {
     const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'));
     await settle(el);
     expect(await lineButtons(el)).toHaveLength(1);
+    occurrenceQuery.gate = new Promise(() => {});   // the 16th's file is on its way
     el.date = '2024-07-16';
     await el.updateComplete;
-    await brief(el).updateComplete;
-    expect(brief(el).shadowRoot!.querySelector('section')).toBeNull();
+    // The 15th's brief and card, not a brief drawn from the 15th's reports for the 16th, nor a
+    // card left in the place of a brief that went first.
+    expect(await lineButtons(el)).toHaveLength(1);
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    el.receiveOccurrences([humpback('hhh', '2024-07-16T19:23:00Z'), humpback('iii', '2024-07-16T20:23:00Z')], el.date, el.region.slug);
+    await settle(el);
+    expect(summaryIds(el)).not.toContain('summary-aaa');
+    expect(brief(el).shadowRoot!.textContent).not.toMatch(/killer whale/i);
+  });
+
+  test("a month's brief file that comes late doesn't hold the day back: after a short wait its brief is drawn without reasons", async () => {
+    const el = await mountWithSightings(orca('aaa', '2024-07-15T18:23:00Z'));
+    await settle(el);
+    briefQuery.month = new Promise(() => {});   // August's file never comes
+    occurrenceQuery.gate = new Promise(() => {});   // the reports come from the test, below
+    el.date = '2024-08-02';
+    await el.updateComplete;
+    el.receiveOccurrences([orca('bbb', '2024-08-02T18:23:00Z')], el.date, el.region.slug);
+    await el.updateComplete;
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']), {timeout: 1000});
+    expect(await lineButtons(el)).toHaveLength(1);
   });
 
   test('a line whose reports are gone from the day is let go quietly', async () => {

@@ -78,6 +78,12 @@ const dateRE = /^(\d\d\d\d-\d\d-\d\d)$/;
 
 /** The address's parameter for the line of the day in brief the list is narrowed to (decision 138). */
 const BRIEF_PARAM = 'b';
+/**
+ * How long a new day's list waits, after its reports arrive, for its month's brief file before it
+ * is drawn without the brief's reasons (salish-gnrf.4). On Hostess the file came about 130ms after
+ * the reports when the month changed; the same month's is already loaded.
+ */
+const MONTH_WAIT = 300;
 
 function parseUrlParams(searchParams: URLSearchParams) {
   const dateParam = searchParams.get('d');
@@ -365,7 +371,7 @@ export default class SalishSea extends LitElement {
     // The new day's list slides in from the side of the day it is on, once its reports arrive
     // (salish-gnrf.4); not on the first drawing, which sets the day from the address.
     if (this.#drawnList !== null)
-      this.#dayMove = {change: ++this.#dayChanges, date: d, arrived: false, direction: Temporal.PlainDate.compare(Temporal.PlainDate.from(d), Temporal.PlainDate.from(this.#date)) > 0 ? 'forward' : 'back'};
+      this.#dayMove = {change: ++this.#dayChanges, date: d, direction: Temporal.PlainDate.compare(Temporal.PlainDate.from(d), Temporal.PlainDate.from(this.#date)) > 0 ? 'forward' : 'back'};
     this.#date = d;
     // Another day's detections are not this day's, nor its brief's lines.
     this.stretchDay = NO_STRETCHES;
@@ -550,7 +556,19 @@ export default class SalishSea extends LitElement {
    */
   /** The list's items before the update now drawing, when it opens or closes a line of the brief; null otherwise. */
   #listBefore: Set<Element> | null = null;
-  #dayMove: {change: number, date: string, arrived: boolean, direction: Direction} | null = null;
+  #dayMove: {change: number, date: string, direction: Direction} | null = null;
+  /**
+   * The list as it was last drawn for a day that was ready (its reports in, and its month's brief
+   * file or the wait for it over): drawn in place of a new day's until that one is ready, so the
+   * old day's brief and cards stay together under the new date rather than the brief going first
+   * and the cards jumping up into its place (Peter, 2026-12-18). Null before the first day is ready.
+   */
+  #readyList: {date: string, sightings: Occurrence[], stretchDay: StretchDay, brief: DayBrief | null} | null = null;
+  /** The day whose list was drawn last, and the one before, so a new day's slide runs on the drawing that first shows it. */
+  #listDay: string | null = null;
+  #listDayBefore: string | null = null;
+  /** A day whose month's brief file is late: after a short wait its brief is shown without reasons, which arrive with the file. */
+  #monthWaitOver: string | null = null;
   /** Counts changes of day, so a request knows whether the pending slide is its own. */
   #dayChanges = 0;
   /** The day and region the sidebar last drew, null before its first drawing, which is no move. */
@@ -579,7 +597,9 @@ export default class SalishSea extends LitElement {
     if (first) return;
     // A day's list arriving while an animal's page covers it, or with the page closing, has its own move or none.
     if (this.subject || changed.has('subject')) this.#dayMove = null;
-    if (this.#dayMove?.arrived && this.#dayMove.date === this.date && changed.has('sightings')) {
+    const listDayChanged = this.#listDay !== this.#listDayBefore;
+    this.#listDayBefore = this.#listDay;
+    if (this.#dayMove?.date === this.date && this.#listDay === this.date && listDayChanged) {
       const {direction} = this.#dayMove;
       this.#dayMove = null;
       const panel = this.panelRef.value;
@@ -861,10 +881,17 @@ export default class SalishSea extends LitElement {
 
   protected render(): unknown {
     const {x: initialX, y: initialY, z: initialZ} = initialParams.mapPosition;
-    const brief = this.#dayBrief();
-    // Drawn once the day's reports and its month's file have loaded (or the file failed), so
-    // its lines are this day's and don't move as reasons arrive.
-    const briefReady = this.#sightingsLoaded() && this.briefMonth?.month === this.date.slice(0, 7);
+    // The day is ready to draw once its reports and its month's brief file have loaded (or the
+    // file failed), so the brief's lines are this day's and don't move as reasons arrive; a file
+    // later than MONTH_WAIT after the reports doesn't hold the day back. Until then the last
+    // ready day's list stays, brief and cards together (#readyList).
+    const ready = this.#sightingsLoaded()
+      && (this.briefMonth?.month === this.date.slice(0, 7) || this.#monthWaitOver === this.date);
+    if (ready)
+      this.#readyList = {date: this.date, sightings: this.sightings, stretchDay: this.stretchDay, brief: this.#dayBrief()};
+    const shown = ready ? this.#readyList : this.#readyList ?? {date: null, sightings: this.sightings, stretchDay: this.stretchDay, brief: null};
+    this.#listDay = shown!.date;
+    const {sightings, stretchDay, brief} = shown!;
     const selected = this.#briefSelection();
 
     return html`
@@ -876,13 +903,13 @@ export default class SalishSea extends LitElement {
       <main @open-subject=${this.#openSubject} @close-subject=${this.#closeSubject} @go-to-occurrence=${this.#goToOccurrence} @subject-sightings=${this.#onSubjectSightings}>
         <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedMark=${this.focusedMark} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
         <obs-panel ${ref(this.panelRef)} @focus-stretch=${this.#onFocusStretch} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
-          <day-brief .brief=${briefReady ? brief : null} .selected=${selected}></day-brief>
+          <day-brief .brief=${brief} .selected=${selected}></day-brief>
           ${repeat(selected
-              ? dayList(this.sightings.filter(s => selected.ids.includes(s.id)))
-              : dayList(this.sightings, this.stretchDay.stretches), item => 'stretch' in item ? `${item.stretch.hydrophone}.${item.stretch.species}.${item.stretch.started_at}` : item.key, item => {
+              ? dayList(sightings.filter(s => selected.ids.includes(s.id)))
+              : dayList(sightings, stretchDay.stretches), item => 'stretch' in item ? `${item.stretch.hydrophone}.${item.stretch.species}.${item.stretch.started_at}` : item.key, item => {
             if ('stretch' in item) {
               const focused = item.stretch === this.focusedStretch;
-              return html`<stretch-card ?focused=${focused} ?short=${!focused} .stretch=${item.stretch} .day=${this.stretchDay}
+              return html`<stretch-card ?focused=${focused} ?short=${!focused} .stretch=${item.stretch} .day=${stretchDay}
                 .names=${this.stretchNames}></stretch-card>`;
             }
             if (item.reports)
@@ -1016,8 +1043,14 @@ export default class SalishSea extends LitElement {
 
     this.sightings = merged;
     this.#sightingsFor = {date: forDate, region: forRegion};
-    // The new day's reports have arrived: its list slides in on this drawing, and on no other change to the list.
-    if (this.#dayMove?.date === forDate) this.#dayMove.arrived = true;
+    // The brief waits for its month's file only so long: then it is drawn without reasons until the file comes.
+    if (this.briefMonth?.month !== forDate.slice(0, 7)) {
+      setTimeout(() => {
+        if (this.date !== forDate) return;
+        this.#monthWaitOver = forDate;
+        this.requestUpdate();
+      }, MONTH_WAIT);
+    }
     // While a subject is open the map shows its sightings; the day's wait for it to close.
     if (!this.subject) this.mapRef.value?.setOccurrences(merged);
   }
