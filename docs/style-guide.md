@@ -2,7 +2,7 @@
 
 How SalishSea.io sets text, links, colour and space. Read it before changing anything a visitor sees. Each rule gives its reason, so a case it doesn't cover can be decided the same way. The values live in [`src/site.css`](../src/site.css), and the link rule in [`src/icons.ts`](../src/icons.ts) as well; [`src/style-guide.test.ts`](../src/style-guide.test.ts) fails a build that breaks the rules it can check. Why we follow Orcasound, and what was rejected: [decision 094](decisions/094-the-site-follows-orcasounds-typography.md).
 
-Not yet covered: icons other than the link mark, and motion. Until they are, match what the component's neighbours do, and give anything that moves a still form for `prefers-reduced-motion: reduce` (`src/reveal.ts`, and the locate button's pulse in `src/obs-map.ts`).
+Not yet covered: icons other than the link mark. Until they are, match what the component's neighbours do. Motion has its own section, [Motion](#motion-rule-13).
 
 ## The rules in brief
 
@@ -18,6 +18,7 @@ Not yet covered: icons other than the link mark, and motion. Until they are, mat
 10. Text a visitor must read is at least 4.5:1 against every background it can sit on (white, the pale grey, and the teal and grey washes); a field's edge, at least 3:1.
 11. Space between components is a multiple of 8px; space inside one, a multiple of 4px, or of 2px on a dense line. Corners are 4px for a control, 8px for a card or dialog, round for a pill or a dot.
 12. Anything a visitor taps is at least 44px each way.
+13. Motion shows what changed, takes 200ms with plain easing, animates the cards' own heights and never the map, and is gone under `prefers-reduced-motion: reduce` ([decision 140](decisions/140-a-card-that-opens-grows-in-place-animated-on-the-cards-themselves.md)).
 
 ## Typeface and weight
 
@@ -136,6 +137,20 @@ Space is written in `rem` (or `px` for a hairline nudge), never named: unlike a 
 - **Touch targets:** 44px each way at least, by padding or by `min-height`/`min-width`, even where the visible control is smaller (a card's "…" button is 44px around a 20px mark).
 
 The test holds every margin, padding and gap to whole steps of 2px, and every corner to the four above. Values written before the rule, which it lists, are converted when their component is next changed; the list only shrinks. Whether a gap sits between components or inside one, the test can't tell, so the 8px rule is the reviewer's.
+
+## Motion (rule 13)
+
+Today one thing moves in the page's own layout: a card in the day's list that opens or closes ([decision 139](decisions/139-cards-in-the-days-list-are-short-until-opened.md)). The card that opens grows in place, the card that was open shrinks, and the cards below are pushed along. The cards themselves are animated, with the Web Animations API ([decision 140](decisions/140-a-card-that-opens-grows-in-place-animated-on-the-cards-themselves.md)); the mechanism is in [`src/card-motion.ts`](../src/card-motion.ts). A first version used the browser's view transitions and was dropped because Safari left the page broken after them and their pictures covered the page; decision 140 has the reasons.
+
+- **Motion shows what changed; it never decorates.** Without it, opening a card makes every card below jump at once, and the eye loses the card it was on. A card's outline pulses after it is selected ([`src/reveal.ts`](../src/reveal.ts)) for the same reason: to say where to look.
+- **A move takes 200ms, with the plain `ease` curve.** Both are `--motion-duration` and `--motion-easing` in `src/index.css`, so one place changes them; the script reads them when a move starts. Under about 150ms a card seems to jump anyway, and over about 250ms the list feels slow to answer a press, which the visitor does again and again while reading a day. A curve with overshoot or bounce draws attention to itself, not to the change.
+- **What moves is the card's height, and the cards below move by layout.** The list notes the height of every card before a change, lets the page draw the change, and animates each card whose height changed by more than a pixel from the old height to the new one, with its overflow clipped while it runs, so a card that opens unrolls and one that closes rolls up. Nothing else is animated, so a card's text keeps its size and the cards below need no animation of their own.
+- **A change made while cards are moving starts from where they are.** The height noted is the one drawn at that moment, and the running animations are cut off before the new ones start, so a quick second press does not make a card jump back to where the first press left it.
+- **Presses reach their target throughout.** The real cards move inside the list's own scroll box, so nothing covers the page, and nothing draws over the header or the map when a card is partly scrolled out of the list.
+- **The map does not move on our account.** MapLibre draws the map and its marks on a canvas and animates its own camera; the page animates nothing on it.
+- **Motion is for the sidebar's cards, and a card moves only when a press made it.** Anything the visitor didn't ask for (a new report arriving, a refresh of the list) changes without motion, because the page moves under their eyes while they read.
+- **Under `prefers-reduced-motion: reduce` nothing moves, and the result is the same as in a browser without `Element.animate`:** the change happens in one frame. The script asks the question before it starts, and the rest of the page's motion needs the same still form (the pulse in `src/reveal.ts`, the locate button's in `src/obs-map.ts`).
+- **A card after it opens scrolls to the middle of the list only once the move has ended,** so the scroll does not fight the unrolling.
 
 ## A hydrophone's mark and a stretch's card ([decision 125](decisions/125-a-hydrophones-day-is-one-mark-and-each-stretch-of-its-detections-is-a-card.md))
 

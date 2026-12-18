@@ -11,3 +11,12 @@ html, body {
   overflow: hidden;
   overscroll-behavior: none;
 }
+
+/*
+ * Motion (docs/style-guide.md, "Motion"): how long a card's height takes to change and with what
+ * curve. src/card-motion.ts reads these two.
+ */
+:root {
+  --motion-duration: 200ms;
+  --motion-easing: ease;
+}
