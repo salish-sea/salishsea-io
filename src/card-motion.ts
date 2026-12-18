@@ -32,9 +32,19 @@ const newest = new WeakMap<Card, Animation>();
 /** Counts changes, so a change still waiting for its cards to draw gives way to a newer one. */
 let changes = 0;
 
-function allowed(): boolean {
+/** Whether the browser can animate an element and the visitor allows motion; the sidebar's slide (src/sidebar-motion.ts) asks too. */
+export function motionAllowed(): boolean {
   return typeof Element.prototype.animate === 'function'
     && !globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** The page's `--motion-duration` and `--motion-easing` (src/site.css), read when a move starts. */
+export function motionTiming(): {duration: number, easing: string} {
+  const style = getComputedStyle(document.documentElement);
+  return {
+    duration: milliseconds(style.getPropertyValue('--motion-duration'), 200),
+    easing: style.getPropertyValue('--motion-easing').trim() || 'ease',
+  };
 }
 
 /** A time such as `200ms` or `0.2s` in milliseconds; `fallback` when the page sets none. */
@@ -51,7 +61,7 @@ function milliseconds(text: string, fallback: number): number {
  * change made while cards are still moving starts from where they are now.
  */
 export function animateCards(host: Drawn, change: () => void): void {
-  if (!allowed()) {
+  if (!motionAllowed()) {
     change();
     return;
   }
@@ -69,9 +79,7 @@ export function animateCards(host: Drawn, change: () => void): void {
     await Promise.all(cards().map(card => card.updateComplete));
     // A newer change began while this one waited: it measured the cards and animates them itself.
     if (mine !== changes) return;
-    const style = getComputedStyle(document.documentElement);
-    const duration = milliseconds(style.getPropertyValue('--motion-duration'), 200);
-    const easing = style.getPropertyValue('--motion-easing').trim() || 'ease';
+    const {duration, easing} = motionTiming();
     // Read every height first and only then start animations, so the reads share one layout.
     const grown = cards().flatMap(card => {
       const was = before.get(card);
