@@ -65,10 +65,12 @@
 	# rewritten only when its content changes, except today's day file, which every build
 	# rewrites (docs/runbook/read-path-build.md). no-cache: a browser
 	# may keep a copy but must revalidate it, or it would keep showing a sighting
-	# that has since been deleted. A recent day with no sightings has its empty file in
-	# quiet-days/ rather than days/, whose files Stelis holds to the days that have
-	# sightings (scripts/read-path/quiet-days.ts, salish-518u); an older one is a real
-	# 404, which the frontend reads as a day with no sightings too.
+	# that has since been deleted. (The map page keeps the files a change of day reads
+	# in memory only until the manifest names a new build: src/read-path.ts, decision 141.)
+	# A recent day with no sightings has its empty file in quiet-days/ rather than days/,
+	# whose files Stelis holds to the days that have sightings
+	# (scripts/read-path/quiet-days.ts, salish-518u); an older one is a real 404, which
+	# the frontend reads as a day with no sightings too.
 	handle_path /read-path/* {
 		root * /data/export
 		header Cache-Control "no-cache"
