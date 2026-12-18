@@ -50,7 +50,8 @@ export function slideIn(elements: () => Iterable<Element>, direction: Direction,
   const mine = ++slides;
   if (!motionAllowed()) return;
   void drawn.then(() => {
-    if (mine !== slides) return;
+    // A newer slide came meanwhile, or the visitor turned motion off while the view drew.
+    if (mine !== slides || !motionAllowed()) return;
     const {duration, easing} = motionTiming();
     const from = direction === 'forward' ? OFFSET : `-${OFFSET}`;
     for (const element of elements()) {
