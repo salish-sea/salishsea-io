@@ -292,7 +292,9 @@ export default class SalishSea extends LitElement {
         border-top: 1px solid var(--color-border);
         flex-grow: 1;
         min-height: 0;
-        overflow: auto;
+        /* Sideways hidden, as each sets for itself: content sliding in (src/sidebar-motion.ts) shows no scrollbar. */
+        overflow-x: hidden;
+        overflow-y: auto;
         width: 100%;
       }
       /* Here the panel has the half of the page under the map. */
