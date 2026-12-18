@@ -70,7 +70,7 @@ Each span says:
 
 - `day.outcome`: `shown` when the new list was drawn; `failed` when its reports didn't load; `superseded` when the visitor pressed another day first. Only `shown` measures what people waited for.
 - `day.reports_ms`: how long the day's reports took to arrive, the part that is the network.
-- `day.month_wait`: whether the list also waited for the month's file of the day in brief: `kept` (the page had it already), `came_first` (it arrived before the reports), `waited` (it came within the page's wait, at most 300 ms, `MONTH_WAIT` in [`src/salish-sea.ts`](../src/salish-sea.ts)), or `ran_out` (it didn't, and the list was drawn without the brief's reasons). Many `ran_out` on phones means the wait is too short for them.
+- `day.month_wait`: whether the list also waited for the month's file of the day in brief: `kept` (the page had already tried that month, whether or not its file came, so this change didn't wait), `came_first` (it arrived before the reports), `waited` (it came within the page's wait, at most 300 ms, `MONTH_WAIT` in [`src/salish-sea.ts`](../src/salish-sea.ts)), or `ran_out` (it didn't, and the list was drawn without the brief's reasons). Many `ran_out` on phones means the wait is too short for them.
 - `day.covered` and `day.hidden`, when present: the list was drawn behind an animal's page, or in a tab in the background. Leave these out: their time says nothing about the files.
 
 The first day drawn when the page opens is no change of day and isn't counted; Sentry's `pageload` span covers it.

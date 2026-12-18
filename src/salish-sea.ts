@@ -918,6 +918,8 @@ export default class SalishSea extends LitElement {
     }
     this.#stopManifestWatch?.();
     this.#stopManifestWatch = undefined;
+    // A change of day still loading won't be drawn here: end it, and stop watching the tab.
+    this.#endDayTiming('superseded');
   }
 
   protected render(): unknown {

@@ -1593,6 +1593,15 @@ describe("Sentry times how long a change of day keeps the old day's list on scre
     expect(dayChanges()[0]!.attributes).not.toHaveProperty('day.hidden');
   });
 
+  test('a page taken off the document while a change of day loads ends that change', async () => {
+    const el = await onThe15th();
+    occurrenceQuery.gate = new Promise(() => {});
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    el.remove();
+    expect(dayChanges().map(span => [span.ended, span.attributes['day.outcome']])).toEqual([[true, 'superseded']]);
+  });
+
   test('a day whose reports failed to load ends as failed', async () => {
     const el = await onThe15th();
     occurrenceQuery.error = new Error('/read-path/days/2024-07-16.json: HTTP 503');
