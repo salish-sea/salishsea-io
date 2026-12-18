@@ -1,5 +1,5 @@
 import { animateCards } from './card-motion.ts';
-import { directionOf, drawnChildren, slideIn, type Traversal } from './sidebar-motion.ts';
+import { directionOf, drawnChildren, slideIn, type Direction, type Traversal } from './sidebar-motion.ts';
 import { css, html, LitElement, type PropertyValues} from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import './obs-map.ts';
@@ -362,6 +362,10 @@ export default class SalishSea extends LitElement {
   set date(d: string) {
     if (d === this.#date)
       return;
+    // The new day's list slides in from the side of the day it is on, once its reports arrive
+    // (salish-gnrf.4); not on the first drawing, which sets the day from the address.
+    if (this.#drawnList !== null)
+      this.#dayMove = Temporal.PlainDate.compare(Temporal.PlainDate.from(d), Temporal.PlainDate.from(this.#date)) > 0 ? 'forward' : 'back';
     this.#date = d;
     // Another day's detections are not this day's, nor its brief's lines.
     this.stretchDay = NO_STRETCHES;
@@ -537,6 +541,12 @@ export default class SalishSea extends LitElement {
   #entryIndex: number | null = null;
   /** A line of the brief that named nothing and was let go quietly, which is no move of the visitor's, until the update that draws it. */
   #droppedBrief: string | null = null;
+  /**
+   * Set when the day changes, to the side the new day is on (a later day is forward), and used
+   * when its reports arrive: the old day's list stays on screen until then, so the move is
+   * shown when the list changes, not when the date does.
+   */
+  #dayMove: Direction | null = null;
   /** The day and region the sidebar last drew, null before its first drawing, which is no move. */
   #drawnList: string | null = null;
 
@@ -561,6 +571,15 @@ export default class SalishSea extends LitElement {
     const first = this.#drawnList === null;
     this.#drawnList = list;
     if (first) return;
+    // A day's list arriving while an animal's page covers it, or with the page closing, has its own move or none.
+    if (this.subject || changed.has('subject')) this.#dayMove = null;
+    if (this.#dayMove && changed.has('sightings') && this.#sightingsFor?.date === this.date) {
+      const direction = this.#dayMove;
+      this.#dayMove = null;
+      const panel = this.panelRef.value;
+      if (panel) slideIn(() => panel.children, direction);
+      return;
+    }
     if (changed.has('subject') && changed.get('subject') !== undefined) {
       const was = changed.get('subject') as Subject | null;
       if (sameSubject(was, this.subject)) return;
@@ -1125,7 +1144,11 @@ export default class SalishSea extends LitElement {
    */
   private refetchOccurrences(date: string): Promise<void> {
     return this.fetchOccurrences(date)
-      .then(() => {}, err => reportError(this, "Couldn't refresh sightings. The list may be out of date.", {cause: err, persist: true}));
+      // A day whose reports failed to load doesn't slide in when a retry brings them later.
+      .then(loaded => { if (!loaded) this.#dayMove = null; }, err => {
+        this.#dayMove = null;
+        reportError(this, "Couldn't refresh sightings. The list may be out of date.", {cause: err, persist: true});
+      });
   }
 
   /**
