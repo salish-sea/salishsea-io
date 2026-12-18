@@ -365,7 +365,7 @@ export default class SalishSea extends LitElement {
     // The new day's list slides in from the side of the day it is on, once its reports arrive
     // (salish-gnrf.4); not on the first drawing, which sets the day from the address.
     if (this.#drawnList !== null)
-      this.#dayMove = {date: d, direction: Temporal.PlainDate.compare(Temporal.PlainDate.from(d), Temporal.PlainDate.from(this.#date)) > 0 ? 'forward' : 'back'};
+      this.#dayMove = {change: ++this.#dayChanges, date: d, arrived: false, direction: Temporal.PlainDate.compare(Temporal.PlainDate.from(d), Temporal.PlainDate.from(this.#date)) > 0 ? 'forward' : 'back'};
     this.#date = d;
     // Another day's detections are not this day's, nor its brief's lines.
     this.stretchDay = NO_STRETCHES;
@@ -546,7 +546,9 @@ export default class SalishSea extends LitElement {
    * when its reports arrive: the old day's list stays on screen until then, so the move is
    * shown when the list changes, not when the date does.
    */
-  #dayMove: {date: string, direction: Direction} | null = null;
+  #dayMove: {change: number, date: string, arrived: boolean, direction: Direction} | null = null;
+  /** Counts changes of day, so a request knows whether the pending slide is its own. */
+  #dayChanges = 0;
   /** The day and region the sidebar last drew, null before its first drawing, which is no move. */
   #drawnList: string | null = null;
 
@@ -573,7 +575,7 @@ export default class SalishSea extends LitElement {
     if (first) return;
     // A day's list arriving while an animal's page covers it, or with the page closing, has its own move or none.
     if (this.subject || changed.has('subject')) this.#dayMove = null;
-    if (this.#dayMove?.date === this.date && changed.has('sightings') && this.#sightingsFor?.date === this.date) {
+    if (this.#dayMove?.arrived && this.#dayMove.date === this.date && changed.has('sightings')) {
       const {direction} = this.#dayMove;
       this.#dayMove = null;
       const panel = this.panelRef.value;
@@ -1006,6 +1008,8 @@ export default class SalishSea extends LitElement {
 
     this.sightings = merged;
     this.#sightingsFor = {date: forDate, region: forRegion};
+    // The new day's reports have arrived: its list slides in on this drawing, and on no other change to the list.
+    if (this.#dayMove?.date === forDate) this.#dayMove.arrived = true;
     // While a subject is open the map shows its sightings; the day's wait for it to close.
     if (!this.subject) this.mapRef.value?.setOccurrences(merged);
   }
@@ -1142,16 +1146,19 @@ export default class SalishSea extends LitElement {
    * are exactly the ones that repaint the list, a sighting list silently
    * frozen on the previous day.
    */
-  #dropDayMove(date: string) {
-    if (this.#dayMove?.date === date) this.#dayMove = null;
+  /** Drops the pending slide if it is the one the request for change `change` was made for. */
+  #dropDayMove(change: number | undefined) {
+    if (change !== undefined && this.#dayMove?.change === change) this.#dayMove = null;
   }
 
   private refetchOccurrences(date: string): Promise<void> {
+    // The slide pending when this request was made, which only this request's failure may drop.
+    const change = this.#dayMove?.date === date ? this.#dayMove.change : undefined;
     return this.fetchOccurrences(date)
       // A day whose reports failed to load doesn't slide in when a retry brings them later; a
       // failure for a day already left is no reason to stop the next one's.
-      .then(loaded => { if (!loaded) this.#dropDayMove(date); }, err => {
-        this.#dropDayMove(date);
+      .then(loaded => { if (!loaded) this.#dropDayMove(change); }, err => {
+        this.#dropDayMove(change);
         reportError(this, "Couldn't refresh sightings. The list may be out of date.", {cause: err, persist: true});
       });
   }
