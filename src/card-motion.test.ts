@@ -144,4 +144,35 @@ describe('where cards can animate', () => {
     afterCardMotion(later);
     expect(later).toHaveBeenCalledTimes(1);
   });
+
+  it('lets a card scroll only once a change that cut the movement off has ended too', async () => {
+    const made = stubAnimate();
+    const {drawn, cards, height} = setup([40]);
+    const then = vi.fn();
+    animateCards(drawn, () => height(cards[0], 200));
+    afterCardMotion(then);
+    await settle();
+    height(cards[0], 120);
+    animateCards(drawn, () => height(cards[0], 40));
+    await settle();
+    expect(made[0].cancelled).toBe(true);
+    expect(then).not.toHaveBeenCalled();
+    made[1].end();
+    await settle();
+    expect(then).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the animating to a newer change when one begins while the first waits for its cards to draw', async () => {
+    const made = stubAnimate();
+    const {drawn, cards, height} = setup([40, 40]);
+    let draw!: () => void;
+    cards[0].updateComplete = new Promise<void>(resolve => { draw = resolve; });
+    animateCards(drawn, () => height(cards[0], 200));
+    cards[0].updateComplete = Promise.resolve();
+    animateCards(drawn, () => height(cards[1], 300));
+    await settle();
+    draw();
+    await settle();
+    expect(made.map(m => m.card)).toEqual([cards[1]]);
+  });
 });

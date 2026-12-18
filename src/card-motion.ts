@@ -29,6 +29,8 @@ let moving: Promise<void> | null = null;
 const running = new Set<Animation>();
 /** The newest animation of each card, so a cut-off one does not unclip a card that a newer one is clipping. */
 const newest = new WeakMap<Card, Animation>();
+/** Counts changes, so a change still waiting for its cards to draw gives way to a newer one. */
+let changes = 0;
 
 function allowed(): boolean {
   return typeof Element.prototype.animate === 'function'
@@ -59,11 +61,14 @@ export function animateCards(host: Drawn, change: () => void): void {
   const before = new Map(cards().map(card => [card, card.getBoundingClientRect().height]));
   for (const animation of [...running]) animation.cancel();
   running.clear();
+  const mine = ++changes;
   change();
   const run = (async () => {
     // Lit draws in a microtask after a change, and each card draws in its own after that.
     await host.updateComplete;
     await Promise.all(cards().map(card => card.updateComplete));
+    // A newer change began while this one waited: it measured the cards and animates them itself.
+    if (mine !== changes) return;
     const style = getComputedStyle(document.documentElement);
     const duration = milliseconds(style.getPropertyValue('--motion-duration'), 200);
     const easing = style.getPropertyValue('--motion-easing').trim() || 'ease';
@@ -105,5 +110,6 @@ export function animateCards(host: Drawn, change: () => void): void {
  */
 export function afterCardMotion(then: () => void): void {
   if (!moving) { then(); return; }
-  void moving.then(then);
+  // A newer change cuts this movement off, and the cards keep moving for it: wait for that one too.
+  void moving.then(() => afterCardMotion(then));
 }

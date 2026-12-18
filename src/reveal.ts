@@ -11,9 +11,20 @@ import { afterCardMotion } from './card-motion.ts';
  * when another card in the list is revealed, or when `selected` says this card no longer is.
  */
 export function revealCard(card: Element, selected: () => boolean): void {
-  // Moving the card while the cards are still sliding into place would fight that motion.
-  afterCardMotion(() => { if (card.isConnected && selected()) scrollToMiddle(card, selected); });
+  // Moving the card while the cards are still sliding into place would fight that motion. A
+  // visitor who scrolls the list meanwhile has chosen where it rests, so it isn't moved after.
+  const box = scroller(card);
+  let visitorScrolled = false;
+  const onInput = () => { visitorScrolled = true; };
+  for (const type of INPUTS) box?.addEventListener(type, onInput, {passive: true});
+  afterCardMotion(() => {
+    for (const type of INPUTS) box?.removeEventListener(type, onInput);
+    if (!visitorScrolled && card.isConnected && selected()) scrollToMiddle(card, selected);
+  });
 }
+
+/** What a visitor does to scroll a list themselves. */
+const INPUTS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
 function scrollToMiddle(card: Element, selected: () => boolean): void {
   // Optional because jsdom, which the tests run in, has no scrollIntoView; every browser does.
@@ -25,9 +36,8 @@ function scrollToMiddle(card: Element, selected: () => boolean): void {
   revealing.set(box, reveal);
   let visitorScrolled = false;
   const onInput = () => { visitorScrolled = true; };
-  const inputs = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
-  for (const type of inputs) box.addEventListener(type, onInput, {passive: true});
-  const stop = () => { for (const type of inputs) box.removeEventListener(type, onInput); };
+  for (const type of INPUTS) box.addEventListener(type, onInput, {passive: true});
+  const stop = () => { for (const type of INPUTS) box.removeEventListener(type, onInput); };
   let last = box.scrollTop, still = 0, tries = 0;
   const started = performance.now();
   const watch = () => {
