@@ -1316,7 +1316,9 @@ export default class SalishSea extends LitElement {
     // Beside the day's occurrences, not before them: most days have no detections, and the
     // map and the list are right without them (decision 125).
     void this.#loadStretches(date, region);
-    // Whether the page already had the month's brief file, for the timing of a change of day.
+    // The change of day this request was made for, if any, and whether the page already had the
+    // month's brief file: its times go on that change only, never on a later one's.
+    const timing = this.#dayTiming?.date === date ? this.#dayTiming : null;
     const monthKept = this.briefMonths.has(date.slice(0, 7));
     const brief = this.#loadBrief(date);
     const startOfDay = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: '00:00:00'});
@@ -1410,8 +1412,7 @@ export default class SalishSea extends LitElement {
     if (date === this.date && region.slug === this.#region.slug) {
       if (request < this.#occurrenceShown) return true;
       this.#occurrenceShown = request;
-      const timing = this.#dayTiming;
-      if (timing?.date === date) {
+      if (timing && timing === this.#dayTiming) {
         timing.span.setAttribute('day.reports_ms', Math.round(reportsArrived - timing.started));
         timing.span.setAttribute('day.month_wait', monthWait);
       }
@@ -1517,7 +1518,11 @@ export default class SalishSea extends LitElement {
     // Another day's brief has none of this day's lines: let go of one now, before that day's
     // reports arrive and it is judged against them, which would take it out of the entry
     // still on screen. The caller writes the new entry without it.
-    if (date !== this.#date) this.briefKey = null;
+    if (date !== this.#date) {
+      this.briefKey = null;
+      // Another day than the one a change was loading: that change is over.
+      this.#endDayTiming('superseded');
+    }
     // Bypass the date setter to avoid writing ?d= to history
     this.#date = day = date;
     await this.fetchOccurrences(date);

@@ -1538,6 +1538,33 @@ describe("Sentry times how long a change of day keeps the old day's list on scre
     expect(dayChanges().map(span => span.attributes['day.month_wait'])).toEqual(['came_first', 'waited']);
   });
 
+  test("a sighting opened on another day while a change of day loads ends that change as superseded", async () => {
+    const el = await onThe15th();
+    occurrenceQuery.gate = new Promise(() => {});
+    el.date = '2024-07-16';
+    await el.updateComplete;
+    occurrenceQuery.single = {data: occurrenceFixture('abc', '2024-07-17T18:23:00Z'), error: null, gate: null};
+    void hydrate(el, 'abc');
+    await vi.waitFor(() => expect(el.date).toBe('2024-07-17'));
+    expect(dayChanges().map(span => [span.ended, span.attributes['day.outcome']])).toEqual([[true, 'superseded']]);
+  });
+
+  test("an older request's reports, shown for a day pressed again, don't put their times on the newer change", async () => {
+    const el = await onThe15th();
+    briefQuery.month = new Promise(() => {});   // August's file never comes, so each request waits
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-08-02T18:23:00Z')];
+    el.date = '2024-08-02';   // the first request: its reports arrive and wait
+    await new Promise(resolve => setTimeout(resolve, 20));
+    occurrenceQuery.gate = new Promise(() => {});   // the later requests never answer
+    el.date = '2024-08-03';
+    await el.updateComplete;
+    el.date = '2024-08-02';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']), {timeout: 1000});
+    const last = dayChanges().at(-1)!;
+    expect(last.attributes['day.outcome']).toBe('shown');
+    expect(last.attributes).not.toHaveProperty('day.reports_ms');
+  });
+
   test('a day whose reports failed to load ends as failed', async () => {
     const el = await onThe15th();
     occurrenceQuery.error = new Error('/read-path/days/2024-07-16.json: HTTP 503');
