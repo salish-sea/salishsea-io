@@ -148,7 +148,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 
 import SalishSea from './salish-sea.ts';
 import { regionBySlug } from './constants.ts';
-import { forgetKeptFiles } from './read-path.ts';
+import { fetchManifest, forgetKeptFiles } from './read-path.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
@@ -548,6 +548,8 @@ test('a day file still in flight when someone signs in does not overwrite their 
     await el.updateComplete;
     api.own = [ownSighting('live-native', `${el.date}T20:00:00Z`)];
     const signedOut = el.fetchOccurrences(el.date);   // the file request, held open
+    // A read of the same file would share that request; a new one models a server whose answers differ.
+    forgetKeptFiles();
 
     api.me = {user_id: 'contributor', contributor: CONTRIBUTOR};
     await el.receiveIdToken('token', 'nonce');
@@ -640,6 +642,49 @@ test('a link in the old Maplify form opens the sighting and is rewritten to the 
   }
 });
 
+// Decision 141: every build is a new one, every five minutes, though most leave a day as it was. A
+// day gone back to after one is drawn from memory at once, and again if the server's has changed.
+test('a day gone back to after a new build is drawn from memory at once, then as the server has it', async () => {
+  occurrenceQuery.files = true;
+  let takenAt = '2025-03-10T20:00:00.000Z';
+  let dayRows = [occurrenceFixture('before', '2025-03-09T20:00:00Z')];
+  let check: Promise<void> | null = null;
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+    const u = String(url);
+    if (u.endsWith('manifest.json'))
+      return new Response(JSON.stringify({version: 1, snapshot_taken_at: takenAt, covered_through: '2099-01-01'}));
+    if (u.endsWith('/days/2025-03-09.json')) {
+      if (check) await check;
+      return new Response(JSON.stringify(dayRows));
+    }
+    return new Response(JSON.stringify([]));
+  });
+  const el = document.createElement('salish-sea') as SalishSea;
+  try {
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
+    el.date = '2025-03-09';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-before']));
+    el.date = '2025-03-08';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual([]));
+
+    // A new build changed the day; the server's answer to the check is held.
+    takenAt = '2025-03-10T21:00:00.000Z';
+    dayRows = [occurrenceFixture('after', '2025-03-09T20:00:00Z')];
+    let answer!: () => void;
+    check = new Promise(resolve => { answer = resolve; });
+    await fetchManifest();
+    el.date = '2025-03-09';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-before']));
+    answer();
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-after']));
+  } finally {
+    el.remove();
+    fetchSpy.mockRestore();
+  }
+});
+
 test('a new build makes a signed-in tab refetch its day too', async () => {
   occurrenceQuery.files = true;
   vi.useFakeTimers({toFake: ['setInterval', 'clearInterval']});
@@ -655,6 +700,8 @@ test('a new build makes a signed-in tab refetch its day too', async () => {
     await el.updateComplete;
     (el as unknown as {user: unknown}).user = {id: 'contributor'};
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
+    // The day as this build has it, so the count starts after any check of a copy read before it.
+    await el.fetchOccurrences(el.date);
     const before = dayFetches();
 
     takenAt = '2025-03-09T21:00:00.000Z';

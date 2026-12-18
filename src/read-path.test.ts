@@ -403,7 +403,7 @@ describe('kept files', () => {
     return {asked, fetch};
   }
 
-  test('a day read again in the same build comes from memory, and a new build\'s file replaces it', async () => {
+  test('a day read again in the same build comes from memory, and after a new build the server is asked first', async () => {
     const files: Record<string, unknown> = {'manifest.json': manifest('2025-03-10'), 'days/2025-03-09.json': day};
     const {asked} = serveFiles(files);
     await fetchManifest();
@@ -445,6 +445,70 @@ describe('kept files', () => {
     expect(asked.get('days/2025-03-09.json')).toBe(2);
   });
 
+  test('after a new build, a caller that can draw again gets the kept copy at once, and is told if it changed', async () => {
+    const files: Record<string, unknown> = {'manifest.json': manifest('2025-03-10'), 'days/2025-03-09.json': day};
+    const {asked} = serveFiles(files);
+    await fetchManifest();
+    await fetchDayOccurrences<Row>('2025-03-09', null);
+
+    // A new build that left the day as it was: drawn from memory, checked once, nothing to redraw.
+    files['manifest.json'] = manifest('2025-03-10', '2025-03-10T21:00:00.000Z');
+    await fetchManifest();
+    const unchanged = vi.fn();
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null, {onNewer: unchanged})).toHaveLength(5);
+    await vi.waitFor(() => expect(asked.get('days/2025-03-09.json')).toBe(2));
+    await fetchDayOccurrences<Row>('2025-03-09', null, {onNewer: unchanged});
+    expect(asked.get('days/2025-03-09.json')).toBe(2);
+    expect(unchanged).not.toHaveBeenCalled();
+
+    // One that changed it: the old copy at once, then word that the server's differs, and the new one after.
+    files['manifest.json'] = manifest('2025-03-10', '2025-03-10T22:00:00.000Z');
+    files['days/2025-03-09.json'] = [day[0]];
+    await fetchManifest();
+    const changed = vi.fn();
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null, {onNewer: changed})).toHaveLength(5);
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1));
+    expect((await fetchDayOccurrences<Row>('2025-03-09', null, {onNewer: changed})).map(r => r.id)).toEqual(['inside']);
+    expect(asked.get('days/2025-03-09.json')).toBe(3);
+  });
+
+  test('after a new build, a day that was missing is asked for first even by a caller that can draw again', async () => {
+    const files: Record<string, unknown> = {'manifest.json': manifest('2025-03-08')};
+    serveFiles(files);
+    await fetchManifest();
+    await expect(fetchDayOccurrences<Row>('2025-03-09', null)).rejects.toBeInstanceOf(NotBuiltYet);
+    files['manifest.json'] = manifest('2025-03-09');
+    files['days/2025-03-09.json'] = day;
+    await fetchManifest();
+    const onNewer = vi.fn();
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null, {onNewer})).toHaveLength(5);
+    expect(onNewer).not.toHaveBeenCalled();
+  });
+
+  test('a check that fails leaves the kept copy, to be checked again on the next read', async () => {
+    let fail = false;
+    let taken = '2025-03-10T20:00:00.000Z';
+    let dayRequests = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('manifest.json')) return new Response(JSON.stringify(manifest('2025-03-10', taken)));
+      dayRequests++;
+      return fail ? new Response(null, {status: 503}) : new Response(JSON.stringify(day));
+    });
+    await fetchManifest();
+    await fetchDayOccurrences<Row>('2025-03-09', null);
+    taken = '2025-03-10T21:00:00.000Z';
+    await fetchManifest();
+    fail = true;
+    const onNewer = vi.fn();
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null, {onNewer})).toHaveLength(5);
+    await vi.waitFor(() => expect(dayRequests).toBe(2));
+    // Without onNewer the failed check is the caller's to report.
+    await expect(fetchDayOccurrences<Row>('2025-03-09', null)).rejects.toThrow(/HTTP 503/);
+    fail = false;
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null)).toHaveLength(5);
+    expect(onNewer).not.toHaveBeenCalled();
+  });
+
   test('no caller can change what another reads', async () => {
     serveFiles({'manifest.json': manifest('2025-03-10'), 'days/2025-03-09.json': day});
     await fetchManifest();
@@ -473,7 +537,7 @@ describe('kept files', () => {
     expect(asked.get('stretches/2025-03-09.json')).toBe(1);
   });
 
-  test('a file on its way when a new build is named isn\'t kept for it', async () => {
+  test('a file on its way when a new build is named is checked on its next read', async () => {
     let release!: () => void;
     const held = new Promise<void>(resolve => { release = resolve; });
     let taken = '2025-03-10T20:00:00.000Z';
