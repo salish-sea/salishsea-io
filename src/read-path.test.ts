@@ -552,6 +552,31 @@ describe('kept files', () => {
     expect(dayRequests).toBe(4);
   });
 
+  test('a read for a newer build doesn\'t wait on a first request still out for the older one', async () => {
+    let taken = '2025-03-10T20:00:00.000Z';
+    let release!: () => void;
+    const held = new Promise<void>(resolve => { release = resolve; });
+    let dayRequests = 0;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      if (String(url).endsWith('manifest.json')) return new Response(JSON.stringify(manifest('2025-03-10', taken)));
+      if (++dayRequests === 1) {
+        await held;
+        return new Response(null, {status: 503});
+      }
+      return new Response(JSON.stringify(day));
+    });
+    await fetchManifest();
+    const first = fetchDayOccurrences<Row>('2025-03-09', null);
+    taken = '2025-03-10T21:00:00.000Z';
+    await fetchManifest();
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null)).toHaveLength(5);
+    release();
+    await expect(first).rejects.toThrow(/HTTP 503/);
+    // The newer build's copy stays kept.
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null)).toHaveLength(5);
+    expect(dayRequests).toBe(2);
+  });
+
   test('a read for a newer build makes its own check, and the older build\'s, answering last, changes nothing', async () => {
     let taken = '2025-03-10T20:00:00.000Z';
     let rows: Row[] = day;

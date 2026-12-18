@@ -172,7 +172,8 @@ function check(url: string, file: Kept): Promise<void> {
  */
 async function readKept<T>(url: string): Promise<T | null> {
   let file = kept.files.get(url);
-  if (!file) {
+  // A first request still out for another build is left to its own readers: this one asks afresh.
+  if (!file || (!file.answered && file.build !== kept.snapshot)) {
     const asked: Kept = {build: kept.snapshot, text: fetchText(url)};
     asked.text.then(() => { asked.answered = true; }, () => {});
     file = asked;
