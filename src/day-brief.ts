@@ -152,7 +152,8 @@ export function dayBrief(sightings: readonly BriefReport[], month: BriefMonth | 
   const byTime = [...sightings].sort((a, b) => a.observed_at.localeCompare(b.observed_at) || (a.id < b.id ? -1 : 1));
   const named = namedBy(month, date);
   // Read with care: a file of a later format may lack a part, and the brief must not break the list.
-  const gaps: Gaps = month?.days?.[date]?.gaps?.[region] ?? {};
+  const regional: unknown = month?.days?.[date]?.gaps?.[region];
+  const gaps: Gaps = typeof regional === 'object' && regional !== null && !Array.isArray(regional) ? regional as Gaps : {};
   const things = month?.things ?? {};
   const isOrca = (r: BriefReport) => taxonGroup(r.taxon.scientific_name) === 'orca';
 

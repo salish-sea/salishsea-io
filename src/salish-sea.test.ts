@@ -1152,6 +1152,30 @@ describe('the day in brief (decision 138)', () => {
     expect(summaryIds(el)).toContain('summary-hhh');
   });
 
+  test('"Last reported" to another day leaves the line in the entry it was opened from, for Back', async () => {
+    const el = await mountWithSightings();
+    el.date = '2024-07-15';
+    await settle(el);
+    el.receiveOccurrences([orca('aaa', '2024-07-15T18:23:00Z')], '2024-07-15', el.region.slug);
+    await settle(el);
+    (await lineButtons(el))[0]!.click();
+    await el.updateComplete;
+    await openSubjectFrom(el, el.shadowRoot!.querySelector('main')!);
+    const origin = window.location.search;
+    expect(new URLSearchParams(origin).get('b')).toBe('group:aaa');
+    const replace = vi.spyOn(window.history, 'replaceState');
+    occurrenceQuery.single = {data: humpback('zzz', '2024-07-20T19:23:00Z'), error: null, gate: null};
+    el.shadowRoot!.querySelector('subject-view')!.dispatchEvent(new CustomEvent('go-to-occurrence',
+      {bubbles: true, composed: true, detail: {date: '2024-07-20', occurrenceId: 'zzz'}}));
+    await settle(el);
+    await settle(el);
+    occurrenceQuery.single = {data: null, error: null, gate: null};
+    // Nothing rewrote the entry the visitor came from, and the new one has no line.
+    expect(replace.mock.calls.filter(([, , url]) => !String(url).includes('o=zzz'))).toEqual([]);
+    replace.mockRestore();
+    expect([param('d'), param('o'), param('b'), param('s')]).toEqual(['2024-07-20', 'zzz', null, null]);
+  });
+
   test('a line opened while "Last reported" is still looking its report up stays open', async () => {
     window.history.replaceState({}, '', '/?d=2024-07-15');
     const el = await mountWithSightings();

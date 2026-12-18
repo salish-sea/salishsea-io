@@ -563,9 +563,11 @@ export default class SalishSea extends LitElement {
           return;
         }
         this.subject = null;
-        // A brief's line that doesn't hold the sighting would hide it from the list: let it go.
-        const leavingBrief = !!this.briefKey && !this.#briefSelection()?.ids.includes(this.focusedOccurrenceId ?? '');
-        if (leavingBrief) this.briefKey = null;
+        // A brief's line that doesn't hold the sighting would hide it from the list: let it go,
+        // as the lookup already has when the sighting is on another day.
+        const keepBrief = !!this.briefKey && !!this.#briefSelection()?.ids.includes(occurrenceId);
+        if (!keepBrief) this.briefKey = null;
+        const leavingBrief = !keepBrief;
         // The day the sighting was found on, which can differ from the link's for a
         // sighting edited since the last build: the URL says what the screen shows.
         setQueryParams({d: this.date, o: occurrenceId}, {remove: [SUBJECT_PARAM, ...(leavingBrief ? [BRIEF_PARAM] : [])]});
@@ -1226,6 +1228,10 @@ export default class SalishSea extends LitElement {
     // found it under another id, and receiveOccurrences merges the pinned row only when
     // its id is the focused one.
     this.focusedOccurrenceId = focused = occurrence.id;
+    // Another day's brief has none of this day's lines: let go of one now, before that day's
+    // reports arrive and it is judged against them, which would take it out of the entry
+    // still on screen. The caller writes the new entry without it.
+    if (date !== this.#date) this.briefKey = null;
     // Bypass the date setter to avoid writing ?d= to history
     this.#date = day = date;
     await this.fetchOccurrences(date);

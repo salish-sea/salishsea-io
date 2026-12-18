@@ -81,6 +81,8 @@ describe('a killer whale group', () => {
     const partial = {things: THINGS, days: {[DATE]: {reports: {[KW]: ['a']}}}} as unknown as BriefMonth;
     expect(texts(brief(rows, partial).groups)).toEqual([['Killer whales in Haro Strait', null]]);
     expect(texts(brief(rows, {things: {}, days: {}} as BriefMonth).groups)).toEqual([['Killer whales in Haro Strait', null]]);
+    const notAList = {things: THINGS, days: {[DATE]: {reports: {[KW]: ['a']}, gaps: {'salish-sea': 14}}}} as unknown as BriefMonth;
+    expect(texts(brief(rows, notAList).groups)).toEqual([['Killer whales in Haro Strait', null]]);
   });
 
   test('without a month file there are lines but no reasons', () => {
