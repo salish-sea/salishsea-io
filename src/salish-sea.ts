@@ -1385,16 +1385,17 @@ export default class SalishSea extends LitElement {
     // A new month's reports wait a little for the month's brief file, so the brief comes with its
     // reports and gives its reasons from the start; one that comes later adds them when it does.
     const month = date.slice(0, 7);
-    const timing = this.#dayTiming?.date === date ? this.#dayTiming.span : null;
-    timing?.setAttribute('day.reports_ms', Math.round(performance.now() - this.#dayTiming!.started));
+    // For the timing of a change of day, set on it only if these reports are the ones shown.
+    const reportsArrived = performance.now();
+    let monthWait: 'kept' | 'came_first' | 'waited' | 'ran_out';
     if (!this.briefMonths.has(month)) {
       await Promise.race([brief, new Promise(resolve => setTimeout(resolve, MONTH_WAIT))]);
       const ranOut = !this.briefMonths.has(month);
-      timing?.setAttribute('day.month_wait', ranOut ? 'ran_out' : 'waited');
+      monthWait = ranOut ? 'ran_out' : 'waited';
       if (ranOut && date === this.date) this.#keepBriefMonth(month, null);
     } else {
       // Kept from before, or its file came ahead of the reports.
-      timing?.setAttribute('day.month_wait', monthKept ? 'kept' : 'came_first');
+      monthWait = monthKept ? 'kept' : 'came_first';
     }
 
     const occurrences = data.map(record => ({
@@ -1409,6 +1410,11 @@ export default class SalishSea extends LitElement {
     if (date === this.date && region.slug === this.#region.slug) {
       if (request < this.#occurrenceShown) return true;
       this.#occurrenceShown = request;
+      const timing = this.#dayTiming;
+      if (timing?.date === date) {
+        timing.span.setAttribute('day.reports_ms', Math.round(reportsArrived - timing.started));
+        timing.span.setAttribute('day.month_wait', monthWait);
+      }
     }
     this.receiveOccurrences(occurrences as Occurrence[], date, region.slug);
     return true;
