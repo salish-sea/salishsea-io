@@ -157,6 +157,12 @@ body nav.site-nav {
     view-transition-name: site-nav;
   }
 
+  /* A header out of view on either page isn't held still: it would slide in from off the screen (src/page-transitions.ts). */
+  html.header-out-of-view nav.site-nav,
+  html.header-out-of-view :not(salish-sea)::part(site-nav) {
+    view-transition-name: none;
+  }
+
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
