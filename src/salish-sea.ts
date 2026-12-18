@@ -1084,7 +1084,24 @@ export default class SalishSea extends LitElement {
     setQueryParams({[BRIEF_PARAM]: line.key}, {remove: keepFocus ? [] : ['o'], state: {briefOpenedHere: true, briefStepsBack: 1}});
     this.mapRef.value?.frameReports(reports.flatMap(r =>
       typeof r.location?.lon === 'number' && typeof r.location?.lat === 'number' ? [[r.location.lon, r.location.lat] as [number, number]] : []));
-    void this.updateComplete.then(() => this.shadowRoot?.querySelector('day-brief')?.scrollIntoView?.({block: 'nearest'}));
+    void this.updateComplete.then(() => this.#scrollBriefIntoView());
+  }
+
+  /**
+   * Scrolls the list up or down, never sideways, just far enough to show the brief. Not
+   * scrollIntoView, which also scrolls sideways to an element sliding in from the right
+   * (src/sidebar-motion.ts), past the panel's edge, and moved the whole panel left until the
+   * slide ended (Peter, 2026-12-18, in Safari).
+   */
+  #scrollBriefIntoView() {
+    const brief = this.shadowRoot?.querySelector('day-brief');
+    const panel = this.panelRef.value;
+    if (!brief || !panel) return;
+    const box = panel.getBoundingClientRect(), shown = brief.getBoundingClientRect();
+    const above = shown.top - box.top, below = shown.bottom - box.bottom;
+    // As `block: 'nearest'`: the top when it is above or taller than the panel, else the bottom.
+    if (above < 0 || (below > 0 && shown.height > box.height)) panel.scrollBy({top: above});
+    else if (below > 0) panel.scrollBy({top: below});
   }
 
   /**
