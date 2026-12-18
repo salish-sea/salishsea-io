@@ -1,4 +1,4 @@
-import { transitionCards } from './view-transition.ts';
+import { animateCards } from './card-motion.ts';
 import { css, html, LitElement, type PropertyValues} from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import './obs-map.ts';
@@ -636,7 +636,7 @@ export default class SalishSea extends LitElement {
       this.#markNamed = occurrence ? {id: occurrence.id, mark: this.focusedMark} : null;
       // A card that opens in the list grows in place; one that brings another day or another
       // list, or closes the animal's page, has nothing to grow from.
-      if (this.#opensInPlace(occurrence)) transitionCards(this, () => this.focusOccurrence(occurrence));
+      if (this.#opensInPlace(occurrence)) animateCards(this, () => this.focusOccurrence(occurrence));
       else this.focusOccurrence(occurrence);
     });
     this.addEventListener('date-selected', (evt) => {
@@ -1185,7 +1185,7 @@ export default class SalishSea extends LitElement {
   #onFocusStretch = (evt: Event) => {
     const {hydrophone, species, started_at} = (evt as CustomEvent<Stretch>).detail;
     if (this.subject || this.briefKey) { this.#focusStretch(hydrophone, species, started_at); return; }
-    transitionCards(this, () => this.#focusStretch(hydrophone, species, started_at));
+    animateCards(this, () => this.#focusStretch(hydrophone, species, started_at));
   };
 
   #focusStretch(hydrophone: string, species: string, started_at: string) {

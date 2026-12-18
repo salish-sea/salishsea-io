@@ -13,55 +13,10 @@ html, body {
 }
 
 /*
- * Motion (docs/style-guide.md, "Motion"). These rules live here and not in a component's styles
- * because Firefox and Safari ignore a view transition name set inside a shadow root.
+ * Motion (docs/style-guide.md, "Motion"): how long a card's height takes to change and with what
+ * curve. src/card-motion.ts reads these two.
  */
 :root {
   --motion-duration: 200ms;
   --motion-easing: ease;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  /* The cards of the day's list that a transition moves: src/view-transition.ts gives them part="card" for its length. */
-  salish-sea::part(card) {
-    view-transition-name: match-element;
-    view-transition-class: card;
-  }
-
-  ::view-transition-group(*.card) {
-    animation-duration: var(--motion-duration);
-    animation-timing-function: var(--motion-easing);
-  }
-
-  /*
-   * A card's old and new pictures are shown whole, not cross-faded: halfway through a fade both
-   * are half transparent, and a card that grows a long way looks empty (seen on iOS Safari). The
-   * new picture lies over the old, so a card that opens unrolls and one that closes rolls up over
-   * what it showed. Each is pinned to the top left and as tall as the card at that moment, so the
-   * text keeps its size rather than squashing with the card.
-   */
-  ::view-transition-old(*.card),
-  ::view-transition-new(*.card) {
-    animation: none;
-    mix-blend-mode: normal;
-    height: 100%;
-    object-fit: none;
-    object-position: top left;
-  }
-
-  /*
-   * While cards move, the rest of the page is not cross-faded from a frozen picture, so the map
-   * keeps drawing live under them. Only for card transitions: a later change of page keeps its fade.
-   */
-  html.card-transition::view-transition-old(root),
-  html.card-transition::view-transition-new(root) {
-    animation: none;
-    mix-blend-mode: normal;
-  }
-  html.card-transition::view-transition-old(root) {
-    display: none;
-  }
-  html.card-transition::view-transition-group(root) {
-    animation-duration: var(--motion-duration);
-  }
 }

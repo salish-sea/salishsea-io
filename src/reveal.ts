@@ -1,5 +1,5 @@
 import { scroller } from './scroller.ts';
-import { afterCardTransition } from './view-transition.ts';
+import { afterCardMotion } from './card-motion.ts';
 
 /**
  * Scrolls a selected card to the middle of its list, then pulses its outline twice, so the eye
@@ -12,7 +12,7 @@ import { afterCardTransition } from './view-transition.ts';
  */
 export function revealCard(card: Element, selected: () => boolean): void {
   // Moving the card while the cards are still sliding into place would fight that motion.
-  afterCardTransition(() => { if (card.isConnected && selected()) scrollToMiddle(card, selected); });
+  afterCardMotion(() => { if (card.isConnected && selected()) scrollToMiddle(card, selected); });
 }
 
 function scrollToMiddle(card: Element, selected: () => boolean): void {
