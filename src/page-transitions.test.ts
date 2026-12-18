@@ -43,6 +43,14 @@ describe('markHeaderAway (salish-gnrf.3)', () => {
     expect(away()).toBe(true);
   });
 
+  it('unnames the header on a link to a section of a page, which lands below the top', () => {
+    page(16);
+    markHeaderAway('push', 'https://salishsea.io/about.html#data');
+    expect(away()).toBe(true);
+    markHeaderAway('push', 'https://salishsea.io/animals');
+    expect(away()).toBe(false);
+  });
+
   it('names it again on the next move, once it is in view', () => {
     page(16);
     markHeaderAway('traverse');
