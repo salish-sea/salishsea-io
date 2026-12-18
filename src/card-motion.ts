@@ -75,8 +75,11 @@ export function animateCards(host: Drawn, change: () => void): void {
     });
     const finished = grown.map(({card, was, now}) => {
       // The animation sets the height of the card's border box, which its padding and border are part of.
+      // The list is a column that overflows, so by default its cards shrink to the height of their
+      // text and a taller height would have no effect: while a card moves it keeps the height it is given.
       card.style.overflow = 'clip';
       card.style.boxSizing = 'border-box';
+      card.style.flexShrink = '0';
       const animation = card.animate([{height: `${was}px`}, {height: `${now}px`}], {duration, easing});
       running.add(animation);
       newest.set(card, animation);
@@ -85,6 +88,7 @@ export function animateCards(host: Drawn, change: () => void): void {
         if (newest.get(card) !== animation) return;
         card.style.removeProperty('overflow');
         card.style.removeProperty('box-sizing');
+        card.style.removeProperty('flex-shrink');
       };
       return animation.finished.then(done, done);
     });

@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { afterCardMotion, animateCards } from './card-motion.ts';
 
 type Card = HTMLElement & {updateComplete?: Promise<unknown>};
+/** The first four items of a list, known to be there. */
+type Four<T> = {0: T, 1: T, 2: T, 3: T};
 
 /** A host shaped like `salish-sea`: a shadow root holding cards whose heights the test sets. */
 function setup(heights: number[]) {
@@ -17,12 +19,14 @@ function setup(heights: number[]) {
     return card;
   });
   const height = (card: Card, value: number) => { (card as unknown as {height: number}).height = value; };
-  return {drawn: {shadowRoot, updateComplete: Promise.resolve()}, cards, height};
+  // Indexing is checked in the tests' own setup: each test asks for as many cards as it uses.
+  return {drawn: {shadowRoot, updateComplete: Promise.resolve()}, cards: cards as Card[] & Four<Card>, height};
 }
 
 /** Animations the stub made; each ends when told to, and records whether it was cut off. */
 function stubAnimate() {
-  const made: {card: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions, cancelled: boolean, end: () => void}[] = [];
+  type Made = {card: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions, cancelled: boolean, end: () => void};
+  const made: Made[] & Four<Made> = [] as unknown as Made[] & Four<Made>;
   Element.prototype.animate = function (this: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
     let end!: () => void, cut!: (reason: unknown) => void;
     const finished = new Promise<Animation>((resolve, reject) => { end = () => resolve(animation); cut = reject; });
@@ -86,10 +90,12 @@ describe('where cards can animate', () => {
     animateCards(drawn, () => height(cards[0], 200));
     await settle();
     expect(cards[0].style.overflow).toBe('clip');
+    expect(cards[0].style.flexShrink).toBe('0');
     made[0].end();
     await settle();
     expect(cards[0].style.overflow).toBe('');
     expect(cards[0].style.boxSizing).toBe('');
+    expect(cards[0].style.flexShrink).toBe('');
   });
 
   it('waits for a card that draws after the host does', async () => {
