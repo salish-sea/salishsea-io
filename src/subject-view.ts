@@ -56,6 +56,9 @@ export class SubjectView extends LitElement {
     :host {
       box-sizing: border-box;
       display: block;
+      /* Its content slides in sideways when it opens (src/sidebar-motion.ts): hidden, so that
+         doesn't show a horizontal scrollbar for the moment it is out of place. */
+      overflow-x: hidden;
       overflow-y: auto;
       overscroll-behavior: contain;
       padding: 0 0.75rem 5.5rem;

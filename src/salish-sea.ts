@@ -1,4 +1,5 @@
 import { animateCards } from './card-motion.ts';
+import { directionOf, drawnChildren, slideIn, type Traversal } from './sidebar-motion.ts';
 import { css, html, LitElement, type PropertyValues} from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import './obs-map.ts';
@@ -291,7 +292,9 @@ export default class SalishSea extends LitElement {
         border-top: 1px solid var(--color-border);
         flex-grow: 1;
         min-height: 0;
-        overflow: auto;
+        /* Sideways hidden, as each sets for itself: content sliding in (src/sidebar-motion.ts) shows no scrollbar. */
+        overflow-x: hidden;
+        overflow-y: auto;
         width: 100%;
       }
       /* Here the panel has the half of the page under the map. */
@@ -508,9 +511,11 @@ export default class SalishSea extends LitElement {
     // Judged only on the day and region's own reports: Back to a line in another region sets
     // the key before that region's reports have arrived.
     if (this.briefKey && this.#sightingsLoaded() && !this.#briefSelection()) {
+      this.#droppedBrief = this.briefKey;
       this.briefKey = null;
       setQueryParams({}, {remove: [BRIEF_PARAM], replace: true});
     }
+    this.#slideSidebar(changed);
     if (!changed.has('subject')) return;
     this.#drawMap();
     if (this.subject && this.#focusView) {
@@ -523,6 +528,58 @@ export default class SalishSea extends LitElement {
       this.#returnFocus = null;
       this.#restoreFocus = false;
       if (back?.isConnected) back.focus();
+    }
+  }
+
+  /** Set by Back or Forward for the update it causes: which way the browser moved, if it can tell. */
+  #traversal: Traversal | null = null;
+  /** The history entry's index after the last update, where the browser has the Navigation API, to tell Back from Forward. */
+  #entryIndex: number | null = null;
+  /** A line of the brief that named nothing and was let go quietly, which is no move of the visitor's, until the update that draws it. */
+  #droppedBrief: string | null = null;
+  /** The day and region the sidebar last drew, null before its first drawing, which is no move. */
+  #drawnList: string | null = null;
+
+  /**
+   * The sidebar's view changed (an animal's or group's page opened or closed, a line of the brief
+   * opened or closed): its new content slides in from the side it comes from (salish-gnrf.2). Not
+   * on the first drawing. A line of the brief that opens or closes with a change of day or region
+   * doesn't slide: that is a new list, not a move into or out of one. Leaving an animal's page
+   * does, even for another day's report ("Last reported"): the visitor is coming back out of it.
+   */
+  #slideSidebar(changed: PropertyValues) {
+    const traversal = this.#traversal;
+    this.#traversal = null;
+    this.#entryIndex = currentEntryIndex();
+    // The drop sets the key in one update and is drawn in the next, so it is known by the key it let go.
+    const briefDropped = changed.has('briefKey') && this.briefKey === null && this.#droppedBrief !== null
+      && changed.get('briefKey') === this.#droppedBrief;
+    if (briefDropped) this.#droppedBrief = null;
+    // The day and region set themselves without telling Lit which changed, so compare them to the last drawing's.
+    const list = `${this.date} ${this.region.slug}`;
+    const sameList = this.#drawnList === list;
+    const first = this.#drawnList === null;
+    this.#drawnList = list;
+    if (first) return;
+    if (changed.has('subject') && changed.get('subject') !== undefined) {
+      const was = changed.get('subject') as Subject | null;
+      if (sameSubject(was, this.subject)) return;
+      const direction = directionOf({gained: !!this.subject, lost: !!was, traversal});
+      const view = this.subjectViewRef.value;
+      if (this.subject && view)
+        slideIn(() => drawnChildren(view), direction, view.updateComplete);
+      else if (!this.subject && this.panelRef.value) {
+        const panel = this.panelRef.value;
+        slideIn(() => [...drawnChildren(panel), ...panel.children], direction);
+      }
+      return;
+    }
+    if (changed.has('briefKey') && !briefDropped && !this.subject && sameList) {
+      const was = changed.get('briefKey') as string | null | undefined;
+      if (was === undefined || was === this.briefKey) return;
+      const panel = this.panelRef.value;
+      if (!panel) return;
+      slideIn(() => panel.children, directionOf({gained: !!this.briefKey, lost: !!was, traversal}));
     }
   }
 
@@ -592,6 +649,12 @@ export default class SalishSea extends LitElement {
 
   #handlePopState = () => {
     this.#closing = false;
+    const index = currentEntryIndex();
+    this.#traversal = index === null || this.#entryIndex === null || index === this.#entryIndex
+      ? 'unknown'
+      : index < this.#entryIndex ? 'back' : 'forward';
+    // For the update this causes, which runs in a microtask; a Back that changes nothing Lit draws must not leave it for the next move.
+    setTimeout(() => { this.#traversal = null; });
     // The browser's Back or Forward: if it takes the subject away, that is going back from it.
     if (this.subject && !parseSubject(new URLSearchParams(window.location.search).get(SUBJECT_PARAM))) this.#restoreFocus = true;
     this.#isRestoringFromHistory = true;
@@ -1268,6 +1331,12 @@ export default class SalishSea extends LitElement {
 }
 
 /** Write the page's URL; exported for its tests. */
+/** The current history entry's index, where the browser has the Navigation API; null elsewhere. */
+function currentEntryIndex(): number | null {
+  const index = (globalThis as {navigation?: {currentEntry?: {index?: number} | null}}).navigation?.currentEntry?.index;
+  return typeof index === 'number' && index >= 0 ? index : null;
+}
+
 export function setQueryParams(params: {[k: string]: string}, options: {replace?: boolean, remove?: string[], state?: object} = {}) {
     const url = new URL(window.location.href);
     for (const [k, v] of Object.entries(params)) {
