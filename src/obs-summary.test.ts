@@ -523,12 +523,12 @@ describe('a short sighting card (decision 139)', () => {
     const withPhotos = async () => {
       const el = document.createElement('obs-summary') as ObsSummary;
       (el as unknown as {sighting: Partial<Occurrence>}).sighting = {
-        id: 'inaturalist:1', body: null, confirmation: null, disagreements: null, vitality: null, count: null,
+        id: 'inaturalist:1', body: null, confirmation: 'confirmed', disagreements: null, vitality: null, count: null,
         observed_at: '2026-11-19T23:30:00+00:00', photos: [{src: 'https://example.com/1.jpg', thumb: 'https://example.com/1-small.jpg', attribution: null, mimetype: null, license: null}],
         provider_slug: 'inaturalist', provider: 'iNaturalist', collection: 'iNaturalist', observer: null, source_url: null,
         organization_url: null, url: null, attribution: null, identifiers: null, place: 'Mouat Channel',
         taxon: {scientific_name: 'Megaptera novaeangliae', vernacular_name: 'Humpback whale', species_id: 41482, entity_id: null},
-      } as Partial<Occurrence>;
+      };
       el.short = true;
       document.body.append(el);
       await el.updateComplete;
