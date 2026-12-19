@@ -386,7 +386,25 @@ describe('findOccurrence', () => {
     const fetch = serveIndex({shard: {'maplify:42': '2025-03-09'}, day: [other, linked], manifest: manifest('2025-03-09')});
     expect(await findOccurrence<Row & {id: string}>('maplify:42')).toEqual(linked);
     expect(fetch.mock.calls.map(([u]) => String(u))).toEqual([
-      `/read-path/ids/${idShard('maplify:42')}.json`, '/read-path/days/2025-03-09.json']);
+      `/read-path/ids/${idShard('maplify:42')}.json`, '/read-path/manifest.json', '/read-path/days/2025-03-09.json']);
+  });
+
+  test('a link to a sighting newer than its day\'s kept copy finds it', async () => {
+    let taken = '2025-03-09T20:00:00.000Z';
+    let rows: Row[] = [other];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      const u = String(url);
+      const body = u.endsWith('manifest.json') ? manifest('2025-03-09', taken)
+        : u.includes('/ids/') ? {'maplify:42': '2025-03-09'}
+        : rows;
+      return new Response(JSON.stringify(body));
+    });
+    await fetchManifest();
+    await fetchDayOccurrences<Row>('2025-03-09', null);
+    // A build since publishes the linked sighting; the page hasn't polled the manifest yet.
+    taken = '2025-03-09T21:00:00.000Z';
+    rows = [other, linked];
+    expect(await findOccurrence<Row & {id: string}>('maplify:42')).toEqual(linked);
   });
 
   test('an id its shard doesn\'t list is not ours: null, as an unknown link is today', async () => {
@@ -426,6 +444,7 @@ describe('findOccurrence', () => {
         `/read-path/ids/${idShard('maplify:228809')}.json`,
         `/read-path/aliases/${idShard('maplify:228809')}.json`,
         `/read-path/ids/${idShard(current.id)}.json`,
+        '/read-path/manifest.json',
         '/read-path/days/2025-07-14.json']);
     });
 
@@ -650,6 +669,41 @@ describe('kept files', () => {
     await fetchManifest();
     answer = older;
     expect(await fetchDayOccurrences<Row>('2025-03-09', null)).toEqual([]);
+  });
+
+  test('a quiet day the current build covers is read again from memory, without the manifest', async () => {
+    const {asked} = serveFiles({'manifest.json': manifest('2025-03-10')});
+    await fetchManifest();
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null)).toEqual([]);
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null)).toEqual([]);
+    expect([...asked]).toEqual([['manifest.json', 1], ['days/2025-03-09.json', 1]]);
+  });
+
+  test('a check that was out when the first manifest came back is made again for that build', async () => {
+    const files: Record<string, unknown> = {'days/2025-03-09.json': day};
+    let release!: () => void;
+    let hold: Promise<void> | null = null;
+    const asked: string[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      const name = String(url).replace('/read-path/', '');
+      asked.push(name);
+      const body = JSON.stringify(files[name]);
+      const wait = name.startsWith('days/') ? hold : null;
+      if (wait) await wait;
+      return new Response(body);
+    });
+    // Read with no manifest yet; the next read checks it, and that check is held.
+    await fetchDayOccurrences<Row>('2025-03-09', null);
+    hold = new Promise(resolve => { release = resolve; });
+    const read = fetchDayOccurrences<Row>('2025-03-09', null);
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    // The first manifest names a build that deleted a report.
+    files['manifest.json'] = manifest('2025-03-10');
+    await fetchManifest();
+    files['days/2025-03-09.json'] = [day[0]];
+    hold = null;
+    release();
+    expect((await read).map(r => r.id)).toEqual(['inside']);
   });
 
   test('a read for a newer build makes its own check, and the older build\'s, answering last, changes nothing', async () => {

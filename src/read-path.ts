@@ -200,9 +200,8 @@ async function readKept<T>(url: string): Promise<T | null> {
     // A newer build noted while a check was out is checked for in turn. While no manifest has come
     // back, the build stays unknown, and one check is all a read can do.
     while (!isCurrent(file)) {
-      const build = kept.snapshot;
       await check(url, file);
-      if (build === undefined) break;
+      if (kept.snapshot === undefined) break;
     }
     text = await file.text;
   }
@@ -245,8 +244,11 @@ export async function fetchDayOccurrences<T extends Grouped>(
     const rows = await readKept<T[]>(url);
     if (rows !== null) return withinRegion(rows, extent);
     if (kept.generation !== generation) continue;
-    // A missing day is told apart by the manifest of the build that answered: a newer build noted
-    // meanwhile may have the day, and is asked again; an older manifest's answer changes nothing.
+    // Missing from the current build, whose manifest says it covers the day: a quiet day.
+    if (kept.snapshot !== undefined && kept.manifest && date <= kept.manifest.covered_through) return [];
+    // Otherwise the server may have a newer build, which may have the day. A missing day is told
+    // apart by the manifest of the build that answered: a newer build noted meanwhile is asked
+    // again; an older manifest's answer changes nothing.
     await fetchManifest();
     if (kept.generation !== generation) continue;
     const manifest = kept.manifest;
@@ -390,7 +392,13 @@ export async function findOccurrence<T extends Located & {id: string}>(id: strin
     },
     // A build from before the aliases existed has no such file, and an id with none is unknown.
     aliases: shard => readJson<unknown>(`${READ_PATH_BASE}aliases/${shard}.json`),
-    day: day => fetchDayOccurrences<T>(day, null),
+    // The index is read afresh and may name a sighting newer than a day kept in memory: the
+    // manifest names the build the index came from or a newer one (it is written after both), so
+    // a kept day from an older build is checked.
+    day: async day => {
+      await fetchManifest();
+      return fetchDayOccurrences<T>(day, null);
+    },
   });
 }
 
