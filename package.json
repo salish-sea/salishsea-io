@@ -20,7 +20,7 @@
     "@lit/context": "^1.1.6",
     "@lit/task": "1.0.3",
     "@sentry/browser": "^11.8.0",
-    "@sentry/vite-plugin": "^5.4.0",
+    "@sentry/vite-plugin": "^11.28.0",
     "@tanstack/lit-form": "^1.25.5",
     "@turf/bearing": "^7.4.0",
     "@turf/circle": "7.4.0",
