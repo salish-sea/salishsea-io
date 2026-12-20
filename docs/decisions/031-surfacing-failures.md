@@ -96,8 +96,10 @@ Editing the list locally needed a third staleness guard. This record's *"stale f
 quiet"* pairs a response with the date and region that asked for it, and a request issued a
 moment before the delete matches on both — same day, same region — so it lands afterwards and
 repaints the row that was just removed. What is wrong with it is not where it was pointed but
-when it left, so `fetchOccurrences` now also carries a `#listRevision` the delete bumps, and a
-response from before the bump is dropped rather than drawn.
+when it left. *Amended 2026-12-19 ([142](142-the-days-loading-is-one-task-and-only-its-newest-run-draws.md)):*
+the re-fetch the delete starts aborts any load already under way, so a response from before the
+delete is never drawn. ~~So `fetchOccurrences` now also carries a `#listRevision` the delete bumps, and a
+response from before the bump is dropped rather than drawn.~~
 
 The other paths needed no new decision, only the existing one applied: geolocation failures
 (both the map's locate control and the report form's "My location" button) now name which of
@@ -164,7 +166,7 @@ above is what the unwrapped form looked like.
 
 ## Amended 2026-10-12 — the Realtime broadcast is gone ([065](065-the-store-and-write-api.md))
 
-The Supabase Realtime broadcast that the follow-through reconciles against was removed with Supabase on 2026-10-09 (#663). A confirmed delete still removes the row at once and re-fetches behind it, and `#listRevision` still drops a response sent before the delete. Another person's save now reaches the map at the next build of the files. The Log in button is now an account menu (#647).
+The Supabase Realtime broadcast that the follow-through reconciles against was removed with Supabase on 2026-10-09 (#663). A confirmed delete still removes the row at once and re-fetches behind it, and a response sent before the delete is still dropped (since 2026-12-19 by the abort of decision 142; ~~`#listRevision` still drops a response sent before the delete~~). Another person's save now reaches the map at the next build of the files. The Log in button is now an account menu (#647).
 
 ## Amended 2026-12-11 — the locate button waits for a fix before it reports (bd `salish-6qwt`)
 
@@ -177,3 +179,7 @@ The rule is now [`watch-location.ts`](../../src/watch-location.ts): a refused pe
 So codes 2 and 3 are reported only when the watch gives up, which is when the toast appears: the toast and the report still go together. Every geolocation report now goes through [`reportGeolocationError`](../../src/geolocation-message.ts), which gives each code one Sentry fingerprint and attaches the browser's own message (on iOS, CoreLocation's, which names its error code), the seconds waited and which control asked. Those are what will say whether 20 s is enough, or whether these failures are as inert as the refusal was.
 
 The report form's "My location" button kept its single 5 s request at first, because no report had come from it. The next day one did (SALISHSEA-IO-53: Chrome on Windows, "Timeout expired"), so it now uses the same watch, stops at the first position, and is an on/off switch with the same pulse (bd `salish-7tgi`). Rejected: rewording code 2's sentence to mention Location Services. With Location Services off, WebKit reports a refusal (code 1), so the advice would land on the wrong case.
+
+## Amended 2026-12-19 — the revision counter is gone ([142](142-the-days-loading-is-one-task-and-only-its-newest-run-draws.md))
+
+The day's loading is now one `@lit/task` Task, and the re-fetch a delete starts aborts any load already under way, so a response sent before the delete is never drawn. `#listRevision` is gone with the other request counters.
