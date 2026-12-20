@@ -148,6 +148,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 
 import SalishSea from './salish-sea.ts';
 import { regionBySlug } from './constants.ts';
+import { fetchManifest, forgetKeptFiles } from './read-path.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
@@ -158,6 +159,7 @@ beforeEach(() => {
   occurrenceQuery.gate = null;
   occurrenceQuery.single = {data: null, error: null, gate: null};
   occurrenceQuery.files = false;
+  forgetKeptFiles();
   stretchQuery.day = null;
   stretchQuery.error = null;
   stretchQuery.gate = null;
@@ -454,7 +456,7 @@ const CONTRIBUTOR = {id: 7, name: 'Contributor', picture: null, editor: false, o
 // contributor's tab overlays their own sightings from the write API, because the
 // files trail the store and a contributor must see a sighting they just saved
 // (decision 055).
-test('a signed-out visitor reads the day file and a signed-in contributor sees their own sightings as saved', async () => {
+test('a signed-out visitor reads the day file and a signed-in contributor sees their own sightings as saved, the file from memory', async () => {
   occurrenceQuery.files = true;
   const fromFile = (date: string) => new Response(JSON.stringify([
     occurrenceFixture('from-file', `${date}T20:00:00Z`),
@@ -467,6 +469,8 @@ test('a signed-out visitor reads the day file and a signed-in contributor sees t
   try {
     document.body.appendChild(el);
     await el.updateComplete;
+    // The manifest has come back (nothing built, here), so the day's file is kept from here on.
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
     api.own = [ownSighting('live-native', `${el.date}T21:00:00Z`)];
 
     await el.fetchOccurrences(el.date);
@@ -478,10 +482,18 @@ test('a signed-out visitor reads the day file and a signed-in contributor sees t
     Object.assign(el as unknown as {user: unknown, contributor: unknown}, {user: {id: 'contributor'}, contributor: CONTRIBUTOR});
     await el.fetchOccurrences(el.date);
     await el.updateComplete;
-    expect(fetchSpy).toHaveBeenCalledWith(`/read-path/days/${el.date}.json`);
+    // The file comes from memory; their own sightings are read live every time.
+    expect(fetchSpy).not.toHaveBeenCalledWith(`/read-path/days/${el.date}.json`);
     // The file's upstream sighting and their own as saved, newest first; the file's
     // copy of their sighting goes, since it may have been deleted or moved since.
     expect(summaryIds(el)).toEqual(['summary-live-native', 'summary-from-file']);
+
+    // One they save now shows at once, though the day's file is the build's from before it.
+    api.own = [...api.own, ownSighting('just-saved', `${el.date}T22:00:00Z`)];
+    await el.fetchOccurrences(el.date);
+    await el.updateComplete;
+    expect(fetchSpy).not.toHaveBeenCalledWith(`/read-path/days/${el.date}.json`);
+    expect(summaryIds(el)).toEqual(['summary-just-saved', 'summary-live-native', 'summary-from-file']);
   } finally {
     fetchSpy.mockRestore();
   }
@@ -519,6 +531,43 @@ test("a signed-in tab shows the region's groups whole, judged after its own sigh
   }
 });
 
+test('a sign-in while the day file is on its way shares that request, and shows the file with their own over it', async () => {
+  occurrenceQuery.files = true;
+  let held: Promise<void> | null = null;
+  let dayRequests = 0;
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+    if (String(url).endsWith('manifest.json')) return new Response(null, {status: 404});
+    if (!String(url).includes('/read-path/days/')) return new Response(null, {status: 404});
+    dayRequests++;
+    if (held) await held;
+    return new Response(JSON.stringify([occurrenceFixture('from-file', `${el.date}T19:00:00Z`)]));
+  });
+  const el = document.createElement('salish-sea') as SalishSea;
+  try {
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-from-file']));
+    // From a known build with nothing kept.
+    forgetKeptFiles();
+    await fetchManifest();
+    let release!: () => void;
+    held = new Promise<void>(resolve => { release = resolve; });
+    api.own = [ownSighting('live-native', `${el.date}T20:00:00Z`)];
+    const before = dayRequests;
+    const signedOut = el.fetchOccurrences(el.date);
+    api.me = {user_id: 'contributor', contributor: CONTRIBUTOR};
+    await el.receiveIdToken('token', 'nonce');
+    release();
+    await signedOut;
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-live-native', 'summary-from-file']));
+    // One request, which the signed-in read shared.
+    expect(dayRequests).toBe(before + 1);
+  } finally {
+    el.remove();
+    fetchSpy.mockRestore();
+  }
+});
+
 test('a day file still in flight when someone signs in does not overwrite their overlaid list', async () => {
   occurrenceQuery.files = true;
   let release!: (r: Response) => void;
@@ -536,6 +585,8 @@ test('a day file still in flight when someone signs in does not overwrite their 
     await el.updateComplete;
     api.own = [ownSighting('live-native', `${el.date}T20:00:00Z`)];
     const signedOut = el.fetchOccurrences(el.date);   // the file request, held open
+    // A read of the same file would share that request; a new one models a server whose answers differ.
+    forgetKeptFiles();
 
     api.me = {user_id: 'contributor', contributor: CONTRIBUTOR};
     await el.receiveIdToken('token', 'nonce');
@@ -628,6 +679,51 @@ test('a link in the old Maplify form opens the sighting and is rewritten to the 
   }
 });
 
+// Decision 141: a day gone back to in the same build is drawn from memory; after a new build, which
+// comes every five minutes, it is checked with the server first and drawn as the server has it.
+test('a day gone back to after a new build is checked first, and drawn as the server has it', async () => {
+  occurrenceQuery.files = true;
+  let takenAt = '2025-03-10T20:00:00.000Z';
+  let dayRows = [occurrenceFixture('before', '2025-03-09T20:00:00Z')];
+  let check: Promise<void> | null = null;
+  const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+    const u = String(url);
+    if (u.endsWith('manifest.json'))
+      return new Response(JSON.stringify({version: 1, snapshot_taken_at: takenAt, covered_through: '2099-01-01'}));
+    if (u.endsWith('/days/2025-03-09.json')) {
+      if (check) await check;
+      return new Response(JSON.stringify(dayRows));
+    }
+    return new Response(JSON.stringify([]));
+  });
+  const el = document.createElement('salish-sea') as SalishSea;
+  try {
+    document.body.appendChild(el);
+    await el.updateComplete;
+    await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
+    el.date = '2025-03-09';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-before']));
+    el.date = '2025-03-08';
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual([]));
+
+    // A new build changed the day; the server's answer to the check is held.
+    takenAt = '2025-03-10T21:00:00.000Z';
+    dayRows = [occurrenceFixture('after', '2025-03-09T20:00:00Z')];
+    let answer!: () => void;
+    check = new Promise(resolve => { answer = resolve; });
+    await fetchManifest();
+    el.date = '2025-03-09';
+    // The day left stays on screen while the check is out, and the kept copy is never shown.
+    await new Promise(resolve => setTimeout(resolve, 10));
+    expect(summaryIds(el)).toEqual([]);
+    answer();
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-after']));
+  } finally {
+    el.remove();
+    fetchSpy.mockRestore();
+  }
+});
+
 test('a new build makes a signed-in tab refetch its day too', async () => {
   occurrenceQuery.files = true;
   vi.useFakeTimers({toFake: ['setInterval', 'clearInterval']});
@@ -643,6 +739,8 @@ test('a new build makes a signed-in tab refetch its day too', async () => {
     await el.updateComplete;
     (el as unknown as {user: unknown}).user = {id: 'contributor'};
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
+    // The day as this build has it, so the count starts after any check of a copy read before it.
+    await el.fetchOccurrences(el.date);
     const before = dayFetches();
 
     takenAt = '2025-03-09T21:00:00.000Z';
