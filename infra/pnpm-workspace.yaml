@@ -29,6 +29,14 @@ allowBuilds:
   '@parcel/watcher': false
   unrs-resolver: false
 
+# Two updates a roundup should leave alone (#711):
+#   typescript stays on 6. ts-jest runs the tests through TypeScript's JavaScript
+#   compiler API, and so does ts-node, which runs the CDK app (cdk.json).
+#   TypeScript 7 no longer ships that API, and ts-jest 29 asks for typescript <7.
+#   Moving to 7 means replacing both first.
+#   @types/node stays on 24, the Node version the Lambda functions run
+#   (NODEJS_24_X in lib/infra-stack.ts). Move it when the runtime moves.
+
 # Force patched versions of jest-toolchain transitives (all dev-scope, only
 # reachable through jest here). Dependabot can't open security updates for
 # these, and `pnpm update <name>` leaves them where they are, so an override is
