@@ -37,7 +37,23 @@ export function markHeaderAway(navigationType: string | undefined, destination?:
   document.documentElement.classList.toggle(HEADER_AWAY, outOfView || navigationType === 'traverse' || toSection);
 }
 
-type TransitionEvent = Event & {viewTransition?: unknown, activation?: {navigationType?: string, entry?: {url?: string | null}}};
+/** The promises of a transition between pages, each of which the browser may reject. */
+export type PageTransition = {ready?: Promise<unknown>, finished?: Promise<unknown>, updateCallbackDone?: Promise<unknown>};
+
+/**
+ * Catches the transition's promises, so a transition the browser cancels doesn't reach Sentry as an
+ * unhandled error (salish-fsaa). The browser starts these itself, from the `@view-transition` rule
+ * in src/site.css, and cancels one when it can't run it: Safari when it skips the transition
+ * ("Skipping view transition because skipTransition() was called", SALISHSEA-IO-55), Chrome when
+ * the other page hasn't opted in ("ViewTransition opt-in disabled", SALISHSEA-IO-56). The page
+ * still loads; only the animation is lost, so there is nothing to report.
+ */
+export function ignoreCancellation(transition: PageTransition): void {
+  for (const promise of [transition.ready, transition.finished, transition.updateCallbackDone])
+    promise?.catch(() => {});
+}
+
+type TransitionEvent = Event & {viewTransition?: PageTransition, activation?: {navigationType?: string, entry?: {url?: string | null}}};
 type WithNavigation = {navigation?: {activation?: {navigationType?: string}}};
 
 // `pageswap` fires on the page being left, `pagereveal` on the page being shown, each before its
@@ -46,9 +62,13 @@ type WithNavigation = {navigation?: {activation?: {navigationType?: string}}};
 // neither with one.
 addEventListener('pageswap', event => {
   const {viewTransition, activation} = event as TransitionEvent;
-  if (viewTransition) markHeaderAway(activation?.navigationType, activation?.entry?.url);
+  if (!viewTransition) return;
+  ignoreCancellation(viewTransition);
+  markHeaderAway(activation?.navigationType, activation?.entry?.url);
 });
 addEventListener('pagereveal', event => {
-  if ((event as TransitionEvent).viewTransition)
-    markHeaderAway((globalThis as WithNavigation).navigation?.activation?.navigationType);
+  const {viewTransition} = event as TransitionEvent;
+  if (!viewTransition) return;
+  ignoreCancellation(viewTransition);
+  markHeaderAway((globalThis as WithNavigation).navigation?.activation?.navigationType);
 });
