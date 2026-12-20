@@ -26,6 +26,8 @@ const stretchQuery = vi.hoisted(() => ({
   names: {} as Record<string, string>,
   namesError: null as unknown,
 }));
+/** The days whose files the page read ahead (salish-aa55), when a test doesn't serve the files itself. */
+const prefetched = vi.hoisted(() => [] as string[]);
 /** What the day in brief's month file says, when a test doesn't serve the files itself. */
 const briefQuery = vi.hoisted(() => ({month: null as unknown}));
 const api = vi.hoisted(() => ({
@@ -59,6 +61,10 @@ vi.mock('./read-path.ts', async (importOriginal) => {
       if (stretchQuery.error) throw stretchQuery.error;
       return stretchQuery.day ?? actual.NO_STRETCHES;
     }) as typeof actual.fetchDayStretches,
+    prefetchDay: ((date: string) => {
+      if (occurrenceQuery.files) return actual.prefetchDay(date);
+      prefetched.push(date);
+    }) as typeof actual.prefetchDay,
     fetchBriefMonth: (async (...args: Parameters<typeof actual.fetchBriefMonth>) =>
       occurrenceQuery.files ? actual.fetchBriefMonth(...args) : briefQuery.month) as typeof actual.fetchBriefMonth,
     findOccurrence: ((id: string) => {
@@ -152,11 +158,13 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 
 import SalishSea from './salish-sea.ts';
 import { regionBySlug } from './constants.ts';
+import { Temporal } from 'temporal-polyfill';
 import { fetchManifest, forgetKeptFiles } from './read-path.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
 beforeEach(() => {
   slides.length = 0;
+  prefetched.length = 0;
   spans.length = 0;
   occurrenceQuery.rows = [];
   occurrenceQuery.error = null;
@@ -1916,5 +1924,95 @@ describe('the day is loaded by one run at a time (salish-7qce)', () => {
     release();
     await expect(second).resolves.toBe(false);
     await expect(first).resolves.toBe(false);
+  });
+});
+
+// salish-aa55: once a new day's list is drawn, while the page is idle, the days either side are
+// read into memory, so Previous day and Next day draw at once.
+describe('the days either side are read ahead while the page is idle (salish-aa55)', () => {
+  const idle = () => new Promise(resolve => setTimeout(resolve, 300));
+
+  test("a day drawn has the days either side read ahead, but not a day after today", async () => {
+    const el = await mountWithSightings();
+    await idle();
+    const today = el.date;
+    expect(prefetched).toEqual([Temporal.PlainDate.from(today).subtract({days: 1}).toString()]);
+    prefetched.length = 0;
+    el.date = '2024-07-15';
+    await idle();
+    expect(prefetched).toEqual(['2024-07-14', '2024-07-16']);
+  });
+
+  test("a day left before the page was idle isn't read around, and a refresh of the day reads nothing ahead", async () => {
+    const el = await mountWithSightings();
+    await idle();
+    prefetched.length = 0;
+    el.date = '2024-07-15';
+    await new Promise(resolve => setTimeout(resolve));
+    // Left for a day still loading when the page is idle.
+    let release!: () => void;
+    occurrenceQuery.gate = new Promise<void>(resolve => { release = resolve; });
+    el.date = '2024-08-02';
+    await idle();
+    expect(prefetched).toEqual([]);
+    release();
+    await idle();
+    expect(prefetched).toEqual(['2024-08-01', '2024-08-03']);
+    occurrenceQuery.gate = null;
+    prefetched.length = 0;
+    await el.fetchOccurrences(el.date);
+    await idle();
+    expect(prefetched).toEqual([]);
+  });
+
+  test('nothing is read ahead for a signed-in contributor, nor when the browser asks to save data', async () => {
+    api.me = {user_id: 'contributor', contributor: CONTRIBUTOR};
+    const el = await mountWithSightings();
+    el.date = '2024-07-15';
+    await idle();
+    expect(prefetched).toEqual([]);
+    el.remove();
+
+    api.me = null;
+    Object.defineProperty(navigator, 'connection', {value: {saveData: true}, configurable: true});
+    try {
+      const saving = await mountWithSightings();
+      saving.date = '2024-07-15';
+      await idle();
+      expect(prefetched).toEqual([]);
+    } finally {
+      delete (navigator as {connection?: unknown}).connection;
+    }
+  });
+
+  test('a step to a day read ahead asks the server for nothing', async () => {
+    occurrenceQuery.files = true;
+    const asked: string[] = [];
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      const u = String(url);
+      asked.push(u);
+      if (u.endsWith('manifest.json')) return new Response(JSON.stringify({version: 1, covered_through: '2024-07-31', snapshot_taken_at: '2024-07-31T12:00:00.000Z'}));
+      const day = /days\/(\d{4}-\d{2}-\d{2})\.json$/.exec(u)?.[1];
+      if (day) return new Response(JSON.stringify([occurrenceFixture(`on-${day}`, `${day}T18:23:00Z`)]));
+      return new Response(null, {status: 404});
+    });
+    const el = document.createElement('salish-sea') as SalishSea;
+    try {
+      document.body.appendChild(el);
+      await el.updateComplete;
+      await vi.waitFor(() => expect(asked).toContain('/read-path/manifest.json'));
+      el.date = '2024-07-15';
+      await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-on-2024-07-15']));
+      await vi.waitFor(() => expect(asked).toContain('/read-path/days/2024-07-16.json'));
+      expect(asked).toContain('/read-path/stretches/2024-07-16.json');
+      expect(asked).toContain('/read-path/days/2024-07-14.json');
+      asked.length = 0;
+      el.date = '2024-07-16';
+      await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-on-2024-07-16']));
+      expect(asked.filter(u => u.includes('2024-07-16'))).toEqual([]);
+    } finally {
+      el.remove();
+      fetchSpy.mockRestore();
+    }
   });
 });
