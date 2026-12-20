@@ -1965,6 +1965,20 @@ describe('the days either side are read ahead while the page is idle (salish-aa5
     expect(prefetched).toEqual([]);
   });
 
+  test("a day whose reports failed has the days either side read ahead once a retry draws it", async () => {
+    const el = await mountWithSightings();
+    await idle();
+    prefetched.length = 0;
+    occurrenceQuery.error = new Error('/read-path/days/2024-07-15.json: HTTP 503');
+    el.date = '2024-07-15';
+    await idle();
+    expect(prefetched).toEqual([]);
+    occurrenceQuery.error = null;
+    await el.fetchOccurrences(el.date);
+    await idle();
+    expect(prefetched).toEqual(['2024-07-14', '2024-07-16']);
+  });
+
   test('nothing is read ahead for a signed-in contributor, nor when the browser asks to save data', async () => {
     api.me = {user_id: 'contributor', contributor: CONTRIBUTOR};
     const el = await mountWithSightings();

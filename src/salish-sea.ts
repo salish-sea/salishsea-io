@@ -1464,7 +1464,8 @@ export default class SalishSea extends LitElement {
       }
       // Detections that came ahead of their reports come in with them.
       const early = stretchesIn ? this.#takeStretches(stretchesIn) : null;
-      const newList = this.#sightingsFor?.date !== date || this.#sightingsFor.region !== region.slug;
+      // A day whose reports failed before and come now is new to the visitor too.
+      const newList = this.#listFailed || this.#sightingsFor?.date !== date || this.#sightingsFor.region !== region.slug;
       this.receiveOccurrences(occurrences as Occurrence[], date, region.slug, early);
       settle(true);
       if (newList) this.#fetchNeighbours(date, viewer);
