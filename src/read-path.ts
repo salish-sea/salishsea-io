@@ -133,8 +133,8 @@ export function forgetKeptFiles() {
 }
 
 /** A file's text, or null when the build has not written it. Any other failure throws, naming the file. */
-async function fetchText(url: string): Promise<string | null> {
-  const response = await fetch(url);
+async function fetchText(url: string, init?: RequestInit): Promise<string | null> {
+  const response = await (init ? fetch(url, init) : fetch(url));
   if (response.status === 404) return null;
   if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
   return await response.text();
@@ -175,11 +175,11 @@ function check(url: string, file: Kept): Promise<void> {
  * older build is checked first. A failed read, or a file that doesn't parse, isn't kept, so the
  * next read asks again. Reads of a file already on its way share the one request.
  */
-async function readKept<T>(url: string): Promise<T | null> {
+async function readKept<T>(url: string, init?: RequestInit): Promise<T | null> {
   let file = kept.files.get(url);
   // A first request still out for another build is left to its own readers: this one asks afresh.
   if (!file || (!file.answered && file.build !== kept.snapshot)) {
-    const asked: Kept = {build: kept.snapshot, text: fetchText(url)};
+    const asked: Kept = {build: kept.snapshot, text: fetchText(url, init)};
     asked.text.then(() => { asked.answered = true; }, () => {});
     file = asked;
   }
@@ -305,6 +305,18 @@ export const NO_STRETCHES: StretchDay = {hydrophones: [], stretches: [], species
  */
 export async function fetchDayStretches(date: string): Promise<StretchDay> {
   return await readKept<StretchDay>(`${READ_PATH_BASE}stretches/${date}.json`) ?? NO_STRETCHES;
+}
+
+/**
+ * Reads a day's reports and stretches into memory ahead of need, for a day the visitor may step
+ * to next (salish-aa55): the page asks for the days either side of the one it has drawn. Their
+ * first requests go at low priority, behind the map's tiles. A file kept from an older build is
+ * checked, as any read of it is. Nothing is drawn or said: a failure is left for the visitor's
+ * own read of the day, which asks again.
+ */
+export function prefetchDay(date: string): void {
+  for (const file of [`days/${date}.json`, `stretches/${date}.json`])
+    readKept(`${READ_PATH_BASE}${file}`, {priority: 'low'}).catch(() => {});
 }
 
 /**

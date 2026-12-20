@@ -19,7 +19,7 @@ import { SEGMENT_CARD_MIN } from './segment-summary.ts';
 import './segment-summary.ts';
 import { LAYERS_PARAM, layersParam, parseLayersParam, type ReferenceLayer } from "./reference-layers.ts";
 import type { CloneSightingEvent, EditSightingEvent } from "./obs-summary.ts";
-import { fetchBriefMonth, fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, findOccurrence, NO_STRETCHES, NotBuiltYet, watchManifest } from "./read-path.ts";
+import { fetchBriefMonth, fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, findOccurrence, NO_STRETCHES, NotBuiltYet, prefetchDay, watchManifest } from "./read-path.ts";
 import { insertStretches, stretchesWithin, type Names } from './stretches.ts';
 import './stretch-card.ts';
 import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, signedInDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
@@ -89,6 +89,8 @@ const BRIEF_PARAM = 'b';
  * first loads; each change of day now says whether its wait ran out (`day.month_wait`, docs/site-usage.md).
  */
 const MONTH_WAIT = 300;
+/** At most how long the neighbouring days' fetch waits for the page to be idle, in milliseconds. */
+const NEIGHBOURS_WAIT = 2000;
 /** A change of day being timed for Sentry (salish-pice): its day, its span, when it began, whether the tab was hidden during it. */
 /** A change of day under way; `monthKept` is whether the page had the new day's month file when its first run began. */
 type DayTiming = {date: string, span: Span, started: number, hidden: boolean, stopWatching: () => void, monthKept?: boolean};
@@ -934,6 +936,8 @@ export default class SalishSea extends LitElement {
     // The day's loading doesn't stop by itself when the page leaves (salish-7qce); a page put
     // back loads its day again.
     this.#day.abort();
+    this.#cancelNeighbours?.();
+    this.#cancelNeighbours = null;
     // A change of day still loading won't be drawn here: end it, and stop watching the tab.
     this.#endDayTiming('superseded');
   }
@@ -1341,6 +1345,43 @@ export default class SalishSea extends LitElement {
     }
   }
 
+  /** Cancels the neighbouring days' fetch while it waits for the page to be idle. */
+  #cancelNeighbours: (() => void) | null = null;
+
+  /**
+   * Once a new day's list is drawn, while the page is idle, reads the days either side into
+   * memory (`prefetchDay`), so a step with Previous day or Next day draws at once (salish-aa55,
+   * decision 141). Not past today; not for a signed-in contributor, whose list waits for their own
+   * sightings from the write API anyway; not in a tab in the background, nor when the browser
+   * asks to save data. Not on the redraw after a new build either, so an idle tab doesn't ask for
+   * four more files every five minutes: after a build, a step to a neighbour checks it, as any
+   * day kept from an older build is.
+   */
+  #fetchNeighbours(date: string, {user}: Viewer) {
+    this.#cancelNeighbours?.();
+    this.#cancelNeighbours = null;
+    // Asked again when the page is idle: the visitor may have signed in, or hidden the tab, meanwhile.
+    const wanted = (signedIn: boolean) => !signedIn && document.visibilityState !== 'hidden'
+      && !(navigator as {connection?: {saveData?: boolean}}).connection?.saveData;
+    if (!wanted(!!user)) return;
+    const fetchThem = () => {
+      this.#cancelNeighbours = null;
+      if (date !== this.#date || !this.isConnected || !wanted(!!this.user)) return;
+      const day = Temporal.PlainDate.from(date);
+      prefetchDay(day.subtract({days: 1}).toString());
+      const next = day.add({days: 1});
+      if (Temporal.PlainDate.compare(next, observationToday()) <= 0) prefetchDay(next.toString());
+    };
+    // Safari has no requestIdleCallback.
+    if (typeof requestIdleCallback === 'function') {
+      const handle = requestIdleCallback(fetchThem, {timeout: NEIGHBOURS_WAIT});
+      this.#cancelNeighbours = () => cancelIdleCallback(handle);
+    } else {
+      const handle = setTimeout(fetchThem, NEIGHBOURS_WAIT / 10);
+      this.#cancelNeighbours = () => clearTimeout(handle);
+    }
+  }
+
   /** One run of {@link #day}. */
   async #loadDay(date: string, region: Region, viewer: Viewer, signal: AbortSignal): Promise<void> {
     let settle!: (outcome: boolean | 'superseded') => void;
@@ -1423,8 +1464,11 @@ export default class SalishSea extends LitElement {
       }
       // Detections that came ahead of their reports come in with them.
       const early = stretchesIn ? this.#takeStretches(stretchesIn) : null;
+      // A day whose reports failed before and come now is new to the visitor too.
+      const newList = this.#listFailed || this.#sightingsFor?.date !== date || this.#sightingsFor.region !== region.slug;
       this.receiveOccurrences(occurrences as Occurrence[], date, region.slug, early);
       settle(true);
+      if (newList) this.#fetchNeighbours(date, viewer);
       if (!stretchesIn) {
         const late = await step(stretches);
         live();

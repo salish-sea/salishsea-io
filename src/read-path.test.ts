@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchAnimalNames, fetchBriefMonth, fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, fetchManifest, findOccurrence, forgetKeptFiles, NO_STRETCHES, NotBuiltYet, watchManifest, withinRegion, type Manifest } from './read-path.ts';
+import { fetchAnimalNames, fetchBriefMonth, fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, fetchManifest, findOccurrence, forgetKeptFiles, NO_STRETCHES, prefetchDay, NotBuiltYet, watchManifest, withinRegion, type Manifest } from './read-path.ts';
 import { idShard } from './read-path-shard.ts';
 import type { Extent } from './extents.ts';
 
@@ -503,6 +503,25 @@ describe('kept files', () => {
     });
     return {asked, fetch};
   }
+
+  test('a day read ahead is read from memory, its first requests at low priority; a failed one is asked for again (salish-aa55)', async () => {
+    const files: Record<string, unknown> = {'manifest.json': manifest('2025-03-10'), 'days/2025-03-09.json': day, 'stretches/2025-03-09.json': NO_STRETCHES};
+    const {asked, fetch} = serveFiles(files);
+    await fetchManifest();
+    prefetchDay('2025-03-09');
+    expect(fetch).toHaveBeenCalledWith('/read-path/days/2025-03-09.json', {priority: 'low'});
+    expect(fetch).toHaveBeenCalledWith('/read-path/stretches/2025-03-09.json', {priority: 'low'});
+    expect(await fetchDayOccurrences<Row>('2025-03-09', null)).toHaveLength(5);
+    expect(await fetchDayStretches('2025-03-09')).toEqual(NO_STRETCHES);
+    expect(asked.get('days/2025-03-09.json')).toBe(1);
+    expect(asked.get('stretches/2025-03-09.json')).toBe(1);
+
+    fetch.mockImplementation(async () => { throw new TypeError('Failed to fetch'); });
+    prefetchDay('2025-03-08');
+    await new Promise(resolve => setTimeout(resolve));
+    fetch.mockImplementation(async () => new Response(JSON.stringify(day)));
+    expect(await fetchDayOccurrences<Row>('2025-03-08', null)).toHaveLength(5);
+  });
 
   test('a day read again in the same build comes from memory, and after a new build the server is asked first', async () => {
     const files: Record<string, unknown> = {'manifest.json': manifest('2025-03-10'), 'days/2025-03-09.json': day};
