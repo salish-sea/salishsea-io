@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { keyed } from 'lit/directives/keyed.js';
-import { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill/implementation";
 import './sighting-form.ts';
 import './date-calendar.ts';
 import { stepButtonStyles, stepIcon, type DateCalendar, type DateSelectedEvent } from './date-calendar.ts';

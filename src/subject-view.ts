@@ -7,7 +7,7 @@ import { individualStyles, individualTitle, renderIndividualProfile, renderIndiv
 import { renderMatrilineProfile, renderMatrilineSightings, type MatrilineProfileData } from './matriline-profile.ts';
 import { latestLink, profileStyles } from './profile-shared.ts';
 import { fetchManifest, findOccurrence, READ_PATH_BASE } from './read-path.ts';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import type { Occurrence } from './types.ts';
 import type { SubjectSighting } from './obs-map.ts';
 import { kindOf } from './profile-map.ts';

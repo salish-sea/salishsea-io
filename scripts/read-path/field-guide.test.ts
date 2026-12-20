@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import type { Guide } from '../../src/field-guide.ts';
 import type { Reading } from '../../src/reading-card.ts';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import {
     assembleFieldGuide, assembleGroup, checkPhotos, parseLengths, readGuide, readInputs, renderFieldGuidePage,
     type Inputs, type MirrorPhoto,

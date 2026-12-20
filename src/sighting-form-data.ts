@@ -9,7 +9,7 @@
 
 import { convert as parseCoords } from 'geo-coordinates-parser';
 import { acartiaExtent } from './constants.ts';
-import { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill/implementation";
 import { deviceTimeZone, momentOnDeviceClock, timeOnDeviceClock } from './device-clock.ts';
 import { MAX_ACCURACY_M, type LonLat } from "./sighting-drafts.ts";
 import { newPhotoId, type Photo } from "./photo-attachment.ts";

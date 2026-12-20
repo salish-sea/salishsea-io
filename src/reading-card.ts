@@ -10,7 +10,7 @@
  */
 
 import { css, html, nothing } from 'lit';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import { formatDate } from './date-format.ts';
 import { openInNewMark } from './icons.ts';
 

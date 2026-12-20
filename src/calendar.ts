@@ -1,4 +1,4 @@
-import { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill/implementation";
 
 /**
  * Pure helpers behind <date-calendar>. Kept apart from the component so the

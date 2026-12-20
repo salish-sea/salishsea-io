@@ -8,7 +8,7 @@ import './obs-map.ts';
 import './account-menu.ts';
 import { contributorContext, userContext, type User } from "./identity.ts";
 import { provide } from "@lit/context";
-import { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill/implementation";
 import { repeat } from "lit/directives/repeat.js";
 import { classMap } from "lit/directives/class-map.js";
 import { sightingDraftsContext, type SightingDrafts } from "./sighting-drafts.ts";
