@@ -2,6 +2,7 @@ import { animateCards } from './card-motion.ts';
 import { directionOf, drawnChildren, slideIn, type Direction, type Traversal } from './sidebar-motion.ts';
 import { scrollWithin } from './scroller.ts';
 import { css, html, LitElement, type PropertyValues} from "lit";
+import { Task } from "@lit/task";
 import { customElement, property, state } from "lit/decorators.js";
 import './obs-map.ts';
 import './account-menu.ts';
@@ -89,7 +90,14 @@ const BRIEF_PARAM = 'b';
  */
 const MONTH_WAIT = 300;
 /** A change of day being timed for Sentry (salish-pice): its day, its span, when it began, whether the tab was hidden during it. */
-type DayTiming = {date: string, span: Span, started: number, hidden: boolean, stopWatching: () => void};
+/** A change of day under way; `monthKept` is whether the page had the new day's month file when its first run began. */
+type DayTiming = {date: string, span: Span, started: number, hidden: boolean, stopWatching: () => void, monthKept?: boolean};
+/** Who the day's list is for: a signed-in contributor's own sightings are laid over the file. */
+type Viewer = {user: User | undefined, contributor: Contributor | undefined};
+/** The day's reports as read, and what a run says about them. */
+type DayRead = {rows: Omit<Occurrence, 'observed_at_ms'>[], ownFailure: unknown, notBuiltYet: boolean};
+/** The day's stretches as read, or why they couldn't be. */
+type StretchResult = {day: StretchDay, names: Names | undefined} | {error: unknown};
 /** How many months' brief files the page keeps, so going back and forth across a month's end doesn't drop the reasons. */
 const BRIEF_MONTHS_KEPT = 3;
 
@@ -346,9 +354,6 @@ export default class SalishSea extends LitElement {
     const key = this.focusedStretchKey;
     return key ? this.stretchDay.stretches.find(s => s.hydrophone === key.hydrophone && s.species === key.species && s.started_at === key.started_at) ?? null : null;
   }
-  #stretchRequest = 0;
-  /** A new day's or region's stretches that arrived before its reports, which they wait for. */
-  #earlyStretches: {date: string, region: string, day: StretchDay} | null = null;
 
   private mapRef = createRef<ObsMap>();
   private panelRef = createRef<ObsPanel>();
@@ -846,7 +851,6 @@ export default class SalishSea extends LitElement {
       // Drop the row now rather than waiting on the refetch behind it, so the
       // row's disappearance is a consequence of the click that asked for it.
       // The refetch reconciles the rest of the list.
-      this.#listRevision++;
       this.sightings = this.sightings.filter(sighting => sighting.id !== id);
       if (!this.subject) this.mapRef.value?.setOccurrences(this.sightings);
       if (this.focusedOccurrenceId === id)
@@ -918,6 +922,8 @@ export default class SalishSea extends LitElement {
     }
     this.#stopManifestWatch?.();
     this.#stopManifestWatch = undefined;
+    // The day's loading doesn't stop by itself when the page leaves (salish-7qce).
+    this.#day.abort();
     // A change of day still loading won't be drawn here: end it, and stop watching the tab.
     this.#endDayTiming('superseded');
   }
@@ -979,13 +985,12 @@ export default class SalishSea extends LitElement {
     const contributor = me ? me.contributor as Contributor : undefined;
     this.contributor = contributor;
     // Where the list comes from changes with who is signed in.
-    this.#listRevision++;
+    const signIn = ++this.#signIns;
     this.refetchOccurrences(this.date);
     if (!contributor) {
       this.lastOwnOccurrence = null;
       return;
     }
-    const revision = this.#listRevision;
     const now = new Date();
     fetchOwnSightings(new Date(now.getTime() - 399 * 24 * 60 * 60_000), new Date(now.getTime() + 24 * 60 * 60_000))
       .then(async own => {
@@ -994,7 +999,7 @@ export default class SalishSea extends LitElement {
         return ownOccurrence(last, contributor, await fetchAnimalNames([last.entity_id]).catch(() => undefined));
       })
       // A sign-out or another sign-in since makes this answer someone else's.
-      .then(occurrence => { if (revision === this.#listRevision) this.lastOwnOccurrence = occurrence; })
+      .then(occurrence => { if (signIn === this.#signIns) this.lastOwnOccurrence = occurrence; })
       .catch(err => reportError(this, "Couldn't find your last sighting.", {cause: err}));
   }
 
@@ -1058,7 +1063,11 @@ export default class SalishSea extends LitElement {
    */
   #permalinkOccurrence: Occurrence | null = null;
 
-  receiveOccurrences(occurrences: Occurrence[], forDate: string, forRegion: string) {
+  /** Counts sign-ins and outs, so the answer about one's last sighting doesn't outlive it. */
+  #signIns = 0;
+
+  /** Draws a day's reports, with its stretches when they came first (`stretches`); null or left out, they follow. */
+  receiveOccurrences(occurrences: Occurrence[], forDate: string, forRegion: string, stretches: StretchDay | null = null) {
     // Both guards matter, and for different reasons. The date catches a day
     // change; the region catches a region change, which re-queries the SAME
     // date — so without it a slow in-flight request for the region you just
@@ -1082,10 +1091,8 @@ export default class SalishSea extends LitElement {
     this.#listFailed = false;
     this.sightings = merged;
     this.#sightingsFor = {date: forDate, region: forRegion};
-    if (newList) {
-      const early = this.#earlyStretches;
-      this.stretchDay = early && early.date === forDate && early.region === forRegion ? early.day : NO_STRETCHES;
-      this.#earlyStretches = null;
+    if (stretches || newList) {
+      this.stretchDay = stretches ?? NO_STRETCHES;
       this.#drawStretches();
     }
     // The new day's list slides in on the drawing that shows it (salish-gnrf.4); a day left and
@@ -1264,197 +1271,214 @@ export default class SalishSea extends LitElement {
   }
 
   /**
-   * Fire-and-forget {@link fetchOccurrences}, for the callers that have no
-   * `await` to hang a failure from — property setters and event listeners.
-   *
-   * A failed *query* already reports itself from inside `fetchOccurrences`,
-   * with the staleness guard that decides whether it is still worth saying.
-   * This catches what is left: a rejection from the surrounding work, which
-   * would otherwise be an unhandled promise rejection and, since these callers
-   * are exactly the ones that repaint the list, a sighting list silently
-   * frozen on the previous day.
-   */
-  /**
    * The current day's or region's reports failed to load. If the list on screen is another's, it
-   * is emptied, its detections are the failed day's, and the new day doesn't slide in when a
-   * retry brings it.
+   * is emptied, its detections are the failed day's (if they have come), and the new day doesn't
+   * slide in when a retry brings it.
    */
-  #failList(date: string, region: string) {
+  #failList(date: string, region: string, stretches: StretchDay | null) {
     if (this.#dayMove === date) this.#dayMove = null;
     if (this.#dayTiming?.date === date) this.#endDayTiming('failed');
     if (this.#sightingsFor?.date === date && this.#sightingsFor.region === region) return;
     this.sightings = [];
     this.#sightingsFor = {date, region};
     this.#listFailed = true;
-    // Its detections, which loaded or will, are shown, whichever came first.
-    const early = this.#earlyStretches;
-    this.stretchDay = early && early.date === date && early.region === region ? early.day : NO_STRETCHES;
-    this.#earlyStretches = null;
+    this.stretchDay = stretches ?? NO_STRETCHES;
     this.#drawStretches();
     if (!this.subject) this.mapRef.value?.setOccurrences([]);
   }
 
-  private refetchOccurrences(date: string): Promise<void> {
-    return this.fetchOccurrences(date)
-      .then(() => {}, err => reportError(this, "Couldn't refresh sightings. The list may be out of date.", {cause: err, persist: true}));
+  /** {@link fetchOccurrences} for the callers that don't wait: it reports its own failures. */
+  private refetchOccurrences(date: string): void {
+    void this.fetchOccurrences(date);
   }
 
   /**
-   * Bumped whenever the list is edited locally ahead of the server — a confirmed
-   * delete — or its source changes, on signing in or out. Date and region are
-   * not enough to date a response: a request issued *before* the delete asks for
-   * the same day and the same region, so both guards pass and it repaints the
-   * row we just removed. It simply predates the edit, and this is what says so.
+   * The day's loading (salish-7qce): one run reads the day's reports and its stretches and draws
+   * them. Every change of day or region, sign-in or out, save, delete and new build starts a run,
+   * which aborts the one before, and a run draws and says nothing once it is aborted. So only the
+   * newest run reaches the screen, which the hand-written request counters used to decide.
+   * `@lit/task` doesn't abort a run when the element leaves the page: disconnectedCallback does.
    */
-  #listRevision = 0;
-  /** Counts the requests for a day's reports, so only the newest one's failure empties the list. */
-  #occurrenceRequest = 0;
-  /** The request whose reports are on screen, so an older one's that lands later doesn't replace them. */
-  #occurrenceShown = 0;
+  #day = new Task<[string, Region, Viewer], void>(this, {
+    autoRun: false,
+    task: ([date, region, viewer], {signal}) => this.#loadDay(date, region, viewer, signal),
+  });
 
   /**
-   * Resolves false when the load failed (and was reported), so a caller that can
-   * retry — the read-path manifest watch — knows to. A response superseded by a
-   * newer request still counts as done: the newer one covers it.
+   * How the newest run's reports went: true once drawn, false once failed, 'superseded' when a
+   * newer run (or the page leaving) aborted it first. Set as a run starts.
+   */
+  #reports: Promise<boolean | 'superseded'> = Promise.resolve(true);
+
+  /**
+   * Loads the current day (`date` is always `this.date`: callers set the date first). Resolves
+   * false when its reports failed to load (and said so), so a caller that can retry, the read-path
+   * manifest watch, knows to; true once they are drawn, or once a newer run has drawn its own. It
+   * doesn't wait for the stretches, which follow the reports.
    */
   async fetchOccurrences(date: string): Promise<boolean> {
-    // Captured up front: `this.#region` can change while this is in flight, and
-    // the response has to be judged against the region that asked for it. Same
-    // for the revision — see #listRevision.
-    const region = this.#region;
-    const revision = this.#listRevision;
-    const request = ++this.#occurrenceRequest;
-    // Beside the day's occurrences, not before them: most days have no detections, and the
-    // map and the list are right without them (decision 125).
-    void this.#loadStretches(date, region);
-    // The change of day this request was made for, if any, and whether the page already had the
-    // month's brief file: its times go on that change only, never on a later one's.
-    const timing = this.#dayTiming?.date === date ? this.#dayTiming : null;
-    const monthKept = this.briefMonths.has(date.slice(0, 7));
-    const brief = this.#loadBrief(date);
-    const startOfDay = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: '00:00:00'});
-    const endOfDay = startOfDay.add({days: 1});
-    type Row = Omit<Occurrence, 'observed_at_ms'>;
-    let data;
+    if (date !== this.#date) throw new Error(`fetchOccurrences(${date}) while the page is on ${this.#date}`);
+    void this.#day.run([date, this.#region, {user: this.user, contributor: this.contributor}]);
+    for (;;) {
+      const reports = this.#reports;
+      const outcome = await reports;
+      if (outcome !== 'superseded') return outcome;
+      // Aborted with no run after it: the page left, and nothing failed.
+      if (reports === this.#reports) return true;
+    }
+  }
+
+  /** One run of {@link #day}. */
+  async #loadDay(date: string, region: Region, viewer: Viewer, signal: AbortSignal): Promise<void> {
+    let settle!: (outcome: boolean | 'superseded') => void;
+    this.#reports = new Promise(resolve => { settle = resolve; });
+    signal.addEventListener('abort', () => settle('superseded'), {once: true});
+    // Every wait goes through this: once the run is aborted, whatever the wait brings, the run
+    // ends there, so nothing after it is drawn or said.
+    const step = <T>(promise: Promise<T>): Promise<T> => promise.then(
+      value => { signal.throwIfAborted(); return value; },
+      (err: unknown) => { signal.throwIfAborted(); throw err; });
     try {
-      // The day's file (decision 056), with the region's groups taken in read-path.ts
-      // (`withinRegion`). The files trail the store by up to a build, and a contributor must
-      // see a sighting they just saved (decision 055), so a signed-in tab overlays its
-      // own sightings from the write API (decision 065). Every sign-in or out refetches.
-      if (!this.user) {
-        data = await fetchDayOccurrences<Row>(date, region.extent);
-      } else {
-        // Between Pacific midnight and the first build of the new day, the day
-        // has no file yet. A signed-out tab is told so (below, as an error); a
-        // signed-in one still has its own sightings live, and a contributor who
-        // just saved one must see it (decision 055) — so the file side reads as
-        // empty for now, and a notice says the rest is on its way. Not a
-        // failure of ours, so Sentry doesn't hear it (salish-xv35.22).
-        let notBuiltYet = false;
-        // The whole day: the region's groups are taken after the overlay (`signedInDay`).
-        const fileSide = fetchDayOccurrences<Row>(date, null).catch((err: unknown) => {
-          if (!(err instanceof NotBuiltYet)) throw err;
-          notBuiltYet = true;
-          return [] as Row[];
-        });
-        // A contributor's own sightings as saved, over the file's copies of them;
-        // everyone else's come with the build.
-        const contributor = this.contributor;
-        // Their own failing to load leaves the published day standing, theirs included
-        // as of the last build, rather than failing the list.
-        let ownFailure: unknown = null;
-        const [file, own] = await Promise.all([
-          fileSide,
-          contributor
-            ? fetchOwnSightings(new Date(startOfDay.epochMilliseconds), new Date(endOfDay.epochMilliseconds))
-              .catch((err: unknown) => { ownFailure = err; return null; })
-            : [],
-        ]);
-        if (ownFailure && date === this.date && region.slug === this.#region.slug && revision === this.#listRevision)
-          reportError(this, "Couldn't load your latest sightings; showing them as last published.", {cause: ownFailure});
-        const names = own?.length ? await fetchAnimalNames(own.map(o => o.entity_id)).catch(() => undefined) : undefined;
-        data = signedInDay(file, contributor && own ? own.map(o => ownOccurrence(o, contributor, names)) as unknown as Row[] : null,
-          contributor?.id ?? null, region.extent);
-        if (notBuiltYet && date === this.date && region.slug === this.#region.slug && revision === this.#listRevision)
-          reportError(this, "Today's sightings from other sources arrive with the next update; yours are shown.", {capture: false});
-      }
-    } catch (err) {
-      // Same staleness guard as receiveOccurrences, for the same reasons: a
-      // slow request for the day or region you just left must not speak for
-      // the one you are looking at now, and here it would claim the current,
-      // complete list is incomplete.
-      // Persist: an empty list is indistinguishable from a quiet day, so a
-      // message that times out would leave the map lying about the water.
-      if (date === this.date && region.slug === this.#region.slug && revision === this.#listRevision) {
+      // Beside the day's reports, not before them: most days have no detections, and the map and
+      // the list are right without them (decision 125). Settled to a value as soon as it lands,
+      // so a run aborted before waiting for it leaves no rejection unhandled.
+      let stretchesIn: StretchResult | null = null;
+      const stretches = this.#readStretches(date, region).then(result => stretchesIn = result);
+      // The change of day this run is for, if any, and whether the page already had the month's
+      // brief file when that change began: its times go on that change only, never on a later one's.
+      const month = date.slice(0, 7);
+      const timing = this.#dayTiming?.date === date ? this.#dayTiming : null;
+      if (timing) timing.monthKept ??= this.briefMonths.has(month);
+      const monthKept = timing?.monthKept ?? this.briefMonths.has(month);
+      const brief = this.#loadBrief(date);
+
+      let day: DayRead;
+      try {
+        day = await step(this.#readReports(date, region, viewer));
+      } catch (err) {
+        signal.throwIfAborted();
+        // Persist: an empty list is indistinguishable from a quiet day, so a message that times
+        // out would leave the map lying about the water.
         reportError(this, "Couldn't load sightings. The list may be incomplete.", {cause: err, persist: true});
-        // A new day or region that failed doesn't leave the last one's list under its name, looking
-        // whole; a refresh of the list on screen that failed leaves it be. Only the newest
-        // request's failure counts, so an older one can't empty what a newer one will bring.
-        if (request === this.#occurrenceRequest) this.#failList(date, region.slug);
+        // A new day or region that failed doesn't leave the last one's list under its name,
+        // looking whole; a refresh of the list on screen that failed leaves it be.
+        this.#failList(date, region.slug, stretchesIn ? this.#takeStretches(stretchesIn) : null);
+        settle(false);
+        // The failed day's detections still come, under the message.
+        if (!stretchesIn) this.#drawLateStretches(await step(stretches), date, region);
+        return;
       }
-      return false;
-    }
+      if (day.ownFailure)
+        reportError(this, "Couldn't load your latest sightings; showing them as last published.", {cause: day.ownFailure});
+      if (day.notBuiltYet)
+        reportError(this, "Today's sightings from other sources arrive with the next update; yours are shown.", {capture: false});
 
-    // A new month's reports wait a little for the month's brief file, so the brief comes with its
-    // reports and gives its reasons from the start; one that comes later adds them when it does.
-    const month = date.slice(0, 7);
-    // For the timing of a change of day, set on it only if these reports are the ones shown.
-    const reportsArrived = performance.now();
-    let monthWait: 'kept' | 'came_first' | 'waited' | 'ran_out';
-    if (!this.briefMonths.has(month)) {
-      await Promise.race([brief, new Promise(resolve => setTimeout(resolve, MONTH_WAIT))]);
-      const ranOut = !this.briefMonths.has(month);
-      monthWait = ranOut ? 'ran_out' : 'waited';
-      if (ranOut && date === this.date) this.#keepBriefMonth(month, null);
-    } else {
-      // Kept from before, or its file came ahead of the reports.
-      monthWait = monthKept ? 'kept' : 'came_first';
-    }
+      // A new month's reports wait a little for the month's brief file, so the brief comes with
+      // its reports and gives its reasons from the start; one that comes later adds them when it does.
+      const reportsArrived = performance.now();
+      let monthWait: 'kept' | 'came_first' | 'waited' | 'ran_out';
+      if (!this.briefMonths.has(month)) {
+        await step(Promise.race([brief, new Promise(resolve => setTimeout(resolve, MONTH_WAIT))]));
+        const ranOut = !this.briefMonths.has(month);
+        monthWait = ranOut ? 'ran_out' : 'waited';
+        if (ranOut) this.#keepBriefMonth(month, null);
+      } else {
+        // Kept from before, or its file came ahead of the reports.
+        monthWait = monthKept ? 'kept' : 'came_first';
+      }
 
-    const occurrences = data.map(record => ({
-      observed_at_ms: Date.parse(record.observed_at),
-      ...record,
-    }));
-
-    if (revision !== this.#listRevision)
-      return true;
-    // An older request's reports, held up by the wait above, don't replace a newer one's that
-    // came first (CodeRabbit). One for a day or region already left decides nothing.
-    if (date === this.date && region.slug === this.#region.slug) {
-      if (request < this.#occurrenceShown) return true;
-      this.#occurrenceShown = request;
+      const occurrences = day.rows.map(record => ({
+        observed_at_ms: Date.parse(record.observed_at),
+        ...record,
+      }));
       if (timing && timing === this.#dayTiming) {
         timing.span.setAttribute('day.reports_ms', Math.round(reportsArrived - timing.started));
         timing.span.setAttribute('day.month_wait', monthWait);
       }
+      // Detections that came ahead of their reports come in with them.
+      const early = stretchesIn ? this.#takeStretches(stretchesIn) : null;
+      this.receiveOccurrences(occurrences as Occurrence[], date, region.slug, early);
+      settle(true);
+      if (!stretchesIn) this.#drawLateStretches(await step(stretches), date, region);
+    } catch (err) {
+      if (signal.aborted) throw signal.reason;
+      // What is left after the reads' own failures: the code that reads the answer failing on
+      // it, which would otherwise leave the list silently frozen on the previous day.
+      reportError(this, "Couldn't refresh sightings. The list may be out of date.", {cause: err, persist: true});
+      settle(false);
     }
-    this.receiveOccurrences(occurrences as Occurrence[], date, region.slug);
-    return true;
   }
 
-  /** The day's stretches, loaded without holding up the day's occurrences, and drawn on the map and in the list. */
-  async #loadStretches(date: string, region: Region) {
-    const request = ++this.#stretchRequest;
+  /**
+   * The day's reports: the day's file (decision 056), with the region's groups taken in
+   * read-path.ts (`withinRegion`). The files trail the store by up to a build, and a contributor
+   * must see a sighting they just saved (decision 055), so a signed-in tab overlays its own
+   * sightings from the write API (decision 065). Draws and says nothing: the run does.
+   */
+  async #readReports(date: string, region: Region, {user, contributor}: Viewer): Promise<DayRead> {
+    type Row = Omit<Occurrence, 'observed_at_ms'>;
+    if (!user) return {rows: await fetchDayOccurrences<Row>(date, region.extent), ownFailure: null, notBuiltYet: false};
+    // Between Pacific midnight and the first build of the new day, the day has no file yet. A
+    // signed-out tab is told so (as an error); a signed-in one still has its own sightings live,
+    // and a contributor who just saved one must see it (decision 055), so the file side reads as
+    // empty for now, and a notice says the rest is on its way. Not a failure of ours, so Sentry
+    // doesn't hear it (salish-xv35.22).
+    let notBuiltYet = false;
+    // The whole day: the region's groups are taken after the overlay (`signedInDay`).
+    const fileSide = fetchDayOccurrences<Row>(date, null).catch((err: unknown) => {
+      if (!(err instanceof NotBuiltYet)) throw err;
+      notBuiltYet = true;
+      return [] as Row[];
+    });
+    const startOfDay = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: '00:00:00'});
+    const endOfDay = startOfDay.add({days: 1});
+    // Their own failing to load leaves the published day standing, theirs included as of the
+    // last build, rather than failing the list.
+    let ownFailure: unknown = null;
+    const [file, own] = await Promise.all([
+      fileSide,
+      contributor
+        ? fetchOwnSightings(new Date(startOfDay.epochMilliseconds), new Date(endOfDay.epochMilliseconds))
+          .catch((err: unknown) => { ownFailure = err; return null; })
+        : [],
+    ]);
+    const names = own?.length ? await fetchAnimalNames(own.map(o => o.entity_id)).catch(() => undefined) : undefined;
+    // A contributor's own sightings as saved, over the file's copies of them; everyone else's come with the build.
+    const rows = signedInDay(file, contributor && own ? own.map(o => ownOccurrence(o, contributor, names)) as unknown as Row[] : null,
+      contributor?.id ?? null, region.extent);
+    return {rows, ownFailure, notBuiltYet};
+  }
+
+  /** The day's stretches in the region, with names for their species; never rejects. */
+  async #readStretches(date: string, region: Region): Promise<StretchResult> {
     try {
       const day = stretchesWithin(await fetchDayStretches(date), region.extent);
       const entities = new Set([...Object.keys(day.species), ...Object.values(day.species)]);
       const names = day.stretches.length ? await fetchAnimalNames([...entities]).catch(() => undefined) : undefined;
-      if (request !== this.#stretchRequest || date !== this.date || region.slug !== this.#region.slug) return;
-      // Added to, not replaced: a day whose names failed to load must not name its species by
-      // another day's gaps, and what was known stays right.
-      if (names) this.stretchNames = new Map([...this.stretchNames, ...names]);
-      // Ahead of their day's reports, they wait for them, so the old day's list stays whole on
-      // screen and the new day's comes in at once (receiveOccurrences).
-      if (this.#sightingsFor?.date !== date || this.#sightingsFor.region !== region.slug) {
-        this.#earlyStretches = {date, region: region.slug, day};
-        return;
-      }
-      this.stretchDay = day;
-      this.#drawStretches();
-    } catch (err) {
-      if (request === this.#stretchRequest)
-        reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: err});
+      return {day, names};
+    } catch (error) {
+      return {error};
     }
+  }
+
+  /** The stretches a run read, ready to draw, or null when they failed (which is said). */
+  #takeStretches(result: StretchResult): StretchDay | null {
+    if ('error' in result) {
+      reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: result.error});
+      return null;
+    }
+    // Added to, not replaced: a day whose names failed to load must not name its species by
+    // another day's gaps, and what was known stays right.
+    if (result.names) this.stretchNames = new Map([...this.stretchNames, ...result.names]);
+    return result.day;
+  }
+
+  /** Stretches that came after their day's reports (or after they failed), drawn on the list they belong to. */
+  #drawLateStretches(result: StretchResult, date: string, region: Region) {
+    const day = this.#takeStretches(result);
+    if (!day || this.#sightingsFor?.date !== date || this.#sightingsFor.region !== region.slug) return;
+    this.stretchDay = day;
+    this.#drawStretches();
   }
 
   #drawStretches() {
