@@ -1,6 +1,7 @@
+import { describe, expect, it } from 'vitest';
 import {
   TILE, fromMetres, isVisible, latToWorldY, lonToWorldX, project, tilesFor, viewport, worldXToLon, worldYToLat,
-} from './mercator';
+} from './mercator.ts';
 
 const CARD = { w: 1200, h: 630 };
 

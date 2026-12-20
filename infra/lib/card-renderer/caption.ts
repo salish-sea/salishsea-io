@@ -2,9 +2,9 @@
 // under them. Everything here reads fields the read-path build already wrote into the
 // day's file; nothing is worked out again.
 
-import type { Occurrence } from './data.js';
-import type { LonLat } from './mercator.js';
-import { trackLinks, type Chain as TrackChain, type Links as TrackLinks } from './track-links.js';
+import type { Occurrence } from './data.ts';
+import type { LonLat } from './mercator.ts';
+import { trackLinks, type Chain as TrackChain, type Links as TrackLinks } from './track-links.ts';
 
 /**
  * The water region the sightings were in, as the build names each one ("Puget Sound",

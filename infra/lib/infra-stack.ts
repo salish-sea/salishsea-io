@@ -95,7 +95,7 @@ export class InfraStack extends cdk.Stack {
     // Built by `npm run build` (scripts/bundle-card-renderer.mjs), which pins
     // sharp's native binary to linux/x64/glibc to match `architecture` below.
     // The bundle is gitignored, so a clean checkout has none until that runs.
-    const cardBundle = path.join(__dirname, 'card-renderer', 'bundle');
+    const cardBundle = path.join(import.meta.dirname, 'card-renderer', 'bundle');
 
     const cardRendererCode =
       cardRendererSource(
@@ -646,7 +646,7 @@ export class InfraStack extends cdk.Stack {
 
     // Save every infra/athena/*.sql file as a named query (source of truth = the .sql files).
     // human_pageviews_view.sql is one of these — run it once after deploy to (re)create the view.
-    const athenaDir = path.join(__dirname, '..', 'athena');
+    const athenaDir = path.join(import.meta.dirname, '..', 'athena');
     for (const file of fs.readdirSync(athenaDir).filter((f) => f.endsWith('.sql')).sort()) {
       const slug = file.replace(/\.sql$/, '');
       const namedQuery = new athena.CfnNamedQuery(this, 'NamedQuery' + slug.replace(/[^a-zA-Z0-9]/g, ''), {

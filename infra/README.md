@@ -13,7 +13,7 @@ own `pnpm install` run from this directory. See
 * `pnpm install`      install this project's dependencies (run from `infra/`)
 * `pnpm build`        compile typescript and stage the card-renderer bundle
 * `pnpm watch`        watch for changes and compile
-* `pnpm test`         run the jest unit tests
+* `pnpm test`         type-check, then run the unit tests with vitest
 * `pnpm exec cdk deploy`  deploy this stack to your default AWS account/region
 * `pnpm exec cdk diff`    compare deployed stack with current state
 * `pnpm exec cdk synth`   emit the synthesized CloudFormation template

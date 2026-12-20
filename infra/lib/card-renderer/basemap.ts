@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import { TILE, type Viewport, tilesFor } from './mercator.js';
+import { TILE, type Viewport, tilesFor } from './mercator.ts';
 
 /**
  * Where basemap tiles come from: the image tiles of our own basemap, salish-sea/basemap

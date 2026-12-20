@@ -1,6 +1,5 @@
 # `infra/` is its own pnpm project, not a member of the root workspace: it has a
-# different TypeScript major, a CDK-only dependency graph, and is built by a
-# separate deploy step. pnpm resolves the workspace root by walking up until it
+# CDK-only dependency graph, and is built by a separate deploy step. pnpm resolves the workspace root by walking up until it
 # finds a pnpm-workspace.yaml, so without this file the root one claims `infra`
 # and `pnpm install` here reports "Already up to date" having installed nothing.
 # That fails silently — the CDK deploy would only discover it at `cdk deploy`.
@@ -16,42 +15,12 @@
 #
 # `allowBuilds` rather than `packages: []` because the root file has exactly this
 # shape — a mapping with no `packages` key — and its update jobs are known to
-# succeed. Nothing here is permitted to run an install script. Every package
-# that ships one must still be listed, as false: pnpm exits 1 with
-# ERR_PNPM_IGNORED_BUILDS on any it hasn't been told about, which fails
-# `pnpm install --frozen-lockfile` in every workflow. Add entries here, not to
-# the root file.
-allowBuilds:
-  # Both came with jest 30, and each script is only a fallback: the package
-  # ships a prebuilt binary per platform as an optional dependency, and the
-  # script compiles one from source (@parcel/watcher) or fetches one
-  # (unrs-resolver's napi-postinstall) only when none matched.
-  '@parcel/watcher': false
-  unrs-resolver: false
-
-# Two updates a roundup should leave alone (#711):
-#   typescript stays on 6. ts-jest runs the tests through TypeScript's JavaScript
-#   compiler API, and so does ts-node, which runs the CDK app (cdk.json).
-#   TypeScript 7 no longer ships that API, and ts-jest 29 asks for typescript <7.
-#   Moving to 7 means replacing both first.
-#   @types/node stays on 24, the Node version the Lambda functions run
-#   (NODEJS_24_X in lib/infra-stack.ts). Move it when the runtime moves.
-
-# Force patched versions of jest-toolchain transitives (all dev-scope, only
-# reachable through jest here). Dependabot can't open security updates for
-# these, and `pnpm update <name>` leaves them where they are, so an override is
-# the way to move them. Drop each once the toolchain's own ranges resolve past it.
-#   js-yaml 3.x < 3.15.2: CPU denial of service (alerts 148, 149, 150, 180)
-#   @babel/core <= 7.29.0: arbitrary file read via sourceMappingURL (alert 155)
-#   browserslist <= 4.28.6: crash or prototype write on untrusted queries (alert 165)
-#   baseline-browser-mapping < 2.11.0: process exit on invalid input (alert 179)
-#   cross-spawn 7.x < 7.1.1: command and argument injection on Windows (alerts 230, 237, 238)
-#   semver 6.x < 6.3.2, 7.x < 7.8.6: ReDoS in range parsing (alert 249)
-overrides:
-  'cross-spawn@>=7 <7.1.1': '>=7.1.1 <8'
-  'semver@>=6 <6.3.2': '>=6.3.2 <7'
-  'semver@>=7 <7.8.6': '>=7.8.6 <8'
-  'js-yaml@<3.15.2': '>=3.15.2 <4'
-  '@babel/core@<=7.29.0': '>=7.29.6 <8'
-  'browserslist@<4.28.7': '>=4.28.7 <5'
-  'baseline-browser-mapping@<2.11.0': '>=2.11.0 <3'
+# succeed. Add entries here, not to the root file.
+allowBuilds: {}
+# Nothing here ships an install script today, so the mapping is empty; it stays
+# as the one key the paragraph above requires. A package that brings one must be
+# listed, as false unless its script is needed: pnpm exits 1 with
+# ERR_PNPM_IGNORED_BUILDS on any it hasn't been told about.
+#
+# @types/node stays on 24, the Node version the Lambda functions run
+# (NODEJS_24_X in lib/infra-stack.ts). Move it when the runtime moves.
