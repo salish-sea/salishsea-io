@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest';
-import { HEADER_AWAY, markHeaderAway } from './page-transitions.ts';
+import { HEADER_AWAY, ignoreCancellation, markHeaderAway } from './page-transitions.ts';
 
 /** A page whose header's top is at `top`, in a window 800px tall; in a shadow root if `component`. */
 function page(top: number, component = false) {
@@ -56,5 +56,25 @@ describe('markHeaderAway (salish-gnrf.3)', () => {
     markHeaderAway('traverse');
     markHeaderAway('push');
     expect(away()).toBe(false);
+  });
+});
+
+describe('ignoreCancellation (salish-fsaa)', () => {
+  it('catches every promise of a transition the browser cancels, so none is reported unhandled', async () => {
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', record);
+    try {
+      const skipped = () => Promise.reject(new DOMException('Skipping view transition because skipTransition() was called.', 'AbortError'));
+      ignoreCancellation({ready: skipped(), finished: skipped(), updateCallbackDone: skipped()});
+      await new Promise(resolve => setTimeout(resolve, 10));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', record);
+    }
+  });
+
+  it('accepts a transition without some of its promises', () => {
+    expect(() => ignoreCancellation({})).not.toThrow();
   });
 });
