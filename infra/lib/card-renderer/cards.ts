@@ -1,11 +1,11 @@
 // Card composition: turn an occurrence (or a day of them) into JPEG bytes.
 
 import sharp from 'sharp';
-import { BASEMAP_ATTRIBUTION, renderBasemap } from './basemap.js';
-import { CARD_HEIGHT, CARD_WIDTH, chromeSvg, type Marker } from './chrome.js';
-import { isVisible, viewport, type LonLat, type Viewport } from './mercator.js';
-import type { Occurrence } from './data.js';
-import { animalsInFocus, placeInFocus, segmentHeads, travelLines } from './caption.js';
+import { BASEMAP_ATTRIBUTION, renderBasemap } from './basemap.ts';
+import { CARD_HEIGHT, CARD_WIDTH, chromeSvg, type Marker } from './chrome.ts';
+import { isVisible, viewport, type LonLat, type Viewport } from './mercator.ts';
+import type { Occurrence } from './data.ts';
+import { animalsInFocus, placeInFocus, segmentHeads, travelLines } from './caption.ts';
 
 /**
  * Zoom for a single sighting. Nine is the app's own default view

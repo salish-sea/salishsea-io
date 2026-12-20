@@ -1,9 +1,10 @@
+import { beforeAll, describe, expect, it } from 'vitest';
 import * as cdk from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import {
   DEV_SITE_BUCKET_NAME, DOWNLOADS_BUCKET_NAME, InfraStack, MEDIA_BUCKET_NAME, STORE_REPLICA_BUCKET_NAME,
   cardRendererSource, edgeSecretFromContext, stubAllowedFromContext,
-} from '../lib/infra-stack';
+} from '../lib/infra-stack.ts';
 
 const EDGE_SECRET = 'test-edge-secret-0123456789abcdef0123';
 

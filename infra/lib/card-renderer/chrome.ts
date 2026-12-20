@@ -1,7 +1,7 @@
 // Everything drawn on top of the basemap: markers, the caption, the attribution.
 // One SVG, rasterized once and composited over the tiles.
 
-import { project, type LonLat, type Viewport } from './mercator.js';
+import { project, type LonLat, type Viewport } from './mercator.ts';
 
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;

@@ -1,6 +1,7 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import sharp from 'sharp';
-import { forgetHeldTiles, IMAGE_TILES_MAX_ZOOM, renderBasemap } from './basemap';
-import { tilesFor, viewport } from './mercator';
+import { forgetHeldTiles, IMAGE_TILES_MAX_ZOOM, renderBasemap } from './basemap.ts';
+import { tilesFor, viewport } from './mercator.ts';
 
 // A card's viewport off San Juan Island, at the zoom of an occurrence card.
 const V = viewport({ lon: -123.09, lat: 48.61 }, 9, 600, 315);
@@ -11,7 +12,7 @@ beforeAll(async () => {
   webp = await sharp({ create: { width: 512, height: 512, channels: 3, background: '#808080' } }).webp().toBuffer();
 });
 afterEach(() => {
-  jest.restoreAllMocks();
+  vi.restoreAllMocks();
   forgetHeldTiles();
 });
 
@@ -21,7 +22,7 @@ afterEach(() => {
  */
 function serving(list: string[] | number, tile: (zxy: string) => Promise<Response>): string[] {
   const asked: string[] = [];
-  jest.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const url = String(input);
     if (url.endsWith('/tiles.txt')) {
       return typeof list === 'number' ? new Response(null, { status: list }) : new Response(list.join('\n') + '\n');

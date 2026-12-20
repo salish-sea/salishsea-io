@@ -3,7 +3,7 @@
 // (the deploy workflow does; a synth or diff without edgeSecret is refused, see
 // edgeSecretFromContext in lib/infra-stack.ts).
 import * as cdk from 'aws-cdk-lib';
-import { InfraStack } from '../lib/infra-stack';
+import { InfraStack } from '../lib/infra-stack.ts';
 
 const app = new cdk.App();
 new InfraStack(app, 'InfraStack', {

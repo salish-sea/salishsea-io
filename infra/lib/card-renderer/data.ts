@@ -6,7 +6,7 @@
 // decide *which* card URL to name — and it keeps a card URL self-describing and
 // cacheable by id alone.
 
-import type { LonLat } from './mercator.js';
+import type { LonLat } from './mercator.ts';
 
 export interface Occurrence {
   id: string;

@@ -11,12 +11,12 @@
 // image falls back to a text-only card, which is the honest outcome and matches
 // decision 019. A broken-image card would be worse than none.
 
-import { renderDayCard, renderOccurrenceCard } from './cards.js';
-import { fetchDayOccurrences, fetchOccurrence } from './data.js';
-import { INCOMPLETE, MISS as MISS_CACHE, cacheControlForDate, cacheControlForInstant } from './cache-control.js';
-import type { Card, Frame } from './cards.js';
-import { isValidDate, pacificDayRange } from './pacific-day.js';
-import { MERCATOR_EXTENT, fromMetres } from './mercator.js';
+import { renderDayCard, renderOccurrenceCard } from './cards.ts';
+import { fetchDayOccurrences, fetchOccurrence } from './data.ts';
+import { INCOMPLETE, MISS as MISS_CACHE, cacheControlForDate, cacheControlForInstant } from './cache-control.ts';
+import type { Card, Frame } from './cards.ts';
+import { isValidDate, pacificDayRange } from './pacific-day.ts';
+import { MERCATOR_EXTENT, fromMetres } from './mercator.ts';
 
 // Cache lifetimes are keyed on how recent the card's subject is — see
 // cache-control.ts for why, and for the window.

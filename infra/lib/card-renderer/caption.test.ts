@@ -1,8 +1,9 @@
+import { describe, expect, it } from 'vitest';
 import shared from '../../../test/track-drawing.json';
-import { dayMarkers } from './cards';
-import { viewport } from './mercator';
-import { animalsInFocus, placeInFocus, segmentDrawings, segmentHeads, travelLines } from './caption';
-import type { Occurrence } from './data';
+import { dayMarkers } from './cards.ts';
+import { viewport } from './mercator.ts';
+import { animalsInFocus, placeInFocus, segmentDrawings, segmentHeads, travelLines } from './caption.ts';
+import type { Occurrence } from './data.ts';
 
 let n = 0;
 const report = (fields: Partial<Occurrence> = {}): Occurrence => ({
