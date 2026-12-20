@@ -17,6 +17,8 @@ Every change of day on the map asks the server again for the day's reports (`day
 - The month's file of the day in brief is not kept here: keeping it would save no wait, because the page already keeps the last few months it read and doesn't wait for a month it has.
 - The text is kept, not the parsed rows, so no caller can change what another reads. At most 200 files are kept, and the one read least recently goes first.
 - A failed request, or a file that doesn't parse, is not kept. A check that fails, or gets a file that doesn't parse, fails the read as a first request would, and the next read checks again. A check made for one build is shared only by reads for that build.
+- A day the current build covers and has no file for is quiet, and is answered from memory too; a missing day is told apart from one not built yet by the manifest of the build that answered.
+- A shared link (`?o=`) reads its day afresh, as it reads the id index (`ids/`), not from memory: the build writes both a few seconds before the manifest, so in between a kept copy would pass as current and lack the sighting the index names.
 - A signed-in contributor's own sightings come from the write API on every change of day, as before ([decision 065](065-the-store-and-write-api.md)), so one they just saved shows at once.
 
 ## Rejected
