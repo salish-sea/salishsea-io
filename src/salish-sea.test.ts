@@ -158,7 +158,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 
 import SalishSea from './salish-sea.ts';
 import { regionBySlug } from './constants.ts';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import { fetchManifest, forgetKeptFiles } from './read-path.ts';
 import type { Occurrence, StretchDay } from './types.ts';
 
