@@ -878,6 +878,8 @@ export default class SalishSea extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    // Put back on the page after it left: the load it left behind was aborted, or never started.
+    if (this.hasUpdated) this.refetchOccurrences(this.date);
     window.addEventListener('popstate', this.#handlePopState);
     // The write API's session is a cookie it set (decision 065): ask who it names.
     // Here and not in the constructor: a copy of this element that is never
@@ -922,7 +924,8 @@ export default class SalishSea extends LitElement {
     }
     this.#stopManifestWatch?.();
     this.#stopManifestWatch = undefined;
-    // The day's loading doesn't stop by itself when the page leaves (salish-7qce).
+    // The day's loading doesn't stop by itself when the page leaves (salish-7qce); a page put
+    // back loads its day again.
     this.#day.abort();
     // A change of day still loading won't be drawn here: end it, and stop watching the tab.
     this.#endDayTiming('superseded');
@@ -1318,6 +1321,9 @@ export default class SalishSea extends LitElement {
    */
   async fetchOccurrences(date: string): Promise<boolean> {
     if (date !== this.#date) throw new Error(`fetchOccurrences(${date}) while the page is on ${this.#date}`);
+    // Off the page, nothing would abort the run (an answer to who is signed in that comes after
+    // the page left): a page put back loads its day again (connectedCallback).
+    if (!this.isConnected) return true;
     void this.#day.run([date, this.#region, {user: this.user, contributor: this.contributor}]);
     for (;;) {
       const reports = this.#reports;
@@ -1334,10 +1340,13 @@ export default class SalishSea extends LitElement {
     this.#reports = new Promise(resolve => { settle = resolve; });
     signal.addEventListener('abort', () => settle('superseded'), {once: true});
     // Every wait goes through this: once the run is aborted, whatever the wait brings, the run
-    // ends there, so nothing after it is drawn or said.
+    // ends there, so nothing after it is drawn or said. The run resumes a tick after the wait
+    // settles, and a run started in that tick aborts this one, so each wait is checked again on
+    // the line after it (`live`).
     const step = <T>(promise: Promise<T>): Promise<T> => promise.then(
       value => { signal.throwIfAborted(); return value; },
       (err: unknown) => { signal.throwIfAborted(); throw err; });
+    const live = () => signal.throwIfAborted();
     try {
       // Beside the day's reports, not before them: most days have no detections, and the map and
       // the list are right without them (decision 125). Settled to a value as soon as it lands,
@@ -1355,17 +1364,26 @@ export default class SalishSea extends LitElement {
       let day: DayRead;
       try {
         day = await step(this.#readReports(date, region, viewer));
+        live();
       } catch (err) {
-        signal.throwIfAborted();
+        live();
         // Persist: an empty list is indistinguishable from a quiet day, so a message that times
         // out would leave the map lying about the water.
         reportError(this, "Couldn't load sightings. The list may be incomplete.", {cause: err, persist: true});
         // A new day or region that failed doesn't leave the last one's list under its name,
         // looking whole; a refresh of the list on screen that failed leaves it be.
-        this.#failList(date, region.slug, stretchesIn ? this.#takeStretches(stretchesIn) : null);
+        const early = stretchesIn ? this.#takeStretches(stretchesIn, true) : null;
+        this.#failList(date, region.slug, early);
         settle(false);
-        // The failed day's detections still come, under the message.
-        if (!stretchesIn) this.#drawLateStretches(await step(stretches), date, region);
+        // The failed day's detections still come, under the message, and a refresh that failed
+        // still draws its new ones.
+        if (stretchesIn) {
+          this.#drawLateStretches(early, date, region);
+        } else {
+          const late = await step(stretches);
+          live();
+          this.#drawLateStretches(this.#takeStretches(late, true), date, region);
+        }
         return;
       }
       if (day.ownFailure)
@@ -1379,6 +1397,7 @@ export default class SalishSea extends LitElement {
       let monthWait: 'kept' | 'came_first' | 'waited' | 'ran_out';
       if (!this.briefMonths.has(month)) {
         await step(Promise.race([brief, new Promise(resolve => setTimeout(resolve, MONTH_WAIT))]));
+        live();
         const ranOut = !this.briefMonths.has(month);
         monthWait = ranOut ? 'ran_out' : 'waited';
         if (ranOut) this.#keepBriefMonth(month, null);
@@ -1399,7 +1418,11 @@ export default class SalishSea extends LitElement {
       const early = stretchesIn ? this.#takeStretches(stretchesIn) : null;
       this.receiveOccurrences(occurrences as Occurrence[], date, region.slug, early);
       settle(true);
-      if (!stretchesIn) this.#drawLateStretches(await step(stretches), date, region);
+      if (!stretchesIn) {
+        const late = await step(stretches);
+        live();
+        this.#drawLateStretches(this.#takeStretches(late), date, region);
+      }
     } catch (err) {
       if (signal.aborted) throw signal.reason;
       // What is left after the reads' own failures: the code that reads the answer failing on
@@ -1461,10 +1484,17 @@ export default class SalishSea extends LitElement {
     }
   }
 
-  /** The stretches a run read, ready to draw, or null when they failed (which is said). */
-  #takeStretches(result: StretchResult): StretchDay | null {
+  /**
+   * The stretches a run read, ready to draw, or null when they failed (which is said). When the
+   * day's reports failed too, the message says both and stays, so the lasting one about the
+   * reports isn't replaced by one that times out.
+   */
+  #takeStretches(result: StretchResult, reportsFailed = false): StretchDay | null {
     if ('error' in result) {
-      reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: result.error});
+      if (reportsFailed)
+        reportError(this, "Couldn't load sightings or what the hydrophones heard. The list may be incomplete.", {cause: result.error, persist: true});
+      else
+        reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: result.error});
       return null;
     }
     // Added to, not replaced: a day whose names failed to load must not name its species by
@@ -1474,11 +1504,15 @@ export default class SalishSea extends LitElement {
   }
 
   /** Stretches that came after their day's reports (or after they failed), drawn on the list they belong to. */
-  #drawLateStretches(result: StretchResult, date: string, region: Region) {
-    const day = this.#takeStretches(result);
+  #drawLateStretches(day: StretchDay | null, date: string, region: Region) {
     if (!day || this.#sightingsFor?.date !== date || this.#sightingsFor.region !== region.slug) return;
-    this.stretchDay = day;
-    this.#drawStretches();
+    try {
+      this.stretchDay = day;
+      this.#drawStretches();
+    } catch (err) {
+      // The reports are drawn already: this is the stretches' failure, not the list's.
+      reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: err});
+    }
   }
 
   #drawStretches() {

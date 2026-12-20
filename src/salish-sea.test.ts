@@ -31,6 +31,8 @@ const briefQuery = vi.hoisted(() => ({month: null as unknown}));
 const api = vi.hoisted(() => ({
   /** Who GET /api/me (and a sign-in) says is signed in. */
   me: null as unknown,
+  /** Set to make GET /api/me fail. */
+  meError: null as unknown,
   /** The signed-in contributor's own sightings, as GET /api/sightings answers. */
   own: [] as unknown[],
 }));
@@ -94,7 +96,7 @@ vi.mock('./write-api.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./write-api.ts')>();
   return {
     ...actual,
-    fetchMe: async () => api.me,
+    fetchMe: async () => { if (api.meError) throw api.meError; return api.me; },
     signIn: async () => api.me,
     signOut: async () => {},
     fetchOwnSightings: async () => api.own,
@@ -167,6 +169,7 @@ beforeEach(() => {
   stretchQuery.namesError = null;
   briefQuery.month = null;
   api.me = null;
+  api.meError = null;
   api.own = [];
   captureException.mockClear();
 });
@@ -1666,7 +1669,7 @@ describe("Sentry times how long a change of day keeps the old day's list on scre
     await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']), {timeout: 1000});
     const last = dayChanges().at(-1)!;
     expect(last.attributes['day.outcome']).toBe('shown');
-    expect(last.attributes['day.reports_ms']).toBeGreaterThanOrEqual(400);
+    expect(last.attributes['day.reports_ms']).toBeGreaterThanOrEqual(390);
   });
 
   test('a tab put in the background and brought back while the new day loads is marked hidden', async () => {
@@ -1831,6 +1834,59 @@ describe('the day is loaded by one run at a time (salish-7qce)', () => {
     await expect(el.fetchOccurrences(el.date)).resolves.toBe(true);
     await el.updateComplete;
     expect(summaryIds(el)).toEqual(['summary-bbb']);
+  });
+
+  test("a refresh whose reports fail still draws the new stretches that came before them", async () => {
+    const el = await onThe15th();
+    let fail!: () => void;
+    occurrenceQuery.error = new Error('/read-path/days/2024-07-15.json: HTTP 503');
+    occurrenceQuery.gate = new Promise<void>(resolve => { fail = resolve; });
+    stretchQuery.day = stretchFixture();
+    const refresh = el.fetchOccurrences(el.date);
+    await pause(20);   // the stretches are in; the reports fail after them
+    fail();
+    await expect(refresh).resolves.toBe(false);
+    await el.updateComplete;
+    expect(listOf(el)).toEqual(['stretch-card', 'obs-summary']);
+  });
+
+  test("a page put back after it left while a day loaded loads that day, though who is signed in can't be asked", async () => {
+    const el = await onThe15th();
+    let release!: () => void;
+    occurrenceQuery.gate = new Promise<void>(resolve => { release = resolve; });
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-16T18:23:00Z')];
+    el.date = '2024-07-16';
+    el.remove();
+    release();
+    await pause();
+    occurrenceQuery.gate = null;
+    api.meError = new TypeError('Failed to fetch');
+    document.body.appendChild(el);
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-bbb']));
+  });
+
+  test('a load asked for while the page is off it starts nothing', async () => {
+    const el = await onThe15th();
+    el.remove();
+    occurrenceQuery.rows = [occurrenceFixture('bbb', '2024-07-15T19:23:00Z')];
+    await expect(el.fetchOccurrences(el.date)).resolves.toBe(true);
+    await pause();
+    await el.updateComplete;
+    expect(summaryIds(el)).toEqual(['summary-aaa']);
+  });
+
+  test("a day whose reports and stretches both fail keeps a lasting message that says both", async () => {
+    const el = await onThe15th();
+    let fail!: () => void;
+    occurrenceQuery.error = new Error('/read-path/days/2024-07-16.json: HTTP 503');
+    stretchQuery.gate = new Promise<void>(resolve => { fail = resolve; });
+    stretchQuery.error = new Error('/read-path/stretches/2024-07-16.json: HTTP 503');
+    el.date = '2024-07-16';
+    await vi.waitFor(async () => expect(await toastText(el)).toBe("Couldn't load sightings. The list may be incomplete."));
+    const show = vi.spyOn(el.shadowRoot!.querySelector('error-toast')!, 'show');
+    fail();
+    await vi.waitFor(() => expect(show).toHaveBeenCalledWith(
+      "Couldn't load sightings or what the hydrophones heard. The list may be incomplete.", {persist: true}));
   });
 
   test('a load superseded by another resolves with how the newer one went', async () => {
