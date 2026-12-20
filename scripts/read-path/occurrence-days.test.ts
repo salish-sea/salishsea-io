@@ -16,7 +16,7 @@ import { DuckDBInstance } from '@duckdb/node-api';
 import { mkdtemp, readdir, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 
 import { daySegments, tracksFrom, type BranchPlace } from '../../src/segments.ts';
 import { dayTracks, markedReport } from '../../src/day-tracks.ts';

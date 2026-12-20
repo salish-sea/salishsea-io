@@ -1,7 +1,7 @@
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { distance } from '@turf/distance';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import { formatDate } from './date-format.ts';
 import type { Encounter } from './encounter.ts';
 import { linkStyles } from './icons.ts';

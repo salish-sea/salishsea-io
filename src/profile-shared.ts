@@ -1,7 +1,7 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { when } from 'lit/directives/when.js';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import {
   displayName, groupChain, individualPath, mapUrl, matrilinePath, monthlyPresence, type CatalogGroup, type GroupMember, type OccurrenceLink,
 } from './catalog.ts';

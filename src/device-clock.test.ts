@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import { describe, expect, test } from 'vitest';
 import { deviceClockNote, momentOnDeviceClock, momentsOnDeviceClock, timeOnDeviceClock } from './device-clock.ts';
 import type { SightingContext } from './sighting-form-data.ts';

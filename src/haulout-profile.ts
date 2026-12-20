@@ -10,7 +10,7 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import { when } from 'lit/directives/when.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { marked } from 'marked';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import {
   ATLAS_SPECIES, distanceKm, hauloutPath, mapUrl, mediumPhotoUrl, type Haulout, type HauloutReport,
 } from './catalog.ts';

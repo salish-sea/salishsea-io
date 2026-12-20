@@ -8,7 +8,7 @@ import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
 import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Feature, FeatureCollection, LineString, MultiLineString } from 'geojson';
 import { circle } from '@turf/circle';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import './obs-panel.ts';
 import './obs-summary.ts';
 

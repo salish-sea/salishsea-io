@@ -1,5 +1,5 @@
 import { test, expect, describe } from 'vitest';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import { FULL_SCALE_VOLUME, monthGrid, volumeScale } from './calendar.ts';
 
 describe('monthGrid', () => {

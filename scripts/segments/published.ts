@@ -19,7 +19,7 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {Temporal} from 'temporal-polyfill';
+import {Temporal} from 'temporal-polyfill/implementation';
 import {OBSERVATION_TIME_ZONE, observedDate} from '../../src/constants.ts';
 import type {Occurrence} from '../../src/types.ts';
 import type {Sighting} from './rules.ts';

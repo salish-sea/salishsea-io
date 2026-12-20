@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 
 vi.mock('@sentry/browser', () => ({captureException: () => {}}));
 // The calendar's circles come from the read path; none are needed here.
