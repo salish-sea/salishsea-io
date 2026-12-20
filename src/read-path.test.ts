@@ -386,11 +386,11 @@ describe('findOccurrence', () => {
     const fetch = serveIndex({shard: {'maplify:42': '2025-03-09'}, day: [other, linked], manifest: manifest('2025-03-09')});
     expect(await findOccurrence<Row & {id: string}>('maplify:42')).toEqual(linked);
     expect(fetch.mock.calls.map(([u]) => String(u))).toEqual([
-      `/read-path/ids/${idShard('maplify:42')}.json`, '/read-path/manifest.json', '/read-path/days/2025-03-09.json']);
+      `/read-path/ids/${idShard('maplify:42')}.json`, '/read-path/days/2025-03-09.json']);
   });
 
   test('a link to a sighting newer than its day\'s kept copy finds it', async () => {
-    let taken = '2025-03-09T20:00:00.000Z';
+    const taken = '2025-03-09T20:00:00.000Z';
     let rows: Row[] = [other];
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
       const u = String(url);
@@ -401,8 +401,7 @@ describe('findOccurrence', () => {
     });
     await fetchManifest();
     await fetchDayOccurrences<Row>('2025-03-09', null);
-    // A build since publishes the linked sighting; the page hasn't polled the manifest yet.
-    taken = '2025-03-09T21:00:00.000Z';
+    // A build since has written the linked sighting's day and index entry, but not yet its manifest.
     rows = [other, linked];
     expect(await findOccurrence<Row & {id: string}>('maplify:42')).toEqual(linked);
   });
@@ -444,7 +443,6 @@ describe('findOccurrence', () => {
         `/read-path/ids/${idShard('maplify:228809')}.json`,
         `/read-path/aliases/${idShard('maplify:228809')}.json`,
         `/read-path/ids/${idShard(current.id)}.json`,
-        '/read-path/manifest.json',
         '/read-path/days/2025-07-14.json']);
     });
 

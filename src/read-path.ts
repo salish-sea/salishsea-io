@@ -392,13 +392,11 @@ export async function findOccurrence<T extends Located & {id: string}>(id: strin
     },
     // A build from before the aliases existed has no such file, and an id with none is unknown.
     aliases: shard => readJson<unknown>(`${READ_PATH_BASE}aliases/${shard}.json`),
-    // The index is read afresh and may name a sighting newer than a day kept in memory: the
-    // manifest names the build the index came from or a newer one (it is written after both), so
-    // a kept day from an older build is checked.
-    day: async day => {
-      await fetchManifest();
-      return fetchDayOccurrences<T>(day, null);
-    },
+    // The day is read afresh, as the index is, not from memory: the build writes both seconds
+    // before the manifest, so in between a kept copy would pass as current and lack a sighting the
+    // index names. A day with no file is told apart as any other is.
+    day: async day =>
+      await readJson<T[]>(`${READ_PATH_BASE}days/${day}.json`) ?? fetchDayOccurrences<T>(day, null),
   });
 }
 
