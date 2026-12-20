@@ -37,7 +37,12 @@ allowBuilds:
 #   @babel/core <= 7.29.0: arbitrary file read via sourceMappingURL (alert 155)
 #   browserslist <= 4.28.6: crash or prototype write on untrusted queries (alert 165)
 #   baseline-browser-mapping < 2.11.0: process exit on invalid input (alert 179)
+#   cross-spawn 7.x < 7.1.1: command and argument injection on Windows (alerts 230, 237, 238)
+#   semver 6.x < 6.3.2, 7.x < 7.8.6: ReDoS in range parsing (alert 249)
 overrides:
+  'cross-spawn@>=7 <7.1.1': '>=7.1.1 <8'
+  'semver@>=6 <6.3.2': '>=6.3.2 <7'
+  'semver@>=7 <7.8.6': '>=7.8.6 <8'
   'js-yaml@<3.15.2': '>=3.15.2 <4'
   '@babel/core@<=7.29.0': '>=7.29.6 <8'
   'browserslist@<4.28.7': '>=4.28.7 <5'
