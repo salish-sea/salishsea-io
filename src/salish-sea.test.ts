@@ -35,6 +35,8 @@ const api = vi.hoisted(() => ({
   meError: null as unknown,
   /** The signed-in contributor's own sightings, as GET /api/sightings answers. */
   own: [] as unknown[],
+  /** Set to hold GET /api/sightings open. */
+  ownGate: null as Promise<void> | null,
 }));
 vi.mock('./read-path.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./read-path.ts')>();
@@ -99,7 +101,7 @@ vi.mock('./write-api.ts', async (importOriginal) => {
     fetchMe: async () => { if (api.meError) throw api.meError; return api.me; },
     signIn: async () => api.me,
     signOut: async () => {},
-    fetchOwnSightings: async () => api.own,
+    fetchOwnSightings: async () => { if (api.ownGate) await api.ownGate; return api.own; },
     fetchPublicSighting: ((id: string) =>
       occurrenceQuery.files ? actual.fetchPublicSighting(id) : Promise.resolve(null)) as typeof actual.fetchPublicSighting,
   };
@@ -171,6 +173,7 @@ beforeEach(() => {
   api.me = null;
   api.meError = null;
   api.own = [];
+  api.ownGate = null;
   captureException.mockClear();
 });
 
@@ -1887,6 +1890,19 @@ describe('the day is loaded by one run at a time (salish-7qce)', () => {
     fail();
     await vi.waitFor(() => expect(show).toHaveBeenCalledWith(
       "Couldn't load sightings or what the hydrophones heard. The list may be incomplete.", {persist: true}));
+  });
+
+  test("a sighting deleted while the lookup of the contributor's last one is under way isn't named as their last", async () => {
+    let release!: () => void;
+    api.ownGate = new Promise<void>(resolve => { release = resolve; });
+    api.me = {user_id: 'contributor', contributor: CONTRIBUTOR};
+    api.own = [ownSighting('just-deleted', '2024-07-15T20:00:00Z')];
+    const el = await mountWithSightings();
+    el.dispatchEvent(new CustomEvent('sighting-deleted', {detail: 'just-deleted'}));
+    release();
+    await pause();
+    await el.updateComplete;
+    expect((el as unknown as {lastOwnOccurrence: unknown}).lastOwnOccurrence).toBeNull();
   });
 
   test('a load superseded by another resolves with how the newer one went', async () => {

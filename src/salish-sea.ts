@@ -852,6 +852,8 @@ export default class SalishSea extends LitElement {
       // row's disappearance is a consequence of the click that asked for it.
       // The refetch reconciles the rest of the list.
       this.sightings = this.sightings.filter(sighting => sighting.id !== id);
+      // A lookup of their last sighting still under way may have found this one.
+      this.#ownChanges++;
       if (!this.subject) this.mapRef.value?.setOccurrences(this.sightings);
       if (this.focusedOccurrenceId === id)
         this.focusOccurrence(null);
@@ -878,8 +880,10 @@ export default class SalishSea extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    // Put back on the page after it left: the load it left behind was aborted, or never started.
-    if (this.hasUpdated) this.refetchOccurrences(this.date);
+    // Put back on the page after it left, the load it left behind was aborted, or never started:
+    // the answer about who is signed in loads the day, or, if it fails, the day loads for whoever
+    // was signed in before, as every later load would.
+    const returning = this.hasUpdated;
     window.addEventListener('popstate', this.#handlePopState);
     // The write API's session is a cookie it set (decision 065): ask who it names.
     // Here and not in the constructor: a copy of this element that is never
@@ -887,7 +891,10 @@ export default class SalishSea extends LitElement {
     // that follows the answer would reach for it (SALISHSEA-IO-4X).
     fetchMe()
       .then(me => this.#signedInAs(me))
-      .catch(err => reportError(this, "Couldn't load your account. You may not be able to report a sighting.", {cause: err}));
+      .catch(err => {
+        reportError(this, "Couldn't load your account. You may not be able to report a sighting.", {cause: err});
+        if (returning) this.refetchOccurrences(this.date);
+      });
     // The day comes from the read-path files, which change when a build lands; the
     // manifest says when one has (decision 056). A tab's own saves refetch on their
     // own events, and everyone else's arrive with the build the manifest announces.
@@ -988,7 +995,7 @@ export default class SalishSea extends LitElement {
     const contributor = me ? me.contributor as Contributor : undefined;
     this.contributor = contributor;
     // Where the list comes from changes with who is signed in.
-    const signIn = ++this.#signIns;
+    const signIn = ++this.#ownChanges;
     this.refetchOccurrences(this.date);
     if (!contributor) {
       this.lastOwnOccurrence = null;
@@ -1002,7 +1009,7 @@ export default class SalishSea extends LitElement {
         return ownOccurrence(last, contributor, await fetchAnimalNames([last.entity_id]).catch(() => undefined));
       })
       // A sign-out or another sign-in since makes this answer someone else's.
-      .then(occurrence => { if (signIn === this.#signIns) this.lastOwnOccurrence = occurrence; })
+      .then(occurrence => { if (signIn === this.#ownChanges) this.lastOwnOccurrence = occurrence; })
       .catch(err => reportError(this, "Couldn't find your last sighting.", {cause: err}));
   }
 
@@ -1066,8 +1073,8 @@ export default class SalishSea extends LitElement {
    */
   #permalinkOccurrence: Occurrence | null = null;
 
-  /** Counts sign-ins and outs, so the answer about one's last sighting doesn't outlive it. */
-  #signIns = 0;
+  /** Counts sign-ins and outs and deletes, so the answer about one's last sighting doesn't outlive any of them. */
+  #ownChanges = 0;
 
   /** Draws a day's reports, with its stretches when they came first (`stretches`); null or left out, they follow. */
   receiveOccurrences(occurrences: Occurrence[], forDate: string, forRegion: string, stretches: StretchDay | null = null) {
