@@ -1985,6 +1985,28 @@ describe('the days either side are read ahead while the page is idle (salish-aa5
     }
   });
 
+  test('nothing is read ahead if the visitor signs in, or hides the tab, while the page waits to be idle', async () => {
+    const el = await mountWithSightings();
+    await idle();
+    prefetched.length = 0;
+    el.date = '2024-07-15';
+    await new Promise(resolve => setTimeout(resolve));
+    Object.assign(el as unknown as {user: unknown}, {user: {id: 'contributor'}});
+    await idle();
+    expect(prefetched).toEqual([]);
+
+    Object.assign(el as unknown as {user: unknown}, {user: undefined});
+    el.date = '2024-07-20';
+    await new Promise(resolve => setTimeout(resolve));
+    Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+    try {
+      await idle();
+      expect(prefetched).toEqual([]);
+    } finally {
+      delete (document as {visibilityState?: unknown}).visibilityState;
+    }
+  });
+
   test('a step to a day read ahead asks the server for nothing', async () => {
     occurrenceQuery.files = true;
     const asked: string[] = [];

@@ -1360,11 +1360,13 @@ export default class SalishSea extends LitElement {
   #fetchNeighbours(date: string, {user}: Viewer) {
     this.#cancelNeighbours?.();
     this.#cancelNeighbours = null;
-    const connection = (navigator as {connection?: {saveData?: boolean}}).connection;
-    if (user || connection?.saveData || document.visibilityState === 'hidden') return;
+    // Asked again when the page is idle: the visitor may have signed in, or hidden the tab, meanwhile.
+    const wanted = (signedIn: boolean) => !signedIn && document.visibilityState !== 'hidden'
+      && !(navigator as {connection?: {saveData?: boolean}}).connection?.saveData;
+    if (!wanted(!!user)) return;
     const fetchThem = () => {
       this.#cancelNeighbours = null;
-      if (date !== this.#date || !this.isConnected) return;
+      if (date !== this.#date || !this.isConnected || !wanted(!!this.user)) return;
       const day = Temporal.PlainDate.from(date);
       prefetchDay(day.subtract({days: 1}).toString());
       const next = day.add({days: 1});
