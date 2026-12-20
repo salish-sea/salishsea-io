@@ -66,10 +66,10 @@ updates:
       default-days: 10
     open-pull-requests-limit: 0
     ignore:
-      # The type definitions follow the Lambda runtime, NODEJS_24_X in
+      # The type definitions follow the Lambda runtime, NODEJS_26_X in
       # lib/infra-stack.ts. Move this bound when the runtime moves.
       - dependency-name: "@types/node"
-        versions: [">=25"]
+        versions: [">=27"]
     groups:
       all:
         patterns:

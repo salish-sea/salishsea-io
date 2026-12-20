@@ -106,7 +106,7 @@ export class InfraStack extends cdk.Stack {
         : lambda.Code.fromInline('exports.handler = async () => ({ statusCode: 503 });');
 
     const cardRenderer = new lambda.Function(this, 'CardRenderer', {
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.X86_64,
       handler: 'handler.handler',
       code: cardRendererCode,
