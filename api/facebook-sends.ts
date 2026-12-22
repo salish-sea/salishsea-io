@@ -14,8 +14,8 @@
  * couldn't be, since that is the one a fix is for, and never more than MAX_KEPT_BYTES in
  * all. Not in the store: a busy post is 700 KB, and the build copies the whole store every
  * five minutes, while Litestream keeps its pages for 30 days. A file also holds what the
- * store needn't: the comments of members who report nothing, and the sender's own name in
- * Facebook's page around the post.
+ * store needn't: the sender's own name in Facebook's page around the post. The comments
+ * themselves will be kept in the store, visible to no user (117, bd salish-i1a.3.5).
  */
 
 import { createHash, randomUUID } from 'node:crypto';
