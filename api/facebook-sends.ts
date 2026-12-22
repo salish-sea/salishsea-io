@@ -14,8 +14,8 @@
  * couldn't be, since that is the one a fix is for, and never more than MAX_KEPT_BYTES in
  * all. Not in the store: a busy post is 700 KB, and the build copies the whole store every
  * five minutes, while Litestream keeps its pages for 30 days. A file also holds what the
- * store needn't: the sender's own name in Facebook's page around the post. The comments
- * themselves will be kept in the store, visible to no user (117, bd salish-i1a.3.5).
+ * store needn't: the sender's own name in Facebook's page around the post. What the
+ * post says is kept in the store, visible to no user (117, facebook-merge.ts).
  */
 
 import { createHash, randomUUID } from 'node:crypto';
@@ -25,6 +25,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
 import { gzip as gzipCallback } from 'node:zlib';
 
+import { mergePost, seenOnce, type Added } from './facebook-merge.ts';
 import { NotOnePost, permalinkAddress, postAddress, readFacebookPost, UnreadablePost, type FacebookPost } from './facebook-post.ts';
 import { isoMicros, Refused } from './sightings.ts';
 import type { Me } from './users.ts';
@@ -57,7 +58,7 @@ const REPORTER = 'SalishSea.io write API';
 export type SendInput = {html: string, url: string, capturedAt: Date};
 
 export type SendAnswer =
-    | {status: 201, body: {send_id: number, post_id: string, lines: number, comments: number, collapsed: number, sort: string | null}}
+    | {status: 201, body: {send_id: number, post_id: string, lines: number, comments: number, collapsed: number, sort: string | null} & Added}
     | {status: 422, body: {send_id: number, error: string}};
 
 export function isFacebookSender(store: DatabaseSync, who: Me): boolean {
@@ -81,7 +82,7 @@ export function parseSend(body: Record<string, unknown>, receivedAt: Date): Send
 }
 
 /**
- * Read a send, keep its HTML and record it. Refuses a post of a group we don't read, and a
+ * Read a send, keep its HTML, record it, and merge what it says into the post's earlier sends. Refuses a post of a group we don't read, and a
  * readable post whose id it can't tell; keeps an unreadable one whose group it can tell.
  */
 export async function receiveSend(store: DatabaseSync, dir: string, who: Me, input: SendInput,
@@ -129,6 +130,7 @@ export async function receiveSend(store: DatabaseSync, dir: string, who: Me, inp
     // The row, and whether this is the day's first report of an unreadable send, together:
     // with nothing awaited between them, two sends at once can't each leave it to the other.
     let id: number;
+    let added: Added | null = null;
     store.exec('BEGIN IMMEDIATE');
     try {
         const report = error !== null && !reportedSince(store, new Date(receivedAt.getTime() - DAY_MS));
@@ -139,6 +141,7 @@ export async function receiveSend(store: DatabaseSync, dir: string, who: Me, inp
             html.length, createHash('sha256').update(html).digest('hex'), file,
             read?.lines.length ?? null, read?.comments.length ?? null, error, report ? 1 : 0) as {id: number});
         if (report) reportUnreadable(store, error!, receivedAt);
+        if (read) added = mergePost(store, seenOnce(read, {group, post: postId!}, new Date(takenAt)));
         store.exec('COMMIT');
     } catch (e) {
         store.exec('ROLLBACK');
@@ -148,11 +151,11 @@ export async function receiveSend(store: DatabaseSync, dir: string, who: Me, inp
     // Each write is followed by a sweep, so the cap holds however fast sends come.
     await sweepSends(dir, receivedAt).catch(e => console.error('api: sweeping sent posts:', e));
 
-    if (!read) {
+    if (!read || !added) {
         return {status: 422, body: {send_id: id, error: `SalishSea.io couldn't read this post: ${error}. Facebook may have changed its page; we've been told.`}};
     }
     return {status: 201, body: {send_id: id, post_id: postId!, lines: read.lines.length, comments: read.comments.length,
-        collapsed: read.collapsed, sort: read.sort}};
+        collapsed: read.collapsed, sort: read.sort, ...added}};
 }
 
 /** The group a page on Facebook belongs to, from /groups/<group>/…, for a page that isn't a post's. */

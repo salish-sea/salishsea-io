@@ -26,6 +26,8 @@ export type FacebookComment = {
     id: string,
     /** For a reply, the id of the comment it answers. */
     replyTo: string | null,
+    /** For a reply, whose comment or reply it answers: replyTo is always the comment at the head of the thread. */
+    replyToName: string | null,
     kind: 'comment' | 'reply',
     author: string,
     /** Facebook's relative time, as it showed it: "2 hours ago", "a day ago". */
@@ -45,6 +47,8 @@ export type FacebookPost = {
     comments: FacebookComment[],
     /** How many buttons still hide comments or replies, or the rest of a long comment. */
     collapsed: number,
+    /** How many of those are "See more", which cuts a long text short. No send had one by December 2026, so which text each cuts isn't read. */
+    cutShort: number,
     /** How the comments were sorted, as Facebook's button says ("All comments"), or null if it isn't there. */
     sort: string | null,
     /** The group and post its comments' permalinks name, or null when it has no comments. */
@@ -105,7 +109,7 @@ export function readFacebookPost(html: string, sentAt: number): FacebookPost {
         const label = a.getAttribute('aria-label') ?? '';
         const m = LABEL.exec(label);
         if (!m) throw new UnreadablePost(`an article's label isn't a comment's or a reply's: ${shapeOf(label)}`);
-        const [, kind = '', author = '', , ago = ''] = m;
+        const [, kind = '', author = '', replyToName = null, ago = ''] = m;
         const ids = new Set(permalinks.map(u => JSON.stringify([u.searchParams.get('comment_id'), u.searchParams.get('reply_comment_id') ?? null])));
         const kindName = kind.toLowerCase();
         if (ids.size !== 1) throw new UnreadablePost(`a ${kindName} has ${ids.size ? 'links to more than one comment_id' : 'no link with its comment_id'} beside its text`);
@@ -116,6 +120,7 @@ export function readFacebookPost(html: string, sentAt: number): FacebookPost {
         comments.push({
             id: replyId ?? commentId,
             replyTo: isReply ? commentId : null,
+            replyToName: isReply ? replyToName : null,
             kind: isReply ? 'reply' : 'comment',
             author,
             ago,
@@ -143,6 +148,7 @@ export function readFacebookPost(html: string, sentAt: number): FacebookPost {
         media: mediaIn(outside(document.querySelectorAll('a[href]'))),
         comments,
         collapsed: buttons.filter(t => EXPANDERS.test(t)).length,
+        cutShort: buttons.filter(t => /^see more$/i.test(t)).length,
         sort: buttons.find(t => SORTS.test(t)) ?? null,
         address: group && post ? {group, post} : null,
     };
