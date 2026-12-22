@@ -42,6 +42,12 @@ export class BookmarkletPage extends LitElement {
       max-width: 42rem;
       padding: 16px;
     }
+    /* The header's place on every page but the map, as src/site.css sets it on the plain pages, whose rule stops at this shadow root. */
+    nav.site-nav {
+      --reach: clamp(0px, (100vw - 42rem) / 2, 2rem);
+      margin-left: calc(-10px - var(--reach));
+      margin-right: calc(-1 * var(--reach));
+    }
     h1 {
       font-size: var(--fs-h4);
       font-weight: 700;
