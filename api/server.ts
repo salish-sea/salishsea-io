@@ -36,8 +36,10 @@
  *                                             sent by the bookmarklet's window (117,
  *                                             facebook-sends.ts): 401 signed out, 403 not a
  *                                             sender; 201 {send_id, post_id, lines, comments,
- *                                             collapsed, sort} read, 422 {send_id, error} not
- *                                             (the 201's fields may change with salish-i1a.3.5)
+ *                                             collapsed, sort, new_lines, new_comments,
+ *                                             changed_comments} read, 422 {send_id, error}
+ *                                             not. What the post says is kept
+ *                                             (facebook-merge.ts), and no route returns it
  *
  * A change to a sighting wakes the build (BUILD_COMMAND: the snapshot and what derives from
  * it, fly/start.sh) at once, so the published files follow within seconds: a running

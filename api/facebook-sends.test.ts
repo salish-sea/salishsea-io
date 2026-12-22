@@ -69,7 +69,8 @@ describe('parseSend', () => {
 describe('receiveSend', () => {
     test('a readable post is recorded, its HTML kept gzipped, and the sender told what was read', async () => {
         const answer = await receiveSend(store, sends, sender, input(), NOW);
-        expect(answer).toEqual({status: 201, body: {send_id: 1, post_id: POST, lines: 1, comments: 1, collapsed: 0, sort: null}});
+        expect(answer).toEqual({status: 201, body: {send_id: 1, post_id: POST, lines: 1, comments: 1, collapsed: 0, sort: null,
+            new_lines: 1, new_comments: 1, changed_comments: 0}});
         const [row] = rows();
         expect(row).toMatchObject({user_id: sender.user_id, group_id: GROUP, post_id: POST, lines: 1, comments: 1, error: null,
             received_at: '2026-11-16T20:00:00.000000Z', captured_at: '2026-11-16T19:59:55.000000Z'});
@@ -202,7 +203,8 @@ describe('POST /api/facebook-posts', () => {
             expect((await post(null, send())).status).toBe(401);
             expect((await post(stranger, send())).status).toBe(403);
             const read = await post(sender, send());
-            expect([read.status, await read.json()]).toEqual([201, {send_id: 1, post_id: POST, lines: 1, comments: 1, collapsed: 0, sort: null}]);
+            expect([read.status, await read.json()]).toEqual([201, {send_id: 1, post_id: POST, lines: 1, comments: 1, collapsed: 0, sort: null,
+            new_lines: 1, new_comments: 1, changed_comments: 0}]);
             expect((await post(sender, send(UNREADABLE))).status).toBe(422);
             expect((await post(sender, send('x'.repeat(3 * 1024 * 1024)))).status).toBe(413);
             expect((await post(sender, send())).status).toBe(201);

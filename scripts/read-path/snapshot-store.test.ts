@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { openStore } from '../../api/store/store.ts';
 import { parseSighting, saveSighting } from '../../api/sightings.ts';
+import { mergePost, seenOnce } from '../../api/facebook-merge.ts';
 import { me, signIn } from '../../api/users.ts';
 import { TERMS_VERSION } from '../../src/terms.ts';
 import { DAY_CLOCK_SQL, snapshotStore } from './snapshot.ts';
@@ -68,6 +69,12 @@ describe('the snapshot from the store', () => {
             body: 'Three heading north', photos: [{src: 'https://salishsea.io/media/1/a.jpg', license: 'cc-by'}],
             agree_terms: TERMS_VERSION,
         }));
+        // what a post sent from Facebook says is kept in the store, and must go no further (117)
+        mergePost(store, seenOnce({
+            lines: ['PRIVATE line'], media: ['PRIVATE media'], collapsed: 0, cutShort: 0, sort: 'All comments', address: null,
+            comments: [{id: '1', replyTo: null, replyToName: 'PRIVATE name', kind: 'comment', author: 'PRIVATE author', ago: '2 hours ago',
+                at: 1_794_000_000, text: 'PRIVATE comment', media: []}],
+        }, {group: '1', post: '2'}, new Date('2026-10-05T17:00:00Z')));
         // one who has signed in and never agreed
         signIn(store, {sub: 'g2', name: 'Lurker', email: null, email_verified: false, picture: null});
         store.close();
@@ -80,6 +87,16 @@ describe('the snapshot from the store', () => {
         for (const {t, c, type} of await columns(snapshot) as {t: string, c: string, type: string}[])
             (types[t] ??= []).push(`${c} ${type}`);
         expect(types).toEqual(POSTGRES_TYPES);
+
+        const holding = async (text: string) => {
+            const found = [];
+            for (const {t, c} of await query(snapshot, `SELECT table_schema || '.' || table_name AS t, column_name AS c
+                    FROM information_schema.columns WHERE table_catalog = 's'`) as {t: string, c: string}[])
+                if ((await query(snapshot, `SELECT 1 FROM s.${t} WHERE contains(CAST("${c}" AS VARCHAR), '${text}') LIMIT 1`)).length) found.push(`${t}.${c}`);
+            return found;
+        };
+        expect(await holding('Three heading north')).toEqual(['public.observations.body']);
+        expect(await holding('PRIVATE')).toEqual([]);
 
         expect(await query(snapshot, `SELECT CAST(id AS VARCHAR) AS id, count, direction, subject_location_lon,
                 observer_location_lat, epoch_ms(observed_at) AS observed_at, contributor_id, provider_id, collection_id
