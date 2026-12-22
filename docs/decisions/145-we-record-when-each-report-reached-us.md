@@ -1,6 +1,6 @@
 # 145 — We record when the site first showed each report, in a log of our own
 
-**Status:** proposed · **Work:** bd `salish-zrzs`, GitHub [#1064](https://github.com/salish-sea/salishsea-io/issues/1064) (reduce the delay from report to map) · **Relates:** [008](008-source-schemas-are-upstream-mirrors.md) (a mirror holds what its source said), [061](061-ingest-and-derivation-move-into-the-build.md) (the ingests), [086](086-what-we-know-now-is-a-file-to-poll.md) (what Maplify's one time is), [091](091-a-save-never-waits-for-an-ingest.md) (the two locks)
+**Status:** accepted · **Decided:** 2026-12-22, by Peter · **Work:** bd `salish-zrzs`, GitHub [#1064](https://github.com/salish-sea/salishsea-io/issues/1064) (reduce the delay from report to map) · **Relates:** [008](008-source-schemas-are-upstream-mirrors.md) (a mirror holds what its source said), [061](061-ingest-and-derivation-move-into-the-build.md) (the ingests), [086](086-what-we-know-now-is-a-file-to-poll.md) (what Maplify's one time is), [091](091-a-save-never-waits-for-an-ingest.md) (the two locks)
 
 ## Context
 
