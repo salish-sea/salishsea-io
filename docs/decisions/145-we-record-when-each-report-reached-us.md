@@ -16,7 +16,7 @@
 
 **`fly/build.sh` runs the recorder after each build, outside Stelis** ([`record-arrivals.ts`](../../scripts/read-path/record-arrivals.ts)). What it records depends on the clock and can't be derived again, so it is a log, as the record of ingest runs is, and not an artifact. [`record-acartia.ts`](../../scripts/read-path/record-acartia.ts) reads the feed at most once an hour, after the build lock is released. Neither can fail a build.
 
-**A build that brings more than 100 new occurrences records them with no time and no collection.** That many at once is something we did and not reports coming in: the first run, a backfill, or a change of ids such as [112](112-a-maplify-occurrence-is-named-by-its-source-and-its-id.md)'s.
+**More than 100 older sightings from one source in one build are recorded with no time.** Older means made before the last build that published. That many at once is something we did and not reports coming in: the first run, a backfill, or a change of ids such as [112](112-a-maplify-occurrence-is-named-by-its-source-and-its-id.md)'s. A sighting made since the last build that published is always timed, so the long delays an outage causes are counted, apart from sightings made before the outage when there are more than 100 of them.
 
 **[`scripts/publication-delay.ts`](../../scripts/publication-delay.ts) prints the delays from a copy of the log,** by source and collection, and never adds sources together: an iNaturalist observation is uploaded after the outing, and an Orcasound bout is published after a moderator reviews it.
 
@@ -28,6 +28,8 @@
 - Whether a report was *novel*, which #1064 leaves to be defined. The log keeps the order in which reports were shown, which any definition that asks what was known before the report will need.
 
 ## Consequences
+
+If the recorder fails after a build, the reports that build brought are timed by the next one, about five minutes late. The build's log says so and the row doesn't.
 
 The log lives only on the build machine's volume, whose snapshots are kept five days. Losing it loses the history of delays and nothing a visitor sees, so it isn't replicated.
 

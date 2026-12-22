@@ -14,58 +14,66 @@
 
 import { readFileSync, statSync } from 'node:fs';
 
-import { inTransaction, progress, setProgress, withArrivals } from './arrivals.ts';
+import { inTransaction, progress, setProgress, sourceOf, withArrivals } from './arrivals.ts';
 import { sqlString, withSnapshot } from './duckdb-budget.ts';
 import type { Manifest } from './manifest.ts';
 
 /**
- * The most new occurrences one build may bring and still have them counted as arriving. More
- * than this is something we did, not reports coming in: the first run, which finds everything
- * already on the site, a backfill, a change of ids (decision 112 changed every Maplify id), or
- * a register that puts old sightings in scope. They are recorded with no time of publication,
- * and no collection.
+ * The most older sightings one build may bring from a source and still have them counted as
+ * arriving; older means made before the last build that published. More than this is something
+ * we did, not reports coming in: the first run, which finds everything already on the site, a
+ * backfill, a change of ids (decision 112 changed every Maplify id), or a register that puts
+ * old sightings in scope. They are recorded with no time of publication. A sighting made since
+ * the last build that published can only be a new report, so it is timed however many there
+ * are: after an outage, those are the longest delays.
  */
 export const BURST = 100;
 
-export type Recorded = {added: number, timed: boolean};
+export type Recorded = {added: number, timed: number};
 
 /** Null when there is nothing published that isn't recorded, or the last build failed. */
 export async function recordArrivals(log: string, snapshot: string, manifest: string): Promise<Recorded | null> {
     const publishedAt = new Date(statSync(manifest).mtimeMs).toISOString();
-    const known = withArrivals(log, db => {
-        const last = progress(db, 'manifest');
-        if (last !== null && last >= publishedAt) return null;
-        return new Set((db.prepare('SELECT id FROM arrivals').all() as {id: string}[]).map(r => r.id));
-    });
-    if (known === null) return null;
+    const {last, known} = withArrivals(log, db => ({
+        last: progress(db, 'manifest'),
+        known: new Set((db.prepare('SELECT id FROM arrivals').all() as {id: string}[]).map(r => r.id)),
+    }));
+    if (last !== null && last >= publishedAt) return null;
 
-    // Two columns of every occurrence, as occurrence-ids.ts reads them within 64 MB, then the
-    // documents of the new ones only.
     const {snapshot_taken_at: published} = JSON.parse(readFileSync(manifest, 'utf8')) as Manifest;
     const found = await withSnapshot(snapshot, {memory: '64MB'}, async conn => {
         const meta = await conn.runAndReadAll(`
             SELECT strftime(taken_at AT TIME ZONE 'UTC', '%Y-%m-%dT%H:%M:%S.%gZ') FROM store.snapshot.meta`);
         if (meta.getRows()[0]?.[0] !== published) return null;
+        // Two columns of every occurrence, as occurrence-ids.ts reads them within 64 MB, then the
+        // documents of the new ones only: reading all 80,000 of a test's took most of a second.
         const all = await conn.runAndReadAll(`
             SELECT id, strftime(observed_at AT TIME ZONE 'UTC', '%Y-%m-%dT%H:%M:%S.%gZ')
             FROM store.build.occurrences WHERE observed_at IS NOT NULL`);
         const added = (all.getRows() as [string, string][]).filter(([id]) => !known.has(id));
-        if (added.length === 0 || added.length > BURST) return {added, collections: new Map<string, string | null>()};
+        if (added.length === 0) return {added, collections: new Map<string, string | null>()};
         const docs = await conn.runAndReadAll(`
-            SELECT id, json_extract_string(doc, '$.collection')
-            FROM store.build.occurrences WHERE id IN (${added.map(([id]) => sqlString(id)).join(', ')})`);
+            SELECT id, json_extract_string(doc, '$.collection') FROM store.build.occurrences
+            ${added.length > 1000 ? '' : `WHERE id IN (${added.map(([id]) => sqlString(id)).join(', ')})`}`);
         return {added, collections: new Map(docs.getRows() as [string, string | null][])};
     });
-
     if (found === null) return null;
     const {added, collections} = found;
 
-    const timed = added.length <= BURST;
+    const isNew = (observedAt: string) => last !== null && observedAt > last;
+    const older = new Map<string, number>();
+    for (const [id, observedAt] of added)
+        if (!isNew(observedAt)) older.set(sourceOf(id), (older.get(sourceOf(id)) ?? 0) + 1);
+
+    let timed = 0;
     withArrivals(log, db => inTransaction(db, () => {
         const insert = db.prepare(`
-            INSERT INTO arrivals (id, observed_at, collection, first_published_at) VALUES (?, ?, ?, ?)`);
-        for (const [id, observedAt] of added)
-            insert.run(id, observedAt, collections.get(id) ?? null, timed ? publishedAt : null);
+            INSERT OR IGNORE INTO arrivals (id, observed_at, collection, first_published_at) VALUES (?, ?, ?, ?)`);
+        for (const [id, observedAt] of added) {
+            const arrived = isNew(observedAt) || older.get(sourceOf(id))! <= BURST;
+            if (arrived) timed++;
+            insert.run(id, observedAt, collections.get(id) ?? null, arrived ? publishedAt : null);
+        }
         if (progress(db, 'began') === null) setProgress(db, 'began', publishedAt);
         setProgress(db, 'manifest', publishedAt);
     }));
@@ -80,5 +88,5 @@ if (import.meta.main) {
     }
     const recorded = await recordArrivals(log, snapshot, manifest);
     console.log(recorded === null ? 'arrivals: nothing new published to record'
-        : `arrivals: ${recorded.added} new${recorded.timed ? '' : `, more than ${BURST} at once, so recorded with no time`}`);
+        : `arrivals: ${recorded.added} new, ${recorded.timed} of them timed`);
 }

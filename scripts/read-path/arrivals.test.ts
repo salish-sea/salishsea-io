@@ -6,8 +6,8 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
-import { publicationDelays, sourceOf, summarize } from '../publication-delay.ts';
-import { withArrivals } from './arrivals.ts';
+import { publicationDelays, summarize } from '../publication-delay.ts';
+import { sourceOf, withArrivals } from './arrivals.ts';
 import { acartiaDue, acartiaTimes, saveAcartiaTimes } from './record-acartia.ts';
 import { BURST, recordArrivals } from './record-arrivals.ts';
 
@@ -32,9 +32,9 @@ async function derive(occurrences: readonly Occurrence[]): Promise<void> {
     await conn.run('CREATE OR REPLACE TABLE store.build.occurrences (id VARCHAR, observed_at TIMESTAMPTZ, doc VARCHAR)');
     await conn.run('CREATE SCHEMA IF NOT EXISTS store.snapshot');
     await conn.run(`CREATE OR REPLACE TABLE store.snapshot.meta AS SELECT TIMESTAMPTZ '${takenAt(++build)}' AS taken_at`);
-    for (const o of occurrences)
-        await conn.run('INSERT INTO store.build.occurrences VALUES ($1, $2::TIMESTAMPTZ, $3)',
-            [o.id, o.at, JSON.stringify({collection: o.collection ?? null})]);
+    if (occurrences.length > 0)
+        await conn.run(`INSERT INTO store.build.occurrences VALUES ${occurrences.map(o =>
+            `('${o.id}', '${o.at}', '${JSON.stringify({collection: o.collection ?? null})}')`).join(', ')}`);
     conn.closeSync();
     db.closeSync();
 }
@@ -66,11 +66,11 @@ describe('recordArrivals', () => {
         const report = {id: whale(9001), at: '2026-12-20T12:50:00Z', collection: 'Orca Network'};
         await derive([...existing, report]);
         publish('2026-12-20T13:01:40.000Z');
-        expect(await recordArrivals(log, snapshot, manifest)).toEqual({added: 1, timed: true});
+        expect(await recordArrivals(log, snapshot, manifest)).toEqual({added: 1, timed: 1});
         // its reporter then corrects the time
         await derive([...existing, {...report, at: '2026-12-20T12:40:00Z'}]);
         publish('2026-12-20T13:06:40.000Z');
-        expect(await recordArrivals(log, snapshot, manifest)).toEqual({added: 0, timed: true});
+        expect(await recordArrivals(log, snapshot, manifest)).toEqual({added: 0, timed: 0});
         expect(rows()).toContainEqual({
             id: whale(9001), observed_at: '2026-12-20T12:50:00.000Z', collection: 'Orca Network',
             first_published_at: '2026-12-20T13:01:40.000Z',
@@ -87,6 +87,28 @@ describe('recordArrivals', () => {
         expect(rows().find(r => r['id'] === whale(9001))?.['first_published_at']).toBe('2026-12-20T13:06:40.000Z');
     });
 
+    const many = (n: number, source: string, at: string) =>
+        Array.from({length: n}, (_, i) => ({id: `${source}:${5000 + i}`, at, collection: 'Orca Network'}));
+
+    test('a backfill is not timed, and does not stop another source\'s late reports from being', async () => {
+        await begin();
+        await derive([...existing, ...many(BURST + 1, 'maplify:whale_alert', '2026-11-03T10:00:00Z'),
+            ...many(BURST, 'maplify:app_ios', '2026-12-20T11:00:00Z')]);
+        publish('2026-12-20T13:01:40.000Z');
+        expect(await recordArrivals(log, snapshot, manifest)).toEqual({added: 2 * BURST + 1, timed: BURST});
+        const backfilled = rows().filter(r => r['observed_at'] === '2026-11-03T10:00:00.000Z');
+        expect(backfilled.every(r => r['first_published_at'] === null && r['collection'] === 'Orca Network')).toBe(true);
+    });
+
+    test('sightings made during an outage are timed, however many the first build after it brings', async () => {
+        await begin();
+        await derive([...existing, ...many(1200, 'maplify:whale_alert', '2026-12-21T10:00:00Z')]);
+        publish('2026-12-22T12:00:00.000Z');
+        expect(await recordArrivals(log, snapshot, manifest)).toEqual({added: 1200, timed: 1200});
+        expect(publicationDelays(log, '2026-12-01T00:00:00.000Z')[0]?.total?.median).toBe(26 * 60);
+        expect(publicationDelays(log, '2026-12-22T00:00:00.000Z')).toEqual([]);
+    });
+
     test('a failed build after one that went unrecorded is not taken for published', async () => {
         await begin();
         await derive([...existing, {id: whale(9001), at: '2026-12-20T12:50:00Z'}]);
@@ -94,7 +116,7 @@ describe('recordArrivals', () => {
         await derive([...existing, {id: whale(9001), at: '2026-12-20T12:50:00Z'}, {id: whale(9002), at: '2026-12-20T13:03:00Z'}]);
         expect(await recordArrivals(log, snapshot, manifest)).toBeNull();
         publish('2026-12-20T13:11:40.000Z');
-        expect(await recordArrivals(log, snapshot, manifest)).toEqual({added: 2, timed: true});
+        expect(await recordArrivals(log, snapshot, manifest)).toEqual({added: 2, timed: 2});
     });
 });
 

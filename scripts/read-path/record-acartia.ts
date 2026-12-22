@@ -71,6 +71,7 @@ if (import.meta.main) {
         const response = await fetch(FEED, {signal: AbortSignal.timeout(15_000)});
         if (!response.ok) throw new Error(`Acartia answered ${response.status}`);
         const {times, skipped} = acartiaTimes(await response.json());
+        if (times.size === 0 && skipped > 0) throw new Error(`none of Acartia's ${skipped} rows could be read; has the feed changed?`);
         saveAcartiaTimes(log, times, now);
         console.log(`acartia: ${times.size} reports listed${skipped > 0 ? `; ${skipped} rows not read` : ''}`);
     }

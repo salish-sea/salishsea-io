@@ -18,7 +18,7 @@
 
 import { existsSync } from 'node:fs';
 
-import { progress, withArrivals } from './read-path/arrivals.ts';
+import { progress, sourceOf, withArrivals } from './read-path/arrivals.ts';
 
 const TARGET_MINUTES = 15;
 
@@ -46,13 +46,6 @@ export function summarize(delays: readonly number[]): Delay | null {
         n: sorted.length, median: at(0.5), p90: at(0.9),
         within: sorted.filter(d => d <= TARGET_MINUTES).length / sorted.length,
     };
-}
-
-/** `maplify:whale_alert:264315` came by `maplify:whale_alert`; one of our own has a bare uuid. */
-export function sourceOf(id: string): string {
-    const [provider, source] = id.split(':');
-    if (source === undefined) return 'salishsea';
-    return provider === 'maplify' ? `maplify:${source}` : provider!;
 }
 
 /**
@@ -92,9 +85,11 @@ if (import.meta.main) {
     const since = new Date(Date.now() - Number(days) * 86_400_000).toISOString();
     console.table(publicationDelays(log, since).flatMap(g =>
         ([['sighting to site', g.total], ['sighting to Acartia', g.toAcartia], ['Acartia to site', g.fromAcartia]] as const)
-            .flatMap(([leg, d]) => d === null ? [] : [{
-                source: g.group, leg, counted: `${d.n} of ${g.reports}`,
-                'median (min)': Math.round(d.median), '90% within (min)': Math.round(d.p90),
-                [`within ${TARGET_MINUTES} min`]: `${Math.round(d.within * 100)}%`,
+            // Acartia lists one source's reports, so its rows would be empty for the others;
+            // reports whose publication wasn't timed are shown as such.
+            .flatMap(([leg, d]) => d === null && leg !== 'sighting to site' ? [] : [{
+                source: g.group, leg, counted: `${d?.n ?? 0} of ${g.reports}`,
+                'median (min)': d && Math.round(d.median), '90% within (min)': d && Math.round(d.p90),
+                [`within ${TARGET_MINUTES} min`]: d && `${Math.round(d.within * 100)}%`,
             }])));
 }

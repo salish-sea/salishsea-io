@@ -111,14 +111,15 @@ fi
 before=$(stat -c %Y "$manifest" 2>/dev/null || echo 0)
 build
 record_arrivals
-# The build lock is done with, so a save doesn't wait for Acartia to answer.
+after=$(stat -c %Y "$manifest" 2>/dev/null || echo 0)
+# The build lock is done with, so a save doesn't wait for Acartia to answer. From here on a
+# save's build may rewrite the manifest, so whether this build did is measured above.
 flock -u 9
 timeout 30 node /app/scripts/read-path/record-acartia.ts "$arrivals" \
     || echo "read-path build: couldn't save Acartia's arrival times; the next build tries again" >&2
 if [ "$built" -eq 0 ]; then built=$ingested; fi
 
 if [ -z "${SENTRY_CRONS:-}" ]; then exit "$built"; fi
-after=$(stat -c %Y "$manifest" 2>/dev/null || echo 0)
 status=error
 if [ "$after" -gt "$before" ] && [ "$ingested" -eq 0 ]; then status=ok; fi
 

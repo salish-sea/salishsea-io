@@ -14,7 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
  *
  * - `arrivals`: a row for each occurrence the site has shown. `observed_at` and `collection`
  *   are as they stood when it was first shown. `first_published_at` is null for one whose
- *   time of publication isn't known, as its `collection` then is (record-arrivals.ts says when).
+ *   time of publication isn't known (record-arrivals.ts says when).
  * - `acartia`: when Acartia first listed a report, by the occurrence id the report has here.
  * - `progress`: how far each recorder has got.
  */
@@ -63,4 +63,11 @@ export function progress(db: DatabaseSync, name: Progress): string | null {
 
 export function setProgress(db: DatabaseSync, name: Progress, value: string): void {
     db.prepare('INSERT OR REPLACE INTO progress (name, value) VALUES (?, ?)').run(name, value);
+}
+
+/** `maplify:whale_alert:264315` came by `maplify:whale_alert`; one of our own has a bare uuid. */
+export function sourceOf(id: string): string {
+    const [provider, source] = id.split(':');
+    if (source === undefined) return 'salishsea';
+    return provider === 'maplify' ? `maplify:${source}` : provider!;
 }
