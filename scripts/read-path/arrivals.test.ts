@@ -22,21 +22,25 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, {recursive: true, force: true}));
 
-/** What a build derives; `publish` is the manifest it then writes, unless it failed. */
+let build = 0;
+/** What a build derives, from a snapshot of its own; `publish` is the manifest it then writes, unless it failed. */
 async function derive(occurrences: readonly Occurrence[]): Promise<void> {
     const db = await DuckDBInstance.create(':memory:');
     const conn = await db.connect();
     await conn.run(`ATTACH '${snapshot}' AS store`);
     await conn.run('CREATE SCHEMA IF NOT EXISTS store.build');
     await conn.run('CREATE OR REPLACE TABLE store.build.occurrences (id VARCHAR, observed_at TIMESTAMPTZ, doc VARCHAR)');
+    await conn.run('CREATE SCHEMA IF NOT EXISTS store.snapshot');
+    await conn.run(`CREATE OR REPLACE TABLE store.snapshot.meta AS SELECT TIMESTAMPTZ '${takenAt(++build)}' AS taken_at`);
     for (const o of occurrences)
         await conn.run('INSERT INTO store.build.occurrences VALUES ($1, $2::TIMESTAMPTZ, $3)',
             [o.id, o.at, JSON.stringify({collection: o.collection ?? null})]);
     conn.closeSync();
     db.closeSync();
 }
+const takenAt = (n: number) => new Date(Date.UTC(2026, 11, 20) + n).toISOString();
 function publish(at: string): void {
-    writeFileSync(manifest, '{}');
+    writeFileSync(manifest, JSON.stringify({snapshot_taken_at: takenAt(build)}));
     utimesSync(manifest, new Date(at), new Date(at));
 }
 const rows = () => withArrivals(log, db => db.prepare('SELECT * FROM arrivals ORDER BY id').all().map(r => ({...r})));
@@ -81,6 +85,16 @@ describe('recordArrivals', () => {
         publish('2026-12-20T13:06:40.000Z');
         await recordArrivals(log, snapshot, manifest);
         expect(rows().find(r => r['id'] === whale(9001))?.['first_published_at']).toBe('2026-12-20T13:06:40.000Z');
+    });
+
+    test('a failed build after one that went unrecorded is not taken for published', async () => {
+        await begin();
+        await derive([...existing, {id: whale(9001), at: '2026-12-20T12:50:00Z'}]);
+        publish('2026-12-20T13:01:40.000Z');   // published, but the recorder failed
+        await derive([...existing, {id: whale(9001), at: '2026-12-20T12:50:00Z'}, {id: whale(9002), at: '2026-12-20T13:03:00Z'}]);
+        expect(await recordArrivals(log, snapshot, manifest)).toBeNull();
+        publish('2026-12-20T13:11:40.000Z');
+        expect(await recordArrivals(log, snapshot, manifest)).toEqual({added: 2, timed: true});
     });
 });
 

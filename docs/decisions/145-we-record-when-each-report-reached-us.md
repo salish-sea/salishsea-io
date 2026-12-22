@@ -12,11 +12,11 @@
 
 **A small SQLite log, `/data/mirrors/arrivals.sqlite`, holds a row for each occurrence the site has shown:** its id, when the site first showed it, and its sighting time and collection as they stood then. A second table holds the earliest time Acartia listed a report, and nothing else from the feed: no witness, comment or position.
 
-**"First shown" is when `manifest.json` was rewritten by the build that brought the report,** because an open page fetches its day again when the manifest moves. The recorder compares the manifest's modification time with the last one it recorded, so scheduled builds, a save's builds and builds that yield are all handled alike, and a build that failed records nothing.
+**"First shown" is when `manifest.json` was rewritten by the build that brought the report,** because an open page fetches its day again when the manifest moves. The recorder compares the manifest's modification time with the last one it recorded, so scheduled builds, a save's builds and builds that yield are all handled alike. It records nothing unless the snapshot is the one the manifest names, since a build that failed can leave occurrences the site doesn't show yet.
 
 **`fly/build.sh` runs the recorder after each build, outside Stelis** ([`record-arrivals.ts`](../../scripts/read-path/record-arrivals.ts)). What it records depends on the clock and can't be derived again, so it is a log, as the record of ingest runs is, and not an artifact. [`record-acartia.ts`](../../scripts/read-path/record-acartia.ts) reads the feed at most once an hour, after the build lock is released. Neither can fail a build.
 
-**A build that brings more than 100 new occurrences records them with no time.** That many at once is something we did and not reports coming in: the first run, a backfill, or a change of ids such as [112](112-a-maplify-occurrence-is-named-by-its-source-and-its-id.md)'s.
+**A build that brings more than 100 new occurrences records them with no time and no collection.** That many at once is something we did and not reports coming in: the first run, a backfill, or a change of ids such as [112](112-a-maplify-occurrence-is-named-by-its-source-and-its-id.md)'s.
 
 **[`scripts/publication-delay.ts`](../../scripts/publication-delay.ts) prints the delays from a copy of the log,** by source and collection, and never adds sources together: an iNaturalist observation is uploaded after the outing, and an Orcasound bout is published after a moderator reviews it.
 

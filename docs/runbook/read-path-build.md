@@ -193,10 +193,10 @@ fly ssh sftp get -a salishsea-io /data/stelis/build-log.html build-log.html
 
 ## How long reports take to reach the site
 
-[`scripts/publication-delay.ts`](../../scripts/publication-delay.ts) prints the delay from sighting to site, by source and collection, from a copy of the log of arrivals. Copy it under the build lock, so nothing writes it mid-copy:
+[`scripts/publication-delay.ts`](../../scripts/publication-delay.ts) prints the delay from sighting to site, by source and collection, from a copy of the log of arrivals. `VACUUM INTO` makes a whole copy even while a build is writing the log, so this needs no lock:
 
 ```sh
-fly ssh console -a salishsea-io -C "flock -w 60 /data/build.lock cp /data/mirrors/arrivals.sqlite /tmp/arrivals-copy.sqlite"
+fly ssh console -a salishsea-io -C "node -e \"new (require('node:sqlite').DatabaseSync)('/data/mirrors/arrivals.sqlite').exec('VACUUM INTO \'/tmp/arrivals-copy.sqlite\'')\""
 fly ssh sftp get -a salishsea-io /tmp/arrivals-copy.sqlite arrivals.sqlite
 fly ssh console -a salishsea-io -C "rm /tmp/arrivals-copy.sqlite"
 node scripts/publication-delay.ts arrivals.sqlite 7

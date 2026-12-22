@@ -14,7 +14,7 @@ import { DatabaseSync } from 'node:sqlite';
  *
  * - `arrivals`: a row for each occurrence the site has shown. `observed_at` and `collection`
  *   are as they stood when it was first shown. `first_published_at` is null for one whose
- *   time of publication isn't known (record-arrivals.ts says when).
+ *   time of publication isn't known, as its `collection` then is (record-arrivals.ts says when).
  * - `acartia`: when Acartia first listed a report, by the occurrence id the report has here.
  * - `progress`: how far each recorder has got.
  */
