@@ -67,6 +67,15 @@ build() {
     done
 }
 
+# When the site first showed each new occurrence, in a log of our own (decision 145). It
+# runs under the build lock, so the snapshot it reads is the one the manifest speaks for,
+# and it does nothing if the build published nothing. A failure never fails the build.
+arrivals=/data/mirrors/arrivals.sqlite
+record_arrivals() {
+    timeout 30 node /app/scripts/read-path/record-arrivals.ts "$arrivals" "$SALISHSEA_SNAPSHOT_DB" "$manifest" \
+        || echo "read-path build: couldn't record what this build published first" >&2
+}
+
 if [ $# -gt 0 ]; then
     exec 9> /data/build.lock
     touch "$yield_request"
@@ -78,6 +87,7 @@ if [ $# -gt 0 ]; then
     rm -f "$yield_request"
     cd /opt/stelis
     build "$@"
+    record_arrivals
     exit "$built"
 fi
 
@@ -100,6 +110,11 @@ if ! flock -w "$LOCK_WAIT" 9; then
 fi
 before=$(stat -c %Y "$manifest" 2>/dev/null || echo 0)
 build
+record_arrivals
+# The build lock is done with, so a save doesn't wait for Acartia to answer.
+flock -u 9
+timeout 30 node /app/scripts/read-path/record-acartia.ts "$arrivals" \
+    || echo "read-path build: couldn't save Acartia's arrival times; the next build tries again" >&2
 if [ "$built" -eq 0 ]; then built=$ingested; fi
 
 if [ -z "${SENTRY_CRONS:-}" ]; then exit "$built"; fi
