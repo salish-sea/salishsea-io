@@ -140,6 +140,8 @@ export class BookmarkletPage extends LitElement {
   @state() private me: Me | null | undefined = undefined;
   /** What to say about a sign-in, or about finding who is signed in, that failed. */
   @state() private signInError = '';
+  /** Google's library didn't load, so there is no button to sign in with. */
+  @state() private googleFailed = false;
   @state() private outcome: Outcome = {is: 'sending'};
   /** The button was clicked here rather than dragged. */
   @state() private clickedHere = false;
@@ -224,8 +226,9 @@ export class BookmarkletPage extends LitElement {
   };
 
   #draw() {
+    this.googleFailed = false;
     drawGoogleButton(this.#google, (token, nonce) => void this.#signedIn(token, nonce)).catch(() => {
-      this.signInError = "Couldn't reach Google to sign in. An ad blocker may be blocking it.";
+      this.googleFailed = true;
     });
   }
 
@@ -241,7 +244,9 @@ export class BookmarkletPage extends LitElement {
   }
 
   #renderSignInError() {
-    return this.signInError ? html`<p role="alert">${this.signInError}</p>` : nothing;
+    return html`${this.signInError ? html`<p role="alert">${this.signInError}</p>` : nothing}
+      ${this.me === null && this.googleFailed ? html`<p role="alert">Couldn’t reach Google to sign in. An ad blocker may be blocking it.</p>
+        <button type="button" @click=${() => this.#draw()}>Try again</button>` : nothing}`;
   }
 
   #renderNotAllowed(me: Me) {

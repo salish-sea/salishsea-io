@@ -28,7 +28,10 @@ async function sendPost(expanders, receive) {
   try {
     const find = () => [...document.querySelectorAll('[role=dialog]')].filter((d) => d.querySelector('[role=article]')).pop()
       ?? (/\/(posts|permalink)\//.test(location.pathname) ? document.querySelector('[role=main]') : null);
-    const none = () => say('Open the post you want to send, then click Send to SalishSea again.', button('Close', close));
+    const none = () => {
+      window.__salishseaBox = null;
+      say("Open the post you want to send, then click Send to SalishSea again. A post with no comments can't be sent yet.", button('Close', close));
+    };
     if (!find()) { none(); return; }
     const hides = new RegExp(expanders, 'i');
     const buttons = (el) => [...el.querySelectorAll('[role=button]')];
@@ -85,6 +88,7 @@ async function sendPost(expanders, receive) {
     };
     const send = async () => {
       if (Date.now() - takenAt > 300000 && !await take()) { none(); return; }
+      if (stopped) return;
       const opened = window.open(receive + '#post=' + data, '_blank', 'popup,width=720,height=640');
       if (opened) close();
       else say('Your browser blocked the SalishSea.io window. Allow pop-ups for facebook.com, then send again.', button(sendButton, send, true), button('Cancel', close));
@@ -93,6 +97,7 @@ async function sendPost(expanders, receive) {
     if (stopped) return;
     say(count === 1 ? '1 comment is open.' : `${count} comments and replies are open.`, button(sendButton, send, true), button('Cancel', close));
   } catch (error) {
+    window.__salishseaBox = null;
     say(`Something went wrong, and nothing was sent: ${error}`, button('Close', close));
   }
 }

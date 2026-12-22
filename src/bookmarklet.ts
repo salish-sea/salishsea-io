@@ -18,7 +18,9 @@
  * then offers a button that opens the window. That second click is needed because a window
  * may open only within a few seconds of a click. It takes the open post alone: the dialog
  * over the feed, or a post's own page, never the feed or the rest of the page, which
- * carries the sender's chats. If the sender waits more than five minutes to click, it
+ * carries the sender's chats. Facebook shows other dialogs, such as the notifications, so
+ * it takes only one with comments in it; the API couldn't tell which post one without
+ * comments is, since the page's address is still the feed's. If the sender waits more than five minutes to click, it
  * takes the post again, since the API refuses one more than ten minutes old.
  *
  * There are no comments in that file, because its lines are joined into one here, where a

@@ -87,6 +87,17 @@ describe('the page people install from', () => {
     expect(posts()).toEqual([]);
   });
 
+  test('when Google can\'t be reached, it says so and can try again', async () => {
+    answers['GET /api/me'] = [[200, null]];
+    drawGoogleButton.mockRejectedValueOnce(new Error('blocked'));
+    const {text, press} = mount();
+    await vi.waitFor(() => expect(text()).toContain('Couldn’t reach Google to sign in.'));
+    expect(drawGoogleButton).toHaveBeenCalledOnce();
+    press('Try again');
+    await vi.waitFor(() => expect(text()).not.toContain('Couldn’t reach Google'));
+    expect(drawGoogleButton).toHaveBeenCalledTimes(2);
+  });
+
   test('an account that may not send is told whom to ask, and can change to another', async () => {
     answers['GET /api/me'] = [[200, person(false)]];
     answers['DELETE /api/session'] = [[200, {}]];

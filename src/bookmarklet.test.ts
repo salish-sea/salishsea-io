@@ -19,8 +19,12 @@ const article = (id: number, text: string) => `<div role="article" aria-label="C
 const post = (inside: string, role = 'dialog') => `<div role="${role}"><div dir="auto">Monday, November 16th - ORCAS (Puget Sound) 🐋</div>${inside}</div>`;
 
 const run = () => { new Function(code())(); };
-const box = () => (window as unknown as {__salishseaBox?: HTMLElement}).__salishseaBox;
-const says = () => box()?.isConnected ? box()!.firstElementChild!.textContent : null;
+const box = () => {
+  const boxes = document.querySelectorAll<HTMLElement>('[role=status]');
+  if (boxes.length > 1) throw new Error('more than one box');
+  return boxes[0];
+};
+const says = () => box() ? box()!.firstElementChild!.textContent : null;
 const press = (label: string) => {
   const b = [...box()!.querySelectorAll('button')].find(x => x.textContent === label);
   if (!b) throw new Error(`no ${label} button in: ${box()!.textContent}`);
@@ -78,7 +82,7 @@ describe('the bookmarklet', () => {
     expect(open).not.toHaveBeenCalled();
     press('Send this post');
     await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
-    expect(box()!.isConnected).toBe(false);
+    expect(box()).toBeUndefined();
     const [address] = open.mock.calls[0] as [string];
     expect(address.startsWith(`${RECEIVE}#post=`)).toBe(true);
     const {html, url, sent_at} = await sent();
@@ -98,8 +102,31 @@ describe('the bookmarklet', () => {
     expect(says()).toBeNull();
     history.replaceState(null, '', '/groups/564701038927716/');
     run();
-    expect(says()).toBe('Open the post you want to send, then click Send to SalishSea again.');
-    press('Close');
+    expect(says()).toMatch(/^Open the post you want to send, then click Send to SalishSea again\./);
+    // It does as it says: once a post is open, another click starts, with no Close first.
+    document.body.insertAdjacentHTML('beforeend', post(article(101, 'x')));
+    run();
+    await untilReady();
+    expect(says()).toBe('1 comment is open.');
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  test('leaves alone a dialog with no comments, which may be the notifications', () => {
+    history.replaceState(null, '', '/groups/564701038927716/');
+    document.body.innerHTML = `<div role="dialog">PRIVATE <a href="https://www.facebook.com${POST}">Sam Sample posted</a></div>`;
+    run();
+    expect(says()).toMatch(/A post with no comments can't be sent yet\.$/);
+  });
+
+  test('Cancel while it takes the post again opens no window', async () => {
+    document.body.innerHTML = post(article(101, 'x'));
+    run();
+    await untilReady();
+    vi.setSystemTime(new Date('2026-12-22T20:30:00Z'));
+    press('Send this post');
+    press('Cancel');
+    vi.useRealTimers();
+    await new Promise(resolve => setTimeout(resolve, 200));
     expect(open).not.toHaveBeenCalled();
   });
 
@@ -134,7 +161,7 @@ describe('the bookmarklet', () => {
     await vi.waitFor(() => expect(says()).toMatch(/Allow pop-ups for facebook\.com/));
     press('Send this post');
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
-    expect(box()!.isConnected).toBe(false);
+    expect(box()).toBeUndefined();
 
     document.body.innerHTML = post(`${article(101, 'x')}<div role="button">View 2 replies</div>`);
     run();
