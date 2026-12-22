@@ -125,6 +125,7 @@ When a preview is wrong, find which side it is. A link that shows the generic ta
 |---|---|---|
 | `/data/mirrors/{maplify,inaturalist,orcasound,orcasound-detections,orcahello}.sqlite` | the upstream mirrors, holding only what each source said | derived: a lost one is rebuilt by a backfill (below) |
 | `/data/mirrors/runs.sqlite` → `/status/ingest-runs.json` | each ingest run's outcome; what the heartbeat reads | log |
+| `/data/mirrors/arrivals.sqlite` | when the site first showed each report, and when Acartia first listed it ([decision 145](../decisions/145-we-record-when-each-report-reached-us.md)); written by `fly/build.sh` after each build | log: it can't be rebuilt, and a lost one starts again from the next build |
 | `/data/mirrors/maplify-names.json` → `/status/maplify-names.json` | the name guard's report: what its checked-in baseline (`data/maplify-names.json`, decision 083) should become, every Maplify (name, scientific name) pair the last passing build resolved and what it resolved to | derived: rewritten by each passing build; `node scripts/read-path/refresh-maplify-names.ts` copies it into the checkout for a pull request |
 | `/data/mirrors/water-regions.json` | the basemap's water regions, which name each sighting's place (decision 099), fetched by `water-regions` from the URL `src/basemap-style.json` names | derived: a lost one is fetched again by the next build |
 | `/data/mirrors/places-osm.json` | the basemap's OpenStreetMap place list, which places the landmarks named from OpenStreetMap (decision 100), fetched by `water-regions` beside the regions | derived: a lost one is fetched again by the next build |
@@ -189,6 +190,20 @@ The operator build log shows the last 30 builds on one page. Neither project wri
 fly ssh console -a salishsea-io -C "sh -c 'cd /opt/stelis && flock /data/build.lock racket src/main.rkt --project /app/stelis/salishsea.rkt --render-log'"
 fly ssh sftp get -a salishsea-io /data/stelis/build-log.html build-log.html
 ```
+
+## How long reports take to reach the site
+
+[`scripts/publication-delay.ts`](../../scripts/publication-delay.ts) prints the delay from sighting to site, by source and collection, from a copy of the log of arrivals. `VACUUM INTO` makes a whole copy without holding up a build. If it says the database is locked, a build was writing the log; run it again. The commands are chained so that a step that fails can't leave an old copy to be read as a new one:
+
+```sh
+rm -f arrivals.sqlite &&
+fly ssh console -a salishsea-io -C "rm -f /tmp/arrivals-copy.sqlite" &&
+fly ssh console -a salishsea-io -C "node -e \"new (require('node:sqlite').DatabaseSync)('/data/mirrors/arrivals.sqlite').exec('VACUUM INTO \'/tmp/arrivals-copy.sqlite\'')\"" &&
+fly ssh sftp get -a salishsea-io /tmp/arrivals-copy.sqlite arrivals.sqlite &&
+node scripts/publication-delay.ts arrivals.sqlite 7
+```
+
+"Counted: 40 of 52" on the row for Acartia means Acartia's feed had 40 of the 52 reports. Reports sent straight from a phone app aren't in the feed. For `maplify:whale_alert` nearly all should be; if few are, look in the build's log for `couldn't save Acartia's arrival times`.
 
 ## Refreshing the landmarks
 
