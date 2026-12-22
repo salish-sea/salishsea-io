@@ -60,7 +60,7 @@ import { ownOccurrence } from '../src/own-occurrence.ts';
 import { TERMS_VERSION } from '../src/terms.ts';
 import { BuildCoalescer, commandBuild, SAVE_OPTIONS } from '../scripts/read-path/coalesce.ts';
 import { animalNames, type NamesLookup } from './animal-names.ts';
-import { isFacebookSender, MAX_SEND_BYTES, parseSend, receiveSend, sweepSends } from './facebook-sends.ts';
+import { MAX_SEND_BYTES, parseSend, receiveSend, sweepSends } from './facebook-sends.ts';
 import { parseFeedback, rateLimiter, submitFeedback } from './feedback.ts';
 import { googleKeys, InvalidToken, verifyIdToken, type KeySource } from './google.ts';
 import { startNotifier, storeQueue } from './notifier.ts';
@@ -290,7 +290,7 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
         if (url.pathname === '/api/facebook-posts' && method === 'POST') {
             const who = currentUser(api, req);
             if (who === null) throw new HttpError(401, 'sign in first');
-            if (!isFacebookSender(api.store, who)) throw new HttpError(403, 'this account may not send posts from Facebook');
+            if (!who.contributor.facebook_sender) throw new HttpError(403, 'this account may not send posts from Facebook');
             if (!api.facebookSends) throw new HttpError(503, 'sending posts from Facebook is not configured');
             const body = await json(req, MAX_SEND_BYTES);
             const receivedAt = new Date();

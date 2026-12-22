@@ -55,6 +55,7 @@ fs.writeFileSync(d + 'not-in-catalog.html', '<!doctype html><title>not in catalo
 fs.writeFileSync(d + 'social-card.jpg', 'jpg');
 // The animals pages' shell, and the whales page's under its old name for the baseline.
 fs.writeFileSync(d + 'field-guide.html', '<!doctype html><title>animals shell</title>');
+fs.writeFileSync(d + 'bookmarklet.html', '<!doctype html><title>bookmarklet</title>');
 fs.writeFileSync(d + 'whales.html', '<!doctype html><title>whales shell</title>');
 "
 echo '{"abc123":"2025-06-03"}' > "$work/export/ids/05.json"
@@ -177,6 +178,11 @@ answers "/animals, not yet built: the shell" 200 'animals shell' /animals
 answers "/animals.html" 301 'Location: /animals' /animals.html
 answers "/pinnipeds/" 301 'Location: /pinnipeds' /pinnipeds/
 answers "/field-guide.html, the shell's own name" 301 'Location: /animals' /field-guide.html
+
+# --- the bookmarklet's page (decision 117) -----------------------------------------------
+answers "/bookmarklet" 200 '<title>bookmarklet' /bookmarklet
+answers "/bookmarklet.html" 301 'Location: /bookmarklet' /bookmarklet.html
+answers "/bookmarklet/" 301 'Location: /bookmarklet' /bookmarklet/
 
 # --- the day in brief's months (decision 138) -------------------------------------------
 answers "a brief month that was built" 200 'Humpback whale' /read-path/brief/2025-06.json

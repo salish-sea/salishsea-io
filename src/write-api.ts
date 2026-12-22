@@ -13,7 +13,7 @@ import type { Occurrence, UpsertObservationArgs } from './types.ts';
 export type Me = {
   user_id: string,
   contributor: {id: number, name: string, picture: string | null, editor: boolean, orcid: string | null,
-    terms_version: number | null},
+    terms_version: number | null, facebook_sender: boolean},
 };
 
 import type { OwnSighting } from './own-occurrence.ts';
@@ -97,6 +97,14 @@ export async function uploadPhoto(file: File, sightingId: string): Promise<strin
 
 export const submitFeedback = (feedback: {name: string, email: string | null, message: string, page_url: string,
   user_agent: string, release: string}) => call<unknown>('POST', '/api/feedback', {json: feedback});
+
+/** What the API found in a post sent from Facebook: counts, never what it says (decision 117). */
+export type SentPost = {lines: number, comments: number, collapsed: number, sort: string | null,
+  new_lines: number, new_comments: number, changed_comments: number};
+
+/** Send a post the bookmarklet took. A 422 means Facebook's page couldn't be read. */
+export const sendFacebookPost = (post: {html: string, url: string, sent_at: string}) =>
+  call<SentPost>('POST', '/api/facebook-posts', {json: post});
 
 /** The signed-in contributor's own sightings observed in [since, until). */
 export async function fetchOwnSightings(since: Date, until: Date): Promise<OwnSighting[]> {

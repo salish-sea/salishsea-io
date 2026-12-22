@@ -4,7 +4,8 @@
  */
 import { describe, expect, test } from 'vitest';
 
-import { agoToTime, EXPANDERS, NotOnePost, permalinkAddress, postAddress, postId, readFacebookPost, UnreadablePost } from './facebook-post.ts';
+import { EXPANDERS } from '../src/facebook-expanders.ts';
+import { agoToTime, NotOnePost, permalinkAddress, postAddress, postId, readFacebookPost, UnreadablePost } from './facebook-post.ts';
 
 const SENT = 1_794_000_000;
 const link = (c: number, r?: number) =>
