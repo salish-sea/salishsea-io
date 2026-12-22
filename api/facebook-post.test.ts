@@ -37,8 +37,14 @@ describe('readFacebookPost', () => {
             ['comment', '104', null, 'Sam Sample', 'a day ago', 86400],
         ]);
         expect(r.comments[0]!.text).toBe('1145 Exiting Port Susan close to Camano. Currently SB.');
-        expect([r.collapsed, r.sort]).toEqual([1, 'All comments']);
+        expect(r.comments.map(c => c.replyToName)).toEqual([null, 'Pat Example', 'Orca Network', null]);
+        expect([r.collapsed, r.cutShort, r.sort]).toEqual([1, 0, 'All comments']);
         expect(r.address).toEqual({group: '1', post: '2'});
+    });
+
+    test('counts what "See more" cuts short, among what is collapsed', () => {
+        const r = readFacebookPost(post(comment('Comment by Pat Example 5 minutes ago', link(7), 'A long report… <div role="button">See more</div>')), SENT);
+        expect([r.collapsed, r.cutShort]).toEqual([2, 1]);
     });
 
     test('a post with no comments yet is read', () => {
