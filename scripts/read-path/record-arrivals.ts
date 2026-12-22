@@ -21,9 +21,9 @@ import type { Manifest } from './manifest.ts';
 /**
  * The most older sightings one build may bring from a source and still have them counted as
  * arriving; older means made before the last build that published. More than this is something
- * we did, not reports coming in: the first run, which finds everything already on the site, a
- * backfill, a change of ids (decision 112 changed every Maplify id), or a register that puts
- * old sightings in scope. They are recorded with no time of publication. A sighting made since
+ * we did, not reports coming in: a backfill, a change of ids (decision 112 changed every
+ * Maplify id), or a register that puts old sightings in scope. They are recorded with no time
+ * of publication, as is everything the first run finds already on the site. A sighting made since
  * the last build that published can only be a new report, so it is timed however many there
  * are: after an outage, those are the longest delays.
  */
@@ -70,7 +70,7 @@ export async function recordArrivals(log: string, snapshot: string, manifest: st
         const insert = db.prepare(`
             INSERT OR IGNORE INTO arrivals (id, observed_at, collection, first_published_at) VALUES (?, ?, ?, ?)`);
         for (const [id, observedAt] of added) {
-            const arrived = isNew(observedAt) || older.get(sourceOf(id))! <= BURST;
+            const arrived = last !== null && (isNew(observedAt) || older.get(sourceOf(id))! <= BURST);
             if (arrived) timed++;
             insert.run(id, observedAt, collections.get(id) ?? null, arrived ? publishedAt : null);
         }

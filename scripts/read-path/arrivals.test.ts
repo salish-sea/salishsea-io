@@ -56,8 +56,10 @@ async function begin(): Promise<void> {
 
 describe('recordArrivals', () => {
     test('what is on the site at the first run has no time of publication', async () => {
+        existing.push({id: 'orcasound:bout_1:SSA:0000900', at: '2026-12-20T09:00:00Z'});   // a source with few
         await begin();
-        expect(rows()).toHaveLength(BURST + 1);
+        existing.pop();
+        expect(rows()).toHaveLength(BURST + 2);
         expect(rows().every(r => r['first_published_at'] === null)).toBe(true);
     });
 
