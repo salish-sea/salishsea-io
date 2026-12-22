@@ -6,7 +6,8 @@
 --
 -- A time here is when a send took the post from Facebook, ISO 8601, UTC, always with six
 -- decimals so that text order is time order. first_seen_at is the earliest such time and
--- last_seen_at the latest. Not WITHOUT ROWID: fly/restore-drill.sh orders every table by rowid.
+-- last_seen_at the latest. The time is the sender's clock's, which may be up to ten minutes
+-- slow: what only such a send saw can look gone until the next send. Not WITHOUT ROWID: fly/restore-drill.sh orders every table by rowid.
 CREATE TABLE facebook_posts (
   post_id          TEXT PRIMARY KEY,
   group_id         TEXT NOT NULL,
@@ -33,7 +34,7 @@ CREATE TABLE facebook_comments (
   comment_id    TEXT    PRIMARY KEY,                      -- Facebook's; a reply's own id
   post_id       TEXT    NOT NULL REFERENCES facebook_posts(post_id) ON DELETE CASCADE,
   reply_to      TEXT,                                     -- the comment at the head of its thread, which may not have been sent
-  reply_to_name TEXT    NOT NULL,                         -- whose comment or reply it answers, or ''
+  reply_to_name TEXT    NOT NULL,                         -- whose comment or reply it answers; '' if none, or not known
   author        TEXT    NOT NULL,
   position      INTEGER NOT NULL CHECK (position >= 0),   -- in the latest send that carried it: Facebook's times are too coarse to order by
   posted_at     TEXT    NOT NULL,                         -- by the earliest send, whose "20 minutes ago" is finer than a later "a day ago"

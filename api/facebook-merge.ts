@@ -6,7 +6,8 @@
  * and never text. facebook-merge.test.ts checks that no other code names the tables.
  *
  * The result doesn't depend on the order sends are merged in, nor change when one is merged
- * twice, because each column is the least or the greatest of what the sends gave it. So two
+ * twice, because each column is the least or the greatest of what the sends gave it, or
+ * never changes (a post's group, a comment's post and the comment it answers). So two
  * people may send at once, and rows collected elsewhere can be merged in later (the demo's,
  * bd salish-i1a.3.31): what is merged carries when it was first and last seen, which for a
  * single send are the same moment.
@@ -84,7 +85,7 @@ export function mergePost(store: DatabaseSync, post: SeenPost): Added {
 
     store.prepare(`INSERT INTO facebook_posts (post_id, group_id, media, first_seen_at, last_seen_at, lines_seen_at, comments_seen_at)
         VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (post_id) DO UPDATE SET ${latest('group_id')}, ${latest('media')}, ${FIRST}, ${LAST},
+        ON CONFLICT (post_id) DO UPDATE SET ${latest('media')}, ${FIRST}, ${LAST},
             ${later('lines_seen_at')}, ${later('comments_seen_at')}`)
         .run(post.postId, post.groupId, JSON.stringify(post.media), post.firstSeenAt, post.lastSeenAt, post.linesSeenAt, post.commentsSeenAt);
 
@@ -101,7 +102,8 @@ export function mergePost(store: DatabaseSync, post: SeenPost): Added {
     const putComment = store.prepare(`INSERT INTO facebook_comments (comment_id, post_id, reply_to, reply_to_name, author, position,
             posted_at, ago, media, first_seen_at, last_seen_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT (comment_id) DO UPDATE SET ${latest('reply_to_name')}, ${latest('author')}, ${latest('position')}, ${latest('media')},
+        ON CONFLICT (comment_id) DO UPDATE SET reply_to_name = max(reply_to_name, excluded.reply_to_name),
+            ${latest('author')}, ${latest('position')}, ${latest('media')},
             ${earliest('posted_at')}, ${earliest('ago')}, ${FIRST}, ${LAST}`);
     const hasText = store.prepare('SELECT 1 FROM facebook_comment_texts WHERE comment_id = ? AND text = ?');
     const putText = store.prepare(`INSERT INTO facebook_comment_texts (comment_id, text, cut_short, first_seen_at, last_seen_at)

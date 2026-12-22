@@ -2,6 +2,8 @@
  * Merging sends of one post, on made-up posts: real ones carry members' names.
  */
 import { readdirSync, readFileSync } from 'node:fs';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
@@ -9,7 +11,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { mergePost, seenOnce, type SeenPost } from './facebook-merge.ts';
 import type { FacebookComment, FacebookPost } from './facebook-post.ts';
+import { receiveSend } from './facebook-sends.ts';
 import { openStore } from './store/store.ts';
+import { me, signIn } from './users.ts';
 
 const ADDRESS = {group: '564701038927716', post: '1'};
 const TITLE = 'Monday, November 16th - ORCAS (Puget Sound)';
@@ -87,6 +91,9 @@ describe('mergePost', () => {
         // the same wording, later seen in a send with nothing cut short, was whole
         mergePost(store, send('12:20', [], [comment('101', 'A long… See more', '11:40')]));
         expect(dump()['facebook_comment_texts']!.map(t => t['cut_short'])).toEqual([0, 0]);
+        // and it stays whole when another send with something cut short repeats it
+        mergePost(store, send('12:30', [], [comment('101', 'A long report', '11:40')], {cutShort: 1}));
+        expect(dump()['facebook_comment_texts']!.map(t => t['cut_short'])).toEqual([0, 0]);
     });
 
     test('only a send with every comment open, under All comments, can show that a comment is gone', () => {
@@ -98,12 +105,21 @@ describe('mergePost', () => {
     });
 
     test('the result is the same whatever order sends arrive in, and when each is merged twice', () => {
+        const seen = {firstSeenAt: stored('11:55'), lastSeenAt: stored('12:30')};
+        const several: SeenPost = {...seen, postId: '1', groupId: ADDRESS.group, media: [], linesSeenAt: stored('12:30'), commentsSeenAt: null,
+            lines: [{...seen, text: '10:30 Orcas', nth: 0, position: 7}],
+            comments: [{...seen, firstSeenAt: stored('12:20'), id: '103', replyTo: '101', replyToName: '', author: 'Pat Example', position: 9,
+                postedAt: stored('12:00'), ago: '', media: [], texts: [{...seen, text: 'y', cutShort: false}]}],
+        };
         const sends = [
             send('12:00', ['10:30 Orcas', 'Orca Network'], [comment('101', 'first wording', '11:40'), comment('102', 'x', '11:50')]),
             send('12:10', ['10:30 Orcas… See more'], [comment('101', 'first… See more', '11:45', {ago: '25 minutes ago'})], {cutShort: 1, collapsed: 2}),
             send('12:20', ['Orca Network', '10:30 T137s', 'Orca Network'], [comment('102', 'x', '11:00', {ago: 'about an hour ago', media: ['m']}), comment('101', 'second wording', '11:20')], {media: ['p']}),
             // taken at the same moment as the last, and different
-            send('12:20', ['10:30 T137s'], [comment('101', 'second wording', '11:20', {author: 'Pat E. Example'}), comment('102', 'x', '11:00')], {sort: null}),
+            send('12:20', ['10:30 T137s'], [comment('101', 'second wording', '11:20', {author: 'Pat E. Example'}), comment('102', 'x', '11:00'),
+                comment('103', 'y', '12:00', {ago: '21 minutes ago', kind: 'reply', replyTo: '101', replyToName: 'Pat Example'})], {sort: null}),
+            // several sends merged elsewhere, which didn't keep whom a reply answers
+            several,
         ];
         const results = permutations(sends).map(order => {
             const db = openStore(':memory:');
@@ -112,14 +128,39 @@ describe('mergePost', () => {
             db.close();
             return rows;
         });
-        expect(results).toHaveLength(24);
+        expect(results).toHaveLength(120);
         for (const r of results) expect(r).toEqual(results[0]);
+        expect(results[0]!['facebook_comments']![2]).toMatchObject({comment_id: '103', reply_to_name: 'Pat Example', position: 9, last_seen_at: stored('12:30')});
     });
 
     test('deleting a post deletes all that was kept of it', () => {
         mergePost(store, send('12:00', ['10:30 Orcas'], [comment('101', 'x', '11:40')]));
         store.exec("DELETE FROM facebook_posts WHERE post_id = '1'");
         expect(Object.values(dump())).toEqual([[], [], [], []]);
+    });
+});
+
+describe('receiveSend', () => {
+    test('merges what the post says, as of when the bookmarklet took it, not when it arrived', async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), 'facebook-merge-'));
+        try {
+            const sender = me(store, signIn(store, {sub: 'g1', name: 'Sender', email: null, email_verified: false, picture: null}))!;
+            const page = `https://www.facebook.com/groups/${ADDRESS.group}/posts/77/`;
+            const html = `<div role="dialog"><div dir="auto">${TITLE}</div><div role="button">All comments</div>
+                <div role="article" aria-label="Comment by Pat Example 2 hours ago"><a href="${page}?comment_id=101">2h</a><div dir="auto">1145 off Alki</div></div></div>`;
+            await receiveSend(store, dir, sender, {html, url: page, capturedAt: at('19:55')}, at('20:00'));
+            const rows = dump();
+            expect(rows['facebook_posts']).toEqual([{post_id: '77', group_id: ADDRESS.group, media: '[]', first_seen_at: stored('19:55'),
+                last_seen_at: stored('19:55'), lines_seen_at: stored('19:55'), comments_seen_at: stored('19:55')}]);
+            expect(rows['facebook_lines']!.map(l => l['text'])).toEqual([TITLE]);
+            expect(rows['facebook_comments']).toMatchObject([{comment_id: '101', post_id: '77', posted_at: stored('17:55')}]);
+            expect(rows['facebook_comment_texts']).toMatchObject([{comment_id: '101', text: '1145 off Alki'}]);
+            // a clock a little fast must not date anything in the future
+            await receiveSend(store, dir, sender, {html, url: page, capturedAt: at('20:12')}, at('20:10'));
+            expect(dump()['facebook_posts']![0]).toMatchObject({last_seen_at: stored('20:10')});
+        } finally {
+            await rm(dir, {recursive: true, force: true});
+        }
     });
 });
 
