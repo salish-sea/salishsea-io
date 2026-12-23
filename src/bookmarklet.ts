@@ -1,0 +1,52 @@
+/**
+ * The Send to SalishSea bookmarklet (decision 117, bd salish-i1a.3.8), and the post it
+ * hands to the window it opens.
+ *
+ * Its code, send-post.bookmarklet.js, runs in Facebook's page and can't be updated once
+ * someone has installed it: signed in, Facebook's Cross-Origin-Opener-Policy cuts a window
+ * off from the tab that opened it, and its Content Security Policy allows no request to
+ * another server, so nothing passes from this site to that page. A change means that
+ * everyone installs it again. So:
+ *
+ * - it is imported as text and shipped as written, not as the bundler would rewrite it;
+ * - it does as little as it can, and leaves reading the post to the server (117);
+ * - the address it opens, /bookmarklet, and the shape of what it sends must keep working.
+ *   What it sends names its version, `v`, so a later window can tell an old one.
+ *
+ * What it does: asks for all comments where Facebook shows only the most relevant; opens
+ * what Facebook hides, until nothing is left and the count holds, or 90 seconds have gone;
+ * then offers a button that opens the window. That second click is needed because a window
+ * may open only within a few seconds of a click. It takes the open post alone: the dialog
+ * over the feed, or a post's own page, never the feed or the rest of the page, which
+ * carries the sender's chats. Facebook shows other dialogs, such as the notifications, so
+ * it takes only one with comments in it; the API couldn't tell which post one without
+ * comments is, since the page's address is still the feed's. If the sender waits more than five minutes to click, it
+ * takes the post again, since the API refuses one more than ten minutes old.
+ *
+ * There are no comments in that file, because its lines are joined into one here, where a
+ * line comment would swallow the rest; bookmarklet.test.ts checks.
+ */
+
+import { EXPANDERS } from './facebook-expanders.ts';
+import source from './send-post.bookmarklet.js?raw';
+
+/** The bookmark's address, opening `receive`, this site's /bookmarklet, with the post after '#'. */
+export const bookmarkletFor = (receive: string) =>
+  'javascript:' + encodeURIComponent(`void (${source.trim()})(${JSON.stringify(EXPANDERS.source)},${JSON.stringify(receive)})`
+    .replace(/\s*\n\s*/g, ' '));
+
+/** A post as the bookmarklet took it: what POST /api/facebook-posts takes. */
+export type TakenPost = {html: string, url: string, sent_at: string};
+
+/** Whether an address's fragment carries a post. */
+export const carriesPost = (hash: string) => hash.startsWith('#post=');
+
+/** The post in an address's fragment. Throws if it is cut short or isn't one. */
+export async function postIn(hash: string): Promise<TakenPost> {
+  const binary = atob(hash.slice('#post='.length).replace(/-/g, '+').replace(/_/g, '/'));
+  const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
+  const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  const {html, url, sent_at} = JSON.parse(text) as Record<string, unknown>;
+  if (typeof html !== 'string' || typeof url !== 'string' || typeof sent_at !== 'string') throw new Error('not a post');
+  return {html, url, sent_at};
+}

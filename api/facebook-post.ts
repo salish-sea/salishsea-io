@@ -21,6 +21,8 @@
 
 import { parseHTML } from 'linkedom';
 
+import { EXPANDERS } from '../src/facebook-expanders.ts';
+
 export type FacebookComment = {
     /** Facebook's comment_id, or for a reply its reply_comment_id. */
     id: string,
@@ -68,11 +70,6 @@ export class NotOnePost extends Error {
     override name = 'NotOnePost';
 }
 
-/**
- * What hides part of a post: collapsed comments and replies, and a long comment cut short.
- * The bookmarklet (bd salish-i1a.3.8) clicks the same buttons; keep the two in step.
- */
-export const EXPANDERS = /^(view ((more|all|previous) (\d+ )?|\d+ (more )?)(comments?|repl(y|ies))|\d+ (more )?repl(y|ies)|see more$)/i;
 const SORTS = /^(most relevant|all comments|newest)$/i;
 const LABEL = /^(Comment|Reply) by (.+?)(?: to (.+?)'s (?:comment|reply))? ((?:about )?(?:an?|\d+) (?:second|minute|hour|day|week|month|year)s? ago|just now|yesterday)$/i;
 

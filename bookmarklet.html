@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <link rel="stylesheet" href="/src/site.css">
+    <meta http-equiv="Content-Security-Policy" content="
+      default-src 'self';
+      script-src 'self' https://accounts.google.com/gsi/;
+      style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/;
+      img-src 'self' https: data:;
+      font-src 'self';
+      connect-src 'self' https://accounts.google.com https://tiles.salishsea.io;
+      frame-src https://accounts.google.com/;
+      object-src 'none';
+      base-uri 'self';
+      form-action 'none';
+      upgrade-insecure-requests;
+    ">
+    <!-- For the people who send posts, by its link alone: in no menu, sitemap or search
+         engine (decision 117). It has no link-preview picture and doesn't load Sentry,
+         which records addresses: this page's carries a post, with its authors' names. -->
+    <title>Send Facebook posts · SalishSea.io</title>
+    <meta name="robots" content="noindex">
+    <!-- Root-absolute URLs: Caddy serves this page at /bookmarklet. -->
+    <link href="/favicon.svg" rel="icon" type="image/svg+xml">
+    <link href="/favicon.ico" rel="icon" sizes="48x48">
+    <link href="/apple-touch-icon.png" rel="apple-touch-icon">
+    <style>
+      :root {
+        font-synthesis: style;
+        text-rendering: optimizeLegibility;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+      body {
+        margin: 0;
+      }
+    </style>
+    <script type="module" src="/src/bookmarklet-page.ts"></script>
+  </head>
+  <body>
+    <bookmarklet-page></bookmarklet-page>
+  </body>
+</html>

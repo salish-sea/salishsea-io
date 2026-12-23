@@ -61,12 +61,6 @@ export type SendAnswer =
     | {status: 201, body: {send_id: number, post_id: string, lines: number, comments: number, collapsed: number, sort: string | null} & Added}
     | {status: 422, body: {send_id: number, error: string}};
 
-export function isFacebookSender(store: DatabaseSync, who: Me): boolean {
-    const row = store.prepare('SELECT facebook_sender FROM contributors WHERE id = ?').get(who.contributor.id) as
-        {facebook_sender: number} | undefined;
-    return row?.facebook_sender === 1;
-}
-
 /** What the window sent: {html, url, sent_at}, sent_at being when the bookmarklet took the post. */
 export function parseSend(body: Record<string, unknown>, receivedAt: Date): SendInput {
     const {html, url, sent_at: sentAt} = body;

@@ -127,6 +127,14 @@ An article or news story elsewhere about an animal is a card ([`src/reading-card
 - **A card is a bordered box with 8px corners** (rule 11, a card's), because several in a column read as one list only when each has an edge; without one, a summary runs into the next card's title.
 - **A thumbnail goes on the card's left when we may show one, and nothing takes its place when we may not.** A grey box or the publisher's logo looks like a picture that failed to load, or like their branding.
 
+## A page's own notices
+
+What a page has to tell the visitor about their own standing, such as whether they are signed in, sits in the page's column as a block with a 4px left edge ([`src/bookmarklet-page.ts`](../src/bookmarklet-page.ts)), at the body's size.
+
+- **The edge and the tint say how it stands:** grey for something still to do, the interface's teal when all is well, the warning colours when something stops the visitor. The words say it as well, so the colour is never the only sign.
+- **What to do about it goes inside the block,** below the sentence that asks for it.
+- **A button that can't be used yet leaves a dashed outline in its place,** and the outline says what is missing ("Sign in to get your button"), so the steps around it still make sense.
+
 ## Space and corners (rules 11 and 12)
 
 Space is written in `rem` (or `px` for a hairline nudge), never named: unlike a colour, a step of space has no role beyond its size, so a name would only hide the number.
