@@ -37,6 +37,10 @@ beforeEach(() => {
   vi.useFakeTimers({toFake: ['setTimeout', 'Date'], now: new Date('2026-12-22T20:00:00Z')});
   vi.stubGlobal('Blob', NodeBlob); // jsdom's has no stream()
   Element.prototype.scrollIntoView = () => {}; // jsdom has none
+  // Nor does it lay anything out: what isn't marked data-empty is on the screen.
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    return (this.closest('[data-empty]') ? {width: 0, height: 0} : {width: 700, height: 694}) as DOMRect;
+  };
   open = vi.fn(() => ({}));
   vi.stubGlobal('open', open);
   history.replaceState(null, '', POST);
@@ -116,6 +120,36 @@ describe('the bookmarklet', () => {
   // Facebook keeps the group's feed behind a post's dialog, and puts the post's address in the address bar.
   const FEED = `<div role="main"><div role="feed">${ACTIONS}<div dir="auto">FEED one</div></div></div>`;
 
+  // The panels of a real page, as Facebook had them on 2026-12-22: the feed, hidden but not
+  // marked as a feed; the post, in a dialog inside a dialog; and after it two dialogs that
+  // show nothing, with a comment and placeholders that never load.
+  const loading = '<div role="status" aria-label="Loading..." data-visualcompletion="loading-state"></div>';
+  const PANELS = (inside: string) => `<div aria-hidden="true"><div role="dialog" data-empty></div>
+    <div role="main">${ACTIONS}<div dir="auto">FEED one</div>${article(901, 'FEED comment')}${loading.repeat(3)}</div></div>
+    <div role="dialog">${post(inside)}</div>
+    <div aria-hidden="true" data-empty><div role="main">${article(902, 'EMPTY')}${loading.repeat(8)}</div></div>
+    <div role="dialog" data-empty><div role="dialog">${article(903, 'EMPTY')}${loading.repeat(2)}</div></div>`;
+
+  test.each([['with comments', article(101, 'x') + article(102, 'y'), 2], ['with none', '', 0]])(
+    'takes the post on the screen, %s, among the panels Facebook keeps out of sight', async (_, inside, count) => {
+      document.body.innerHTML = PANELS(inside);
+      run();
+      await untilReady();
+      expect(says()).toBe(`${count} comments and replies are open.`);
+      press('Send this post');
+      await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+      const {html, sent_at} = await sent();
+      expect(html).not.toMatch(/FEED|EMPTY/);
+      expect(readFacebookPost(html, Date.parse(sent_at) / 1000)).toMatchObject({collapsed: 0, lines: ['Monday, November 16th - ORCAS (Puget Sound) 🐋']});
+    });
+
+  test('takes nothing when only the hidden panels are left', () => {
+    document.body.innerHTML = PANELS('');
+    document.querySelector('body > [role=dialog]')!.remove();
+    run();
+    expect(says()).toBe('Open the post you want to send, then click Send to SalishSea again.');
+  });
+
   test('sends a post with no comments, not the feed behind it', async () => {
     document.body.innerHTML = FEED + post('');
     run();
@@ -141,7 +175,6 @@ describe('the bookmarklet', () => {
   });
 
   test('scrolls to what Facebook loads only when it is seen, until all of a long post is there', async () => {
-    const loading = '<div role="status" aria-label="Loading..." data-visualcompletion="loading-state"></div>';
     document.body.innerHTML = post(`<div role="button">All comments</div>${article(100, 'first')}${loading}`);
     let n = 100, scrolls = 0;
     // Each time it is seen, ten more come after four seconds: longer than the wait that ends the loop.

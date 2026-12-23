@@ -21,8 +21,10 @@
  * may open only within a few seconds of a click. It takes the open post alone: the dialog
  * over the feed, or a post's own page, never the feed or the rest of the page, which
  * carries the sender's chats. Facebook shows other dialogs, such as the notifications, and
- * keeps the feed behind a post's dialog, so what it takes must have comments in it, or, at a
- * post's own address, the one "Actions for this post" button of a post without any. If the sender waits more than five minutes to click, it
+ * keeps the feed behind a post's dialog, so what it takes must be on the screen, and have comments in it
+ * or, at a post's own address, the one "Actions for this post" button of a post without any.
+ * On the screen, because Facebook also keeps panels that show nothing, some with a comment
+ * in them, and because the feed behind a post is marked only as hidden, not as a feed. If the sender waits more than five minutes to click, it
  * takes the post again, since the API refuses one more than ten minutes old.
  *
  * There are no comments in that file, because its lines are joined into one here, where a
