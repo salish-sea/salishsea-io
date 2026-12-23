@@ -16,11 +16,12 @@ const code = () => decodeURIComponent(bookmarkletFor(RECEIVE).replace(/^javascri
 const POST = '/groups/564701038927716/posts/1490225183041959/';
 const article = (id: number, text: string) => `<div role="article" aria-label="Comment by Pat Example 2 hours ago">
   <a href="https://www.facebook.com${POST}?comment_id=${id}">2h</a><div dir="auto">${text}</div></div>`;
-const post = (inside: string, role = 'dialog') => `<div role="${role}"><div dir="auto">Monday, November 16th - ORCAS (Puget Sound) 🐋</div>${inside}</div>`;
+const ACTIONS = '<div role="button" aria-label="Actions for this post by Orca Network"></div>';
+const post = (inside: string, role = 'dialog') => `<div role="${role}">${ACTIONS}<div dir="auto">Monday, November 16th - ORCAS (Puget Sound) 🐋</div>${inside}</div>`;
 
 const run = () => { new Function(code())(); };
 const box = () => {
-  const boxes = document.querySelectorAll<HTMLElement>('[role=status]');
+  const boxes = document.querySelectorAll<HTMLElement>('body > [role=status]');
   if (boxes.length > 1) throw new Error('more than one box');
   return boxes[0];
 };
@@ -35,6 +36,7 @@ let open: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   vi.useFakeTimers({toFake: ['setTimeout', 'Date'], now: new Date('2026-12-22T20:00:00Z')});
   vi.stubGlobal('Blob', NodeBlob); // jsdom's has no stream()
+  Element.prototype.scrollIntoView = () => {}; // jsdom has none
   open = vi.fn(() => ({}));
   vi.stubGlobal('open', open);
   history.replaceState(null, '', POST);
@@ -111,11 +113,56 @@ describe('the bookmarklet', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  test('leaves alone a dialog with no comments, which may be the notifications', () => {
-    history.replaceState(null, '', '/groups/564701038927716/');
-    document.body.innerHTML = `<div role="dialog">PRIVATE <a href="https://www.facebook.com${POST}">Sam Sample posted</a></div>`;
+  // Facebook keeps the group's feed behind a post's dialog, and puts the post's address in the address bar.
+  const FEED = `<div role="main"><div role="feed">${ACTIONS}<div dir="auto">FEED one</div></div></div>`;
+
+  test('sends a post with no comments, not the feed behind it', async () => {
+    document.body.innerHTML = FEED + post('');
     run();
-    expect(says()).toMatch(/A post with no comments can't be sent yet\.$/);
+    await untilReady();
+    expect(says()).toBe('0 comments and replies are open.');
+    press('Send this post');
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    const {html, sent_at} = await sent();
+    expect(readFacebookPost(html, Date.parse(sent_at) / 1000)).toMatchObject({lines: ['Monday, November 16th - ORCAS (Puget Sound) 🐋'], comments: []});
+  });
+
+  test.each([
+    ['the notifications', `<div role="dialog">PRIVATE <a href="https://www.facebook.com${POST}">Sam Sample posted</a></div>`],
+    ['the feed', ''],
+    ['a page of two posts', `<div role="main">${ACTIONS}one${ACTIONS}two</div>`],
+  ])('takes neither %s nor the feed behind it for a post', (_, shown) => {
+    document.body.innerHTML = (shown.includes('main') ? '' : FEED) + shown;
+    for (const address of [POST, '/groups/564701038927716/']) {
+      history.replaceState(null, '', address);
+      run();
+      expect(says()).toBe('Open the post you want to send, then click Send to SalishSea again.');
+    }
+  });
+
+  test('scrolls to what Facebook loads only when it is seen, until all of a long post is there', async () => {
+    const loading = '<div role="status" aria-label="Loading..." data-visualcompletion="loading-state"></div>';
+    document.body.innerHTML = post(`<div role="button">All comments</div>${article(100, 'first')}${loading}`);
+    let n = 100, scrolls = 0;
+    // Each time it is seen, ten more come after four seconds: longer than the wait that ends the loop.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolls++;
+      if (this.hasAttribute('data-asked')) return;
+      this.setAttribute('data-asked', '');
+      setTimeout(() => {
+        const more = Array.from({length: 10}, () => article(++n, `number ${n}`)).join('');
+        this.outerHTML = more + (n < 180 ? loading : '');
+      }, 4000);
+    };
+    run();
+    await untilReady();
+    expect(says()).toBe('81 comments and replies are open.');
+    expect(scrolls).toBeGreaterThanOrEqual(8);
+    press('Send this post');
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    const {html, sent_at} = await sent();
+    const read = readFacebookPost(html, Date.parse(sent_at) / 1000);
+    expect([read.comments.length, read.collapsed]).toEqual([81, 0]);
   });
 
   test('Cancel while it takes the post again opens no window', async () => {
@@ -130,10 +177,10 @@ describe('the bookmarklet', () => {
     expect(open).not.toHaveBeenCalled();
   });
 
-  test('gives up on a button that never opens anything after 90 seconds, and still offers to send', async () => {
+  test('gives up on a button that never opens anything after 30 seconds, and still offers to send', async () => {
     document.body.innerHTML = post(`${article(101, 'x')}<div role="button">View 2 replies</div>`);
     run();
-    await vi.advanceTimersByTimeAsync(60_000);
+    await vi.advanceTimersByTimeAsync(25_000);
     expect(says()).toBe('Opening hidden comments: 1 so far…');
     await untilReady();
     expect(says()).toBe('1 comment is open.');
