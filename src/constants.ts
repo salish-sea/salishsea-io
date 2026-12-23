@@ -71,7 +71,7 @@ export function observedClockRange(from: string, to: string, separator = '–'):
  * Dropping the bound to meet them would add some 250 months of all-but-empty
  * grid to page through, and a month-at-a-time control is the wrong instrument
  * for a corpus that thin. They are not lost either: `parseUrlParams` does not
- * clamp, so a hand-edited `?d=` renders them. Unreachable through the controls,
+ * clamp at this end, so a hand-edited `?d=` renders them. Unreachable through the controls,
  * not unreachable.
  *
  * Deliberately no earliest DATE here, and no animal. This comment has named one
