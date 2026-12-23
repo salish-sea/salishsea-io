@@ -13,6 +13,7 @@ const drawGoogleButton = vi.fn(async (parent: HTMLElement, onCredential: (token:
 vi.mock('./google-signin.ts', () => ({drawGoogleButton: (...args: Parameters<typeof drawGoogleButton>) => drawGoogleButton(...args)}));
 vi.mock('./site-search.ts', () => ({}));
 await import('./bookmarklet-page.ts');
+const {OLDEST_GOOD_BUTTON} = await import('./bookmarklet.ts');
 
 const person = (facebook_sender: boolean) => ({user_id: 'u', contributor: {id: 7, name: 'Pat Example', picture: null, editor: false,
   orcid: null, terms_version: null, facebook_sender}});
@@ -45,7 +46,8 @@ afterEach(() => {
 });
 
 const TAKEN = {html: '<div>🐋</div>', url: 'https://www.facebook.com/groups/1/posts/9/', sent_at: '2026-12-22T20:00:00.000Z'};
-const hash = `#post=${gzipSync(JSON.stringify({v: 1, ...TAKEN})).toString('base64url')}`;
+const hashFrom = (v?: number) => `#post=${gzipSync(JSON.stringify({v, ...TAKEN})).toString('base64url')}`;
+const hash = hashFrom(OLDEST_GOOD_BUTTON);
 const mount = (fragment = '') => {
   history.replaceState(null, '', `/bookmarklet${fragment}`);
   const page = document.createElement('bookmarklet-page');
@@ -129,6 +131,22 @@ describe('the window the bookmarklet opens', () => {
     expect(text()).toContain('The post has 16 comments and 6 lines.');
     expect(document.title).toBe('Post sent · SalishSea.io');
     expect(root.querySelector('nav')).toBeNull();
+  });
+
+  test('says when the button is out of date, whatever became of the post, and only then', async () => {
+    const OLD = 'Your Send to SalishSea button is out of date';
+    answers['GET /api/me'] = [[200, person(true)]];
+    const outcomes: [Answer, string][] = [[[201, SENT], 'Post sent'], [[422, {error: 'x'}], 'We couldn’t read this post'], [[400, {error: 'x'}], 'Post not sent']];
+    for (const [answer, heading] of outcomes) {
+      answers['POST /api/facebook-posts'] = [answer];
+      for (const [version, old] of [[undefined, true], [OLDEST_GOOD_BUTTON - 1, true], [OLDEST_GOOD_BUTTON, false], [OLDEST_GOOD_BUTTON + 1, false]] as const) {
+        const page = mount(hashFrom(version));
+        await vi.waitFor(() => expect(page.heading()).toBe(heading));
+        expect(page.text().includes(OLD)).toBe(old);
+        expect(page.root.querySelector('a[href="/bookmarklet"]') !== null).toBe(old);
+      }
+    }
+    expect(posts().every(p => JSON.stringify(p.body) === JSON.stringify(TAKEN))).toBe(true); // the API takes no version
   });
 
   test('says when nothing was new, and when Facebook still hid some comments', async () => {

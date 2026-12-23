@@ -11,7 +11,7 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 
-import { bookmarkletFor, carriesPost, postIn, type TakenPost } from './bookmarklet.ts';
+import { bookmarkletFor, carriesPost, OLDEST_GOOD_BUTTON, postIn, type TakenPost } from './bookmarklet.ts';
 import { drawGoogleButton } from './google-signin.ts';
 import { linkStyles } from './icons.ts';
 import { renderSiteNav, siteNavStyles } from './site-nav.ts';
@@ -149,6 +149,8 @@ export class BookmarkletPage extends LitElement {
   /** Whether this is the window the bookmarklet opened. */
   readonly #isWindow = carriesPost(location.hash);
   #post: TakenPost | null = null;
+  /** The post came from a button that should be replaced. */
+  #oldButton = false;
   /** Where Google draws its button: in the page rather than this component's shadow root, where Google's styles don't reach. */
   readonly #google = document.createElement('div');
   #drawn = false;
@@ -165,7 +167,9 @@ export class BookmarkletPage extends LitElement {
     // Out of the address, and so of the browser's history, before anything can go wrong.
     history.replaceState(null, '', location.pathname);
     try {
-      this.#post = await postIn(hash);
+      const {version, ...post} = await postIn(hash);
+      this.#post = post;
+      this.#oldButton = version < OLDEST_GOOD_BUTTON;
     } catch {
       this.outcome = {is: 'refused', why: `the post didn't arrive whole. Go back to it, and click ${NAME} again`};
       return;
@@ -274,7 +278,7 @@ export class BookmarkletPage extends LitElement {
       <h2>Set it up, once</h2>
       <ol>
         <li>Show your bookmarks bar: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>, or <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd> on a Mac.</li>
-        <li>If the bar already has a <b>${NAME}</b> button from our trial, delete it. It will stop working.</li>
+        <li>If the bar already has a <b>${NAME}</b> button, delete it, so that you don’t use an old one by mistake.</li>
         <li>Drag this button onto the bar:<br>${this.#renderBookmarklet()}</li>
       </ol>
       <h2>Send a post</h2>
@@ -312,7 +316,10 @@ export class BookmarkletPage extends LitElement {
   // --- the window the bookmarklet opens ---
 
   #renderWindow() {
-    const close = html`<button class="main" type="button" @click=${() => window.close()}>Close this window</button>`;
+    const close = html`${this.#oldButton ? html`<div class="status warning">
+        <p>Your <b>${NAME}</b> button is out of date, and may miss some comments. <a href="/bookmarklet" target="_blank" rel="noopener">Get the new one</a></p>
+      </div>` : nothing}
+      <button class="main" type="button" @click=${() => window.close()}>Close this window</button>`;
     const {outcome} = this;
     // Set before anyone is signed in, or whoever is.
     if (outcome.is === 'refused') return html`<main class="window"><h1>Post not sent</h1><p>${sentence(outcome.why)}</p>${close}</main>`;

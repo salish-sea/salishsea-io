@@ -9,7 +9,7 @@ import { Blob as NodeBlob } from 'node:buffer';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { readFacebookPost } from '../api/facebook-post.ts';
-import { bookmarkletFor, carriesPost, postIn } from './bookmarklet.ts';
+import { bookmarkletFor, carriesPost, OLDEST_GOOD_BUTTON, postIn } from './bookmarklet.ts';
 
 const RECEIVE = 'https://salishsea.io/bookmarklet';
 const code = () => decodeURIComponent(bookmarkletFor(RECEIVE).replace(/^javascript:/, ''));
@@ -91,7 +91,8 @@ describe('the bookmarklet', () => {
     expect(box()).toBeUndefined();
     const [address] = open.mock.calls[0] as [string];
     expect(address.startsWith(`${RECEIVE}#post=`)).toBe(true);
-    const {html, url, sent_at} = await sent();
+    const {html, url, sent_at, version} = await sent();
+    expect(version).toBeGreaterThanOrEqual(OLDEST_GOOD_BUTTON); // or the page would hand out a button it calls out of date
     expect(html).not.toContain('PRIVATE');
     expect(url).toBe(location.href);
     const read = readFacebookPost(html, Date.parse(sent_at) / 1000);
