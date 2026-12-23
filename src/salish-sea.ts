@@ -104,10 +104,15 @@ type StretchResult = {day: StretchDay, names: Names | undefined} | {error: unkno
 const BRIEF_MONTHS_KEPT = 3;
 
 function parseUrlParams(searchParams: URLSearchParams) {
+  // A link to a day that hasn't started in Washington opens on today, the last day there is to
+  // show (salish-3i7p): from 4 or 5 p.m. there until midnight, the UTC date is already tomorrow's,
+  // and a link made from it would otherwise open on an error. Both are ISO dates, so they compare
+  // as strings.
+  const today = observationToday().toString();
   const dateParam = searchParams.get('d');
-  const date = dateParam && dateRE.test(dateParam)
+  const date = dateParam && dateRE.test(dateParam) && dateParam <= today
     ? dateParam
-    : observationToday().toString();
+    : today;
 
   const x = parseFloat(searchParams.get('x') || '');
   const y = parseFloat(searchParams.get('y') || '');
@@ -147,7 +152,8 @@ function parseUrlParams(searchParams: URLSearchParams) {
 }
 
 const initialParams = parseUrlParams(new URLSearchParams(document.location.search));
-const hadDateParam = new URLSearchParams(document.location.search).has('d');
+/** Whether the address the page opened with names the day it shows, rather than no day, or one it can't show. */
+const addressHadDate = new URLSearchParams(document.location.search).get('d') === initialParams.date;
 const rawRegionParam = new URLSearchParams(document.location.search).get('r');
 const hadMapPosition = ['x', 'y', 'z'].every(k => new URLSearchParams(document.location.search).has(k));
 
@@ -910,9 +916,10 @@ export default class SalishSea extends LitElement {
       });
     });
     // Reflect the resolved date in the URL so a link shared while viewing the default
-    // (today) is a permalink to that day, the way map coordinates already are. replaceState
-    // adds no history entry; skip when an occurrence permalink (?o=) already pins context.
-    if (!hadDateParam && !initialParams.occurrenceId)
+    // (today) is a permalink to that day, the way map coordinates already are, and so that an
+    // address naming a day it can't show doesn't stay. replaceState adds no history entry; skip
+    // when an occurrence permalink (?o=) already pins context.
+    if (!addressHadDate && !initialParams.occurrenceId)
       setQueryParams({d: this.#date}, {replace: true});
     // Normalise the region the same way. A slug we don't recognise resolved to
     // the default above, so leaving it in the URL would keep advertising a

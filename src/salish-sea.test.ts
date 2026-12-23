@@ -157,7 +157,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 }));
 
 import SalishSea from './salish-sea.ts';
-import { regionBySlug } from './constants.ts';
+import { observationToday, regionBySlug } from './constants.ts';
 import { Temporal } from 'temporal-polyfill/implementation';
 import { fetchManifest, forgetKeptFiles } from './read-path.ts';
 import type { Occurrence, StretchDay } from './types.ts';
@@ -851,6 +851,21 @@ test('focusing a sighting, from a dot on the map, closes the subject in the same
     expect(params.get('s')).toBeNull();
     expect(el.shadowRoot!.querySelector('obs-panel')!.hidden).toBe(false);
   });
+});
+
+test("an address naming a day that hasn't started in Washington shows today; one naming today or a past day shows that day", async () => {
+  window.history.replaceState({}, '', '/?d=2024-07-15');
+  const el = await mountWithSightings();
+  const today = observationToday();
+  const shownFor = (d: string) => {
+    window.history.pushState({}, '', `/?d=${d}`);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    return el.date;
+  };
+  expect(shownFor('2024-07-16')).toBe('2024-07-16');
+  expect(shownFor(today.add({days: 1}).toString())).toBe(today.toString());
+  expect(shownFor('2024-07-16')).toBe('2024-07-16');
+  expect(shownFor(today.toString())).toBe(today.toString());
 });
 
 test('cloning from the sidebar closes the subject in place, and the entry no longer claims one was opened here', async () => {
