@@ -6,21 +6,34 @@ import {
   axisLabels, axisZoneName, DEFAULT_TRACK_PX, speciesColour, speciesName, stripSpan, stretchClock, taxonLabel, taxonParts,
   type Names,
 } from './stretches.ts';
-import { observedClockRange } from './constants.ts';
+import { observationToday, observedClockRange, observedDate } from './constants.ts';
 import hydrophoneIcon from './assets/hydrophone-default.svg?url';
 import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './types.ts';
 
 /**
- * orcasite's page for a new bout at a hydrophone, opened at a time: anyone can play the
- * recording from 15 minutes before it to 15 minutes after and see the detections in that
- * window with their candidates, and a moderator can also mark the bout's start and end and
- * save it. It needs no candidate, so a stretch, which holds many, links to it at its start
- * (bd salish-fizm.11). The time and category are as orcasite's own "New bout" button on a
- * candidate's page writes them; every stretch is of an animal, so the category is biophony.
+ * How long before a detection its recording starts. In orcasite's player the sound a detector
+ * heard is about 2 seconds earlier than the detection's time, and a listener presses the button
+ * after hearing something, so playback from the time itself starts partway into the call or
+ * after it. orcasite's own report pages start 15 seconds before.
  */
-export function newBoutUrl(slug: string, at: string): string {
-  const time = new Date(at).toISOString();
-  return `https://live.orcasound.net/bouts/new/${encodeURIComponent(slug)}?time=${encodeURIComponent(time)}&category=biophony`;
+const LEAD_MS = 15_000;
+
+/**
+ * The recording at a hydrophone from just before `fromMs`, on orcasite's page for a new bout:
+ * anyone can play it and see the detections with their candidates, and a moderator can also mark
+ * the bout's start and end and save it. It needs no candidate, so a stretch, which holds many,
+ * links to it (bd salish-fizm.11). `until` asks the page to show the recording as far as
+ * `untilMs`; without it the page shows 5 to 20 minutes after the start, however long the
+ * stretch is. The time and category are as orcasite's own "New bout" button on a candidate's
+ * page writes them; every stretch is of an animal, so the category is biophony.
+ */
+export function newBoutUrl(slug: string, fromMs: number, untilMs: number): string {
+  const query = new URLSearchParams({
+    time: new Date(fromMs - LEAD_MS).toISOString(),
+    until: new Date(untilMs).toISOString(),
+    category: 'biophony',
+  });
+  return `https://live.orcasound.net/bouts/new/${encodeURIComponent(slug)}?${query}`;
 }
 
 /**
@@ -348,6 +361,13 @@ export class StretchCard extends LitElement {
     const index = day.stretches.indexOf(stretch);
     const own = hydrophone.detections.filter(tick => tick[3] === index);
     const {startMs, endMs} = stripSpan(stretch, own.map(tick => tick[0]));
+    // The recording runs from the first detection drawn to the last, a whale's counted here included.
+    const heardMs = [Date.parse(stretch.started_at), Date.parse(stretch.ended_at), ...own.map(tick => tick[0] * 1000)];
+    const recording = html`<a class="listen replay" href=${newBoutUrl(hydrophone.slug, Math.min(...heardMs), Math.max(...heardMs))} target="_blank" rel="noopener"
+      aria-label=${`Replay or make a bout on Orcasound: ${speciesName(names, stretch.species)} at ${hydrophone.name}, ${stretchClock(stretch)}`}>Replay or make a bout on Orcasound</a>`;
+    const live = html`<a class="listen live" href=${`https://live.orcasound.net/listen/${hydrophone.slug}`} target="_blank" rel="noopener">Listen live at ${hydrophone.name} on Orcasound</a>`;
+    // What the hydrophone hears now may be the same animals only on the day itself.
+    const isToday = observedDate(stretch.started_at).equals(observationToday());
     const others = hydrophone.overlaps.flatMap(id => day.hydrophones.filter(h => h.id === id));
     return html`
       <header>
@@ -372,9 +392,7 @@ export class StretchCard extends LitElement {
       })}
       ${this.key(colour)}
       <div class="links">
-        <a class="listen" href=${`https://live.orcasound.net/listen/${hydrophone.slug}`} target="_blank" rel="noopener">Listen at ${hydrophone.name} on Orcasound</a>
-        <a class="listen replay" href=${newBoutUrl(hydrophone.slug, stretch.started_at)} target="_blank" rel="noopener"
-          aria-label=${`Replay or make a bout on Orcasound: ${speciesName(names, stretch.species)} at ${hydrophone.name}, ${stretchClock(stretch)}`}>Replay or make a bout on Orcasound</a>
+        ${isToday ? [live, recording] : [recording, live]}
       </div>
     `;
   }

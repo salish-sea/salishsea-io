@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { renderMark, lineDescription } from './hydrophone-mark.ts';
 import { LABEL_GAP_PX, LABEL_PX, markLines, type Names } from './stretches.ts';
 import './stretch-card.ts';
@@ -45,7 +45,10 @@ async function mount(stretch: Stretch, forDay = day) {
   await card.updateComplete;
   return card;
 }
-afterEach(() => { document.body.innerHTML = ''; });
+afterEach(() => {
+  document.body.innerHTML = '';
+  vi.useRealTimers();
+});
 
 /** One per detection: a confirmed bar, or an unconfirmed one's edge. */
 const ticks = (root: ParentNode) => [...root.querySelectorAll<HTMLElement>('.tick.confirmed, .tick.edge')];
@@ -193,23 +196,42 @@ describe('a stretch\'s card', () => {
     expect(other).toMatch(/^Orcasound Lab heard, 03:5\d to 05:2\d PST: Southern Resident, 1 detection, none confirmed\.$/);
   });
 
-  test('links to the hydrophone on live.orcasound.net by its slug', async () => {
-    const link = (await mount(killer)).shadowRoot!.querySelector<HTMLAnchorElement>('a.listen')!;
+  test('links to the hydrophone on live.orcasound.net by its slug, and says it is live', async () => {
+    const link = (await mount(killer)).shadowRoot!.querySelector<HTMLAnchorElement>('a.live')!;
+    expect(link.textContent).toBe('Listen live at Andrews Bay on Orcasound');
     expect(link.href).toBe('https://live.orcasound.net/listen/andrews-bay');
     expect(link.target).toBe('_blank');
   });
 
-  test("links to orcasite's new-bout page at the hydrophone, opened at the stretch's start", async () => {
+  test('puts the live stream first on the day itself, and the recording first on a day that is over', async () => {
+    const order = async () => [...(await mount(killer)).shadowRoot!.querySelectorAll('.links a')].map(a => a.classList.contains('live') ? 'live' : 'recording');
+    vi.useFakeTimers({toFake: ['Date'], now: new Date('2026-11-20T07:59:00Z')}); // 23:59 on the 19th in Washington
+    expect(await order()).toEqual(['live', 'recording']);
+    document.body.innerHTML = '';
+    vi.setSystemTime(new Date('2026-11-20T08:01:00Z'));
+    expect(await order()).toEqual(['recording', 'live']);
+  });
+
+  test("links to orcasite's new-bout page at the hydrophone, from 15 seconds before the first detection on the card to the last", async () => {
     const link = (await mount(killer)).shadowRoot!.querySelector<HTMLAnchorElement>('a.replay')!;
     const url = new URL(link.href);
     expect(url.origin + url.pathname).toBe('https://live.orcasound.net/bouts/new/andrews-bay');
-    expect(url.searchParams.get('time')).toBe(new Date(killer.started_at).toISOString());
+    expect(url.searchParams.get('time')).toBe('2026-11-19T11:59:45.000Z');
+    // The whale counted on the stretch, twenty minutes after its last detection.
+    expect(url.searchParams.get('until')).toBe('2026-11-19T13:20:00.000Z');
     expect(url.searchParams.get('category')).toBe('biophony');
     expect(link.target).toBe('_blank');
     expect(link.textContent).toBe('Replay or make a bout on Orcasound');
     // A day has a card for each stretch, so a screen reader's list of links tells them apart
     // by the label, which begins with the words shown.
     expect(link.getAttribute('aria-label')).toBe('Replay or make a bout on Orcasound: Killer whale at Andrews Bay, 04:00–05:00 PST');
+  });
+
+  test('the recording starts before a whale counted on the stretch that was heard before it', async () => {
+    const early = structuredClone(day);
+    early.hydrophones[0]!.detections.unshift([sec('2026-11-19T11:40:00Z'), 'SSA:0000934', 0, 0]);
+    const link = (await mount(early.stretches[0]!, early)).shadowRoot!.querySelector<HTMLAnchorElement>('a.replay')!;
+    expect(new URL(link.href).searchParams.get('time')).toBe('2026-11-19T11:39:45.000Z');
   });
 });
 
