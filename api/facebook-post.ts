@@ -12,7 +12,9 @@
  * - its permalink, the "2h" beside its name and outside its text, carries comment_id, and
  *   a reply's also reply_comment_id, the reply's own id;
  * - replies are not nested inside the comment they answer;
- * - the post's own text is the dir="auto" blocks outside every comment.
+ * - the post's own text is the dir="auto" blocks outside every comment;
+ * - a "Loading..." placeholder stands for comments Facebook hasn't fetched yet, which it
+ *   does only once the placeholder is scrolled into view.
  *
  * Facebook changes its markup often. When the post departs from that, this throws
  * UnreadablePost rather than leave out what it couldn't read: a send that reads as a quiet
@@ -80,6 +82,10 @@ const LABEL = /^(Comment|Reply) by (.+?)(?: to (.+?)'s (?:comment|reply))? ((?:a
 export function readFacebookPost(html: string, sentAt: number): FacebookPost {
     const {document} = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
     const articles = [...document.querySelectorAll('[role="article"]')];
+    // Behind a post's dialog is the group's feed, and the first bookmarklet took it when the
+    // post had no comments. Its lines are every post's.
+    if (document.querySelector('[role="feed"]') || document.querySelectorAll('[aria-label^="Actions for this post"]').length > 1)
+        throw new NotOnePost('it is a feed, or holds more than one post');
 
     // Each article's own part, and its permalinks: every link with a comment_id outside its
     // text (the "2h" beside its name). A link to another comment that a member pastes into
@@ -144,7 +150,8 @@ export function readFacebookPost(html: string, sentAt: number): FacebookPost {
         lines,
         media: mediaIn(outside(document.querySelectorAll('a[href]'))),
         comments,
-        collapsed: buttons.filter(t => EXPANDERS.test(t)).length,
+        collapsed: buttons.filter(t => EXPANDERS.test(t)).length
+            + document.querySelectorAll('[data-visualcompletion="loading-state"], [role="status"][aria-label^="Loading"]').length,
         cutShort: buttons.filter(t => /^see more$/i.test(t)).length,
         sort: buttons.find(t => SORTS.test(t)) ?? null,
         address: group && post ? {group, post} : null,

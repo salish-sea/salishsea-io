@@ -14,13 +14,15 @@
  *   What it sends names its version, `v`, so a later window can tell an old one.
  *
  * What it does: asks for all comments where Facebook shows only the most relevant; opens
- * what Facebook hides, until nothing is left and the count holds, or 90 seconds have gone;
+ * what Facebook hides, and scrolls to the "Loading..." placeholders at the end of a long
+ * post, whose comments Facebook fetches only once they are in view, until nothing is left
+ * and the count holds, or 30 seconds have brought nothing new, or five minutes have gone;
  * then offers a button that opens the window. That second click is needed because a window
  * may open only within a few seconds of a click. It takes the open post alone: the dialog
  * over the feed, or a post's own page, never the feed or the rest of the page, which
- * carries the sender's chats. Facebook shows other dialogs, such as the notifications, so
- * it takes only one with comments in it; the API couldn't tell which post one without
- * comments is, since the page's address is still the feed's. If the sender waits more than five minutes to click, it
+ * carries the sender's chats. Facebook shows other dialogs, such as the notifications, and
+ * keeps the feed behind a post's dialog, so what it takes must have comments in it, or, at a
+ * post's own address, the one "Actions for this post" button of a post without any. If the sender waits more than five minutes to click, it
  * takes the post again, since the API refuses one more than ten minutes old.
  *
  * There are no comments in that file, because its lines are joined into one here, where a

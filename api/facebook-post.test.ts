@@ -48,6 +48,20 @@ describe('readFacebookPost', () => {
         expect([r.collapsed, r.cutShort]).toEqual([2, 1]);
     });
 
+    test('counts comments Facebook has not loaded yet among what is hidden', () => {
+        const loading = '<div role="status" aria-label="Loading..." data-visualcompletion="loading-state"></div>';
+        const r = readFacebookPost(post(comment('Comment by Pat Example 5 minutes ago', link(7), 'Off Alki') + loading.repeat(3), {collapsed: false}), SENT);
+        expect([r.comments.length, r.collapsed, r.cutShort]).toEqual([1, 3, 0]);
+    });
+
+    test('refuses a feed, and a page of two posts, even with no comments to tell them apart', () => {
+        const actions = '<div role="button" aria-label="Actions for this post by Orca Network"></div>';
+        expect(readFacebookPost(`<div role="main">${actions}<div dir="auto">10:30 Orcas</div></div>`, SENT).lines).toEqual(['10:30 Orcas']);
+        for (const html of [`<div role="main"><div role="feed"><div dir="auto">10:30 Orcas</div></div></div>`,
+            `<div role="main">${actions}<div dir="auto">10:30 Orcas</div>${actions}<div dir="auto">Grays</div></div>`])
+            expect(() => readFacebookPost(html, SENT)).toThrow(NotOnePost);
+    });
+
     test('a post with no comments yet is read', () => {
         const r = readFacebookPost(post('', {collapsed: false}), SENT);
         expect([r.lines.length, r.comments, r.collapsed, r.address]).toEqual([2, [], 0, null]);

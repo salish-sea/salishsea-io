@@ -26,11 +26,17 @@ async function sendPost(expanders, receive) {
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const sendButton = 'Send this post';
   try {
-    const find = () => [...document.querySelectorAll('[role=dialog]')].filter((d) => d.querySelector('[role=article]')).pop()
-      ?? (/\/(posts|permalink)\//.test(location.pathname) ? document.querySelector('[role=main]') : null);
+    const actions = (el) => el.querySelectorAll('[aria-label^="Actions for this post"]').length;
+    const find = () => {
+      const dialogs = [...document.querySelectorAll('[role=dialog]')];
+      const commented = dialogs.filter((d) => d.querySelector('[role=article]')).pop();
+      if (commented || !/\/(posts|permalink)\//.test(location.pathname)) return commented;
+      return dialogs.filter((d) => actions(d) === 1).pop()
+        ?? [...document.querySelectorAll('[role=main]')].find((m) => actions(m) === 1 && !m.querySelector('[role=feed]'));
+    };
     const none = () => {
       window.__salishseaBox = null;
-      say("Open the post you want to send, then click Send to SalishSea again. A post with no comments can't be sent yet.", button('Close', close));
+      say("Open the post you want to send, then click Send to SalishSea again.", button('Close', close));
     };
     if (!find()) { none(); return; }
     const hides = new RegExp(expanders, 'i');
@@ -54,16 +60,19 @@ async function sendPost(expanders, receive) {
     }
 
     const clicked = new WeakMap();
-    const deadline = Date.now() + 90000;
-    let last = -1, quiet = 0;
-    while (Date.now() < deadline) {
+    const end = Date.now() + 300000;
+    let last = -1, quiet = 0, progress = Date.now();
+    while (Date.now() < end && Date.now() - progress < 30000) {
       if (stopped) return;
       const el = find();
       if (!el) { none(); return; }
       const hidden = buttons(el).filter((b) => hides.test(text(b)) && !(Date.now() - (clicked.get(b) ?? 0) < 5000));
       for (const b of hidden) { clicked.set(b, Date.now()); b.click(); }
       const open = el.querySelectorAll('[role=article]').length;
-      const waiting = buttons(el).some((b) => hides.test(text(b)));
+      const loading = [...el.querySelectorAll('[data-visualcompletion="loading-state"], [role=status][aria-label^="Loading"]')];
+      loading[0]?.scrollIntoView({ block: 'center' });
+      const waiting = loading.length || buttons(el).some((b) => hides.test(text(b)));
+      if (open !== last) progress = Date.now();
       quiet = !hidden.length && !waiting && open === last ? quiet + 1 : 0;
       if (quiet >= 2) break;
       last = open;
@@ -78,7 +87,7 @@ async function sendPost(expanders, receive) {
       if (!el) return false;
       count = el.querySelectorAll('[role=article]').length;
       const now = new Date();
-      const message = JSON.stringify({ v: 1, html: el.outerHTML, url: location.href, sent_at: now.toISOString() });
+      const message = JSON.stringify({ v: 2, html: el.outerHTML, url: location.href, sent_at: now.toISOString() });
       const zipped = new Uint8Array(await new Response(new Blob([message]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
       let binary = '';
       for (let i = 0; i < zipped.length; i += 32768) binary += String.fromCharCode.apply(null, zipped.subarray(i, i + 32768));
