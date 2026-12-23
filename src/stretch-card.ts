@@ -274,10 +274,14 @@ export class StretchCard extends LitElement {
     .strip .hear[off] {
       cursor: default;
     }
-    .strip .hear::after {
+    .strip .hear::before {
       content: '';
       inset: -10px 0;
       position: absolute;
+    }
+    /* No mark for a link that leaves the site (rule 8): this one is over a picture, not text. */
+    .strip .hear[target]::after {
+      content: none;
     }
     .strip-name {
       color: var(--color-text-secondary);
