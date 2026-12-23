@@ -72,6 +72,12 @@ describe('readFacebookPost', () => {
         )).toEqual([['2026-11-06T19:20', false], ['2026-11-05T21:20', false]]);
     });
 
+    test('a time after the post was sent is not used, however loose the relative time', () => {
+        const at = (when: string) => times(comment('Comment by Pat Example about an hour ago', dated(101, `Friday, November 6, 2026 at ${when}`), 'Off Alki'));
+        expect(at('3:00 PM')).toEqual([['2026-11-06T20:20', false]]);
+        expect(at('12:35 PM')).toEqual([['2026-11-06T20:35', true]]);
+    });
+
     test('counts what "See more" cuts short, among what is collapsed', () => {
         const r = readFacebookPost(post(comment('Comment by Pat Example 5 minutes ago', link(7), 'A long report… <div role="button">See more</div>')), SENT);
         expect([r.collapsed, r.cutShort]).toEqual([2, 1]);
@@ -238,6 +244,7 @@ test('exactTime reads Facebook\'s date and time in a zone, and nothing else', ()
     expect(iso('Friday, July 3, 2026 at 12:00 AM')).toBe('2026-07-03T07:00');
     expect(iso('Friday, July 3, 2026 at 12:30 PM')).toBe('2026-07-03T19:30');
     expect(exactTime('Friday, July 3, 2026 at 12:30 PM', 'Pacific/Honolulu')).toBe(Date.parse('2026-07-03T22:30Z') / 1000);
-    for (const s of ['', '2 hours ago', 'Monday, February 30, 2026 at 9:00 AM', 'Monday, Foo 3, 2026 at 9:00 AM', 'Monday, July 6, 2026 at 9:75 AM'])
+    for (const s of ['', '2 hours ago', 'Monday, February 30, 2026 at 9:00 AM', 'Monday, Foo 3, 2026 at 9:00 AM', 'Monday, July 6, 2026 at 9:75 AM',
+        'Sunday, November 1, 2026 at 1:30 AM'])
         expect(iso(s)).toBe(null);
 });

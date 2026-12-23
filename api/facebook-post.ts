@@ -146,7 +146,8 @@ export function readFacebookPost(html: string, sentAt: number, timeZone: string 
     // allows was shown in a zone further east than timeZone, and then so were the rest: the
     // estimates are better. The check misses a zone further west, which looks like a page
     // that was open a while before it was sent, and a post with only old comments.
-    if (!comments.some((c, i) => exact[i] != null && exact[i]! > c.at + CLOCK_SLACK && !/^(about|yesterday)|month|year/i.test(c.ago)))
+    const latest = (c: FacebookComment) => CLOCK_SLACK + (/^(about|yesterday)|month|year/i.test(c.ago) ? sentAt : c.at); // those are too loose to go by
+    if (!comments.some((c, i) => exact[i] != null && exact[i]! > latest(c)))
         comments.forEach((c, i) => { if (exact[i] != null) Object.assign(c, {at: exact[i], exact: true}); });
 
     const outside = <T extends Element>(nodes: Iterable<T>) => [...nodes].filter(n => !articles.some(a => a.contains(n)));
@@ -275,9 +276,9 @@ export function exactTime(text: string, timeZone: string): number | null {
     try {
         return Temporal.PlainDateTime.from({year: Number(m[3]), month: MONTHS.indexOf(m[1]!) + 1, day: Number(m[2]),
             hour: Number(m[4]) % 12 + (m[6] === 'P' ? 12 : 0), minute: Number(m[5])}, {overflow: 'reject'})
-            .toZonedDateTime(timeZone).epochMilliseconds / 1000;
+            .toZonedDateTime(timeZone, {disambiguation: 'reject'}).epochMilliseconds / 1000;
     } catch {
-        return null; // no such date
+        return null; // no such date, or in the hour that comes twice when clocks go back
     }
 }
 
