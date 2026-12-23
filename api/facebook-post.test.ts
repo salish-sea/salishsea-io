@@ -244,7 +244,7 @@ test('exactTime reads Facebook\'s date and time in a zone, and nothing else', ()
     expect(iso('Friday, July 3, 2026 at 12:00 AM')).toBe('2026-07-03T07:00');
     expect(iso('Friday, July 3, 2026 at 12:30 PM')).toBe('2026-07-03T19:30');
     expect(exactTime('Friday, July 3, 2026 at 12:30 PM', 'Pacific/Honolulu')).toBe(Date.parse('2026-07-03T22:30Z') / 1000);
-    for (const s of ['', '2 hours ago', 'Monday, February 30, 2026 at 9:00 AM', 'Monday, Foo 3, 2026 at 9:00 AM', 'Monday, July 6, 2026 at 9:75 AM',
+    for (const s of ['', '2 hours ago', 'Monday, February 30, 2026 at 9:00 AM', 'Monday, Foo 3, 2026 at 9:00 AM', 'Monday, July 6, 2026 at 9:75 AM', 'Monday, July 6, 2026 at 13:00 AM', 'Monday, July 6, 2026 at 0:30 AM',
         'Sunday, November 1, 2026 at 1:30 AM'])
         expect(iso(s)).toBe(null);
 });

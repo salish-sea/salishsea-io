@@ -228,7 +228,8 @@ export async function mergeKeptSends(store: DatabaseSync, dir: string): Promise<
             continue;
         }
         const post = read.address?.post ?? s.post_id;
-        if (!post) {
+        // A send recorded under another post or group than it now reads as wants a person to look.
+        if (!post || (read.address && read.address.group !== s.group_id) || (s.post_id && post !== s.post_id)) {
             total.unreadable++;
             continue;
         }

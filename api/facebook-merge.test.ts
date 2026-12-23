@@ -196,6 +196,9 @@ test('mergeKeptSends merges again what is still kept, and passes over the rest',
         store.exec('DELETE FROM facebook_posts');
         expect(await mergeKeptSends(store, dir)).toEqual({...again, new_lines: 2, new_comments: 2});
         expect(dump()).toEqual(whole);
+        store.exec("UPDATE facebook_sends SET post_id = '80' WHERE post_id = '77'");
+        expect(await mergeKeptSends(store, dir)).toEqual({...again, merged: 1, unreadable: 2});
+        store.exec("UPDATE facebook_sends SET post_id = '77' WHERE post_id = '80'");
         await rm(path.join(dir, readdirSync(dir).find(f => f.includes('-78-'))!));
         expect(await mergeKeptSends(store, dir)).toEqual({...again, merged: 1, deleted: 1});
     } finally {

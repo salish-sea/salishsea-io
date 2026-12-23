@@ -271,7 +271,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 /** "Thursday, December 17, 2026 at 9:37 AM", in that zone, in epoch seconds; null for anything else. */
 export function exactTime(text: string, timeZone: string): number | null {
-    const m = /^(?:[A-Z][a-z]+day), ([A-Z][a-z]+) (\d{1,2}), (\d{4}) at (\d{1,2}):(\d\d)\s([AP])M$/.exec(text.trim());
+    const m = /^(?:[A-Z][a-z]+day), ([A-Z][a-z]+) (\d{1,2}), (\d{4}) at (1[0-2]|[1-9]):([0-5]\d)\s([AP])M$/.exec(text.trim());
     if (!m) return null;
     try {
         return Temporal.PlainDateTime.from({year: Number(m[3]), month: MONTHS.indexOf(m[1]!) + 1, day: Number(m[2]),
