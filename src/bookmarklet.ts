@@ -39,18 +39,27 @@ export const bookmarkletFor = (receive: string) =>
   'javascript:' + encodeURIComponent(`void (${source.trim()})(${JSON.stringify(EXPANDERS.source)},${JSON.stringify(receive)})`
     .replace(/\s*\n\s*/g, ' '));
 
+/**
+ * The oldest version of the button (the `v` it sends) that still works well. The window tells
+ * whoever sends with an older one to replace it. Raise it to the new version when a change to
+ * send-post.bookmarklet.js fixes something people need, and leave it when the change can wait.
+ *
+ * 1 and 2 left out most of a long post's comments (bd salish-i1a.3.34).
+ */
+export const OLDEST_GOOD_BUTTON = 3;
+
 /** A post as the bookmarklet took it: what POST /api/facebook-posts takes. */
 export type TakenPost = {html: string, url: string, sent_at: string};
 
 /** Whether an address's fragment carries a post. */
 export const carriesPost = (hash: string) => hash.startsWith('#post=');
 
-/** The post in an address's fragment. Throws if it is cut short or isn't one. */
-export async function postIn(hash: string): Promise<TakenPost> {
+/** The post in an address's fragment, and the version of the button that took it. Throws if it is cut short or isn't one. */
+export async function postIn(hash: string): Promise<TakenPost & {version: number}> {
   const binary = atob(hash.slice('#post='.length).replace(/-/g, '+').replace(/_/g, '/'));
   const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
   const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
-  const {html, url, sent_at} = JSON.parse(text) as Record<string, unknown>;
+  const {html, url, sent_at, v} = JSON.parse(text) as Record<string, unknown>;
   if (typeof html !== 'string' || typeof url !== 'string' || typeof sent_at !== 'string') throw new Error('not a post');
-  return {html, url, sent_at};
+  return {html, url, sent_at, version: typeof v === 'number' ? v : 0};
 }
