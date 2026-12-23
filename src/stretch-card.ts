@@ -6,7 +6,7 @@ import {
   axisLabels, axisZoneName, DEFAULT_TRACK_PX, speciesColour, speciesName, stripSpan, stretchClock, taxonLabel, taxonParts,
   type Names,
 } from './stretches.ts';
-import { observationToday, observedClockRange, observedDate } from './constants.ts';
+import { observationToday, observedClock, observedClockRange, observedDate } from './constants.ts';
 import hydrophoneIcon from './assets/hydrophone-default.svg?url';
 import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './types.ts';
 
@@ -22,18 +22,37 @@ const LEAD_MS = 15_000;
  * The recording at a hydrophone from just before `fromMs`, on orcasite's page for a new bout:
  * anyone can play it and see the detections with their candidates, and a moderator can also mark
  * the bout's start and end and save it. It needs no candidate, so a stretch, which holds many,
- * links to it (bd salish-fizm.11). `until` asks the page to show the recording as far as
- * `untilMs`; without it the page shows 5 to 20 minutes after the start, however long the
- * stretch is. The time and category are as orcasite's own "New bout" button on a candidate's
+ * links to it (bd salish-fizm.11). `untilMs` asks the page to show the recording that far;
+ * without it the page shows 5 to 20 minutes after the start, which is enough for one detection. The time and category are as orcasite's own "New bout" button on a candidate's
  * page writes them; every stretch is of an animal, so the category is biophony.
  */
-export function newBoutUrl(slug: string, fromMs: number, untilMs: number): string {
+export function newBoutUrl(slug: string, fromMs: number, untilMs?: number): string {
   const query = new URLSearchParams({
     time: new Date(fromMs - LEAD_MS).toISOString(),
-    until: new Date(untilMs).toISOString(),
+    ...(untilMs === undefined ? {} : {until: new Date(untilMs).toISOString()}),
     category: 'biophony',
   });
   return `https://live.orcasound.net/bouts/new/${encodeURIComponent(slug)}?${query}`;
+}
+
+/** How near a detection's bar a press must be to open it, in pixels: half of a 44px target (rule 12 of the style guide). */
+const REACH_PX = 22;
+
+/**
+ * The tick whose bar is nearest a point on a timeline's rows, or undefined if none is within
+ * REACH_PX. `x` and `y` are from the rows' top left corner; `rowPx` is a row's height.
+ */
+export function tickAt(ticks: readonly DetectionTick[], taxa: readonly string[], x: number, y: number,
+  {startMs, endMs, width, rowPx}: {startMs: number, endMs: number, width: number, rowPx: number}): DetectionTick | undefined {
+  let nearest: DetectionTick | undefined;
+  let least = REACH_PX;
+  for (const tick of ticks) {
+    const dx = (tick[0] * 1000 - startMs) / (endMs - startMs) * width - x;
+    const dy = (taxa.indexOf(tick[1]) + 0.5) * rowPx - y;
+    const away = Math.hypot(dx, dy);
+    if (away <= least) [nearest, least] = [tick, away];
+  }
+  return nearest;
 }
 
 /**
@@ -245,6 +264,18 @@ export class StretchCard extends LitElement {
       margin: -7px 0 0 calc(-4px / 2);
       width: 4px;
     }
+    /* One link over all of a hydrophone's rows, which goes to the detection under the pointer:
+       bars 6px wide that overlap can't each be a target. It reaches 10px above and below the
+       rows, so a single row of 24px is a target of 44px (rule 12). */
+    .strip .hear {
+      grid-column: 2;
+      position: relative;
+    }
+    .strip .hear::after {
+      content: '';
+      inset: -10px 0;
+      position: absolute;
+    }
     .strip-name {
       color: var(--color-text-secondary);
       font-size: var(--fs-caption);
@@ -432,7 +463,33 @@ export class StretchCard extends LitElement {
             ...mine.filter(t => t[2]).map(([time]) => html`<span class="tick confirmed" style="${left(time)}; background-color: ${colour}"></span>`),
           ]}</div>`;
       })}
+      ${this.short ? nothing : this.hear(hydrophone, ticks, rows.map(([taxon]) => taxon), startMs, endMs, axis ? 2 : 1)}
     </div>`;
+  }
+
+  /**
+   * The link over a timeline's rows: a press on a detection's bar, or near it, opens Orcasound's
+   * recording just before that detection. It is aimed as the pointer moves and as it goes down,
+   * so a middle click and a long press get the same address, and it is no link where no bar is
+   * near. A short card has none: a press there opens the card. It is out of the keyboard's and a
+   * screen reader's way, as the rest of the picture is; the recording the card links to lists
+   * every detection, each with a button that plays it.
+   */
+  private hear(hydrophone: StretchHydrophone, ticks: readonly DetectionTick[], taxa: string[], startMs: number, endMs: number, row: number) {
+    const aim = (event: PointerEvent) => {
+      const link = event.currentTarget as HTMLAnchorElement;
+      const {left, top, width, height} = link.getBoundingClientRect();
+      const tick = tickAt(ticks, taxa, event.clientX - left, event.clientY - top, {startMs, endMs, width, rowPx: height / taxa.length});
+      if (!tick) {
+        link.removeAttribute('href');
+        link.removeAttribute('title');
+        return;
+      }
+      link.href = newBoutUrl(hydrophone.slug, tick[0] * 1000);
+      link.title = `Hear ${taxonLabel(this.names, this.day.species, tick[1])} at ${observedClock(new Date(tick[0] * 1000).toISOString())} on Orcasound`;
+    };
+    return html`<a class="hear" style="grid-row: ${row} / span ${taxa.length}" target="_blank" rel="noopener" tabindex="-1" draggable="false"
+      @pointermove=${aim} @pointerdown=${aim}></a>`;
   }
 
   /** What the timeline's marks mean, drawn as the timeline draws them. */
