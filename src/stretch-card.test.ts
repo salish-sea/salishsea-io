@@ -242,12 +242,25 @@ describe('a stretch\'s card', () => {
       expect(press(x('2026-11-19T13:20:00Z'), 36).title).toBe('Hear Whale at 05:20 PST on Orcasound');
     });
 
-    test('is no link where no bar is near, even after one was', async () => {
-      const press = aimed((await mount(killer)).shadowRoot!, 0);
-      expect(press(x('2026-11-19T12:30:00Z'), 12).hasAttribute('href')).toBe(true);
-      const link = press(x('2026-11-19T12:45:00Z'), 12);
-      expect(link.hasAttribute('href')).toBe(false);
+    test('does nothing where no bar is near, even after one was', async () => {
+      const root = (await mount(killer)).shadowRoot!;
+      const press = aimed(root, 0);
+      const link = press(x('2026-11-19T12:30:00Z'), 12);
+      // jsdom follows no link to a new tab, so what is read is whether the press was let through.
+      const pressed = (iso: string, type = 'click') => link.dispatchEvent(new MouseEvent(type, {clientX: 100 + x(iso), clientY: 62, cancelable: true}));
+      expect(pressed('2026-11-19T12:30:00Z')).toBe(true);
+      expect(pressed('2026-11-19T12:45:00Z')).toBe(false);
       expect(link.hasAttribute('title')).toBe(false);
+      expect(pressed('2026-11-19T12:45:00Z', 'auxclick')).toBe(false);
+    });
+
+    test('is aimed by the press alone, and has an address before it', async () => {
+      const root = (await mount(killer)).shadowRoot!;
+      aimed(root, 0);
+      const link = root.querySelector<HTMLAnchorElement>('a.hear')!;
+      expect(new URL(link.href).searchParams.get('time')).toBe('2026-11-19T11:59:45.000Z');
+      link.dispatchEvent(new MouseEvent('click', {clientX: 100 + x('2026-11-19T13:00:00Z'), clientY: 62, cancelable: true}));
+      expect(new URL(link.href).searchParams.get('time')).toBe('2026-11-19T12:59:45.000Z');
     });
 
     test('is not there on a short card, where a press opens the card, nor in the way of the keyboard', async () => {

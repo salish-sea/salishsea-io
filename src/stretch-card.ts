@@ -271,6 +271,9 @@ export class StretchCard extends LitElement {
       grid-column: 2;
       position: relative;
     }
+    .strip .hear[off] {
+      cursor: default;
+    }
     .strip .hear::after {
       content: '';
       inset: -10px 0;
@@ -469,27 +472,36 @@ export class StretchCard extends LitElement {
 
   /**
    * The link over a timeline's rows: a press on a detection's bar, or near it, opens Orcasound's
-   * recording just before that detection. It is aimed as the pointer moves and as it goes down,
-   * so a middle click and a long press get the same address, and it is no link where no bar is
-   * near. A short card has none: a press there opens the card. It is out of the keyboard's and a
+   * recording just before that detection, and one with no bar near does nothing. It is aimed as
+   * the pointer moves and goes down, so a middle click and a long press get the same address, and
+   * again on the press itself. It always has an address, the first detection's until it is aimed,
+   * because Safari on a phone settles what a tap can press as the finger lands, when a link
+   * without one doesn't count. A short card has none: a press there opens the card. It is out of the keyboard's and a
    * screen reader's way, as the rest of the picture is; the recording the card links to lists
    * every detection, each with a button that plays it.
    */
   private hear(hydrophone: StretchHydrophone, ticks: readonly DetectionTick[], taxa: string[], startMs: number, endMs: number, row: number) {
-    const aim = (event: PointerEvent) => {
+    const first = ticks[0];
+    if (!first) return nothing;
+    const aim = (event: MouseEvent) => {
       const link = event.currentTarget as HTMLAnchorElement;
       const {left, top, width, height} = link.getBoundingClientRect();
       const tick = tickAt(ticks, taxa, event.clientX - left, event.clientY - top, {startMs, endMs, width, rowPx: height / taxa.length});
+      link.toggleAttribute('off', !tick);
       if (!tick) {
-        link.removeAttribute('href');
         link.removeAttribute('title');
-        return;
+        return false;
       }
       link.href = newBoutUrl(hydrophone.slug, tick[0] * 1000);
       link.title = `Hear ${taxonLabel(this.names, this.day.species, tick[1])} at ${observedClock(new Date(tick[0] * 1000).toISOString())} on Orcasound`;
+      return true;
     };
-    return html`<a class="hear" style="grid-row: ${row} / span ${taxa.length}" target="_blank" rel="noopener" tabindex="-1" draggable="false"
-      @pointermove=${aim} @pointerdown=${aim}></a>`;
+    const press = (event: MouseEvent) => {
+      if (!aim(event)) event.preventDefault();
+    };
+    return html`<a class="hear" style="grid-row: ${row} / span ${taxa.length}" href=${newBoutUrl(hydrophone.slug, first[0] * 1000)}
+      target="_blank" rel="noopener" tabindex="-1" draggable="false"
+      @pointermove=${aim} @pointerdown=${aim} @click=${press} @auxclick=${press}></a>`;
   }
 
   /** What the timeline's marks mean, drawn as the timeline draws them. */
