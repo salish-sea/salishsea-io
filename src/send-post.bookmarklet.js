@@ -27,12 +27,16 @@ async function sendPost(expanders, receive) {
   const sendButton = 'Send this post';
   try {
     const actions = (el) => el.querySelectorAll('[aria-label^="Actions for this post"]').length;
+    const shown = (el) => {
+      const { width, height } = el.getBoundingClientRect();
+      return width > 0 && height > 0 && !el.closest('[hidden], [aria-hidden=true]');
+    };
     const find = () => {
-      const dialogs = [...document.querySelectorAll('[role=dialog]')];
+      const dialogs = [...document.querySelectorAll('[role=dialog]')].filter(shown);
       const commented = dialogs.filter((d) => d.querySelector('[role=article]')).pop();
       if (commented || !/\/(posts|permalink)\//.test(location.pathname)) return commented;
       return dialogs.filter((d) => actions(d) === 1).pop()
-        ?? [...document.querySelectorAll('[role=main]')].find((m) => actions(m) === 1 && !m.querySelector('[role=feed]'));
+        ?? [...document.querySelectorAll('[role=main]')].find((m) => shown(m) && actions(m) === 1 && !m.querySelector('[role=feed]'));
     };
     const none = () => {
       window.__salishseaBox = null;
@@ -87,7 +91,7 @@ async function sendPost(expanders, receive) {
       if (!el) return false;
       count = el.querySelectorAll('[role=article]').length;
       const now = new Date();
-      const message = JSON.stringify({ v: 2, html: el.outerHTML, url: location.href, sent_at: now.toISOString() });
+      const message = JSON.stringify({ v: 3, html: el.outerHTML, url: location.href, sent_at: now.toISOString() });
       const zipped = new Uint8Array(await new Response(new Blob([message]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
       let binary = '';
       for (let i = 0; i < zipped.length; i += 32768) binary += String.fromCharCode.apply(null, zipped.subarray(i, i + 32768));
