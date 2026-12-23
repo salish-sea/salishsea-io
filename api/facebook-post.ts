@@ -82,8 +82,9 @@ const LABEL = /^(Comment|Reply) by (.+?)(?: to (.+?)'s (?:comment|reply))? ((?:a
 /**
  * @param html the post's element, as the bookmarklet sent it
  * @param sentAt when it was sent, epoch seconds: the time Facebook's "2 hours ago" counts back from
+ * @param timeZone the sender's browser's, which the page's dates and times are in
  */
-export function readFacebookPost(html: string, sentAt: number): FacebookPost {
+export function readFacebookPost(html: string, sentAt: number, timeZone: string = OBSERVATION_TIME_ZONE): FacebookPost {
     const {document} = parseHTML(`<!doctype html><html><body>${html}</body></html>`);
     const articles = [...document.querySelectorAll('[role="article"]')];
     // Behind a post's dialog is the group's feed, and the first bookmarklet took it when the
@@ -139,12 +140,12 @@ export function readFacebookPost(html: string, sentAt: number): FacebookPost {
         });
         // The date and time that pointing at "2h" shows, in a hidden element its link names.
         const described = permalinks.flatMap(({link}) => (link.getAttribute('aria-describedby') ?? '').split(/\s+/).filter(Boolean));
-        exact.push(described.map(id => exactTime(document.getElementById(id)?.textContent ?? '')).find(t => t !== null) ?? null);
+        exact.push(described.map(id => exactTime(document.getElementById(id)?.textContent ?? '', timeZone)).find(t => t !== null) ?? null);
     }
-    // Those times name no zone, and are read as Pacific. Facebook's "2 hours ago" rounds
-    // down, so one later than it allows was shown in a zone further east, and then so were
-    // the rest: the estimates are better. A zone further west can't be told from a page that
-    // was open a while before it was sent.
+    // Those times name no zone. Facebook's "2 hours ago" rounds down, so one later than it
+    // allows was shown in a zone further east than timeZone, and then so were the rest: the
+    // estimates are better. The check misses a zone further west, which looks like a page
+    // that was open a while before it was sent, and a post with only old comments.
     if (!comments.some((c, i) => exact[i] != null && exact[i]! > c.at + CLOCK_SLACK && !/^(about|yesterday)|month|year/i.test(c.ago)))
         comments.forEach((c, i) => { if (exact[i] != null) Object.assign(c, {at: exact[i], exact: true}); });
 
@@ -267,14 +268,14 @@ function textOf(n: Node): string {
 const CLOCK_SLACK = 11 * 60;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-/** "Thursday, December 17, 2026 at 9:37 AM", Pacific time, in epoch seconds; null for anything else. */
-export function exactTime(text: string): number | null {
+/** "Thursday, December 17, 2026 at 9:37 AM", in that zone, in epoch seconds; null for anything else. */
+export function exactTime(text: string, timeZone: string): number | null {
     const m = /^(?:[A-Z][a-z]+day), ([A-Z][a-z]+) (\d{1,2}), (\d{4}) at (\d{1,2}):(\d\d)\s([AP])M$/.exec(text.trim());
     if (!m) return null;
     try {
         return Temporal.PlainDateTime.from({year: Number(m[3]), month: MONTHS.indexOf(m[1]!) + 1, day: Number(m[2]),
             hour: Number(m[4]) % 12 + (m[6] === 'P' ? 12 : 0), minute: Number(m[5])}, {overflow: 'reject'})
-            .toZonedDateTime(OBSERVATION_TIME_ZONE).epochMilliseconds / 1000;
+            .toZonedDateTime(timeZone).epochMilliseconds / 1000;
     } catch {
         return null; // no such date
     }

@@ -179,15 +179,17 @@ test('mergeKeptSends merges again what is still kept, and passes over the rest',
     const dir = await mkdtemp(path.join(tmpdir(), 'facebook-merge-'));
     try {
         const sender = me(store, signIn(store, {sub: 'g1', name: 'Sender', email: null, email_verified: false, picture: null}))!;
-        const sendPost = (post: string, label = 'Comment by Pat Example 2 hours ago') => {
+        const sendPost = (post: string, label = 'Comment by Pat Example 2 hours ago', timeZone: string | null = null) => {
             const page = `https://www.facebook.com/groups/${ADDRESS.group}/posts/${post}/`;
-            return receiveSend(store, dir, sender, {url: page, capturedAt: at('19:55'), html: `<div role="dialog"><div dir="auto">${TITLE}</div>
-                <div role="article" aria-label="${label}"><a href="${page}?comment_id=${post}1">2h</a><div dir="auto">1145 off Alki</div></div></div>`}, at('20:00'));
+            return receiveSend(store, dir, sender, {url: page, timeZone, capturedAt: at('19:55'), html: `<div role="dialog"><div dir="auto">${TITLE}</div>
+                <div role="article" aria-label="${label}"><a aria-describedby="when" href="${page}?comment_id=${post}1">2h</a>
+                <div id="when">Monday, November 16, 2026 at 7:30 AM</div><div dir="auto">1145 off Alki</div></div></div>`}, at('20:00'));
         };
-        await sendPost('77');
+        await sendPost('77', undefined, 'Pacific/Honolulu');
         await sendPost('78');
         await sendPost('79', 'Kommentar von Pat Example');
         const whole = dump();
+        expect(whole['facebook_comments']).toMatchObject([{posted_at: stored('17:30'), exact: 1}, {posted_at: stored('15:30'), exact: 1}]);
         const again = {merged: 2, unreadable: 1, deleted: 0, new_lines: 0, new_comments: 0, changed_comments: 0};
         expect(await mergeKeptSends(store, dir)).toEqual(again);
         expect(dump()).toEqual(whole);

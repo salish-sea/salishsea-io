@@ -46,6 +46,7 @@ afterEach(() => {
 });
 
 const TAKEN = {html: '<div>🐋</div>', url: 'https://www.facebook.com/groups/1/posts/9/', sent_at: '2026-12-22T20:00:00.000Z'};
+const SENT_ON = {...TAKEN, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone};
 const hashFrom = (v?: number) => `#post=${gzipSync(JSON.stringify({v, ...TAKEN})).toString('base64url')}`;
 const hash = hashFrom(OLDEST_GOOD_BUTTON);
 const mount = (fragment = '') => {
@@ -126,7 +127,7 @@ describe('the window the bookmarklet opens', () => {
     const {root, text, heading} = mount(hash);
     expect(location.hash).toBe('');
     await vi.waitFor(() => expect(heading()).toBe('Post sent'));
-    expect(posts()).toEqual([{route: 'POST /api/facebook-posts', body: TAKEN}]);
+    expect(posts()).toEqual([{route: 'POST /api/facebook-posts', body: SENT_ON}]);
     expect([...root.querySelectorAll('li')].map(li => li.textContent)).toEqual(['5 new comments', '1 edited comment', '2 new lines in the post']);
     expect(text()).toContain('The post has 16 comments and 6 lines.');
     expect(document.title).toBe('Post sent · SalishSea.io');
@@ -146,7 +147,7 @@ describe('the window the bookmarklet opens', () => {
         expect(page.root.querySelector('a[href="/bookmarklet"]') !== null).toBe(old);
       }
     }
-    expect(posts().every(p => JSON.stringify(p.body) === JSON.stringify(TAKEN))).toBe(true); // the API takes no version
+    expect(posts().every(p => JSON.stringify(p.body) === JSON.stringify(SENT_ON))).toBe(true); // the API takes no version
   });
 
   test('says when nothing was new, and when Facebook still hid some comments', async () => {
@@ -222,7 +223,7 @@ describe('the window the bookmarklet opens', () => {
       await vi.waitFor(() => expect(calls.length).toBeGreaterThan(before));
     }
     await vi.waitFor(() => expect(heading()).toBe('Post sent'));
-    expect(posts().map(p => p.body)).toEqual([TAKEN, TAKEN, TAKEN]);
+    expect(posts().map(p => p.body)).toEqual([SENT_ON, SENT_ON, SENT_ON]);
   });
 
   test('a post cut short on the way is not sent', async () => {

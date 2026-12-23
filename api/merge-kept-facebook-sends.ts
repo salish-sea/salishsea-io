@@ -6,6 +6,6 @@
 import { mergeKeptSends } from './facebook-sends.ts';
 import { openStore } from './store/store.ts';
 
-const store = openStore(process.env['STORE'] ?? '/data/store/salishsea.db');
+const store = openStore(process.env['STORE_PATH'] ?? '/data/store/salishsea.db');
 console.log(await mergeKeptSends(store, process.env['FACEBOOK_SENDS_DIR'] ?? '/data/facebook-sends'));
 store.close();

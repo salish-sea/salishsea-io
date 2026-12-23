@@ -60,6 +60,10 @@ describe('parseSend', () => {
         expect(() => parseSend(body('2026-11-16T20:11:00Z'), NOW)).toThrow(/future/);
         expect(parseSend(body('2026-11-16T20:03:00Z'), NOW).capturedAt).toEqual(new Date('2026-11-16T20:03:00Z'));
     });
+    test('takes the browser\'s time zone if it gives a real one', () => {
+        const zone = (z?: unknown) => parseSend({...body(NOW.toISOString()), time_zone: z}, NOW).timeZone;
+        expect([zone('Pacific/Honolulu'), zone('Mars/Olympus'), zone(3), zone()]).toEqual(['Pacific/Honolulu', null, null, null]);
+    });
     test('refuses what isn\'t a send', () => {
         expect(() => parseSend({html: '', url: PAGE, sent_at: NOW.toISOString()}, NOW)).toThrow(/send \{html, url, sent_at\}/);
         expect(() => parseSend(body('yesterday'), NOW)).toThrow(/not a time/);

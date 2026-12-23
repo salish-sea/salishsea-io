@@ -60,6 +60,11 @@ describe('readFacebookPost', () => {
         )).toEqual([['2026-11-06T18:41', true], ['2026-10-31T19:05', true], ['2026-11-06T19:20', false], ['2026-11-06T19:20', false], ['2026-11-06T19:20', false]]);
     });
 
+    test('its zone is the one the sender\'s browser gave', () => {
+        const html = post(comment('Comment by Pat Example 2 hours ago', dated(101, 'Friday, November 6, 2026 at 1:41\u202fPM'), 'Off Alki'));
+        expect(readFacebookPost(html, SENT, 'America/New_York').comments[0]).toMatchObject({at: Date.parse('2026-11-06T18:41Z') / 1000, exact: true});
+    });
+
     test('times shown in a zone further east are not used, even those that could be Pacific', () => {
         expect(times(
             comment('Comment by Pat Example 2 hours ago', dated(101, 'Friday, November 6, 2026 at 1:41\u202fPM'), 'Off Alki'),
@@ -227,11 +232,12 @@ test('the group and post an address names, on Facebook only', () => {
         expect(postAddress(url)).toBeNull();
 });
 
-test('exactTime reads Facebook\'s date and time as Pacific, and nothing else', () => {
-    const iso = (s: string) => { const t = exactTime(s); return t === null ? null : new Date(t * 1000).toISOString().slice(0, 16); };
+test('exactTime reads Facebook\'s date and time in a zone, and nothing else', () => {
+    const iso = (s: string) => { const t = exactTime(s, 'America/Los_Angeles'); return t === null ? null : new Date(t * 1000).toISOString().slice(0, 16); };
     expect(iso('Thursday, December 17, 2026 at 9:37\u202fAM')).toBe('2026-12-17T17:37');
     expect(iso('Friday, July 3, 2026 at 12:00 AM')).toBe('2026-07-03T07:00');
     expect(iso('Friday, July 3, 2026 at 12:30 PM')).toBe('2026-07-03T19:30');
+    expect(exactTime('Friday, July 3, 2026 at 12:30 PM', 'Pacific/Honolulu')).toBe(Date.parse('2026-07-03T22:30Z') / 1000);
     for (const s of ['', '2 hours ago', 'Monday, February 30, 2026 at 9:00 AM', 'Monday, Foo 3, 2026 at 9:00 AM', 'Monday, July 6, 2026 at 9:75 AM'])
         expect(iso(s)).toBe(null);
 });

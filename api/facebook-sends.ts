@@ -56,15 +56,18 @@ const CAPTURED_WITHIN_MS = 10 * 60_000;
 /** The name an unreadable send is reported under, in the feedback table; the issue doesn't show it. */
 const REPORTER = 'SalishSea.io write API';
 
-export type SendInput = {html: string, url: string, capturedAt: Date};
+export type SendInput = {html: string, url: string, capturedAt: Date, timeZone?: string | null};
 
 export type SendAnswer =
     | {status: 201, body: {send_id: number, post_id: string, lines: number, comments: number, collapsed: number, sort: string | null} & Added}
     | {status: 422, body: {send_id: number, error: string}};
 
-/** What the window sent: {html, url, sent_at}, sent_at being when the bookmarklet took the post. */
+/**
+ * What the window sent: {html, url, sent_at}, sent_at being when the bookmarklet took the
+ * post, and time_zone, the browser's, which a window opened before 2026-12-23 doesn't send.
+ */
 export function parseSend(body: Record<string, unknown>, receivedAt: Date): SendInput {
-    const {html, url, sent_at: sentAt} = body;
+    const {html, url, sent_at: sentAt, time_zone: zone} = body;
     if (typeof html !== 'string' || !html || typeof url !== 'string' || !url || typeof sentAt !== 'string')
         throw new Refused(400, 'send {html, url, sent_at}');
     if (url.length > 2000) throw new Refused(400, 'the address is too long');
@@ -73,7 +76,16 @@ export function parseSend(body: Record<string, unknown>, receivedAt: Date): Send
     const early = receivedAt.getTime() - capturedAt.getTime();
     if (early > CAPTURED_WITHIN_MS) throw new Refused(400, 'this post was taken from Facebook more than ten minutes ago: send it again');
     if (early < -CAPTURED_WITHIN_MS) throw new Refused(400, 'sent_at is in the future: check the clock of the computer that sent it');
-    return {html, url, capturedAt};
+    return {html, url, capturedAt, timeZone: typeof zone === 'string' && isTimeZone(zone) ? zone : null};
+}
+
+function isTimeZone(name: string): boolean {
+    try {
+        new Intl.DateTimeFormat('en-US', {timeZone: name});
+        return true;
+    } catch {
+        return false;
+    }
 }
 
 /**
@@ -88,7 +100,7 @@ export async function receiveSend(store: DatabaseSync, dir: string, who: Me, inp
     let read: FacebookPost | null = null;
     let error: string | null = null;
     try {
-        read = readFacebookPost(input.html, Math.floor(takenAt / 1000));
+        read = readFacebookPost(input.html, Math.floor(takenAt / 1000), input.timeZone ?? undefined);
     } catch (e) {
         if (e instanceof NotOnePost) throw new Refused(400, 'this page shows more than one post: open the post itself, and send it again');
         if (!(e instanceof UnreadablePost)) throw e;
@@ -130,11 +142,11 @@ export async function receiveSend(store: DatabaseSync, dir: string, who: Me, inp
     try {
         const report = error !== null && !reportedSince(store, new Date(receivedAt.getTime() - DAY_MS));
         ({id} = store.prepare(`INSERT INTO facebook_sends (received_at, captured_at, user_id, url, group_id, post_id,
-                html_bytes, html_sha256, file, lines, comments, error, reported)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`).get(
+                html_bytes, html_sha256, file, lines, comments, error, reported, time_zone)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`).get(
             isoMicros(receivedAt), isoMicros(input.capturedAt), who.user_id, input.url, group, postId,
             html.length, createHash('sha256').update(html).digest('hex'), file,
-            read?.lines.length ?? null, read?.comments.length ?? null, error, report ? 1 : 0) as {id: number});
+            read?.lines.length ?? null, read?.comments.length ?? null, error, report ? 1 : 0, input.timeZone ?? null) as {id: number});
         if (report) reportUnreadable(store, error!, receivedAt);
         if (read) added = mergePost(store, seenOnce(read, {group, post: postId!}, new Date(takenAt)));
         store.exec('COMMIT');
@@ -145,6 +157,10 @@ export async function receiveSend(store: DatabaseSync, dir: string, who: Me, inp
 
     // Each write is followed by a sweep, so the cap holds however fast sends come.
     await sweepSends(dir, receivedAt).catch(e => console.error('api: sweeping sent posts:', e));
+
+    // Not a reason to refuse the send, but if it goes on, Facebook has changed how it shows them.
+    const estimated = read?.comments.filter(c => !c.exact).length;
+    if (estimated) console.warn(`api: ${estimated} of ${read!.comments.length} comments in Facebook send ${id} had no exact time that could be used`);
 
     if (!read || !added) {
         return {status: 422, body: {send_id: id, error: `SalishSea.io couldn't read this post: ${error}. Facebook may have changed its page; we've been told.`}};
@@ -191,8 +207,8 @@ function reportUnreadable(store: DatabaseSync, error: string, now: Date): void {
  */
 export async function mergeKeptSends(store: DatabaseSync, dir: string): Promise<{merged: number, unreadable: number, deleted: number} & Added> {
     const total = {merged: 0, unreadable: 0, deleted: 0, new_lines: 0, new_comments: 0, changed_comments: 0};
-    const sends = store.prepare('SELECT file, group_id, post_id, captured_at, received_at FROM facebook_sends ORDER BY id').all() as
-        {file: string, group_id: string, post_id: string | null, captured_at: string, received_at: string}[];
+    const sends = store.prepare('SELECT file, group_id, post_id, captured_at, received_at, time_zone FROM facebook_sends ORDER BY id').all() as
+        {file: string, group_id: string, post_id: string | null, captured_at: string, received_at: string, time_zone: string | null}[];
     for (const s of sends) {
         let html: string;
         try {
@@ -205,7 +221,7 @@ export async function mergeKeptSends(store: DatabaseSync, dir: string): Promise<
         const takenAt = Math.min(Date.parse(s.captured_at), Date.parse(s.received_at));
         let read: FacebookPost;
         try {
-            read = readFacebookPost(html, Math.floor(takenAt / 1000));
+            read = readFacebookPost(html, Math.floor(takenAt / 1000), s.time_zone ?? undefined);
         } catch (e) {
             if (!(e instanceof UnreadablePost || e instanceof NotOnePost)) throw e;
             total.unreadable++;
