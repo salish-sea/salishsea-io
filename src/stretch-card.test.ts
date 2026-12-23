@@ -198,7 +198,8 @@ describe('a stretch\'s card', () => {
 
   test('links to the hydrophone on live.orcasound.net by its slug, and says it is live', async () => {
     const link = (await mount(killer)).shadowRoot!.querySelector<HTMLAnchorElement>('a.live')!;
-    expect(link.textContent).toBe('Listen live at Andrews Bay on Orcasound');
+    expect(link.textContent).toBe('Listen live on Orcasound');
+    expect(link.getAttribute('aria-label')).toBe('Listen live on Orcasound: Andrews Bay');
     expect(link.href).toBe('https://live.orcasound.net/listen/andrews-bay');
     expect(link.target).toBe('_blank');
   });

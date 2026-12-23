@@ -365,7 +365,8 @@ export class StretchCard extends LitElement {
     const heardMs = [Date.parse(stretch.started_at), Date.parse(stretch.ended_at), ...own.map(tick => tick[0] * 1000)];
     const recording = html`<a class="listen replay" href=${newBoutUrl(hydrophone.slug, Math.min(...heardMs), Math.max(...heardMs))} target="_blank" rel="noopener"
       aria-label=${`Replay or make a bout on Orcasound: ${speciesName(names, stretch.species)} at ${hydrophone.name}, ${stretchClock(stretch)}`}>Replay or make a bout on Orcasound</a>`;
-    const live = html`<a class="listen live" href=${`https://live.orcasound.net/listen/${hydrophone.slug}`} target="_blank" rel="noopener">Listen live at ${hydrophone.name} on Orcasound</a>`;
+    const live = html`<a class="listen live" href=${`https://live.orcasound.net/listen/${hydrophone.slug}`} target="_blank" rel="noopener"
+      aria-label=${`Listen live on Orcasound: ${hydrophone.name}`}>Listen live on Orcasound</a>`;
     // What the hydrophone hears now may be the same animals only on the day itself.
     const isToday = observedDate(stretch.started_at).equals(observationToday());
     const others = hydrophone.overlaps.flatMap(id => day.hydrophones.filter(h => h.id === id));
