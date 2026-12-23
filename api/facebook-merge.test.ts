@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { mergePost, seenOnce, type SeenPost } from './facebook-merge.ts';
 import type { FacebookComment, FacebookPost } from './facebook-post.ts';
-import { receiveSend } from './facebook-sends.ts';
+import { mergeKeptSends, receiveSend } from './facebook-sends.ts';
 import { openStore } from './store/store.ts';
 import { me, signIn } from './users.ts';
 
@@ -21,7 +21,7 @@ const at = (clock: string) => new Date(`2026-11-16T${clock}:00Z`);
 const stored = (clock: string) => `2026-11-16T${clock}:00.000000Z`;
 
 const comment = (id: string, text: string, posted: string, over: Partial<FacebookComment> = {}): FacebookComment => ({
-    id, text, at: at(posted).getTime() / 1000, ago: '20 minutes ago', author: 'Pat Example',
+    id, text, at: at(posted).getTime() / 1000, exact: false, ago: '20 minutes ago', author: 'Pat Example',
     kind: 'comment', replyTo: null, replyToName: null, media: [], ...over,
 });
 const read = (lines: string[], comments: FacebookComment[], over: Partial<FacebookPost> = {}): FacebookPost =>
@@ -47,7 +47,7 @@ describe('mergePost', () => {
         expect(rows['facebook_posts']).toEqual([{post_id: '1', group_id: ADDRESS.group, media: '[]', first_seen_at: stored('12:00'),
             last_seen_at: stored('12:00'), lines_seen_at: stored('12:00'), comments_seen_at: stored('12:00')}]);
         expect(rows['facebook_comments']![1]).toEqual({comment_id: '102', post_id: '1', reply_to: '101', reply_to_name: 'Orca Network',
-            author: 'Pat Example', position: 1, posted_at: stored('11:45'), ago: '20 minutes ago',
+            author: 'Pat Example', position: 1, posted_at: stored('11:45'), exact: 0, ago: '20 minutes ago',
             media: '["https://www.facebook.com/photo/?fbid=9"]', first_seen_at: stored('12:00'), last_seen_at: stored('12:00')});
         expect(rows['facebook_comment_texts']![1]).toMatchObject({comment_id: '102', text: '3-4. Including a male.', cut_short: 0});
     });
@@ -74,6 +74,16 @@ describe('mergePost', () => {
         mergePost(store, later);
         mergePost(store, send('12:00', [], [comment('101', 'x', '11:40')]));
         expect(dump()['facebook_comments']![0]).toMatchObject({posted_at: stored('11:40'), ago: '20 minutes ago', last_seen_at: '2026-11-17T00:00:00.000000Z'});
+    });
+
+    test('an exact time replaces an estimate, and no later estimate replaces it', () => {
+        const time = () => { const {posted_at, exact, ago} = dump()['facebook_comments']![0]!; return [posted_at, exact, ago]; };
+        mergePost(store, send('12:00', [], [comment('101', 'x', '11:40')]));
+        expect(time()).toEqual([stored('11:40'), 0, '20 minutes ago']);
+        mergePost(store, send('12:30', [], [comment('101', 'x', '11:39', {exact: true, ago: '50 minutes ago'})]));
+        expect(time()).toEqual([stored('11:39'), 1, '']);
+        mergePost(store, send('11:50', [], [comment('101', 'x', '11:30')]));
+        expect(time()).toEqual([stored('11:39'), 1, '']);
     });
 
     test('identical lines of a post are kept apart', () => {
@@ -109,14 +119,14 @@ describe('mergePost', () => {
         const several: SeenPost = {...seen, postId: '1', groupId: ADDRESS.group, media: [], linesSeenAt: stored('12:30'), commentsSeenAt: null,
             lines: [{...seen, text: '10:30 Orcas', nth: 0, position: 7}],
             comments: [{...seen, firstSeenAt: stored('12:20'), id: '103', replyTo: '101', replyToName: '', author: 'Pat Example', position: 9,
-                postedAt: stored('12:00'), ago: '', media: [], texts: [{...seen, text: 'y', cutShort: false}]}],
+                postedAt: stored('12:00'), exact: false, ago: '', media: [], texts: [{...seen, text: 'y', cutShort: false}]}],
         };
         const sends = [
             send('12:00', ['10:30 Orcas', 'Orca Network'], [comment('101', 'first wording', '11:40'), comment('102', 'x', '11:50')]),
             send('12:10', ['10:30 Orcas… See more'], [comment('101', 'first… See more', '11:45', {ago: '25 minutes ago'})], {cutShort: 1, collapsed: 2}),
-            send('12:20', ['Orca Network', '10:30 T137s', 'Orca Network'], [comment('102', 'x', '11:00', {ago: 'about an hour ago', media: ['m']}), comment('101', 'second wording', '11:20')], {media: ['p']}),
+            send('12:20', ['Orca Network', '10:30 T137s', 'Orca Network'], [comment('102', 'x', '11:07', {ago: 'about an hour ago', media: ['m'], exact: true}), comment('101', 'second wording', '11:20')], {media: ['p']}),
             // taken at the same moment as the last, and different
-            send('12:20', ['10:30 T137s'], [comment('101', 'second wording', '11:20', {author: 'Pat E. Example'}), comment('102', 'x', '11:00'),
+            send('12:20', ['10:30 T137s'], [comment('101', 'second wording', '11:20', {author: 'Pat E. Example'}), comment('102', 'x', '11:05', {exact: true}),
                 comment('103', 'y', '12:00', {ago: '21 minutes ago', kind: 'reply', replyTo: '101', replyToName: 'Pat Example'})], {sort: null}),
             // several sends merged elsewhere, which didn't keep whom a reply answers
             several,
@@ -130,6 +140,7 @@ describe('mergePost', () => {
         });
         expect(results).toHaveLength(120);
         for (const r of results) expect(r).toEqual(results[0]);
+        expect(results[0]!['facebook_comments']![1]).toMatchObject({comment_id: '102', posted_at: stored('11:05'), exact: 1, ago: ''});
         expect(results[0]!['facebook_comments']![2]).toMatchObject({comment_id: '103', reply_to_name: 'Pat Example', position: 9, last_seen_at: stored('12:30')});
     });
 
@@ -164,13 +175,40 @@ describe('receiveSend', () => {
     });
 });
 
+test('mergeKeptSends merges again what is still kept, and passes over the rest', async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), 'facebook-merge-'));
+    try {
+        const sender = me(store, signIn(store, {sub: 'g1', name: 'Sender', email: null, email_verified: false, picture: null}))!;
+        const sendPost = (post: string, label = 'Comment by Pat Example 2 hours ago') => {
+            const page = `https://www.facebook.com/groups/${ADDRESS.group}/posts/${post}/`;
+            return receiveSend(store, dir, sender, {url: page, capturedAt: at('19:55'), html: `<div role="dialog"><div dir="auto">${TITLE}</div>
+                <div role="article" aria-label="${label}"><a href="${page}?comment_id=${post}1">2h</a><div dir="auto">1145 off Alki</div></div></div>`}, at('20:00'));
+        };
+        await sendPost('77');
+        await sendPost('78');
+        await sendPost('79', 'Kommentar von Pat Example');
+        const whole = dump();
+        const again = {merged: 2, unreadable: 1, deleted: 0, new_lines: 0, new_comments: 0, changed_comments: 0};
+        expect(await mergeKeptSends(store, dir)).toEqual(again);
+        expect(dump()).toEqual(whole);
+        store.exec('DELETE FROM facebook_posts');
+        expect(await mergeKeptSends(store, dir)).toEqual({...again, new_lines: 2, new_comments: 2});
+        expect(dump()).toEqual(whole);
+        await rm(path.join(dir, readdirSync(dir).find(f => f.includes('-78-'))!));
+        expect(await mergeKeptSends(store, dir)).toEqual({...again, merged: 1, deleted: 1});
+    } finally {
+        await rm(dir, {recursive: true, force: true});
+    }
+});
+
 /**
  * No route returns what members wrote and nothing published takes it (117). A list of routes
  * to try would miss the next one, so this looks for the tables' names instead.
  */
 test('only the merge names the tables that hold what members wrote', () => {
     const root = path.join(import.meta.dirname, '..');
-    const allowed = ['api/facebook-merge.ts', 'api/facebook-merge.test.ts', 'api/store/migrations/006-facebook-posts.sql'];
+    const allowed = ['api/facebook-merge.ts', 'api/facebook-merge.test.ts', 'api/store/migrations/006-facebook-posts.sql',
+        'api/store/migrations/007-facebook-exact-times.sql'];
     const naming = ['api', 'fly', 'infra', 'scripts', 'src', 'stelis'].flatMap(dir =>
         readdirSync(path.join(root, dir), {recursive: true, withFileTypes: true})
             .filter(f => f.isFile() && /\.(ts|mjs|js|sql|rkt|sh)$/.test(f.name))

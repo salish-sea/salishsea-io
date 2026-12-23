@@ -19,11 +19,11 @@
  */
 
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { promisify } from 'node:util';
-import { gzip as gzipCallback } from 'node:zlib';
+import { gunzip as gunzipCallback, gzip as gzipCallback } from 'node:zlib';
 
 import { mergePost, seenOnce, type Added } from './facebook-merge.ts';
 import { NotOnePost, permalinkAddress, postAddress, readFacebookPost, UnreadablePost, type FacebookPost } from './facebook-post.ts';
@@ -31,6 +31,7 @@ import { isoMicros, Refused } from './sightings.ts';
 import type { Me } from './users.ts';
 
 const gzip = promisify(gzipCallback);
+const gunzip = promisify(gunzipCallback);
 
 /** The groups whose posts we read: the Orca Network Community Group, with Orca Network's agreement (117). */
 export const READ_GROUPS: ReadonlySet<string> = new Set(['564701038927716']);
@@ -181,6 +182,52 @@ function reportUnreadable(store: DatabaseSync, error: string, now: Date): void {
         `A post sent from Facebook couldn't be read: ${error}. Facebook has probably changed its markup, so every send ` +
         'will fail until api/facebook-post.ts is fixed (bd salish-i1a.3.4). The sends are kept on the Fly volume, under ' +
         '/data/facebook-sends, for 30 days; facebook_sends in the store lists them. Further failures today are not reported.');
+}
+
+/**
+ * Read every send whose HTML is still kept again, and merge it, after a fix to the reader.
+ * Merging a send twice changes nothing, so this can be run at any time; a send that can't
+ * be read is left as it was.
+ */
+export async function mergeKeptSends(store: DatabaseSync, dir: string): Promise<{merged: number, unreadable: number, deleted: number} & Added> {
+    const total = {merged: 0, unreadable: 0, deleted: 0, new_lines: 0, new_comments: 0, changed_comments: 0};
+    const sends = store.prepare('SELECT file, group_id, post_id, captured_at, received_at FROM facebook_sends ORDER BY id').all() as
+        {file: string, group_id: string, post_id: string | null, captured_at: string, received_at: string}[];
+    for (const s of sends) {
+        let html: string;
+        try {
+            html = (await gunzip(await readFile(path.join(dir, s.file)))).toString('utf8');
+        } catch (e) {
+            if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
+            total.deleted++;
+            continue;
+        }
+        const takenAt = Math.min(Date.parse(s.captured_at), Date.parse(s.received_at));
+        let read: FacebookPost;
+        try {
+            read = readFacebookPost(html, Math.floor(takenAt / 1000));
+        } catch (e) {
+            if (!(e instanceof UnreadablePost || e instanceof NotOnePost)) throw e;
+            total.unreadable++;
+            continue;
+        }
+        const post = read.address?.post ?? s.post_id;
+        if (!post) {
+            total.unreadable++;
+            continue;
+        }
+        store.exec('BEGIN IMMEDIATE');
+        try {
+            const added = mergePost(store, seenOnce(read, {group: s.group_id, post}, new Date(takenAt)));
+            store.exec('COMMIT');
+            total.merged++;
+            for (const k of ['new_lines', 'new_comments', 'changed_comments'] as const) total[k] += added[k];
+        } catch (e) {
+            store.exec('ROLLBACK');
+            throw e;
+        }
+    }
+    return total;
 }
 
 /**

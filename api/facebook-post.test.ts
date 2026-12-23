@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { EXPANDERS } from '../src/facebook-expanders.ts';
-import { agoToTime, NotOnePost, permalinkAddress, postAddress, postId, readFacebookPost, UnreadablePost } from './facebook-post.ts';
+import { agoToTime, exactTime, NotOnePost, permalinkAddress, postAddress, postId, readFacebookPost, UnreadablePost } from './facebook-post.ts';
 
 const SENT = 1_794_000_000;
 const link = (c: number, r?: number) =>
@@ -41,6 +41,30 @@ describe('readFacebookPost', () => {
         expect(r.comments.map(c => c.replyToName)).toEqual([null, 'Pat Example', 'Orca Network', null]);
         expect([r.collapsed, r.cutShort, r.sort]).toEqual([1, 0, 'All comments']);
         expect(r.address).toEqual({group: '1', post: '2'});
+    });
+
+    // Facebook's "2h" names a hidden element that says when, which pointing at it shows
+    const dated = (c: number, when: string) => `<a aria-describedby="_r_${c}_" aria-label="2h, 2 hours ago, view comment"
+        href="https://www.facebook.com/groups/1/posts/2/?comment_id=${c}">2h</a><div aria-hidden="true" id="_r_${c}_">${when}</div>`;
+    const times = (...comments: string[]) => readFacebookPost(post(comments.join('')), SENT).comments
+        .map(c => [new Date(c.at * 1000).toISOString().slice(0, 16), c.exact]);
+
+    test('a comment\'s time is the one its link shows when pointed at, or else counted back', () => {
+        expect(new Date(SENT * 1000).toISOString()).toBe('2026-11-06T21:20:00.000Z'); // 1:20 PM in Seattle
+        expect(times(
+            comment('Comment by Pat Example 2 hours ago', dated(101, 'Friday, November 6, 2026 at 10:41\u202fAM'), 'Off Alki'),
+            comment('Comment by Pat Example 6 days ago', dated(102, 'Saturday, October 31, 2026 at 12:05\u202fPM'), 'Off Alki'),
+            comment('Comment by Pat Example 2 hours ago', link(103), 'Off Alki'),
+            comment('Comment by Pat Example 2 hours ago', dated(104, '6 novembre 2026, 10:41'), 'Off Alki'),
+            comment('Comment by Pat Example 2 hours ago', link(105), `See ${dated(101, 'Friday, November 6, 2026 at 9:00\u202fAM')}`),
+        )).toEqual([['2026-11-06T18:41', true], ['2026-10-31T19:05', true], ['2026-11-06T19:20', false], ['2026-11-06T19:20', false], ['2026-11-06T19:20', false]]);
+    });
+
+    test('times shown in a zone further east are not used, even those that could be Pacific', () => {
+        expect(times(
+            comment('Comment by Pat Example 2 hours ago', dated(101, 'Friday, November 6, 2026 at 1:41\u202fPM'), 'Off Alki'),
+            comment('Comment by Pat Example a day ago', dated(102, 'Thursday, November 5, 2026 at 9:00\u202fAM'), 'Off Alki'),
+        )).toEqual([['2026-11-06T19:20', false], ['2026-11-05T21:20', false]]);
     });
 
     test('counts what "See more" cuts short, among what is collapsed', () => {
@@ -201,4 +225,13 @@ test('the group and post an address names, on Facebook only', () => {
     for (const url of ['http://www.facebook.com/groups/1/posts/2', 'https://facebook.com.example/groups/1/posts/2',
         'https://www.facebook.com/groups/1/', 'https://www.facebook.com/groups/1/posts/2/photos', 'not an address'])
         expect(postAddress(url)).toBeNull();
+});
+
+test('exactTime reads Facebook\'s date and time as Pacific, and nothing else', () => {
+    const iso = (s: string) => { const t = exactTime(s); return t === null ? null : new Date(t * 1000).toISOString().slice(0, 16); };
+    expect(iso('Thursday, December 17, 2026 at 9:37\u202fAM')).toBe('2026-12-17T17:37');
+    expect(iso('Friday, July 3, 2026 at 12:00 AM')).toBe('2026-07-03T07:00');
+    expect(iso('Friday, July 3, 2026 at 12:30 PM')).toBe('2026-07-03T19:30');
+    for (const s of ['', '2 hours ago', 'Monday, February 30, 2026 at 9:00 AM', 'Monday, Foo 3, 2026 at 9:00 AM', 'Monday, July 6, 2026 at 9:75 AM'])
+        expect(iso(s)).toBe(null);
 });

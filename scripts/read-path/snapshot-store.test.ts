@@ -73,7 +73,7 @@ describe('the snapshot from the store', () => {
         mergePost(store, seenOnce({
             lines: ['PRIVATE line'], media: ['PRIVATE media'], collapsed: 0, cutShort: 0, sort: 'All comments', address: null,
             comments: [{id: '1', replyTo: null, replyToName: 'PRIVATE name', kind: 'comment', author: 'PRIVATE author', ago: '2 hours ago',
-                at: 1_794_000_000, text: 'PRIVATE comment', media: []}],
+                at: 1_794_000_000, exact: false, text: 'PRIVATE comment', media: []}],
         }, {group: '1', post: '2'}, new Date('2026-10-05T17:00:00Z')));
         // one who has signed in and never agreed
         signIn(store, {sub: 'g2', name: 'Lurker', email: null, email_verified: false, picture: null});
