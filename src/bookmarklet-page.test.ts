@@ -172,6 +172,16 @@ describe('the window the bookmarklet opens', () => {
     expect(posts()).toEqual([]);
   });
 
+  test('a refusal that is not about the account gives its reason, and one that is says whom to ask', async () => {
+    answers['GET /api/me'] = [[200, person(true)]];
+    answers['POST /api/facebook-posts'] = [[403, {error: 'wrong origin'}]];
+    const refused = mount(hash);
+    await vi.waitFor(() => expect(refused.text()).toContain('Wrong origin.'));
+    answers['GET /api/me'] = [[200, person(true)], [200, person(false)]];
+    const stopped = mount(hash);
+    await vi.waitFor(() => expect(stopped.text()).toContain('Ask Peter Abrahamsen to add it.'));
+  });
+
   test('tells a post it can\'t read from one it can\'t take, and gives the reason', async () => {
     answers['GET /api/me'] = [[200, person(true)]];
     answers['POST /api/facebook-posts'] = [[422, {error: 'x'}]];

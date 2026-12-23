@@ -192,8 +192,11 @@ export class BookmarkletPage extends LitElement {
     } catch (error) {
       if (!(error instanceof ApiError) || error.status >= 500) this.outcome = {is: 'failed'};
       else if (error.status === 401) this.me = null; // signed out somewhere else since we asked
-      else if (error.status === 403) await this.#findMe();
-      else if (error.status === 422) this.outcome = {is: 'unreadable'};
+      else if (error.status === 403) {
+        await this.#findMe();
+        // Refused for something other than who is signed in: say what, rather than go on "sending".
+        if (this.me?.contributor.facebook_sender && this.outcome.is === 'sending') this.outcome = {is: 'refused', why: error.message};
+      } else if (error.status === 422) this.outcome = {is: 'unreadable'};
       else this.outcome = {is: 'refused', why: error.message};
     }
   }
