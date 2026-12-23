@@ -102,9 +102,13 @@ export const submitFeedback = (feedback: {name: string, email: string | null, me
 export type SentPost = {lines: number, comments: number, collapsed: number, sort: string | null,
   new_lines: number, new_comments: number, changed_comments: number};
 
-/** Send a post the bookmarklet took. A 422 means Facebook's page couldn't be read. */
+/**
+ * Send a post the bookmarklet took. A 422 means Facebook's page couldn't be read. The time
+ * zone is this browser's, the one Facebook's page gives each comment's date and time in;
+ * the window adds it, so that installed bookmarklets needn't.
+ */
 export const sendFacebookPost = (post: {html: string, url: string, sent_at: string}) =>
-  call<SentPost>('POST', '/api/facebook-posts', {json: post});
+  call<SentPost>('POST', '/api/facebook-posts', {json: {...post, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone}});
 
 /** The signed-in contributor's own sightings observed in [since, until). */
 export async function fetchOwnSightings(since: Date, until: Date): Promise<OwnSighting[]> {
