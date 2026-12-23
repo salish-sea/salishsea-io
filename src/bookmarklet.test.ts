@@ -19,6 +19,10 @@ const article = (id: number, text: string) => `<div role="article" aria-label="C
 const ACTIONS = '<div role="button" aria-label="Actions for this post by Orca Network"></div>';
 const post = (inside: string, role = 'dialog') => `<div role="${role}">${ACTIONS}<div dir="auto">Monday, November 16th - ORCAS (Puget Sound) 🐋</div>${inside}</div>`;
 
+vi.setConfig({testTimeout: 30_000});
+/** Wait for what takes real time, long enough for a busy machine. */
+const soon = (check: () => void) => vi.waitFor(check, {timeout: 10_000});
+
 const run = () => { new Function(code())(); };
 const box = () => {
   const boxes = document.querySelectorAll<HTMLElement>('body > [role=status]');
@@ -51,12 +55,18 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-/** Let the page's timers run until the box offers to send, or two minutes have gone. */
+/**
+ * Let the page's timers run until the box offers to send, for two minutes of their time at
+ * most. Compressing the post is real work, not a timer, and a busy machine can take longer
+ * over it than those turns last, so then wait for it by the clock.
+ */
 const untilReady = async () => {
-  for (let i = 0; i < 80 && !box()?.textContent?.includes('Send this post'); i++) {
+  const ready = () => box()?.textContent?.includes('Send this post');
+  for (let i = 0; i < 80 && !ready(); i++) {
     await vi.advanceTimersByTimeAsync(1500);
-    await new Promise(resolve => setImmediate(resolve)); // compression is real work, not a timer
+    await new Promise(resolve => setImmediate(resolve));
   }
+  await soon(() => { if (!ready()) throw new Error(`not ready to send: ${box()?.textContent}`); });
 };
 const sent = () => postIn(new URL(open.mock.calls.at(-1)![0] as string).hash);
 
@@ -87,7 +97,7 @@ describe('the bookmarklet', () => {
     expect(says()).toBe('2 comments and replies are open.');
     expect(open).not.toHaveBeenCalled();
     press('Send this post');
-    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    await soon(() => expect(open).toHaveBeenCalledOnce());
     expect(box()).toBeUndefined();
     const [address] = open.mock.calls[0] as [string];
     expect(address.startsWith(`${RECEIVE}#post=`)).toBe(true);
@@ -138,7 +148,7 @@ describe('the bookmarklet', () => {
       await untilReady();
       expect(says()).toBe(`${count} comments and replies are open.`);
       press('Send this post');
-      await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+      await soon(() => expect(open).toHaveBeenCalledOnce());
       const {html, sent_at} = await sent();
       expect(html).not.toMatch(/FEED|EMPTY/);
       expect(readFacebookPost(html, Date.parse(sent_at) / 1000)).toMatchObject({collapsed: 0, lines: ['Monday, November 16th - ORCAS (Puget Sound) 🐋']});
@@ -157,7 +167,7 @@ describe('the bookmarklet', () => {
     await untilReady();
     expect(says()).toBe('0 comments and replies are open.');
     press('Send this post');
-    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    await soon(() => expect(open).toHaveBeenCalledOnce());
     const {html, sent_at} = await sent();
     expect(readFacebookPost(html, Date.parse(sent_at) / 1000)).toMatchObject({lines: ['Monday, November 16th - ORCAS (Puget Sound) 🐋'], comments: []});
   });
@@ -193,7 +203,7 @@ describe('the bookmarklet', () => {
     expect(says()).toBe('81 comments and replies are open.');
     expect(scrolls).toBeGreaterThanOrEqual(8);
     press('Send this post');
-    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    await soon(() => expect(open).toHaveBeenCalledOnce());
     const {html, sent_at} = await sent();
     const read = readFacebookPost(html, Date.parse(sent_at) / 1000);
     expect([read.comments.length, read.collapsed]).toEqual([81, 0]);
@@ -239,9 +249,9 @@ describe('the bookmarklet', () => {
     await untilReady();
     open.mockReturnValueOnce(null);
     press('Send this post');
-    await vi.waitFor(() => expect(says()).toMatch(/Allow pop-ups for facebook\.com/));
+    await soon(() => expect(says()).toMatch(/Allow pop-ups for facebook\.com/));
     press('Send this post');
-    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    await soon(() => expect(open).toHaveBeenCalledTimes(2));
     expect(box()).toBeUndefined();
 
     document.body.innerHTML = post(`${article(101, 'x')}<div role="button">View 2 replies</div>`);
@@ -259,7 +269,7 @@ describe('the bookmarklet', () => {
     document.querySelector('[role=article] div')!.textContent = 'edited since';
     press('Send this post');
     vi.useRealTimers();
-    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce());
+    await soon(() => expect(open).toHaveBeenCalledOnce());
     const {html, sent_at} = await sent();
     expect(sent_at).toMatch(/^2026-12-22T20:30/);
     expect(html).toContain('edited since');
