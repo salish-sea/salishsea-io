@@ -11,10 +11,8 @@ import { observedClock } from './constants.ts';
 import { taxonDotStyles } from './segment-summary.ts';
 import { lineText, restText, type BriefLine, type DayBrief } from './day-brief.ts';
 
-@customElement('day-brief')
-export class DayBriefElement extends LitElement {
-  static styles = [taxonDotStyles, css`
-    :host { display: block; }
+/** A line of the brief, and of "Now" above it (now-list.ts): one button, set as a card's heading. */
+export const lineStyles = css`
     section { display: flex; flex-direction: column; gap: 0.5rem; }
     h3 { font-size: var(--fs-body1); font-weight: 400; margin: 0; }
     ul { display: flex; flex-direction: column; list-style: none; margin: 0; padding: 0; }
@@ -25,10 +23,17 @@ export class DayBriefElement extends LitElement {
       gap: 0.5rem; line-height: 1.5; min-height: 2.75rem; padding: 0.625rem 0; text-align: left; width: 100%;
     }
     li button:hover { background: var(--color-surface-subtle); }
-    li button:focus-visible, .back:focus-visible, .rest button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+    li button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
     .what { flex: 1; }
     .where { color: var(--color-text-secondary); }
     .why { color: var(--color-text-secondary); display: block; font-size: var(--fs-caption); font-weight: 400; }
+`;
+
+@customElement('day-brief')
+export class DayBriefElement extends LitElement {
+  static styles = [taxonDotStyles, lineStyles, css`
+    :host { display: block; }
+    .back:focus-visible, .rest button:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
     .t { color: var(--color-text-muted); font-family: var(--font-mono); font-size: var(--fs-mono); white-space: nowrap; }
     .rest { color: var(--color-text-secondary); font-size: var(--fs-body2); font-weight: 300; line-height: 1.6; margin: 0; }
     /* A link in running text: underlined (style guide, rule 8). Its 44px target is the line it sits on. */

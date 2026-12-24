@@ -1,0 +1,145 @@
+/**
+ * What is happening now (decision 146): the lines of the "Now" list that opens the current day's
+ * sidebar, above the day in brief. A line for each hydrophone that heard whales lately, and for
+ * each group of whales reported lately that no hydrophone's line already speaks for, with how
+ * long ago and how likely they are to be there still. The times below come from what followed such reports
+ * before; the decision has the table.
+ *
+ * How long a line lasts, and which words it gets, come from what followed such reports before
+ * (decision 146).
+ */
+import { distanceKm } from './catalog.ts';
+import { groupName } from './day-brief.ts';
+import { isUnconfirmed } from './occurrence.ts';
+import { atPlace } from './place.ts';
+import { endsAt, isArea, isRelayed } from './segments.ts';
+import { CETACEA, speciesName, type Names } from './stretches.ts';
+import { displayNameFor, GROUPS, pluralName, taxonGroup, type GroupKey } from './symbology.ts';
+import type { Occurrence, Stretch, StretchDay } from './types.ts';
+
+/** Minutes since the last report for which its line says "likely still there", and after which it is gone. */
+type Lasts = {likely: number, gone: number};
+
+/** Heard at a hydrophone: three or more detections in the half hour up to the last one, and fewer. */
+const HEARD: Lasts = {likely: 5, gone: 60};
+const HEARD_ONCE: Lasts = {likely: 0, gone: 15};
+/** Reported by someone: killer whales, and the other whales, which are reported again less often. */
+const SEEN_ORCA: Lasts = {likely: 15, gone: 75};
+const SEEN_WHALE: Lasts = {likely: 0, gone: 45};
+
+const RUN = 3;
+const RUN_MS = 30 * 60_000;
+
+/** The kinds of animal the list is for. Seals, otters and porpoises are about every day, and nothing was measured for them. */
+const WHALES: ReadonlySet<GroupKey> = new Set(['orca', 'baleen', 'toothed']);
+
+export type NowLine = {
+  /** `hydrophone:<id>` or `group:<segment>`, for telling the lines apart. */
+  key: string,
+  title: string,
+  /** "at Andrews Bay", "in Haro Strait"; null when the report has no place. */
+  where: string | null,
+  verb: 'heard' | 'seen',
+  /** When they were last heard or seen, in epoch milliseconds. */
+  atMs: number,
+  /** Likely to be there still, by what followed such reports before; otherwise they may be. */
+  likely: boolean,
+  colour: string,
+  /** Drawn hollow, as an unconfirmed report's dot is (decision 080). */
+  unconfirmed: boolean,
+  /** What a press opens: the stretch's card, or the latest report's. */
+  opens: {stretch: Stretch} | {report: Occurrence},
+};
+
+const minutes = (fromMs: number, toMs: number) => Math.max(0, toMs - fromMs) / 60_000;
+
+type Located<T> = {line: T, point: {lon: number, lat: number}, kind: GroupKey};
+
+/** A line for each hydrophone that heard whales lately. */
+function heardLines(day: StretchDay, names: Names, nowMs: number): (Located<NowLine> & {rangeKm: number})[] {
+  return day.hydrophones.flatMap(h => {
+    const ticks = h.detections.filter(([at]) => at * 1000 <= nowMs);
+    const last = ticks.at(-1);
+    const stretch = last && day.stretches[last[3]];
+    if (!last || !stretch) return [];
+    const atMs = last[0] * 1000;
+    const run = ticks.filter(([at]) => at * 1000 > atMs - RUN_MS);
+    const lasts = run.length >= RUN ? HEARD : HEARD_ONCE;
+    const age = minutes(atMs, nowMs);
+    if (age >= lasts.gone) return [];
+    const kind = stretch.species === CETACEA ? 'unknown' : taxonGroup(names.get(stretch.species)?.inaturalist_scientific_name ?? null);
+    const name = pluralName(speciesName(names, stretch.species));
+    return [{
+      point: h.location, kind, rangeKm: h.hearing_range_m / 1000,
+      line: {
+        key: `hydrophone:${h.id}`, title: name.charAt(0).toUpperCase() + name.slice(1), where: `at ${h.name}`, verb: 'heard' as const, atMs,
+        likely: age < lasts.likely, colour: GROUPS[kind].color, unconfirmed: !run.some(([, , confirmed]) => confirmed),
+        opens: {stretch},
+      },
+    }];
+  });
+}
+
+/** A line for each group of whales (a segment, as the build wrote it) reported lately, by its latest report. */
+function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<NowLine>[] {
+  const segments = new Map<string, Occurrence[]>();
+  for (const o of sightings) {
+    // A report that only repeats what a hydrophone heard is at a place someone guessed (decision
+    // 128); the hydrophone has its own line. A dead animal is not happening.
+    if (!WHALES.has(taxonGroup(o.taxon.scientific_name)) || isRelayed(o) || o.vitality === 'dead' || o.observed_at_ms > nowMs) continue;
+    const key = o.segment ?? o.id;
+    segments.set(key, [...(segments.get(key) ?? []), o]);
+  }
+  return [...segments].flatMap(([key, reports]) => {
+    // A bout still going when the clock stands inside it was heard just now.
+    const endMs = (o: Occurrence) => Math.min(endsAt(o), nowMs);
+    const sorted = reports.toSorted((a, b) => endMs(a) - endMs(b) || (a.id < b.id ? -1 : 1));
+    const latest = sorted.at(-1)!;
+    const kind = taxonGroup(latest.taxon.scientific_name);
+    const heard = isArea(latest);
+    const lasts = heard ? HEARD : kind === 'orca' ? SEEN_ORCA : SEEN_WHALE;
+    const atMs = endMs(latest), age = minutes(atMs, nowMs);
+    const {lon, lat} = latest.location;
+    if (age >= lasts.gone || typeof lon !== 'number' || typeof lat !== 'number') return [];
+    return [{
+      point: {lon, lat}, kind,
+      line: {
+        key: `group:${key}`, // Killer whales as the brief names a group; another whale in the singular, as on its map label, since most are alone.
+        title: kind === 'orca' ? groupName(sorted).title : displayNameFor(latest.taxon), where: latest.place ? atPlace(latest.place, 'in') : null,
+        verb: heard ? 'heard' as const : 'seen' as const, atMs, likely: age < lasts.likely,
+        colour: GROUPS[kind].color, unconfirmed: isUnconfirmed(latest), opens: {report: latest},
+      },
+    }];
+  });
+}
+
+/**
+ * The lines, those likely still there first and each half the newest first, as they stand at
+ * `nowMs`; nothing later is read, so a past moment reads as it was.
+ *
+ * Whales heard at a hydrophone and a group last reported inside its hearing range are most
+ * likely the same animals, and two lines would say there were two events, so they are one line:
+ * the group's name, and whichever is later of where it was seen and the hydrophone. A group
+ * joins only the nearest such hydrophone, and a hydrophone takes only the latest such group.
+ */
+export function nowLines(sightings: readonly Occurrence[], day: StretchDay, names: Names, nowMs: number): NowLine[] {
+  const heard = heardLines(day, names, nowMs);
+  const groups = groupLines(sightings, nowMs).sort((a, b) => b.line.atMs - a.line.atMs || (a.line.key < b.line.key ? -1 : 1));
+  const lines: NowLine[] = [];
+  const joined = new Map<string, NowLine>();
+  for (const {line, point, kind} of groups) {
+    const near = heard
+      .filter(h => !joined.has(h.line.key) && (h.kind === kind || h.kind === 'unknown'))
+      .map(h => ({h, km: distanceKm(h.point, point)}))
+      .filter(({h, km}) => km <= h.rangeKm)
+      .sort((a, b) => a.km - b.km)[0]?.h;
+    if (!near) { lines.push(line); continue; }
+    const later = line.verb === 'seen' && line.atMs > near.line.atMs ? line : near.line;
+    joined.set(near.line.key, {
+      ...later, key: near.line.key, title: line.title, colour: line.colour, where: later.where ?? near.line.where,
+      likely: line.likely || near.line.likely,
+    });
+  }
+  lines.push(...heard.map(h => joined.get(h.line.key) ?? h.line));
+  return lines.sort((a, b) => Number(b.likely) - Number(a.likely) || b.atMs - a.atMs || (a.key < b.key ? -1 : 1));
+}

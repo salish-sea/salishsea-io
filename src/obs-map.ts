@@ -8,7 +8,6 @@ import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
 import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Feature, FeatureCollection, LineString, MultiLineString } from 'geojson';
 import { circle } from '@turf/circle';
-import { Temporal } from 'temporal-polyfill/implementation';
 import './obs-panel.ts';
 import './obs-summary.ts';
 
@@ -33,7 +32,8 @@ import { reportError } from './report-error.ts';
 import { reportGeolocationError } from './geolocation-message.ts';
 import { fromLonLat, mapZoom, permalinkZoom, toLonLat } from './map-view.ts';
 import { SightingDrafts } from './sighting-drafts.ts';
-import { observationToday, observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
+import { now } from './clock.ts';
+import { observationToday, observedDate } from './constants.ts';
 
 setWorkerUrl(maplibreWorker);
 // The basemap's tiles are read from PMTiles archives on tiles.salishsea.io.
@@ -48,23 +48,6 @@ export type MapMoveDetail = {
 }
 
 const emptyCollection = (): FeatureCollection => ({type: 'FeatureCollection', features: []});
-
-// The clock the imputed positions are measured against: now, or the time a
-// `?d=…&t=…` link asks for, so a past day can be seen as it looked then.
-let nowOverride: number | null = null;
-(() => {
-  const params = new URLSearchParams(document.location.search);
-  const d = params.get('d');
-  const t = params.get('t');
-  if (d && t) {
-    try {
-      nowOverride = Temporal.PlainDate.from(d).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: t}).epochMilliseconds;
-    } catch (e) {
-      console.error(e);
-    }
-  }
-})();
-const now = () => nowOverride ?? Date.now();
 
 /** A square of `tolerance` pixels each way around a point, for hit-testing. */
 /** A haul-out site's identity, for whether the note already names it. */

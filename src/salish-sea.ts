@@ -44,6 +44,7 @@ import { renderSiteNav } from './site-nav.ts';
 import './site-search.ts';
 import './subject-view.ts';
 import './day-brief-element.ts';
+import './now-list-element.ts';
 import { dayBrief, lineFor, type BriefLine, type DayBrief } from './day-brief.ts';
 import type { OccurrenceTarget, SubjectView } from './subject-view.ts';
 import { parseSubject, readableSubject, sameSubject, SUBJECT_PARAM, subjectParam, type Subject } from './subject.ts';
@@ -678,10 +679,10 @@ export default class SalishSea extends LitElement {
       if (was === undefined || was === this.briefKey) return;
       const panel = this.panelRef.value;
       if (!panel) return;
-      // Only what changed moves (Peter, 2026-12-18): the brief, whose content is replaced, and the
+      // Only what changed moves (Peter, 2026-12-18): the brief, whose content is replaced, "Now", which a line hides, and the
       // cards new to the list. A card that was there before stays where it is.
       const before = this.#listBefore ?? new Set<Element>();
-      slideIn(() => [...panel.children].filter(item => item.localName === 'day-brief' || !before.has(item)),
+      slideIn(() => [...panel.children].filter(item => item.localName === 'day-brief' || item.localName === 'now-list' || !before.has(item)),
         directionOf({gained: !!this.briefKey, lost: !!was, traversal}));
     }
   }
@@ -964,6 +965,7 @@ export default class SalishSea extends LitElement {
       <main @open-subject=${this.#openSubject} @close-subject=${this.#closeSubject} @go-to-occurrence=${this.#goToOccurrence} @subject-sightings=${this.#onSubjectSightings}>
         <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedMark=${this.focusedMark} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
         <obs-panel ${ref(this.panelRef)} @focus-stretch=${this.#onFocusStretch} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
+          <now-list date=${selected ? '' : this.#sightingsFor?.date ?? ''} .sightings=${this.sightings} .day=${this.stretchDay} .names=${this.stretchNames}></now-list>
           <day-brief .brief=${brief} .selected=${selected}></day-brief>
           ${repeat(selected
               ? dayList(this.sightings.filter(s => selected.ids.includes(s.id)))

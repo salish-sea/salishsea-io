@@ -1056,7 +1056,7 @@ const stretchFixture = (): StretchDay => ({
     overlaps: [], detections: [[Date.parse('2024-07-15T18:40:00Z') / 1000, 'SSA:0000901', 1, 0], [Date.parse('2024-07-15T19:10:00Z') / 1000, 'SSA:0000901', 0, 0]]}],
 });
 // The day's cards, without the brief above them.
-const listOf = (el: SalishSea) => [...el.shadowRoot!.querySelectorAll('obs-panel > :not(day-brief)')].map(card => card.tagName.toLowerCase());
+const listOf = (el: SalishSea) => [...el.shadowRoot!.querySelectorAll('obs-panel > :not(day-brief, now-list)')].map(card => card.tagName.toLowerCase());
 
 test('a stretch is a card in the day\'s list, among the sightings by its last detection', async () => {
   stretchQuery.day = stretchFixture();

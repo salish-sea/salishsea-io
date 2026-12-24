@@ -117,7 +117,7 @@ function lastPoint(reports: readonly BriefReport[]): {lon: number, lat: number} 
  * names in an order that doesn't depend on the reports': two groups naming the same animals
  * are the same name, whichever was reported first.
  */
-function groupName(reports: readonly BriefReport[]): {title: string, names: string} {
+export function groupName(reports: readonly BriefReport[]): {title: string, names: string} {
   const title = (rows: readonly BriefReport[]) => {
     const label = labelForSegment(rows);
     const beyond = [...new Set(identifiersBeyond(label, rows.flatMap(r => r.identifiers ?? [])))];

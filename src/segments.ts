@@ -979,7 +979,7 @@ function travelParts(segment: Segment): {hops: [number, number][][], pieces: [nu
 }
 
 /** When a report ends: a bout's `observed_until`, else the instant it was made. */
-const endsAt = (o: Pick<Occurrence, 'observed_at_ms' | 'observed_until'>): number =>
+export const endsAt = (o: Pick<Occurrence, 'observed_at_ms' | 'observed_until'>): number =>
   o.observed_until ? Date.parse(o.observed_until) : o.observed_at_ms;
 
 /**
