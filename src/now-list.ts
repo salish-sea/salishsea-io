@@ -11,7 +11,7 @@ import { distanceKm } from './catalog.ts';
 import { groupName } from './day-brief.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { atPlace } from './place.ts';
-import { endsAt, isArea, isRelayed } from './segments.ts';
+import { daySegments, endsAt, isArea, isRelayed } from './segments.ts';
 import { CETACEA, speciesColour, speciesName, type Names } from './stretches.ts';
 import { displayNameFor, GROUPS, pluralName, taxonGroup, type GroupKey } from './symbology.ts';
 import type { DetectionTick, Occurrence, Stretch, StretchDay } from './types.ts';
@@ -33,7 +33,7 @@ const RUN_MS = 30 * 60_000;
 const WHALES: ReadonlySet<GroupKey> = new Set(['orca', 'baleen', 'toothed']);
 
 export type NowLine = {
-  /** `hydrophone:<id>:<species>` or `group:<segment>`, for telling the lines apart. */
+  /** `hydrophone:<id>:<species>` or `group:<its oldest report>`, for telling the lines apart. */
   key: string,
   title: string,
   /** "at Andrews Bay", "in Haro Strait"; null when the report has no place. */
@@ -94,17 +94,18 @@ function heardLines(day: StretchDay, names: Names, nowMs: number): HeardLine[] {
   });
 }
 
-/** A line for each group of whales (a segment, as the build wrote it) reported lately, by its latest report. */
+/**
+ * A line for each group of whales reported lately, by its latest report. The groups are the map's
+ * (`daySegments`), so a sighting the visitor has just saved, which the build hasn't put in a group
+ * yet, is in the one the map joins it to.
+ */
 function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<NowLine>[] {
-  const segments = new Map<string, Occurrence[]>();
-  for (const o of sightings) {
+  return daySegments([...sightings]).flatMap(({occurrences}) => {
     // A report that only repeats what a hydrophone heard is at a place someone guessed (decision
     // 128); the hydrophone has its own line. A dead animal is not happening.
-    if (!WHALES.has(taxonGroup(o.taxon.scientific_name)) || isRelayed(o) || o.vitality === 'dead' || o.observed_at_ms > nowMs) continue;
-    const key = o.segment ?? o.id;
-    segments.set(key, [...(segments.get(key) ?? []), o]);
-  }
-  return [...segments].flatMap(([key, reports]) => {
+    const reports = occurrences.filter(o => WHALES.has(taxonGroup(o.taxon.scientific_name)) && !isRelayed(o) && o.vitality !== 'dead' && o.observed_at_ms <= nowMs);
+    if (!reports.length) return [];
+    const key = occurrences[0]!.id;
     // A bout still going when the clock stands inside it was heard just now.
     const endMs = (o: Occurrence) => Math.min(endsAt(o), nowMs);
     const sorted = reports.toSorted((a, b) => endMs(a) - endMs(b) || (a.id < b.id ? -1 : 1));
@@ -153,7 +154,7 @@ export function nowLines(sightings: readonly Occurrence[], day: StretchDay, name
     if (!near || joined.has(near.line.key)) { lines.push(line); continue; }
     const later = line.atMs > near.line.atMs ? line : near.line;
     joined.set(near.line.key, {
-      ...later, key: near.line.key, title: line.title, colour: line.colour, where: later.verb === 'seen' && later.where ? later.where : near.line.where,
+      ...later, key: near.line.key, title: line.title, colour: line.colour, where: later.verb === 'seen' ? later.where : near.line.where,
       likely: line.likely || near.line.likely,
     });
   }

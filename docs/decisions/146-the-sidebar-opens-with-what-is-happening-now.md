@@ -21,6 +21,8 @@ Whales being heard at this moment looked the same on the site as whales heard at
 
 Detections are from 2026-10-10 to 2026-12-22, by moderators' confirmations; sightings are from daylight hours. Both understate how often the whales stayed, since quiet or unwatched whales leave no report, which is why about half counts as "likely". A window long enough to be 90 or 95% sure of no further report is hours long, and was rejected as too long to be useful (Peter).
 
+**A bout keeps its line for an hour after it ends, however few detections it has,** as a run of three or more does, because a person marked it.
+
 **An unconfirmed detection counts** (Peter), and its dot is hollow, as everywhere ([080](080-a-sighting-is-unconfirmed-until-someone-else-agrees.md)).
 
 **Whales heard at a hydrophone and a group last reported in its hearing range are one line,** as two groups of a name in the same waters are in the brief: two lines would say there were two events. The line has the group's name and the later of the two reports.

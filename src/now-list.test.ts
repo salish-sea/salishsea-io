@@ -30,7 +30,7 @@ const LAB = {lon: -123.1736, lat: 48.5583};
 function seen(id: string, minutesAgo: number, taxon: keyof typeof TAXA = 'orca', extra: Partial<Occurrence> = {}): Occurrence {
   const at = NOW - minutesAgo * 60_000;
   return {
-    id, taxon: TAXA[taxon], identifiers: [], observed_at: new Date(at).toISOString(), observed_at_ms: at, observed_until: null,
+    id, segment: id, taxon: TAXA[taxon], identifiers: [], observed_at: new Date(at).toISOString(), observed_at_ms: at, observed_until: null,
     place: 'Admiralty Inlet', location: {lon: -122.7, lat: 48.1}, confirmation: 'confirmed', provider_slug: 'maplify', vitality: null, ...extra,
   } as Occurrence;
 }
@@ -112,6 +112,12 @@ describe('seen', () => {
     ])).toEqual(['J pod in Puget Sound, seen 3 min ago, likely']);
   });
 
+  test('a sighting just saved, which the build has not grouped yet, is in the group the map joins it to', () => {
+    const {segment: _, ...saved} = seen('mine', 2, 'orca', {place: null});
+    expect(nowLines([seen('a', 10, 'orca', {identifiers: ['J pod']}), saved as Occurrence], QUIET, NAMES, NOW))
+      .toEqual([expect.objectContaining({title: 'J pod', opens: {report: expect.objectContaining({id: 'mine'})}})]);
+  });
+
   test('seals, dead animals and reports that only repeat a hydrophone are left out', () => {
     expect(lines([seen('a', 1, 'seal'), seen('b', 1, 'humpback', {vitality: 'dead'}), seen('c', 1, 'orca', {relays: 'sunset-bay'})])).toEqual([]);
   });
@@ -125,6 +131,11 @@ describe('heard and seen together', () => {
     expect(lines([seen('a', 2, 'orca', near)], heardAt([20, 25, 30]))).toEqual(['K pod in Haro Strait, seen 2 min ago, likely']);
     const [line] = nowLines([seen('a', 2, 'orca', near)], heardAt([20, 25, 30]), NAMES, NOW);
     expect(line!.opens).toMatchObject({report: {id: 'a'}});
+  });
+
+  test('a later sighting with no place says none, and does not borrow the hydrophone\'s', () => {
+    const [line] = nowLines([seen('a', 2, 'orca', {...near, place: null})], heardAt([20, 25, 30]), NAMES, NOW);
+    expect(line).toMatchObject({title: 'K pod', verb: 'seen', where: null});
   });
 
   test('another species there, or a group out of range, keeps a line of its own', () => {
