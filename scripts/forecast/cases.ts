@@ -118,8 +118,9 @@ export function partyCases(grid: WaterGrid, date: string, rows: (Labelled & Reco
     const parties = new Map<string, Report[]>();
     for (const row of rows) {
         if (row.track === null) continue;
-        const area = areaRadiusM(row);
-        const relays = area === null ? relaysHydrophone(row) : null;
+        const fields = row as Record<string, unknown>;
+        const area = areaRadiusM(fields);
+        const relays = area === null ? relaysHydrophone(fields) : null;
         const report = occurrence({...row, ...(area !== null && {area_m: area}), ...(relays !== null && {relays})});
         if (report.location?.lon == null) continue;
         parties.set(row.track, [...parties.get(row.track) ?? [], report]);
