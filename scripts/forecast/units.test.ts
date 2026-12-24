@@ -1,11 +1,17 @@
 /** The pieces of the forecast scoring on made-up inputs. */
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import { WaterGrid } from '../../src/sea-distance.ts';
+import { encodePng } from '../read-path/water-mask.ts';
 import { noneDropped, publishedCases } from './cases.ts';
+import { wholeWaterGrid } from './fetch.ts';
 import { bandName, bandOf, quantile, tableOf } from './measured.ts';
 import { MODELS, SHARES } from './models.ts';
-import { difference, inHeadline, type Scored } from './score.ts';
+import { difference, inHeadline, summarise, type Scored } from './score.ts';
 import { breakdowns } from './tables.ts';
 
 /** A square of open water, 0.01 degrees a cell. */
@@ -94,4 +100,32 @@ test('a band’s count in the tables is the number of cases in it', () => {
     const text = breakdowns([10, 10, 19, 20].map((m, i) => scored(i, m, 0)));
     expect(text).toContain('| 10-20 min (3) |');
     expect(text).toContain('| 20-30 min (1) |');
+});
+
+test('no cases is an error, not a table or a report of nothing', () => {
+    expect(() => tableOf([])).toThrow(/no tuning cases/);
+    expect(() => summarise([], MODELS[0]!.name)).toThrow(/no cases/);
+});
+
+test('the cached water mask is fetched again when the style names another', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'forecast-mask-'));
+    onTestFinished(() => { rmSync(dir, {recursive: true, force: true}); vi.unstubAllGlobals(); });
+    const served = new Map<string, Uint8Array>();
+    const named = (name: string, extension: string, bytes: Uint8Array) => {
+        const url = `https://example.org/${name}-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${extension}`;
+        served.set(url, bytes);
+        return url;
+    };
+    vi.stubGlobal('fetch', async (url: string) => new Response(served.get(url) as Uint8Array<ArrayBuffer>));
+    const style = path.join(dir, 'style.json');
+    /** A style naming a mask of one cell, water or land. */
+    const name = (water: number) => {
+        const mask = named('mask', 'png', encodePng({width: 1, height: 1, bitDepth: 1, data: new Uint8Array([water])}));
+        const grid = named('grid', 'json', Buffer.from(JSON.stringify({water: 1, bbox: [0, 0, 1, 1], width: 1, height: 1, cell: [1, 1]})));
+        writeFileSync(style, JSON.stringify({metadata: {'salishsea:water': {mask, grid}}}));
+    };
+    name(0x80);
+    expect((await wholeWaterGrid(style, dir)).isWaterCell(0, 0)).toBe(true);
+    name(0);
+    expect((await wholeWaterGrid(style, dir)).isWaterCell(0, 0)).toBe(false);
 });

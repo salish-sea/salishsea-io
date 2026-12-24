@@ -186,6 +186,8 @@ export type Summary = {
 };
 
 export function summarise(cases: readonly Scored[], model: string): Summary {
+    // With no cases every figure would be NaN, and written into the report as one.
+    if (cases.length === 0) throw new Error("no cases to summarise: were the scoring year's day files read?");
     const scores = cases.map(c => c.models[model]!);
     const held: Summary['held'] = {};
     for (const level of [...SHARES, 'ring' as const])

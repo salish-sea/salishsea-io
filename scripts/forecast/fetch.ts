@@ -67,12 +67,13 @@ export function readDay(date: string): Record<string, unknown>[] | null {
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;
 }
 
-export async function wholeWaterGrid(): Promise<WaterGrid> {
-    mkdirSync(CACHE, {recursive: true});
-    const png = path.join(CACHE, 'water-mask.png'), json = path.join(CACHE, 'water-mask.json');
-    if (!existsSync(png) || !existsSync(json)) {
-        if (await fetchWaterMask(path.join(root, 'src/basemap-style.json'), png, json) === 'absent')
-            throw new Error("the basemap style names no water mask");
-    }
+/**
+ * The whole mask the site's style names now. The cached files are kept only while they hold what
+ * the style's URLs are named for, so a new mask is fetched and nothing else is.
+ */
+export async function wholeWaterGrid(style = path.join(root, 'src/basemap-style.json'), cache = CACHE): Promise<WaterGrid> {
+    mkdirSync(cache, {recursive: true});
+    const png = path.join(cache, 'water-mask.png'), json = path.join(cache, 'water-mask.json');
+    if (await fetchWaterMask(style, png, json) === 'absent') throw new Error("the basemap style names no water mask");
     return loadWaterGrid(png, json);
 }

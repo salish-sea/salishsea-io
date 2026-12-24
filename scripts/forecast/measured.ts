@@ -50,6 +50,8 @@ export function pairsOf(grid: WaterGrid, cases: readonly Case[]): Pair[] {
 }
 
 export function tableOf(pairs: readonly Pair[]): DistanceTable {
+    // With nothing to measure, every distance would be the search's limit.
+    if (pairs.length === 0) throw new Error("no tuning cases to measure distances from: were the tuning year's day files read?");
     const table: DistanceTable = {};
     const bands = BANDS_MIN.map((_, i) => i);
     for (const species of ['all', ...[...new Set(pairs.map(p => p.species))].sort()]) {
