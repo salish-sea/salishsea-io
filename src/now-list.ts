@@ -129,7 +129,9 @@ function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<No
 
 /**
  * The lines, those likely still there first and each half the newest first, as they stand at
- * `nowMs`; nothing later is read, so a past moment reads as it was.
+ * `nowMs`; no report or detection after it is read. Which group or species one belongs to is as
+ * the build has it today, though, so for a link to a past moment a detection of only a whale may
+ * be called by the species whose calls came just after.
  *
  * Whales heard at a hydrophone and a group last reported inside its hearing range are most
  * likely the same animals, and two lines would say there were two events, so they are one line:
@@ -144,11 +146,11 @@ export function nowLines(sightings: readonly Occurrence[], day: StretchDay, name
   const joined = new Map<string, NowLine>();
   for (const {line, point, scientificName} of groups) {
     const near = heard
-      .filter(h => !joined.has(h.line.key) && (h.whaleOnly || sameSpecies(h.scientificName, scientificName)))
+      .filter(h => h.whaleOnly || sameSpecies(h.scientificName, scientificName))
       .map(h => ({h, km: distanceKm(h.point, point)}))
       .filter(({h, km}) => km <= h.rangeKm)
       .sort((a, b) => a.km - b.km)[0]?.h;
-    if (!near) { lines.push(line); continue; }
+    if (!near || joined.has(near.line.key)) { lines.push(line); continue; }
     const later = line.atMs > near.line.atMs ? line : near.line;
     joined.set(near.line.key, {
       ...later, key: near.line.key, title: line.title, colour: line.colour, where: later.verb === 'seen' && later.where ? later.where : near.line.where,

@@ -149,6 +149,17 @@ describe('heard and seen together', () => {
       'K pod at Orcasound Lab, heard 4 min ago, likely', 'J pod in Haro Strait, seen 30 min ago, may']);
   });
 
+  test('nor does it take the line of the next hydrophone along', () => {
+    const lab = heardAt([4, 10, 20]), bay = heardAt([6, 11, 21], {slug: 'bay', name: 'Andrews Bay', location: {lon: -123.1664, lat: 48.5467}});
+    const both: StretchDay = {
+      hydrophones: [...lab.hydrophones, {...bay.hydrophones[0]!, detections: bay.hydrophones[0]!.detections.map(([at, taxon, c]): DetectionTick => [at, taxon, c, 1])}],
+      stretches: [...lab.stretches, ...bay.stretches], species: lab.species,
+    };
+    const atLab = {...near, location: {lon: -123.19, lat: 48.565}};
+    expect(lines([seen('a', 20, 'orca', atLab), seen('b', 30, 'orca', {...atLab, identifiers: ['J pod']})], both)).toEqual([
+      'K pod at Orcasound Lab, heard 4 min ago, likely', 'Killer whales at Andrews Bay, heard 6 min ago, may', 'J pod in Haro Strait, seen 30 min ago, may']);
+  });
+
   test('a bout names the whales at its hydrophone, and is timed by its end', () => {
     const bout = seen('a', 40, 'orca', {location: LAB, place: 'Haro Strait', identifiers: ['K pod'], provider_slug: 'orcasound', area_m: 5000,
       observed_until: new Date(NOW - 10 * 60_000).toISOString()});
