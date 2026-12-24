@@ -13,7 +13,7 @@ The measured distances are tuned on one year and every model is scored on the ne
 ## Running it
 
 ```bash
-run-tests node scripts/forecast/run.ts
+node scripts/forecast/run.ts
 ```
 
 It fetches the day files and the basemap's water mask once, into `node_modules/.cache/forecast/`, and writes [the tables](../../docs/research/forecast-scores.md) and `measured-distances.json`. The years are at the head of [`run.ts`](run.ts). [`score.test.ts`](score.test.ts) records the figures on the labelled days without the network, so run the script first when a change should move the measured distances.

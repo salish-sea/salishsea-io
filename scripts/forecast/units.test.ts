@@ -11,7 +11,7 @@ import { noneDropped, publishedCases } from './cases.ts';
 import { wholeWaterGrid } from './fetch.ts';
 import { bandName, bandOf, quantile, tableOf } from './measured.ts';
 import { MODELS, SHARES } from './models.ts';
-import { difference, inHeadline, summarise, type Scored } from './score.ts';
+import { areaOf, difference, inHeadline, summarise, type Scored } from './score.ts';
 import { breakdowns } from './tables.ts';
 
 /** A square of open water, 0.01 degrees a cell. */
@@ -128,4 +128,8 @@ test('the cached water mask is fetched again when the style names another', asyn
     expect((await wholeWaterGrid(style, dir)).isWaterCell(0, 0)).toBe(true);
     name(0);
     expect((await wholeWaterGrid(style, dir)).isWaterCell(0, 0)).toBe(false);
+});
+
+test('where the two boxes meet, off the west side of Whidbey, is Admiralty Inlet’s', () => {
+    expect(areaOf([-122.78, 48.4])).toBe('Admiralty Inlet and Whidbey');
 });

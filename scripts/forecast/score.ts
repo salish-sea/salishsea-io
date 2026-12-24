@@ -54,8 +54,8 @@ export type Scored = {
  * asked first, and Hood Canal and the south Sound's inlets, west of its line, counted as Puget Sound.
  */
 export function areaOf([lon, lat]: readonly [number, number]): string {
-    if (lat >= 48.4 && lat <= 48.8 && lon >= -123.3 && lon <= -122.75) return 'San Juans and Haro Strait';
     if (lat >= 47.9 && lat <= 48.4 && lon >= -122.8 && lon <= -122.3) return 'Admiralty Inlet and Whidbey';
+    if (lat >= 48.4 && lat <= 48.8 && lon >= -123.3 && lon <= -122.75) return 'San Juans and Haro Strait';
     if ((lat < 48.2 && lon > -122.75) || (lat < 47.9 && lon > -123.2)) return 'Puget Sound';
     return 'elsewhere';
 }
