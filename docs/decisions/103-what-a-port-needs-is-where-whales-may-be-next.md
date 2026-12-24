@@ -30,7 +30,7 @@
 
 - **How a forecast reaches a port system:** a file of rings or areas, a layer, or something else; and whether a forecast is a public product at all or made with one partner first.
 - **How a forecast states its confidence,** and its age: a ring drawn from a sighting five hours old means something different from one drawn from a sighting five minutes old. The map shows this by fading the ring; a machine reader needs it said.
-- ~~**When to start.** Nothing is scheduled.~~ Decided 2026-12-24 by [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md): now.
+- **When to start.** Now, decided 2026-12-24 by [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md). Until then this read: ~~Nothing is scheduled.~~
 
 ## Consequences
 
