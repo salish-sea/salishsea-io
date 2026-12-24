@@ -157,7 +157,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 }));
 
 import SalishSea from './salish-sea.ts';
-import { observationToday, regionBySlug } from './constants.ts';
+import { observationToday, observedDate, regionBySlug } from './constants.ts';
 import { Temporal } from 'temporal-polyfill/implementation';
 import { fetchManifest, forgetKeptFiles } from './read-path.ts';
 import type { Occurrence, StretchDay } from './types.ts';
@@ -1056,7 +1056,7 @@ const stretchFixture = (): StretchDay => ({
     overlaps: [], detections: [[Date.parse('2024-07-15T18:40:00Z') / 1000, 'SSA:0000901', 1, 0], [Date.parse('2024-07-15T19:10:00Z') / 1000, 'SSA:0000901', 0, 0]]}],
 });
 // The day's cards, without the brief above them.
-const listOf = (el: SalishSea) => [...el.shadowRoot!.querySelectorAll('obs-panel > :not(day-brief)')].map(card => card.tagName.toLowerCase());
+const listOf = (el: SalishSea) => [...el.shadowRoot!.querySelectorAll('obs-panel > :not(day-brief, now-list)')].map(card => card.tagName.toLowerCase());
 
 test('a stretch is a card in the day\'s list, among the sightings by its last detection', async () => {
   stretchQuery.day = stretchFixture();
@@ -1233,6 +1233,27 @@ describe('the day in brief (decision 138)', () => {
     await el.updateComplete;
     expect(param('b')).toBeNull();
     expect(summaryIds(el)).toEqual(['summary-aaa', 'summary-hhh', 'summary-bbb']);
+  });
+
+  test("today, \"Now\" stands above the brief, a press on it opens the report, and a line of the brief hides it", async () => {
+    const at = new Date().toISOString();
+    const el = await mountWithSightings();
+    const today = observedDate(at).toString();
+    el.date = today;
+    await settle(el);
+    el.receiveOccurrences([orca('aaa', at)], today, el.region.slug);
+    await settle(el);
+    const nowList = el.shadowRoot!.querySelector('now-list')!;
+    await nowList.updateComplete;
+    expect(nowList.hidden).toBe(false);
+    expect(nowList.nextElementSibling).toBe(brief(el));
+    nowList.shadowRoot!.querySelector('button')!.click();
+    await el.updateComplete;
+    expect(param('o')).toBe('aaa');
+    (await lineButtons(el))[0]!.click();
+    await el.updateComplete;
+    await nowList.updateComplete;
+    expect(nowList.hidden).toBe(true);
   });
 
   test("a report outside the line, pressed on the map, widens the list to the day again in the same step", async () => {
