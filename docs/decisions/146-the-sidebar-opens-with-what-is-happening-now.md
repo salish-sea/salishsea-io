@@ -27,6 +27,22 @@ Detections are from 2026-10-10 to 2026-12-22, by moderators' confirmations; sigh
 
 **Whales heard at a hydrophone and a group last reported in its hearing range are one line,** as two groups of a name in the same waters are in the brief: two lines would say there were two events. The line has the group's name and the later of the two reports.
 
+**A hydrophone's line says how many people are listening there, and the number is all a crowd does** (added 2026-12-24, with Peter; bd `salish-8dhr`): "may still be there · 16 listening". It adds no line and never turns "may" into "likely". A mockup had it do both, on the belief that a crowd means whales, and measuring said otherwise. This is how often whales were confirmed heard at the hydrophone, or seen within 10 km of it, in the next 30 minutes, at six hydrophones every five minutes from 2026-10-10 to 2026-12-21:
+
+| What the list says of the hydrophone | 0–2 listening | 3–7 | 8–14 | 15 or more |
+|---|---|---|---|---|
+| nothing, 08:00 to 17:00 | 2% | 7% | 21% | 32% |
+| nothing, at night | 1% | 2% | 4% | 3% |
+| may still be there, 08:00 to 17:00 | 17% | 36% | 48% | 49% |
+| may still be there, at night | 21% | 25% | 21% | 24% |
+
+By day a crowd does go with whales, but where the list has nothing it was right only about one time in four, on some 20 days at one hydrophone or another. And a crowd that made a line would feed itself: the line would send people to listen, and their listening would keep the line. What this can't show is how far a crowd runs ahead of the list, since the reports were placed at the time of the sighting and not when they reached us.
+
+- **The browser asks Orcasound itself** (Peter), once a minute, and only while a hydrophone has a line on a visible page, so a quiet day asks nothing ([`src/listeners.ts`](../../src/listeners.ts)). The page's security policy admits `live.orcasound.net` for it.
+- **The number may be five or six minutes old.** Orcasound saves a count every five minutes, and none when nobody is listening, so one more than eight minutes old is taken to mean nobody.
+- **It shows from five listeners up.** Most of the time there are one or two.
+- **Without an answer the number is left out** and the visitor is told nothing, because the list says all it did before.
+
 Choices the build made:
 
 - **Only whales.** Seals, otters, dolphins and porpoises are left out: nothing was measured for them.
@@ -40,5 +56,4 @@ Choices the build made:
 
 ## Open
 
-- **How many people are listening** at a hydrophone, asked of Orcasound by the browser. A crowd is good evidence of whales nearby, heard or not. Peter wants it; it is the next step (`salish-zwdo`).
 - **Shading the water on the map** where whales likely still are, in place of the "now" and "in 30min" rings (`salish-zwdo`).
