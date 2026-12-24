@@ -9,14 +9,18 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { repeat } from 'lit/directives/repeat.js';
-import { now } from './clock.ts';
-import { observedDate } from './constants.ts';
+import { linked, now } from './clock.ts';
+import { observedClock, observedDate } from './constants.ts';
 import { lineStyles } from './day-brief-element.ts';
 import { nowLines, type NowLine } from './now-list.ts';
 import { NO_STRETCHES } from './read-path.ts';
 import { taxonDotStyles } from './segment-summary.ts';
 import { ago, type Names } from './stretches.ts';
 import type { Occurrence, StretchDay } from './types.ts';
+
+/** The list's heading: "Now", or the time a link asks for, "At 15:30 PST", since that isn't now. */
+export const headingAt = (linkedMs: number | null): string =>
+  linkedMs === null ? 'Now' : `At ${observedClock(new Date(linkedMs).toISOString())}`;
 
 @customElement('now-list')
 export class NowListElement extends LitElement {
@@ -55,8 +59,9 @@ export class NowListElement extends LitElement {
 
   protected render() {
     if (!this.#lines.length) return nothing;
-    return html`<section aria-label="Now">
-      <h3>Now</h3>
+    const heading = headingAt(linked);
+    return html`<section aria-label=${heading}>
+      <h3>${heading}</h3>
       <ul>${repeat(this.#lines, line => line.key, line => html`<li>
         <button type="button" @click=${() => this.#open(line)}>
           <span class=${line.unconfirmed ? 'dot unconfirmed' : 'dot'}

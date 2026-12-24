@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { linkedMoment } from './clock.ts';
 import { nowLines, type NowLine } from './now-list.ts';
-import './now-list-element.ts';
+import { headingAt } from './now-list-element.ts';
 import { ago, CETACEA, type Names } from './stretches.ts';
 import type { DetectionTick, Occurrence, StretchDay } from './types.ts';
 
@@ -193,6 +193,11 @@ test('a link\'s d and t name the moment on Washington\'s clock; without both, or
   error.mockRestore();
 });
 
+test('the list is headed "Now", or by the time a link asks for', () => {
+  expect(headingAt(null)).toBe('Now');
+  expect(headingAt(NOW)).toBe('At 15:30 PST');
+});
+
 describe('<now-list>', () => {
   beforeEach(() => { vi.useFakeTimers({now: NOW}); });
   afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
@@ -209,6 +214,7 @@ describe('<now-list>', () => {
   test('shows on the current day only, and is hidden when nothing is happening', async () => {
     const today = await draw('2026-12-22', [seen('a', 3)]);
     expect(today.hidden).toBe(false);
+    expect(today.shadowRoot!.querySelector('h3')!.textContent).toBe('Now');
     expect(text(today)).toBe('Killer whales in Admiralty Inlet likely still there seen 3 min ago');
     expect((await draw('2026-12-21', [seen('a', 3)])).hidden).toBe(true);
     expect((await draw('2026-12-22', [])).hidden).toBe(true);

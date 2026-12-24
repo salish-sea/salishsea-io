@@ -19,6 +19,7 @@ export function linkedMoment(search: string): number | null {
   }
 }
 
-const linked = linkedMoment(document.location.search);
+/** The moment this page's address asks for, or null on the ordinary page, whose clock runs. */
+export const linked = linkedMoment(document.location.search);
 
 export const now = (): number => linked ?? Date.now();
