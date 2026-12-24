@@ -15,10 +15,13 @@ const NOW = Date.parse('2026-12-22T15:30:00-08:00');
 const NAMES = new Map([
   [KW, {common_name: 'Killer whale', inaturalist_scientific_name: 'Orcinus orca'}],
   [HW, {common_name: 'Humpback whale', inaturalist_scientific_name: 'Megaptera novaeangliae'}],
+  ['porpoise', {common_name: "Dall's porpoise", inaturalist_scientific_name: 'Phocoenoides dalli'}],
 ]) as unknown as Names;
 const TAXA = {
   orca: {entity_id: KW, scientific_name: 'Orcinus orca', vernacular_name: 'Killer whale', species_id: 41521},
   humpback: {entity_id: HW, scientific_name: 'Megaptera novaeangliae', vernacular_name: 'Humpback whale', species_id: 41536},
+  gray: {entity_id: 'SSA:0000902', scientific_name: 'Eschrichtius robustus', vernacular_name: 'Gray whale', species_id: 41522},
+  resident: {entity_id: 'SSA:0000010', scientific_name: 'Orcinus orca ater', vernacular_name: 'Resident killer whale', species_id: 41521},
   seal: {entity_id: 'SSA:0000904', scientific_name: 'Phoca vitulina', vernacular_name: 'Harbour seal', species_id: 41755},
 };
 const LAB = {lon: -123.1736, lat: 48.5583};
@@ -80,6 +83,10 @@ describe('heard at a hydrophone', () => {
     expect(nowLines([], both, NAMES, NOW).map(l => l.unconfirmed)).toEqual([false, true]);
   });
 
+  test('a porpoise is left out, as one that was seen is', () => {
+    expect(lines([], heardAt([1, 2, 3], {species: 'porpoise'}))).toEqual([]);
+  });
+
   test('nothing after the clock is read, so a past moment reads as it was', () => {
     expect(lines([seen('later', -5)], heardAt([-3, 4, 10, 20]))).toEqual(['Killer whales at Orcasound Lab, heard 4 min ago, likely']);
   });
@@ -126,6 +133,11 @@ describe('heard and seen together', () => {
       'Killer whales in Admiralty Inlet, seen 2 min ago, likely', 'Killer whales at Orcasound Lab, heard 4 min ago, likely']);
   });
 
+  test('a gray whale does not join a humpback\'s calls, but a Resident joins a killer whale\'s', () => {
+    expect(lines([seen('a', 20, 'gray', near)], heardAt([4, 10, 20], {species: HW}))).toHaveLength(2);
+    expect(lines([seen('a', 20, 'resident', near)], heardAt([4, 10, 20]))).toEqual(['K pod at Orcasound Lab, heard 4 min ago, likely']);
+  });
+
   test('a group joins detections of only a whale, but not those of a species whose name hasn\'t come', () => {
     const report = seen('a', 20, 'orca', near);
     expect(lines([report], heardAt([4, 10, 20], {species: CETACEA}))).toEqual(['K pod at Orcasound Lab, heard 4 min ago, likely']);
@@ -140,7 +152,8 @@ describe('heard and seen together', () => {
   test('a bout names the whales at its hydrophone, and is timed by its end', () => {
     const bout = seen('a', 40, 'orca', {location: LAB, place: 'Haro Strait', identifiers: ['K pod'], provider_slug: 'orcasound', area_m: 5000,
       observed_until: new Date(NOW - 10 * 60_000).toISOString()});
-    expect(lines([bout], heardAt([12, 20, 25]))).toEqual(['K pod at Orcasound Lab, heard 12 min ago, may']);
+    expect(lines([bout], heardAt([12, 20, 25]))).toEqual(['K pod at Orcasound Lab, heard 10 min ago, may']);
+    expect(lines([bout], heardAt([6, 20, 25]))).toEqual(['K pod at Orcasound Lab, heard 6 min ago, may']);
     expect(lines([bout])).toEqual(['K pod in Haro Strait, heard 10 min ago, may']);
   });
 });
@@ -187,6 +200,14 @@ describe('<now-list>', () => {
     await vi.advanceTimersByTimeAsync(60 * 60_000);
     await el.updateComplete;
     expect(el.hidden).toBe(true);
+  });
+
+  test('a line that moves up keeps its own button', async () => {
+    const el = await draw('2026-12-22', [seen('a', 3)], heardAt([4, 10, 20]));
+    const lab = el.shadowRoot!.querySelectorAll('button')[1]!;
+    el.sightings = [seen('a', 9)];
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelectorAll('button')[0]).toBe(lab);
   });
 
   test('a press opens the stretch, or the report', async () => {

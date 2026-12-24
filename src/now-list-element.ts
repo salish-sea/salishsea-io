@@ -8,6 +8,7 @@
  */
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { repeat } from 'lit/directives/repeat.js';
 import { now } from './clock.ts';
 import { observedDate } from './constants.ts';
 import { lineStyles } from './day-brief-element.ts';
@@ -56,7 +57,7 @@ export class NowListElement extends LitElement {
     if (!this.#lines.length) return nothing;
     return html`<section aria-label="Now">
       <h3>Now</h3>
-      <ul>${this.#lines.map(line => html`<li>
+      <ul>${repeat(this.#lines, line => line.key, line => html`<li>
         <button type="button" @click=${() => this.#open(line)}>
           <span class=${line.unconfirmed ? 'dot unconfirmed' : 'dot'}
             style="background-color: ${line.unconfirmed ? 'var(--color-surface)' : line.colour}; --taxon-color: ${line.colour}"></span>

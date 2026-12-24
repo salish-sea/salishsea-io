@@ -52,7 +52,10 @@ export type NowLine = {
 
 const minutes = (fromMs: number, toMs: number) => Math.max(0, toMs - fromMs) / 60_000;
 
-type Located<T> = {line: T, point: {lon: number, lat: number}, kind: GroupKey};
+type Located<T> = {line: T, point: {lon: number, lat: number}, scientificName: string | null};
+
+/** Whether two scientific names can be one species: the same, or one the other's genus or subspecies. */
+const sameSpecies = (a: string | null, b: string | null) => !!a && !!b && (`${a} `.startsWith(`${b} `) || `${b} `.startsWith(`${a} `));
 
 type HeardLine = Located<NowLine> & {rangeKm: number, whaleOnly: boolean};
 
@@ -74,10 +77,13 @@ function heardLines(day: StretchDay, names: Names, nowMs: number): HeardLine[] {
       const lasts = run.length >= RUN ? HEARD : HEARD_ONCE;
       const age = minutes(atMs, nowMs);
       if (age >= lasts.gone) return [];
-      const kind = taxonGroup(names.get(species)?.inaturalist_scientific_name ?? null);
+      const scientificName = names.get(species)?.inaturalist_scientific_name ?? null;
+      const whaleOnly = species === CETACEA;
+      // A species whose name hasn't come is kept: what Orcasound's detections name is nearly always a whale.
+      if (!whaleOnly && scientificName !== null && !WHALES.has(taxonGroup(scientificName))) return [];
       const name = pluralName(speciesName(names, species));
       return [{
-        point: h.location, kind, rangeKm: h.hearing_range_m / 1000, whaleOnly: species === CETACEA,
+        point: h.location, scientificName, rangeKm: h.hearing_range_m / 1000, whaleOnly,
         line: {
           key: `hydrophone:${h.id}:${species}`, title: name.charAt(0).toUpperCase() + name.slice(1), where: `at ${h.name}`, verb: 'heard', atMs,
           likely: age < lasts.likely, colour: speciesColour(names, species), unconfirmed: !run.some(([, , confirmed]) => confirmed),
@@ -110,7 +116,7 @@ function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<No
     const {lon, lat} = latest.location;
     if (age >= lasts.gone || typeof lon !== 'number' || typeof lat !== 'number') return [];
     return [{
-      point: {lon, lat}, kind,
+      point: {lon, lat}, scientificName: latest.taxon.scientific_name,
       line: {
         key: `group:${key}`, // Killer whales as the brief names a group; another whale in the singular, as on its map label, since most are alone.
         title: kind === 'orca' ? groupName(sorted).title : displayNameFor(latest.taxon), where: latest.place ? atPlace(latest.place, 'in') : null,
@@ -128,7 +134,7 @@ function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<No
  * Whales heard at a hydrophone and a group last reported inside its hearing range are most
  * likely the same animals, and two lines would say there were two events, so they are one line:
  * the group's name, and whichever is later of where it was seen and the hydrophone. A group
- * joins only the nearest such hydrophone's line of its kind, or of only a whale, and a line takes
+ * joins only the nearest such hydrophone's line of its species, or of only a whale, and a line takes
  * only the latest such group.
  */
 export function nowLines(sightings: readonly Occurrence[], day: StretchDay, names: Names, nowMs: number): NowLine[] {
@@ -136,16 +142,16 @@ export function nowLines(sightings: readonly Occurrence[], day: StretchDay, name
   const groups = groupLines(sightings, nowMs).sort((a, b) => b.line.atMs - a.line.atMs || (a.line.key < b.line.key ? -1 : 1));
   const lines: NowLine[] = [];
   const joined = new Map<string, NowLine>();
-  for (const {line, point, kind} of groups) {
+  for (const {line, point, scientificName} of groups) {
     const near = heard
-      .filter(h => !joined.has(h.line.key) && (h.kind === kind || h.whaleOnly))
+      .filter(h => !joined.has(h.line.key) && (h.whaleOnly || sameSpecies(h.scientificName, scientificName)))
       .map(h => ({h, km: distanceKm(h.point, point)}))
       .filter(({h, km}) => km <= h.rangeKm)
       .sort((a, b) => a.km - b.km)[0]?.h;
     if (!near) { lines.push(line); continue; }
-    const later = line.verb === 'seen' && line.atMs > near.line.atMs ? line : near.line;
+    const later = line.atMs > near.line.atMs ? line : near.line;
     joined.set(near.line.key, {
-      ...later, key: near.line.key, title: line.title, colour: line.colour, where: later.where ?? near.line.where,
+      ...later, key: near.line.key, title: line.title, colour: line.colour, where: later.verb === 'seen' && later.where ? later.where : near.line.where,
       likely: line.likely || near.line.likely,
     });
   }
