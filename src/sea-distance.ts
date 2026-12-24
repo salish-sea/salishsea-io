@@ -605,8 +605,8 @@ const REACH_MOVES: readonly (readonly [number, number])[] = [
 ];
 
 /**
- * How far it is by water from a point to every cell of the mask within `radiusM` of it
- *: Dijkstra over the cells, with the neighbours' and the knight's moves
+ * How far it is by water from a point to every cell of the mask within `radiusM` of it:
+ * Dijkstra over the cells, with the neighbours' and the knight's moves
  * and each move's length in metres. A knight's move needs the two cells it passes between
  * to be water, so it never cuts a corner of land. A point on land is first moved to the
  * nearest water within SNAP_RADIUS_M, as `seaDistance` does. Returns the distances in
