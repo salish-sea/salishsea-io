@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
 import { readFileSync } from 'node:fs';
-import { entersRange, erodedByOneCell, nearestEdgePoint, seaDistance, seaLegFor, seaTieFor, smoothRoute, straightLineInWater, WaterGrid, type LonLat, type SeaDistance } from './sea-distance.ts';
+import { entersRange, erodedByOneCell, nearestEdgePoint, seaDistance, seaLegFor, waterDistanceField, seaTieFor, smoothRoute, straightLineInWater, WaterGrid, type LonLat, type SeaDistance } from './sea-distance.ts';
 import { distance } from '@turf/distance';
 
 const fixture = (name: string) => new URL(`../scripts/read-path/fixtures/water-mask/${name}`, import.meta.url).pathname;
@@ -425,5 +425,55 @@ describe('seaLegFor over hops that skip an area (decision 126)', () => {
         expect(leg[0]).toEqual(a);
         expect(leg.at(-1)).toEqual(b);
         for (let i = 1; i < leg.length; i++) expect(straightLineInWater(grid, leg[i - 1]!, leg[i]!)).toBe(true);
+    });
+});
+
+describe('waterDistanceField (salish-2adm)', () => {
+    /** A grid of 0.001 degree cells (about 75 m each way), all water except what `land` marks. */
+    function sea(cols: number, rows: number, land: (col: number, row: number) => boolean = () => false): WaterGrid {
+        const stride = Math.ceil(cols / 8);
+        const bits = new Uint8Array(stride * rows);
+        for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) if (!land(x, y)) bits[y * stride + (x >> 3)]! |= 0x80 >> (x & 7);
+        return new WaterGrid(bits, {bbox: [-123, 48, -123 + cols * 0.001, 48 + rows * 0.00068], width: cols, height: rows, cell: [0.001, 0.00068]});
+    }
+
+    test('behind a headland a point is farther by water than by air', () => {
+        // A wall of land at column 200 from row 60 to row 140; the point is on its west side, the other behind it.
+        const grid = sea(400, 400, (col, row) => col === 200 && row >= 60 && row <= 140);
+        const field = waterDistanceField(grid, centre(grid, 190, 100), 30_000)!;
+        const at = (col: number, row: number) => field.metres[(row - field.r0) * field.w + (col - field.c0)]!;
+        const [mx] = grid.metresPerCell(100);
+        expect(at(190, 100)).toBe(0);
+        // on the same side, the distance is about the straight one
+        expect(at(170, 100)).toBeGreaterThan(20 * mx * 0.98);
+        expect(at(170, 100)).toBeLessThan(20 * mx * 1.03);
+        // across the wall the air line is 20 cells (1.5 km); round its end it is at least twice the way to row 59 and back
+        const air = 20 * mx;
+        expect(at(210, 100)).toBeGreaterThan(3 * air);
+        expect(at(210, 100)).toBeLessThan(12 * air);
+        // land is not reached
+        expect(at(200, 100)).toBe(Infinity);
+    });
+
+    test('in open water the distance is within 3% of the straight one in every direction', () => {
+        const grid = sea(500, 400);
+        const here: LonLat = centre(grid, 250, 200);
+        const field = waterDistanceField(grid, here, 15_000)!;
+        for (let degrees = 0; degrees < 360; degrees += 7) {
+            const col = Math.round(250 + 120 * Math.sin(degrees * Math.PI / 180)), row = Math.round(200 - 80 * Math.cos(degrees * Math.PI / 180));
+            const metres = field.metres[(row - field.r0) * field.w + (col - field.c0)]!;
+            const air = distance(here, centre(grid, col, row)) * 1000;
+            expect(metres).toBeGreaterThanOrEqual(air * 0.98);
+            expect(metres).toBeLessThan(air * 1.03);
+        }
+    });
+
+    test('nothing past the radius is reached, and a point on land is moved to water within 2 km', () => {
+        const grid = sea(500, 400, (col) => col < 100);
+        const far = waterDistanceField(grid, centre(grid, 250, 200), 5000)!;
+        expect(far.metres.every(m => m === Infinity || m <= 5000)).toBe(true);
+        expect(waterDistanceField(grid, centre(grid, 90, 200), 5000)).not.toBeNull();
+        expect(waterDistanceField(grid, centre(grid, 10, 200), 5000)).toBeNull();
+        expect(waterDistanceField(grid, [-130, 48.1], 5000)).toBeNull();
     });
 });
