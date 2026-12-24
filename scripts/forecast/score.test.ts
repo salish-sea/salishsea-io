@@ -6,6 +6,7 @@
  */
 import { describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 
 import { loadWaterGrid } from '../read-path/water-mask.ts';
 import { scoreLabelledDays } from './labelled.ts';
@@ -13,19 +14,19 @@ import type { DistanceTable } from './measured.ts';
 import { MODELS } from './models.ts';
 import { inHeadline, summarise } from './score.ts';
 
-const at = (name: string) => new URL(name, import.meta.url).pathname;
+const at = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 const grid = loadWaterGrid(at('../read-path/fixtures/water-mask/water-mask.png'), at('../read-path/fixtures/water-mask/water-mask.json'));
 const distances = JSON.parse(readFileSync(at('measured-distances.json'), 'utf8')) as DistanceTable;
 
 /** By model: the deciding score, how often the nine-in-ten water (or the ring) held the next report, and its median km² of water. */
 const HEADLINE: Record<string, [score: number, held: number, waterKm2: number]> = {
-    ring: [-2.957, 0.527, 12.9],
-    stay: [-2.558, 0.8, 35.3],
-    waterRing: [-2.881, 0.518, 12.5],
-    mockup: [-3.088, 0.964, 85.5],
-    bell: [-2.134, 0.773, 32],
-    measuredWater: [-2.133, 0.918, 49.6],
-    measuredLine: [-2.361, 0.918, 51],
+    ring: [-2.941, 0.526, 12.9],
+    stay: [-2.552, 0.816, 35.3],
+    waterRing: [-2.897, 0.526, 12.5],
+    mockup: [-3.086, 0.965, 85.5],
+    bell: [-2.126, 0.763, 32],
+    measuredWater: [-2.114, 0.904, 48.4],
+    measuredLine: [-2.348, 0.904, 48.4],
 };
 
 describe('forecast scores on the hand-labelled days', () => {
@@ -33,7 +34,7 @@ describe('forecast scores on the hand-labelled days', () => {
     const headline = scored.filter(inHeadline);
 
     test('the cases', () => {
-        expect({cases: scored.length, headline: headline.length, dropped}).toEqual({cases: 184, headline: 110, dropped: {repeat: 1, tooLate: 5, outsideMask: 0, lastOnLand: 0, nextOnLand: 0}});
+        expect({cases: scored.length, headline: headline.length, dropped}).toEqual({cases: 192, headline: 114, dropped: {repeat: 1, tooLate: 5, outsideMask: 0, lastOnLand: 0, nextOnLand: 0}});
     });
 
     test("each model's headline figures, 10 to 90 minutes", () => {
