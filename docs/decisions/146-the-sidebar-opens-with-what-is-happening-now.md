@@ -8,7 +8,7 @@ Whales being heard at this moment looked the same on the site as whales heard at
 
 ## Decision
 
-**On the current day a list headed "Now" stands above the day in brief** ([`src/now-list.ts`](../../src/now-list.ts)). It has a line for each hydrophone that heard whales lately and for each group of whales reported lately, whether or not a hydrophone is near. A line says who, where, how long ago, and "likely still there" or "may still be there". Pressing it opens the detections' card or the latest report's.
+**On the current day a list headed "Now" stands above the day in brief** ([`src/now-list.ts`](../../src/now-list.ts)). It has a line for each species a hydrophone heard lately, by that species' own detections, and for each group of whales reported lately, whether or not a hydrophone is near. A line says who, where, how long ago, and "likely still there" or "may still be there". Pressing it opens the detections' card or the latest report's.
 
 **How long a line lasts was measured, not chosen by feel.** Each row is what followed such a report before:
 

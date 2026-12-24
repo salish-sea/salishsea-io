@@ -69,6 +69,17 @@ describe('heard at a hydrophone', () => {
     expect(nowLines([], heardAt([1, 2, 3], {confirmed: 1}), NAMES, NOW)[0]!.unconfirmed).toBe(false);
   });
 
+  test('two species at one hydrophone are two lines, each by its own detections', () => {
+    const orcas = heardAt([3, 4, 5], {confirmed: 1}), humpback = heardAt([1], {species: HW});
+    const [h] = orcas.hydrophones;
+    const both: StretchDay = {
+      hydrophones: [{...h!, detections: [...h!.detections, ...humpback.hydrophones[0]!.detections.map(([at, taxon, c]): DetectionTick => [at, taxon, c, 1])]}],
+      stretches: [...orcas.stretches, ...humpback.stretches], species: {[KW]: KW, [HW]: HW},
+    };
+    expect(lines([], both)).toEqual(['Killer whales at Orcasound Lab, heard 3 min ago, likely', 'Humpback whales at Orcasound Lab, heard 1 min ago, may']);
+    expect(nowLines([], both, NAMES, NOW).map(l => l.unconfirmed)).toEqual([false, true]);
+  });
+
   test('nothing after the clock is read, so a past moment reads as it was', () => {
     expect(lines([seen('later', -5)], heardAt([-3, 4, 10, 20]))).toEqual(['Killer whales at Orcasound Lab, heard 4 min ago, likely']);
   });
@@ -113,6 +124,12 @@ describe('heard and seen together', () => {
     expect(lines([seen('a', 2, 'humpback', near)], heardAt([4, 10, 20]))).toHaveLength(2);
     expect(lines([seen('a', 2)], heardAt([4, 10, 20]))).toEqual([
       'Killer whales in Admiralty Inlet, seen 2 min ago, likely', 'Killer whales at Orcasound Lab, heard 4 min ago, likely']);
+  });
+
+  test('a group joins detections of only a whale, but not those of a species whose name hasn\'t come', () => {
+    const report = seen('a', 20, 'orca', near);
+    expect(lines([report], heardAt([4, 10, 20], {species: CETACEA}))).toEqual(['K pod at Orcasound Lab, heard 4 min ago, likely']);
+    expect(nowLines([report], heardAt([4, 10, 20], {species: HW}), new Map(), NOW)).toHaveLength(2);
   });
 
   test('a second group in range has its own line', () => {
