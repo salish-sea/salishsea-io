@@ -1,7 +1,7 @@
 /** The Markdown of the scoring's tables. */
 import { bandName, bandOf, BANDS_MIN, QUANTILES, type DistanceTable } from './measured.ts';
 import { MODELS, SHARES } from './models.ts';
-import { difference, inHeadline, summarise, type Scored } from './score.ts';
+import { difference, inHeadline, KINDS, summarise, type Scored } from './score.ts';
 
 const table = (head: string[], rows: string[][]) =>
     [head, head.map((_, i) => i === 0 ? '---' : '--:'), ...rows].map(r => `| ${r.join(' | ')} |`).join('\n');
@@ -50,7 +50,9 @@ export function breakdowns(all: readonly Scored[]): string {
         `### By horizon (every case out to ${BANDS_MIN.at(-1)} minutes)`, grouped(all, 'horizon', bands, c => bandName(bandOf(c.horizonH))),
         '### By species (10 to 90 minutes)', grouped(headline, 'species', species, c => c.species),
         '### By area of the last report (10 to 90 minutes)', grouped(headline, 'area', ['San Juans and Haro Strait', 'Admiralty Inlet and Whidbey', 'Puget Sound', 'elsewhere'], c => c.area),
-        '### By kind of last report (10 to 90 minutes)', grouped(headline, 'last report', ['a bout', 'accuracy 6,000 m', 'the rest'], c => c.kind),
+        '### By kind of last report (10 to 90 minutes)', grouped(headline, 'last report', KINDS, c => c.kind),
+        '### Whether the next report is from the last one\'s source, its provider and collection (10 to 90 minutes)',
+        grouped(headline, 'next report', ['the same source', 'another source'], c => c.sameSource ? 'the same source' : 'another source'),
         '### Whether the straight line from the last report to the next crosses land (10 to 90 minutes)',
         grouped(headline, 'the line', ['crosses land', 'stays in water'], c => c.crossesLand ? 'crosses land' : 'stays in water'),
     ].join('\n\n');

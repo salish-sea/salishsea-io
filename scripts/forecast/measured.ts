@@ -7,7 +7,10 @@ import { SNAP_RADIUS_M, type WaterGrid } from '../../src/sea-distance.ts';
 import { metresBetween, type Case } from './cases.ts';
 import { waterDistances } from './grid.ts';
 
-/** The upper edge of each band of horizons, in minutes, the first from nothing (and before it). */
+/**
+ * The upper edge of each band of horizons, in minutes. A band runs from the edge before it up to,
+ * but not including, its own; the first takes everything before its edge and the last anything later.
+ */
 export const BANDS_MIN = [10, 20, 30, 45, 60, 90, 120] as const;
 export const QUANTILES = [0.5, 0.8, 0.9, 0.95, 0.99] as const;
 /** A species with fewer cases than this in a band takes every species' distances there. */
@@ -21,8 +24,11 @@ export type DistanceTable = {
     [species: string]: {cases: number[], water: number[][], line: number[][]},
 };
 
+/** A horizon in minutes, to the millisecond, so that one on a band's edge is read as on it. */
+export const minutesOf = (horizonH: number) => Math.round(horizonH * 3_600_000) / 60_000;
+
 export function bandOf(horizonH: number): number {
-    const i = BANDS_MIN.findIndex(edge => horizonH * 60 <= edge);
+    const i = BANDS_MIN.findIndex(edge => minutesOf(horizonH) < edge);
     return i < 0 ? BANDS_MIN.length - 1 : i;
 }
 

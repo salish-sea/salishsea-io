@@ -1,8 +1,8 @@
 /** Scores every model on a case, and sets two models' scores side by side. */
 import { straightLineInWater, type WaterGrid } from '../../src/sea-distance.ts';
-import { metresBetween, radiusOf, coordOf, type Case } from './cases.ts';
+import { metresBetween, radiusOf, coordOf, sameSource, type Case, type Report } from './cases.ts';
 import { CELL_M, cellAt, cellsAround, lineDistances, waterDistances, type WaterDistances } from './grid.ts';
-import type { DistanceTable } from './measured.ts';
+import { minutesOf, type DistanceTable } from './measured.ts';
 import { MODELS, SHARES, withinReachM, type Level, type Situation } from './models.ts';
 
 /** The part of every forecast that is even chance over the water within reach. */
@@ -19,23 +19,44 @@ export type ModelScore = {
     fromCentreM: number,
     /** Whether the forecast gave the next report no chance at all, even with the even part. */
     floored: boolean,
+    nominalShare?: number,
 };
+
+export const KINDS = ['a bout', 'a point near shore, taken to be the observer\'s', 'the rest'] as const;
+export type Kind = typeof KINDS[number];
+
+/**
+ * Decision 124, third amendment: a point from a phone near shore is the observer's. The day file
+ * then has it as `observed_from`, with the animals placed seaward, or, where they could not be
+ * placed, keeps 6,000 m. A native sighting's `observed_from` is the observer's own entry and is
+ * not of this class.
+ */
+export function kindOf(report: Report): Kind {
+    if (report.provider_slug === 'orcasound') return 'a bout';
+    const phone = report.provider_slug === 'maplify' || report.provider_slug === 'inaturalist';
+    return phone && (report.observed_from || report.accuracy === 6000) ? KINDS[1] : 'the rest';
+}
 
 export type Scored = {
     track: string,
     species: string,
     horizonH: number,
     area: string,
-    kind: 'a bout' | 'accuracy 6,000 m' | 'the rest',
+    kind: Kind,
     crossesLand: boolean,
+    /** Whether the next report is from the last one's provider and collection. */
+    sameSource: boolean,
     models: Record<string, ModelScore>,
 };
 
-/** The boxes of the AIS work (~/data/salishsea-io/ais-noaa/sql/rep2025.sql), Admiralty Inlet's asked first. */
+/**
+ * The boxes of the AIS work (~/data/salishsea-io/ais-noaa/sql/rep2025.sql), with Admiralty Inlet's
+ * asked first, and Hood Canal and the south Sound's inlets, west of its line, counted as Puget Sound.
+ */
 export function areaOf([lon, lat]: readonly [number, number]): string {
     if (lat >= 48.4 && lat <= 48.8 && lon >= -123.3 && lon <= -122.75) return 'San Juans and Haro Strait';
     if (lat >= 47.9 && lat <= 48.4 && lon >= -122.8 && lon <= -122.3) return 'Admiralty Inlet and Whidbey';
-    if (lat < 48.2 && lon > -122.75) return 'Puget Sound';
+    if ((lat < 48.2 && lon > -122.75) || (lat < 47.9 && lon > -123.2)) return 'Puget Sound';
     return 'elsewhere';
 }
 
@@ -72,7 +93,7 @@ export function scoreCase(grid: WaterGrid, table: DistanceTable, c: Case): Score
 
     const models: Scored['models'] = {};
     for (const {model, planned: p} of planned) {
-        const {chance, centre, held} = p.forecast({cells, water});
+        const {chance, centre, held, nominalShare} = p.forecast({cells, water});
         let onWater = 0;
         for (let k = 0; k < chance.length; k++) if (cells.water[k] === 1) onWater += chance[k]!;
         let p1 = 0;
@@ -87,6 +108,7 @@ export function scoreCase(grid: WaterGrid, table: DistanceTable, c: Case): Score
             noWater: Math.max(0, 1 - onWater),
             fromCentreM: metresBetween(centre, c.nextPoint),
             floored,
+            ...(nominalShare !== undefined && {nominalShare}),
         };
     }
     return {
@@ -94,14 +116,15 @@ export function scoreCase(grid: WaterGrid, table: DistanceTable, c: Case): Score
         species: c.species,
         horizonH: c.horizonH,
         area: areaOf(coordOf(last)),
-        kind: last.provider_slug === 'orcasound' ? 'a bout' : last.accuracy === 6000 ? 'accuracy 6,000 m' : 'the rest',
+        kind: kindOf(last),
         crossesLand: !straightLineInWater(grid, c.lastPoint, c.nextPoint),
+        sameSource: sameSource(last, c.next),
         models,
     };
 }
 
-/** The headline cases: the next report 10 to 90 minutes after. */
-export const inHeadline = (s: {horizonH: number}) => s.horizonH * 60 >= 10 && s.horizonH * 60 <= 90;
+/** The headline cases: the next report 10 minutes up to, but not including, 90 minutes after. */
+export const inHeadline = (s: {horizonH: number}) => minutesOf(s.horizonH) >= 10 && minutesOf(s.horizonH) < 90;
 
 export const mean = (values: readonly number[]) => values.reduce((a, b) => a + b, 0) / values.length;
 

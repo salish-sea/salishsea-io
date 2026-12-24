@@ -27,6 +27,8 @@ export type Forecast = {
     centre: LonLat,
     /** For each level the model states: whether that water holds a point, and how many km² of water it covers. */
     held: Partial<Record<Level, {holds: (point: LonLat) => boolean, waterKm2: number}>>,
+    /** For the bell curve, the share of its chance within the radius it calls nine in ten. */
+    nominalShare?: number,
 };
 
 export type Planned = {
@@ -122,6 +124,8 @@ function sinceLastM(c: Case): number {
 const NINE_IN_TEN = 2.146;
 /** How far the bell curve is taken, in nine-in-ten radii; what lies beyond is under a millionth. */
 const BELL_RADII = 2.5;
+/** The least standard deviation, in metres: a report said to be exact, asked about at its own moment, has none. */
+const LEAST_DEVIATION_M = 50;
 
 /**
  * The shading mockup's model: a bell curve over the distance by water from the last report,
@@ -129,7 +133,8 @@ const BELL_RADII = 2.5;
  * made to total one over the water cells, which are all of one size.
  */
 function bell(c: Case): Planned {
-    const centre = c.lastPoint, radiusM = sinceLastM(c), s = radiusM / NINE_IN_TEN, reachM = BELL_RADII * radiusM;
+    const centre = c.lastPoint, s = Math.max(sinceLastM(c) / NINE_IN_TEN, LEAST_DEVIATION_M);
+    const radiusM = s * NINE_IN_TEN, reachM = BELL_RADII * radiusM;
     return {
         reachM,
         centre,
@@ -160,7 +165,9 @@ function bell(c: Case): Planned {
             });
             // With no water within reach there is nothing to hold.
             for (; level < SHARES.length; level++) held[SHARES[level]!] = {holds: () => false, waterKm2: 0};
-            return {chance, centre, held};
+            let nominalShare = 0;
+            for (const k of inside) if (metres[k]! <= radiusM) nominalShare += chance[k]!;
+            return {chance, centre, held, nominalShare};
         },
     };
 }

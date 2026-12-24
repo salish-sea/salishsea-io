@@ -1,7 +1,7 @@
 /**
  * What the forecast scoring reads from the published site, kept under node_modules/.cache so
- * that a rerun fetches nothing: the day files and the basemap's water mask (the whole Salish
- * Sea, as the build fetches it). A day with no file is remembered as missing.
+ * that a rerun fetches only what failed: the day files and the basemap's water mask (the whole Salish
+ * Sea, as the build fetches it). A day the site has no file for (404) is remembered as missing.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -29,28 +29,39 @@ function save(file: string, body: string) {
     renameSync(`${file}.part`, file);
 }
 
-/** One day's file, from the cache or the site; null for a day the site has no file for. */
+/**
+ * Brings one day's file into the cache. A day the site says it has no file for (404) is remembered
+ * as missing; any other failure is thrown, and the day is asked for again on the next run.
+ */
 async function fetchDay(date: string): Promise<void> {
     const file = path.join(DAYS, `${date}.json`), missing = path.join(DAYS, `${date}.missing`);
     if (existsSync(file) || existsSync(missing)) return;
     const response = await fetch(`${SITE}/${date}.json`);
-    if (response.status === 404 || response.status === 403) { save(missing, `${response.status}\n`); return; }
-    if (!response.ok) throw new Error(`${date}: the site answered ${response.status}`);
+    if (response.status === 404) { save(missing, `${response.status}\n`); return; }
+    if (!response.ok) throw new Error(`the site answered ${response.status}`);
     const body = await response.text();
     JSON.parse(body);
     save(file, body);
 }
 
-/** Fetches the days not yet cached, three at a time. */
-export async function fetchDays(dates: readonly string[]): Promise<void> {
+/** Fetches the days not yet cached, three at a time, and answers the ones that could not be fetched, with why. */
+export async function fetchDays(dates: readonly string[]): Promise<Map<string, string>> {
     mkdirSync(DAYS, {recursive: true});
-    const queue = [...dates];
+    const queue = [...dates], failed = new Map<string, string>();
     await Promise.all([1, 2, 3].map(async () => {
-        for (let date = queue.shift(); date !== undefined; date = queue.shift()) await fetchDay(date);
+        for (let date = queue.shift(); date !== undefined; date = queue.shift()) {
+            try {
+                await fetchDay(date);
+            } catch (error) {
+                failed.set(date, error instanceof Error ? error.message : String(error));
+                console.error(`${date}: ${failed.get(date)}`);
+            }
+        }
     }));
+    return failed;
 }
 
-/** A cached day's reports, or null for a day with no file. `fetchDays` comes first. */
+/** A cached day's reports, or null for a day not fetched. `fetchDays` comes first. */
 export function readDay(date: string): Record<string, unknown>[] | null {
     const file = path.join(DAYS, `${date}.json`);
     return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null;

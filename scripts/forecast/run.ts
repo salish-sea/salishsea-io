@@ -13,7 +13,7 @@ import { MOST_ACCURACY_M, noneDropped, publishedCases, type Case, type Dropped }
 import { datesBetween, fetchDays, readDay, wholeWaterGrid } from './fetch.ts';
 import { scoreLabelledDays } from './labelled.ts';
 import { pairsOf, SEARCH_M, tableOf } from './measured.ts';
-import { inHeadline, scoreCase } from './score.ts';
+import { inHeadline, median, scoreCase } from './score.ts';
 import { breakdowns, distanceTables, otherDifferences, overall } from './tables.ts';
 
 const TUNING = ['2024-12-17', '2025-12-16'] as const, SCORING = ['2025-12-17', '2026-12-16'] as const;
@@ -21,14 +21,14 @@ const root = path.join(import.meta.dirname, '../..');
 const OUT = path.join(root, 'docs/research/forecast-scores.md');
 const TABLE = path.join(import.meta.dirname, 'measured-distances.json');
 
-await fetchDays([...datesBetween(...TUNING), ...datesBetween(...SCORING)]);
+const failed = await fetchDays([...datesBetween(...TUNING), ...datesBetween(...SCORING)]);
 const grid = await wholeWaterGrid();
 
 function casesIn([first, last]: readonly [string, string]): {cases: Case[], dropped: Dropped, missing: string[]} {
     const dropped = noneDropped(), missing: string[] = [];
     const cases = datesBetween(first, last).flatMap(date => {
         const file = readDay(date);
-        if (!file) { missing.push(date); return []; }
+        if (!file) { missing.push(failed.has(date) ? `${date} (could not be fetched: ${failed.get(date)})` : `${date} (not fetched: the site answered 404)`); return []; }
         return publishedCases(grid, date, file, dropped);
     });
     return {cases, dropped, missing};
@@ -48,7 +48,12 @@ const scored = scoring.cases.map((c, i) => {
     return scoreCase(grid, distances, c);
 });
 const headline = scored.filter(inHeadline);
+const percent = (x: number) => `${Math.round(x * 100)}%`;
+const nominalShare = median(headline.map(s => s.models['bell']!.nominalShare!));
+const sameSourceShare = headline.filter(s => s.sameSource).length / headline.length;
 const labelled = scoreLabelledDays(grid, distances);
+const labelledIn = ([first, last]: readonly [string, string]) => labelled.dates.filter(d => d >= first && d <= last).length;
+const inScoringYear = labelledIn(SCORING), inTuningYear = labelledIn(TUNING);
 
 /** Cases whose last or next report states a radius wider than any is read as. */
 const wide = (cases: readonly Case[]) => cases.filter(c =>
@@ -68,22 +73,24 @@ The score is the natural logarithm of the chance a forecast gave to the water wi
 
 ## Cases
 
-| year | dates | days with no file | cases | dropped as repeats | dropped, more than 120 min | outside the water mask | last report on land | next report on land | kept, with a radius read as 20 km |
+| year | dates | days not read | cases | dropped as repeats | dropped, more than 120 min | outside the water mask | last report on land | next report on land | kept, with a radius read as 20 km |
 |---|---|---|--:|--:|--:|--:|--:|--:|--:|
 ${counts('tuning', TUNING, tuning)}
 ${counts('scoring', SCORING, scoring)}
 
-${headline.length} cases of the scoring year have a horizon of 10 to 90 minutes; they are the headline. ${scored.filter(s => s.horizonH < 0).length} of its cases have a next report that starts before the latest end of the earlier ones (a bout still being heard); they are in the 0-10 band. In the tuning year, ${beyondSearch} next reports had no route within ${SEARCH_M / 1000} km and are read as that far.
+A band of horizons, the headline's 10 to 90 minutes among them, runs from its lower edge up to, but not including, its upper edge; cases 120 minutes on or later are dropped. ${headline.length} cases of the scoring year are the headline. ${scored.filter(s => s.horizonH < 0).length} of its cases have a next report that starts before the latest end of the earlier ones (a bout still being heard); they are in the 0-10 band. In the tuning year, ${beyondSearch} next reports had no route within ${SEARCH_M / 1000} km and are read as that far.
 
 ## The scoring year, 10 to 90 minutes
 
 ${overall(headline)}
 
+The bell curve's "held 90" is measured on its own nine-in-ten water over the cells: the nearest water by distance that sums to nine tenths of its chance. That is not its nominal radius, the last report's radius plus the travel since, which holds a median ${percent(nominalShare)} of its chance. In ${percent(sameSourceShare)} of these cases the next report is from the last one's source.
+
 ${otherDifferences(headline)}
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 
-The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. ${labelled.days} days, ${labelled.scored.filter(inHeadline).length} headline cases of ${labelled.scored.length}; ${labelled.dropped.repeat} dropped as repeats. Two of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.
+The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. A part of a party (a label with a slash) takes the whole party's earlier reports as its history. **These are not an independent check:** ${inScoringYear} of the ${labelled.days} days lie inside the scoring year, so they score the same reports again under another grouping; eight days were chosen because the join rule went wrong on them; and the labels are an unreviewed draft. ${labelled.days} days, ${labelled.scored.filter(inHeadline).length} headline cases of ${labelled.scored.length}; ${labelled.dropped.repeat} dropped as repeats. ${inTuningYear} of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.
 
 ${overall(labelled.scored.filter(inHeadline))}
 
