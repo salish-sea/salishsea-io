@@ -1062,6 +1062,46 @@ export function travelArrows(segment: Segment): Feature<Point, {rotation: number
 }
 
 /**
+ * What the ring round a track is drawn from: the report it is centred on, whether that is the
+ * area at the track's end, the radius it starts at, and the moment its age is counted from.
+ */
+export type RingAnchor = {report: Occurrence, bout: boolean, centre: [number, number], baseKm: number, fromMs: number};
+
+/**
+ * The ring's anchor for a chain's reports (`imputedPositions`, and the forecast scoring in
+ * scripts/forecast/): the area at the chain's end (`endAreaOf`), else its last sighting, which
+ * needs a second report that is not relayed; null when there is neither.
+ */
+export function ringAnchor(reports: readonly Occurrence[], notEnd?: ReadonlySet<string>): RingAnchor | null {
+  const area = endAreaOf(reports, notEnd);
+  const sightings = sightingsOf(reports);
+  // A track whose latest report is a sighting has the ring round it, as it always had, with or
+  // without a line: it needs a second report (a bout, or a second sighting), as a one-report track has none.
+  // A relayed report is not a report here (decision 128): the ring follows the reports that remain.
+  if (!area && (sightings.length === 0 || reports.filter(o => !isRelayed(o)).length < 2))
+    return null;
+  const report = area ?? sightings[sightings.length - 1]!;
+  return {
+    report,
+    bout: !!area,
+    centre: coord(report),
+    baseKm: area ? (area.area_m ?? 0) / 1000 : 0,
+    fromMs: area ? endsAt(area) : report.observed_at_ms,
+  };
+}
+
+/** The anchor's age at `now`, in hours. A bout still being heard has no age yet, so it has the range as it is; for a sighting the age is as it always was. */
+export function ringAgeHours(anchor: RingAnchor, now: number): number {
+  const sinceMs = now - anchor.fromMs;
+  return (anchor.bout ? Math.max(0, sinceMs) : sinceMs) / hour_in_ms;
+}
+
+/** The radius of the ring `delayHours` after the anchor, at `speedKmph`. */
+export function ringRadiusKm(anchor: RingAnchor, delayHours: number, speedKmph: number): number {
+  return anchor.baseKm + (anchor.bout ? Math.max(delayHours, 0) : delayHours) * speedKmph;
+}
+
+/**
  * Where a track's animals might be now, and in half an hour, if they kept to their species'
  * usual speed: two rings, fainter the older the guess, each labelled at its top. Nothing for a
  * track whose latest report ended six hours ago or more.
@@ -1080,22 +1120,15 @@ export function imputedPositions(segment: Segment, now: number): Feature<LineStr
   if (!speed)
     return [];
   const {reports, notEnd} = headChain(segment);
-  const area = endAreaOf(reports, notEnd);
-  const sightings = sightingsOf(reports);
-  // A track whose latest report is a sighting has the ring round it, as it always had, with or
-  // without a line: it needs a second report (a bout, or a second sighting), as a one-report track has none.
-  // A relayed report is not a report here (decision 128): the ring follows the reports that remain.
-  if (!area && (sightings.length === 0 || reports.filter(o => !isRelayed(o)).length < 2))
+  const anchor = ringAnchor(reports, notEnd);
+  if (!anchor)
     return [];
-  const centre = area ? coord(area) : coord(sightings[sightings.length - 1]!);
-  const baseKm = area ? (area.area_m ?? 0) / 1000 : 0;
-  // A bout still being heard has no age yet, so it has the range as it is; for a sighting the age is as it always was.
-  const sinceMs = now - (area ? endsAt(area) : sightings[sightings.length - 1]!.observed_at_ms);
-  const ageHours = (area ? Math.max(0, sinceMs) : sinceMs) / hour_in_ms;
+  const {centre, bout} = anchor;
+  const ageHours = ringAgeHours(anchor, now);
   if (ageHours >= 6)
     return [];
   return [ageHours, ageHours + 0.5].flatMap(delayHours => {
-    const radiusKm = baseKm + (area ? Math.max(delayHours, 0) : delayHours) * speed;
+    const radiusKm = ringRadiusKm(anchor, delayHours, speed);
     const opacity = 3 / (3 + 4 * delayHours * ageHours);
     const ring = circle(centre, Math.max(radiusKm, 0.001), {steps: 64, units: 'kilometers'}) as Feature<Polygon>;
     const outline = ring.geometry.coordinates[0]!;
@@ -1106,7 +1139,7 @@ export function imputedPositions(segment: Segment, now: number): Feature<LineStr
         // The ring's northernmost point: turf starts its circle due north.
         geometry: {type: 'Point', coordinates: outline[0]!},
         // A hearing range grown by the swim since says what it is; a ring round a sighting says the speed it is drawn at.
-        properties: {label: delayHours !== ageHours ? `in 30min` : area ? `heard here, now within ${Math.ceil(radiusKm - 1e-9)} km` : `now at ${speed}km/h`},
+        properties: {label: delayHours !== ageHours ? `in 30min` : bout ? `heard here, now within ${Math.ceil(radiusKm - 1e-9)} km` : `now at ${speed}km/h`},
       },
     ];
   });
