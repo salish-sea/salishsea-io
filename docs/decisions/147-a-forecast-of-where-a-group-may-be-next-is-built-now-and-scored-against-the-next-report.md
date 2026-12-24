@@ -10,7 +10,7 @@
 
 Two measurements bear on the answer.
 
-- **A movement model forecasts the next report better than staying put.** On a year of tracks, a filter in which the group keeps its velocity for a while was 259 m closer (median) at 10 to 30 minutes after the last report and 732 m closer at 30 to 60, and no better under 10 minutes or past an hour. The water it said would hold the group nine times in ten held the next report 92% of the time; today's ring held it 86% ([the research note](../research/joining-and-drawing-tracks-when-reports-are-areas.md), section 4). The scripts behind those figures were not kept.
+- **A movement model forecasts the next report better than staying put.** On a year of tracks, a filter in which the group keeps its velocity for a while was 259 m closer (median) at 10 to 30 minutes after the last report and 732 m closer at 30 to 60; under 10 minutes it was no better, and past an hour it was not shown to be. The water it said would hold the group nine times in ten held the next report 92% of the time. A ring like the map's, but starting at the last report's own radius where the map's starts at nothing, held it 86%; the map's own ring was not measured ([the research note](../research/joining-and-drawing-tracks-when-reports-are-areas.md), section 4). Those figures are for a circle on a flat map that takes no account of land, and the scripts behind them were not kept.
 - **Independent positions cover little of the sea.** In NOAA's AIS for 2025, a confirmed whale-watch boat was within 2 km and 15 minutes of 33% of the reports in the San Juans and Haro Strait and 12% of those in Puget Sound, and of under 5% anywhere from November to February (bd `salish-quqf.5`). Puget Sound in winter is where the Southern Residents, most of the reports and the ships are.
 
 ## Decision
@@ -23,7 +23,7 @@ Two measurements bear on the answer.
 
 **Better positions change the model, not the decision to have one.** When boats' positions or anything else independent of the reports can be scored against, the forecast is scored against them too, and revised by what they show.
 
-**The grid of draft [PR #858](https://github.com/salish-sea/salishsea-io/pull/858) comes onto `main` with the first step.** That pull request, never merged, has the build write onto a track's last report how far each 500 m cell of water is from it by water, and the map draw the ring as a contour of that distance. The forecast needs the grid. The ring drawing is left behind if the shading replaces the rings.
+**What the forecast needs from draft [PR #858](https://github.com/salish-sea/salishsea-io/pull/858) comes onto `main` with it.** That pull request, never merged, has the build work out how far each cell of water is from a track's last report by water, write that onto the report, and have the map draw the ring as a contour of it. The forecast needs at least the search for distance by water. The ring drawing is left behind if the shading replaces the rings.
 
 ## Rejected
 
