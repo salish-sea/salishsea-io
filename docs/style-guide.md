@@ -186,6 +186,7 @@ A hydrophone that heard something that day carries a label on the map, a line fo
 On the current day a list headed "Now" stands above the day in brief ([`src/now-list-element.ts`](../src/now-list-element.ts)). Its lines are the brief's, from the same styles (`lineStyles`), so the two read as one page.
 
 - **How sure we are is in words, under the name,** where the brief gives its reason: "likely still there" or "may still be there", in Regular at caption, in the secondary grey. Nothing is said by colour alone.
+- **How many are listening follows on the same line,** "may still be there · 16 listening", in the same type: a fact about the hydrophone, with no colour or mark of its own, since a crowd is not evidence of whales (decision 146). Where the line's place is where the whales were seen, it names the hydrophone: "16 listening at Orcasound Lab".
 - **"Heard 5 min ago" is not a time of day,** so it is in Work Sans at caption, muted, as on a hydrophone's label (rule 6), not in mono.
 - **It takes no room when nothing is happening, and it doesn't move** (rule 13): lines come, change and go with the clock, which is nothing the visitor pressed.
 

@@ -199,8 +199,12 @@ test('the list is headed "Now", or by the time a link asks for', () => {
 });
 
 describe('<now-list>', () => {
-  beforeEach(() => { vi.useFakeTimers({now: NOW}); });
-  afterEach(() => { vi.useRealTimers(); document.body.replaceChildren(); });
+  /** How many Orcasound says are listening at the hydrophone `lab`, or that it doesn't answer. */
+  let listening: number | 'down';
+  const asked = vi.fn(async () => listening === 'down' ? new Response('', {status: 503})
+    : Response.json({data: {feeds: [{slug: 'lab', latestListenerCount: {count: listening, timestamp: new Date(Date.now() - 60_000).toISOString()}}]}}));
+  beforeEach(() => { vi.useFakeTimers({now: NOW}); listening = 0; asked.mockClear(); vi.stubGlobal('fetch', asked); });
+  afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
   async function draw(date: string, sightings: Occurrence[], day: StretchDay = QUIET) {
     const el = document.createElement('now-list');
@@ -236,6 +240,61 @@ describe('<now-list>', () => {
     el.sightings = [seen('a', 9)];
     await el.updateComplete;
     expect(el.shadowRoot!.querySelectorAll('button')[0]).toBe(lab);
+  });
+
+  /** Let an answer from Orcasound arrive and be drawn. */
+  const settle = async (el: Awaited<ReturnType<typeof draw>>) => { await vi.advanceTimersByTimeAsync(1); await el.updateComplete; };
+
+  test('a hydrophone\'s line says how many are listening, from five up', async () => {
+    listening = 16;
+    const el = await draw('2026-12-22', [seen('far', 3)], heardAt([10, 20, 25]));
+    await settle(el);
+    expect(text(el)).toBe('Killer whales in Admiralty Inlet likely still there seen 3 min ago '
+      + 'Killer whales at Orcasound Lab may still be there · 16 listening heard 10 min ago');
+    listening = 4;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settle(el);
+    expect(text(el)).not.toContain('listening');
+  });
+
+  test('a line placed where the whales were seen names the hydrophone people are listening at', async () => {
+    listening = 16;
+    const el = await draw('2026-12-22', [seen('a', 2, 'orca', {location: {lon: -123.19, lat: 48.55}, place: 'Haro Strait'})], heardAt([20, 25, 30]));
+    await settle(el);
+    expect(text(el)).toBe('Killer whales in Haro Strait likely still there · 16 listening at Orcasound Lab seen 2 min ago');
+  });
+
+  test('asks once a minute, and only while a hydrophone has a line on a visible page', async () => {
+    const quiet = await draw('2026-12-22', [seen('a', 3)]);
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(asked).not.toHaveBeenCalled();
+    quiet.remove();
+    const el = await draw('2026-12-22', [], heardAt([1, 2, 3]));
+    el.sightings = [seen('b', 3)];
+    await settle(el);
+    expect(asked).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(asked).toHaveBeenCalledTimes(3);
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await vi.advanceTimersByTimeAsync(180_000);
+    expect(asked).toHaveBeenCalledTimes(3);
+    visibility.mockReturnValue('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle(el);
+    expect(asked).toHaveBeenCalledTimes(4);
+  });
+
+  test('when Orcasound doesn\'t answer, the last count stays until it is too old, and nothing else changes', async () => {
+    listening = 16;
+    const el = await draw('2026-12-22', [], heardAt([10, 20, 25]));
+    await settle(el);
+    listening = 'down';
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settle(el);
+    expect(text(el)).toBe('Killer whales at Orcasound Lab may still be there · 16 listening heard 11 min ago');
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    await settle(el);
+    expect(text(el)).toBe('Killer whales at Orcasound Lab may still be there heard 17 min ago');
   });
 
   test('a press opens the stretch, or the report', async () => {

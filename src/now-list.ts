@@ -46,6 +46,8 @@ export type NowLine = {
   colour: string,
   /** Drawn hollow, as an unconfirmed report's dot is (decision 080). */
   unconfirmed: boolean,
+  /** The hydrophone that heard them, on its own line and on the one a group shares with it; null for whales only reported. */
+  hydrophone: {slug: string, name: string} | null,
   /** What a press opens: the stretch's card, or the latest report's. */
   opens: {stretch: Stretch} | {report: Occurrence},
 };
@@ -87,7 +89,7 @@ function heardLines(day: StretchDay, names: Names, nowMs: number): HeardLine[] {
         line: {
           key: `hydrophone:${h.id}:${species}`, title: name.charAt(0).toUpperCase() + name.slice(1), where: `at ${h.name}`, verb: 'heard', atMs,
           likely: age < lasts.likely, colour: speciesColour(names, species), unconfirmed: !run.some(([, , confirmed]) => confirmed),
-          opens: {stretch: day.stretches[last[3]]!},
+          hydrophone: {slug: h.slug, name: h.name}, opens: {stretch: day.stretches[last[3]]!},
         },
       }];
     });
@@ -122,7 +124,7 @@ function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<No
         key: `group:${key}`, // Killer whales as the brief names a group; another whale in the singular, as on its map label, since most are alone.
         title: kind === 'orca' ? groupName(sorted).title : displayNameFor(latest.taxon), where: latest.place ? atPlace(latest.place, 'in') : null,
         verb: heard ? 'heard' as const : 'seen' as const, atMs, likely: age < lasts.likely,
-        colour: GROUPS[kind].color, unconfirmed: isUnconfirmed(latest), opens: {report: latest},
+        colour: GROUPS[kind].color, unconfirmed: isUnconfirmed(latest), hydrophone: null, opens: {report: latest},
       },
     }];
   });
@@ -155,7 +157,7 @@ export function nowLines(sightings: readonly Occurrence[], day: StretchDay, name
     const later = line.atMs > near.line.atMs ? line : near.line;
     joined.set(near.line.key, {
       ...later, key: near.line.key, title: line.title, colour: line.colour, where: later.verb === 'seen' ? later.where : near.line.where,
-      likely: line.likely || near.line.likely,
+      likely: line.likely || near.line.likely, hydrophone: near.line.hydrophone,
     });
   }
   lines.push(...heard.map(h => joined.get(h.line.key) ?? h.line));
