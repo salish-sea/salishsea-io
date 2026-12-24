@@ -1,6 +1,6 @@
 # 077 — A ring shows where the animal may have been, when the source says so about the animal
 
-**Status:** accepted · **Decided:** 2026-10-12 · **Context:** bd `salish-hb8k`; Orcasound asked for ranges in [orcasound/orcasite#1080](https://github.com/orcasound/orcasite/issues/1080) · **Amends:** [029](029-map-symbology.md) (which rejected drawing location uncertainty) · **Relates:** [013](013-orcasound-acoustic-occurrences.md) (bouts as occurrences), [076](076-the-map-moves-to-maplibre.md) (the map this is drawn on)
+**Status:** accepted; amended 2026-12-23 (`salish-32j1`): the hearing ranges are measured where the sightings allow · **Decided:** 2026-10-12 · **Context:** bd `salish-hb8k`; Orcasound asked for ranges in [orcasound/orcasite#1080](https://github.com/orcasound/orcasite/issues/1080) · **Amends:** [029](029-map-symbology.md) (which rejected drawing location uncertainty) · **Relates:** [013](013-orcasound-acoustic-occurrences.md) (bouts as occurrences), [076](076-the-map-moves-to-maplibre.md) (the map this is drawn on)
 
 ## Context
 
@@ -28,7 +28,23 @@ iNaturalist's and HappyWhale's values stay in the data and in the export as they
 
 **One field, decided by source.** Every occurrence already carries `accuracy` in metres. Whether the map draws it depends on the provider: ours (`direct`) and Orcasound's (`orcasound`). The rule lives in one place in the map's code.
 
-**A bout's range is Orcasound's to state, and until it does, ours to estimate.** How far a sound carries depends on the species and on how loud the call was when it arrived, so it belongs on the bout, where Orcasound's moderators know the conditions (#1080). Until bouts carry it, each hydrophone has a range in `data/reference/hydrophones.tsv`, one row per Orcasound feed, every one 6 km. That number is our rough estimate, and is described as such. It was 5 km until 2026-11-30, when a quarter of the sightings near a bout were found to lie beyond 5 km of its hydrophone and nine in ten within 5.8 km (52 pairs from 26 bouts, mostly where people watch).
+**A bout's range is Orcasound's to state, and until it does, ours to estimate.** How far a sound carries depends on the species and on how loud the call was when it arrived, so it belongs on the bout, where Orcasound's moderators know the conditions (#1080). Until bouts carry it, each hydrophone has a range in `data/reference/hydrophones.tsv`, one row per Orcasound feed: 6 km, our rough estimate, except at the two hydrophones below. It was 5 km until 2026-11-30, when a quarter of the sightings near a bout were found to lie beyond 5 km of its hydrophone and nine in ten within 5.8 km (52 pairs from 26 bouts, mostly where people watch).
+
+**A hydrophone's own measurement replaces the 6 km where it rules 6 km out** (2026-12-23). The range is the distance that holds nine in ten of the killer whales seen while the hydrophone was hearing whales, as decision [124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) defines a radius we state, rounded to the kilometre. Orcasound Lab becomes 5 km and Beach Camp at Sunset Bay 10 km. The others keep 6 km, either because the measurement agrees with it or because there is too little to say.
+
+| Hydrophone | Half-hours with a sighting (days) | Half within | Nine in ten within | 95% interval | Range |
+|---|---|---|---|---|---|
+| Andrews Bay | 64 (32) | 2.4 km | 6.3 km | 4.1 to 7.0 | 6 km |
+| Beach Camp at Sunset Bay | 66 (30) | 5.7 km | 9.7 km | 8.7 to 12.5 | **10 km** |
+| Bush Point | 19 (9) | 2.8 km | 7.3 km | 3.7 to 9.0 | 6 km |
+| MaST Center Aquarium | 10 (4) | 5.4 km | 10.1 km | 3.5 to 14.2 | 6 km |
+| North San Juan Channel | 13 (8) | 1.6 km | 5.2 km | 2.6 to 18.3 | 6 km |
+| Orcasound Lab | 50 (31) | 1.7 km | 4.6 km | 2.9 to 5.4 | **5 km** |
+| Port Townsend | 8 (4) | 4.3 km | 9.0 km | 5.7 to 9.0 | 6 km |
+
+How it was measured: the published day files from 2024-11-23 to 2026-12-22. A hydrophone was hearing whales in a half-hour (on the clock) that held a detection a moderator confirmed, or part of a bout. For each such half-hour, the nearest killer whale sighting made within 10 minutes of a sound, in a straight line, leaving out those over 20 km away and the reports that only relay a hydrophone ([128](128-a-report-that-only-repeats-what-an-orcasound-hydrophone-heard-leaves-its-tracks-line.md)). The interval comes from drawing the days again with replacement 1,500 times. With 15 minutes in place of 10, Sunset Bay is 9.0 km (8.4 to 12.5) and Orcasound Lab 5.0 (2.9 to 5.4).
+
+What it can't say: a sighting's own place is often a kilometre or more out, which widens every range; people watch some waters and not others; the nearest whales seen may not be the ones heard, though taking the nearest leans the other way; and it is of killer whales only, whose calls differ by population. It is still ours to replace when a bout states its own range.
 
 **How it looks.** A faint fill in the taxon's colour with a thin dashed edge, the radius true on the water, drawn under every track, dot and label so it never hides another sighting. The dot stays at the stated position. A ring smaller than its dot on screen adds nothing visible.
 

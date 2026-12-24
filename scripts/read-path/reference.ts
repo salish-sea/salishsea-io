@@ -47,8 +47,8 @@ const ENUMS = [
 export const REFERENCE: readonly ReferenceTable[] = [
     {
         // How far each Orcasound hydrophone can hear: a bout's ring on the map until
-        // orcasite states one per bout (decision 077, orcasound/orcasite#1080). Ours,
-        // and an estimate.
+        // orcasite states one per bout (decision 077, orcasound/orcasite#1080). Ours:
+        // an estimate, or measured from sightings where they allow it.
         table: 'public.hydrophones', file: 'hydrophones.tsv',
         columns: [['feed_id', 'VARCHAR'], ['slug', 'VARCHAR'], ['name', 'VARCHAR'], ['hearing_range_m', 'INTEGER']],
         // A feed twice would give each of its bouts' occurrences twice, and a row without
