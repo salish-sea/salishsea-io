@@ -4,7 +4,7 @@
  * visitor gets the link to what is in front of them.
  *
  * Where the browser has a share sheet (`navigator.share`) a press hands it the page's
- * title and address; elsewhere, or once the sheet has failed, it copies the address and says so. The address is read at
+ * title and address; elsewhere it copies the address and says so. If the sheet fails, the button says to press again, and from then on it copies. The address is read at
  * the press, after a `before-share` event that lets the page bring it up to date, so on the
  * map it carries the day and the view shown then.
  *
@@ -74,6 +74,8 @@ export class ShareButton extends LitElement {
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** The share sheet failed on this page, other than by being closed: presses copy from then on. */
   private sheetFailed = false;
+  /** A share is under way: from the press until the sheet is done with. */
+  private sheetOpen = false;
 
   disconnectedCallback() {
     super.disconnectedCallback();
@@ -87,22 +89,29 @@ export class ShareButton extends LitElement {
     this.dispatchEvent(new Event('before-share', { bubbles: true, composed: true }));
     const url = window.location.href;
     if (navigator.share && !this.sheetFailed) {
+      // A press while the sheet is opening or open would fail as a second share, and
+      // look like a sheet that doesn't work.
+      if (this.sheetOpen) return;
+      this.sheetOpen = true;
       try {
         await navigator.share({ title: document.title, url });
-        return;
       } catch (error) {
         // The visitor closed the sheet, and wants nothing done.
         if ((error as Error).name === 'AbortError') return;
+        // No copy now: Safari copies only straight from a press, and the sheet has used
+        // this one up. The next press skips the sheet and copies, in every browser alike.
         this.sheetFailed = true;
+        this.say('Press again to copy the link');
+      } finally {
+        this.sheetOpen = false;
       }
+      return;
     }
     try {
       await navigator.clipboard.writeText(url);
       this.say('Link copied');
     } catch {
-      // Safari copies only straight from a press, and the sheet's failure has used this
-      // one up. The next press skips the sheet, so it can copy.
-      this.say(this.sheetFailed ? 'Press again to copy the link' : "Couldn't copy the link");
+      this.say("Couldn't copy the link");
     }
   }
 

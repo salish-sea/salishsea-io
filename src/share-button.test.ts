@@ -76,26 +76,43 @@ describe('share-button (decision 150)', () => {
     expect(status(button)).toBe('');
   });
 
-  it('copies the address when the share sheet fails', async () => {
+  it('when the share sheet fails, says to press again, and the next press copies without the sheet', async () => {
+    const share = vi.fn(rejects('DataError'));
     const writeText = vi.fn(() => Promise.resolve());
-    browser({ share: rejects('NotAllowedError'), writeText });
+    browser({ share, writeText });
     const button = await mount();
     await press(button);
+    // Not copied on the press the sheet used up: Safari would refuse it.
+    expect(writeText).not.toHaveBeenCalled();
+    expect(status(button)).toBe('Press again to copy the link');
+    await press(button);
+    expect(share).toHaveBeenCalledTimes(1);
     expect(writeText).toHaveBeenCalledWith(window.location.href);
     expect(status(button)).toBe('Link copied');
   });
 
-  it('after the share sheet fails and the copy with it, copies at the next press without the sheet', async () => {
-    const share = vi.fn(rejects('DataError'));
-    // As Safari does: the first copy comes too long after the press, the second straight from one.
-    const writeText = vi.fn().mockRejectedValueOnce(new DOMException('no', 'NotAllowedError')).mockResolvedValue(undefined);
+  it('after the share sheet has failed, a copy that fails says so', async () => {
+    browser({ share: rejects('DataError'), writeText: rejects('NotAllowedError') });
+    const button = await mount();
+    await press(button);
+    await press(button);
+    expect(status(button)).toBe("Couldn't copy the link");
+  });
+
+  it('ignores a press while the share sheet is open', async () => {
+    let close = () => {};
+    const share = vi.fn(() => new Promise<void>(resolve => { close = resolve; }));
+    const writeText = vi.fn(() => Promise.resolve());
     browser({ share, writeText });
     const button = await mount();
     await press(button);
-    expect(status(button)).toBe('Press again to copy the link');
     await press(button);
     expect(share).toHaveBeenCalledTimes(1);
-    expect(status(button)).toBe('Link copied');
+    expect(writeText).not.toHaveBeenCalled();
+    close();
+    await vi.advanceTimersByTimeAsync(0);
+    await press(button);
+    expect(share).toHaveBeenCalledTimes(2);
   });
 
   it('without a share sheet, copies the address and says so for a moment', async () => {
