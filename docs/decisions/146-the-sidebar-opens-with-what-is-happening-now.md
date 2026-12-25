@@ -56,4 +56,4 @@ Choices the build made:
 
 ## Open
 
-- **Shading the water on the map** where whales likely still are, in place of the "now" and "in 30min" rings (`salish-zwdo`).
+- **Shading the water on the map** where whales likely still are, in place of the "now" and "in 30min" rings: decided in [148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md), to be built once the forecast of [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) exists.
