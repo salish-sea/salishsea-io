@@ -198,7 +198,7 @@ export const HONEST = [0.85, 0.95] as const;
 
 export type Verdict = {
     model: string,
-    /** The highest-scoring of the models listed before it, on the same cases. */
+    /** The best of the models kept before it, on the same cases, or the first model while none is. */
     against: string,
     difference: ReturnType<typeof difference>,
     heldNine: number,
@@ -207,9 +207,10 @@ export type Verdict = {
 
 /**
  * The plan's rule for keeping a model (bd salish-2adm), applied to each model in turn but the
- * first: it scores higher than the best of those before it by more than chance, the interval
- * from redrawing whole tracks lying above zero, and its nine-in-ten water holds the next
- * report between 85 and 95 times in 100.
+ * first: it scores higher than the best kept before it by more than chance, the interval from
+ * redrawing whole tracks lying above zero, and its nine-in-ten water holds the next report
+ * between 85 and 95 times in 100. The first model is what the others start from; a model that
+ * claims more than it holds is never the one to beat.
  */
 export function verdicts(cases: readonly Scored[], models: readonly string[]): Verdict[] {
     const summaries = models.map(m => summarise(cases, m));
@@ -219,7 +220,8 @@ export function verdicts(cases: readonly Scored[], models: readonly string[]): V
         const d = difference(cases, model, against);
         const heldNine = s.held.ring ?? s.held[90]!;
         const kept = d.low !== undefined && d.low > 0 && heldNine >= HONEST[0] && heldNine <= HONEST[1];
-        if (s.score > summaries[best]!.score) best = i;
+        // A kept model scores higher than the one it was set against, so it takes that one's place.
+        if (kept) best = i;
         return {model, against, difference: d, heldNine, kept};
     });
 }

@@ -18,6 +18,8 @@ export type FilterSettings = {
     wander: number,
     /** The persistence time of the velocity, in minutes. */
     persistMin: number,
+    /** A multiple of the radius of the forecast's circle; 1 where not said. The filter itself does not use it. */
+    widen?: number,
 };
 
 /** The standard deviations within which a bell curve in two dimensions holds nine tenths of its chance. */

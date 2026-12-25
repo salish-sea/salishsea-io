@@ -3,7 +3,7 @@ import { bandName, bandOf, BANDS_MIN, COARSE, FEWEST_OTHER_SOURCE, pooled, QUANT
 import { MODELS, SHARES, type SpreadSettings } from './models.ts';
 import { difference, inHeadline, KINDS, summarise, verdicts, type Scored } from './score.ts';
 import type { FilterSettings } from './filter.ts';
-import { PERSIST_MIN, SPREAD_WANDERS, TRUSTS, type Trial } from './tune.ts';
+import { PERSIST_MIN, SPREAD_WANDERS, TRUSTS, WIDENS, type Trial } from './tune.ts';
 
 const table = (head: string[], rows: string[][]) =>
     [head, head.map((_, i) => i === 0 ? '---' : '--:'), ...rows].map(r => `| ${r.join(' | ')} |`).join('\n');
@@ -26,13 +26,17 @@ function cells(cases: readonly Scored[], model: string): string[] {
     ];
 }
 
+/** Said in place of a table over a set with nothing in it. */
+const NO_CASES = 'No cases.';
+
 /** Every model over the same cases. */
 export const overall = (cases: readonly Scored[]) =>
-    table(['model', ...COLUMNS], MODELS.map(m => [m.label, ...cells(cases, m.name)]));
+    cases.length === 0 ? NO_CASES : table(['model', ...COLUMNS], MODELS.map(m => [m.label, ...cells(cases, m.name)]));
 
 /** Differences between pairs of models that the map's ring column doesn't show. */
 export function otherDifferences(cases: readonly Scored[]): string {
     const pairs: [string, string][] = [['measuredWater', 'measuredLine'], ['measuredWater', 'waterRing'], ['measuredWater', 'bell'], ['bell', 'mockup'], ['bell', 'stay'], ['waterRing', 'stay'],
+        ['filterHeld', 'measuredFine'], ['spreadHeld', 'measuredFine'], ['spreadHeld', 'filterHeld'],
         ['measuredFine', 'measuredWater'], ['measuredOther', 'measuredWater'], ['filter', 'measuredFine'], ['spread', 'spreadNoDrift'], ['spread', 'measuredFine'], ['spread', 'filter']];
     return table(['difference in score', 'by (95%)'], pairs.map(([a, b]) => [`${labelOf(a)} less ${labelOf(b)}`, interval(difference(cases, a, b))]));
 }
@@ -91,22 +95,31 @@ export function poolingOf(distances: DistanceTable): string {
 
 /** The rule for keeping a model, applied over some cases. */
 export function keptTable(cases: readonly Scored[]): string {
-    return table(['model', 'against the best of those above it', 'by (95%)', 'nine-in-ten holds', 'kept'],
+    if (cases.length === 0) return NO_CASES;
+    return table(['model', 'against the best kept above it', 'by (95%)', 'nine-in-ten holds', 'kept'],
         verdicts(cases, MODELS.map(m => m.name)).map(v => [
             labelOf(v.model), labelOf(v.against), interval(v.difference), `${(v.heldNine * 100).toFixed(1)}%`, v.kept ? 'yes' : 'no',
         ]));
 }
 
+/** A setting's score, and how often its nine-in-ten water held, as a grid's cell has them. */
+const trialCell = (t: Trial<unknown>) => `${score(t.score)} (${percent(t.held)})`;
+
+/** A grid for each multiple of the filter's radius. */
 export function filterGrid(trials: readonly Trial<FilterSettings>[]): string {
-    const persists = [...new Set(trials.map(t => t.settings.persistMin))];
-    return table(['wander', ...persists.map(p => `${p} min`)], [...new Set(trials.map(t => t.settings.wander))].map(wander => [
-        `${wander}`, ...persists.map(p => score(trials.find(t => t.settings.wander === wander && t.settings.persistMin === p)!.score)),
-    ]));
+    const persists = [...new Set(trials.map(t => t.settings.persistMin))], wanders = [...new Set(trials.map(t => t.settings.wander))];
+    return WIDENS.map(widen => [
+        `Radius times ${widen}:`,
+        table(['wander', ...persists.map(p => `${p} min`)], wanders.map(wander => [
+            `${wander}`,
+            ...persists.map(p => trialCell(trials.find(t => t.settings.widen === widen && t.settings.wander === wander && t.settings.persistMin === p)!)),
+        ])),
+    ].join('\n\n')).join('\n\n');
 }
 
 export function spreadGrid(trials: readonly Trial<SpreadSettings>[]): string {
     const at = (wander: number, trust: number, persistMin: number) =>
-        score(trials.find(t => t.settings.wander === wander && t.settings.trust === trust && t.settings.persistMin === persistMin)!.score);
+        trialCell(trials.find(t => t.settings.wander === wander && t.settings.trust === trust && t.settings.persistMin === persistMin)!);
     return table(['wander', 'no drift', ...TRUSTS.flatMap(t => PERSIST_MIN.map(p => `trust ${t}, ${p} min`))],
         SPREAD_WANDERS.map(w => [`${w}`, at(w, 0, PERSIST_MIN[0]), ...TRUSTS.flatMap(t => PERSIST_MIN.map(p => at(w, t, p)))]));
 }

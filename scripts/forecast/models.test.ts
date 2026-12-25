@@ -9,6 +9,8 @@ import { COARSE, FEWEST_OTHER_SOURCE, pooled, QUANTILES, tableOf } from './measu
 import { MODELS, spreading, type Situation, type Tuned } from './models.ts';
 import { verdicts, type Scored } from './score.ts';
 import { linksOf, spread } from './spread.ts';
+import { keptTable, overall } from './tables.ts';
+import { bestThatHolds } from './tune.ts';
 
 /** Cells of about 110 m east and west and north and south, land where `land` says. */
 function grid(land: (col: number, row: number) => boolean = () => false): WaterGrid {
@@ -80,6 +82,13 @@ describe('spreading', () => {
         expect(varianceEast).toBeCloseTo(0, 6);
     });
 
+    test('a drift of exactly half a cell a step ends, and goes the whole way', () => {
+        // 250 m in each step of three minutes.
+        const {total, east} = spreadFromCentre(grid(), 0, (from, to) => [(to - from) * 250 / 180, 0]);
+        expect(total).toBeCloseTo(1, 10);
+        expect(Math.abs(east - 5000)).toBeLessThanOrEqual(250);
+    });
+
     test('none crosses a wall of land, drifting or not', () => {
         // One 110 m cell thick, so narrower than the forecast's cells, about 1 km east of the centre.
         const wall = Math.floor(grid().colAt(off(1000, 0)[0]));
@@ -128,6 +137,7 @@ describe('the measured distances', () => {
     const tuned: Tuned = {
         distances: table, otherSource: table, filter: {wander: 1, persistMin: 60},
         spread: {wander: 1, trust: 1, persistMin: 60}, noDrift: {wander: 1, trust: 0, persistMin: 10},
+        filterHeld: {wander: 1, persistMin: 60, widen: 2}, spreadHeld: {wander: 2, trust: 1, persistMin: 60},
     };
 
     test('the finer shape puts each tenth of its chance within its own distance', () => {
@@ -141,6 +151,22 @@ describe('the measured distances', () => {
             expect(chance.reduce((sum, p, k) => sum + (metres[k]! <= within ? p : 0), 0)).toBeCloseTo(share, 10);
         }
         expect(COARSE.every(share => QUANTILES.includes(share))).toBe(true);
+    });
+
+    test('both spreading models total one though the measured shape goes farther than the reach', () => {
+        const water = grid();
+        for (const after of [0, 1]) {
+            // A report good to 200 m reaches about 3.5 km in a minute; the shape goes to about 6 km.
+            const c = heading(after);
+            const cells = cellsAround(water, CENTRE, 16_000);
+            const situation: Situation = {
+                cells, water: (from, radiusM) => waterDistances(water, from, radiusM), links: open => linksOf(water, cells, open),
+            };
+            for (const name of ['spread', 'spreadNoDrift']) {
+                const {chance} = MODELS.find(m => m.name === name)!.plan(c, tuned).forecast(situation);
+                expect(chance.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 10);
+            }
+        }
     });
 
     test('where every species together has too few cases in a band, the bands beside it are taken too', () => {
@@ -158,7 +184,7 @@ describe('the measured distances', () => {
     });
 });
 
-test('a model is kept if it beats the best before it by more than chance and its nine-in-ten water is honest', () => {
+test('a model is kept if it beats the best kept before it by more than chance and its nine-in-ten water is honest', () => {
     const scores = {first: -3, better: -2, sharp: -1, later: -1.5};
     const nineInTen: Record<string, number> = {first: 0.5, better: 0.9, sharp: 0.5, later: 0.9};
     const cases = Array.from({length: 40}, (_, i): Scored => ({
@@ -168,6 +194,18 @@ test('a model is kept if it beats the best before it by more than chance and its
         }])),
     }));
     expect(verdicts(cases, Object.keys(scores)).map(v => [v.model, v.against, v.kept])).toEqual([
-        ['better', 'first', true], ['sharp', 'better', false], ['later', 'sharp', false],
+        ['better', 'first', true], ['sharp', 'better', false], ['later', 'better', true],
     ]);
+});
+
+test('the settings tuned to hold are the best-scoring of those that hold, else the nearest to nine in ten', () => {
+    const trial = (settings: string, score: number, held: number) => ({settings, score, held});
+    expect(bestThatHolds([trial('sharp', -1, 0.7), trial('good', -2, 0.86), trial('wide', -3, 0.9), trial('all', -1.5, 0.99)]))
+        .toMatchObject({settings: 'good', met: true});
+    expect(bestThatHolds([trial('sharp', -1, 0.7), trial('near', -2, 0.84)])).toMatchObject({settings: 'near', met: false});
+});
+
+test('a set with no cases says so in place of its tables', () => {
+    expect(keptTable([])).toBe('No cases.');
+    expect(overall([])).toBe('No cases.');
 });

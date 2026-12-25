@@ -72,10 +72,11 @@ export function spread(start: Float64Array, links: Int32Array, open: readonly nu
         const [x, y] = drift(seconds * step / steps, seconds * (step + 1) / steps);
         east += x / CELL_M;
         north += y / CELL_M;
-        // The drift is added up, and each time it comes to half a cell the chance moves one,
-        // whole, so that drifting does not itself spread it.
-        while (Math.abs(east) >= 0.5 || Math.abs(north) >= 0.5) {
-            const dx = Math.abs(east) >= 0.5 ? Math.sign(east) : 0, dy = Math.abs(north) >= 0.5 ? Math.sign(north) : 0;
+        // The drift is added up, and each time it comes to more than half a cell the chance moves
+        // one, whole, so that drifting does not itself spread it. At exactly half it stays: moving
+        // would leave it half a cell the other way, to be moved back, without end.
+        while (Math.abs(east) > 0.5 || Math.abs(north) > 0.5) {
+            const dx = Math.abs(east) > 0.5 ? Math.sign(east) : 0, dy = Math.abs(north) > 0.5 ? Math.sign(north) : 0;
             east -= dx;
             north -= dy;
             const d = DIRECTIONS.findIndex(([a, b]) => a === dx && b === dy);

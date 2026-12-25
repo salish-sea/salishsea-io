@@ -64,6 +64,9 @@ export type Tuned = {
     filter: FilterSettings,
     spread: SpreadSettings,
     noDrift: SpreadSettings,
+    /** Chosen among the settings whose nine-in-ten water held what it says on the tuning year. */
+    filterHeld: FilterSettings,
+    spreadHeld: SpreadSettings,
 };
 
 export type Model = {name: string, label: string, plan: (c: Case, tuned: Tuned) => Planned};
@@ -227,11 +230,18 @@ function measured(metric: 'water' | 'line', shares: readonly number[], from: 'di
     };
 }
 
+/** Each case's cells within reach, which every model that asks shares. */
+const reached = new WeakMap<Cells, readonly number[]>();
+
 /** The water cells that can be reached from the last report within the reach the scoring uses. */
-function withinReach(c: Case, {cells, water}: Situation): number[] {
-    const reachM = withinReachM(c), metres = water(c.lastPoint, reachM).cells(cells);
-    const open: number[] = [];
-    for (let k = 0; k < metres.length; k++) if (cells.water[k] === 1 && metres[k]! <= reachM) open.push(k);
+function withinReach(c: Case, {cells, water}: Situation): readonly number[] {
+    let open = reached.get(cells);
+    if (!open) {
+        const reachM = withinReachM(c), metres = water(c.lastPoint, reachM).cells(cells);
+        const found: number[] = [];
+        for (let k = 0; k < metres.length; k++) if (cells.water[k] === 1 && metres[k]! <= reachM) found.push(k);
+        reached.set(cells, open = found);
+    }
     return open;
 }
 
@@ -255,15 +265,16 @@ function sumOverAllCells(at: readonly [number, number], s: number): number {
  */
 export function filterModel(settingsOf: (tuned: Tuned) => FilterSettings): Model['plan'] {
     return (c, tuned) => {
-        const {centre, deviationM} = predicted(c, settingsOf(tuned));
-        const s = Math.max(deviationM, LEAST_DEVIATION_M);
+        const settings = settingsOf(tuned);
+        const {centre, deviationM} = predicted(c, settings);
+        const s = Math.max(deviationM * (settings.widen ?? 1), LEAST_DEVIATION_M);
         return {
             reachM: 0,
             centre,
             forecast: situation => {
                 const {cells} = situation;
                 const metres = lineDistances(cells, centre);
-                const open = withinReach(c, situation).sort((a, b) => metres[a]! - metres[b]!);
+                const open = withinReach(c, situation).toSorted((a, b) => metres[a]! - metres[b]!);
                 const least = open.length ? metres[open[0]!]! : 0;
                 const weights = open.map(k => Math.exp((least ** 2 - metres[k]! ** 2) / (2 * s * s)));
                 const total = weights.reduce((a, b) => a + b, 0);
@@ -291,21 +302,28 @@ const BEYOND_RANGE_M = 1500 / NINE_IN_TEN;
 /**
  * The chance at the moment of the last report, from which it is moved and spread: for a bout,
  * even over the water in hearing range and falling off beyond it; for any other report, the
- * finer measured shape at a horizon of zero.
+ * finer measured shape at a horizon of zero. Only the cells within reach keep any, and what
+ * they keep is made to total one: the measured shape can go farther than the reach.
  */
 function atLastReport(c: Case, situation: Situation, open: readonly number[], tuned: Tuned): Float64Array {
     const last = c.earlier[c.earlier.length - 1]!;
-    if (!isArea(last)) return measured('water', QUANTILES)({...c, horizonH: 0}, tuned).forecast(situation).chance;
-    const metres = situation.water(c.lastPoint, withinReachM(c)).cells(situation.cells);
-    const range = radiusOf(last);
-    const chance = new Float64Array(metres.length);
-    for (const k of open) chance[k] = Math.exp(-(Math.max(0, metres[k]! - range) ** 2) / (2 * BEYOND_RANGE_M ** 2));
+    let shape: (k: number) => number;
+    if (isArea(last)) {
+        const metres = situation.water(c.lastPoint, withinReachM(c)).cells(situation.cells);
+        const range = radiusOf(last);
+        shape = k => Math.exp(-(Math.max(0, metres[k]! - range) ** 2) / (2 * BEYOND_RANGE_M ** 2));
+    } else {
+        const measuredShape = measured('water', QUANTILES)({...c, horizonH: 0}, tuned).forecast(situation).chance;
+        shape = k => measuredShape[k]!;
+    }
+    const chance = new Float64Array(situation.cells.water.length);
+    for (const k of open) chance[k] = shape(k);
     const total = chance.reduce((a, b) => a + b, 0);
     return chance.map(x => x / total);
 }
 
 /** The start of a case's spreading, which every setting tried on it shares. */
-const starts = new WeakMap<Cells, {open: number[], chance: Float64Array}>();
+const starts = new WeakMap<Cells, {open: readonly number[], chance: Float64Array}>();
 
 /**
  * How the chance spreads and drifts in a case: for the time since the last report ended, at a
@@ -388,4 +406,6 @@ export const MODELS: readonly Model[] = [
     {name: 'filter', label: 'Filter moved ahead, cut to water', plan: filterModel(t => t.filter)},
     {name: 'spread', label: 'Spread over water cells, with drift', plan: spreadModel(t => t.spread)},
     {name: 'spreadNoDrift', label: 'Spread over water cells, no drift', plan: spreadModel(t => t.noDrift)},
+    {name: 'filterHeld', label: 'Filter, tuned to hold', plan: filterModel(t => t.filterHeld)},
+    {name: 'spreadHeld', label: 'Spread with drift, tuned to hold', plan: spreadModel(t => t.spreadHeld)},
 ];
