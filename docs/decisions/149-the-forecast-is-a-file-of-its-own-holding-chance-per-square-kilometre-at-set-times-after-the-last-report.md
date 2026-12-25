@@ -25,7 +25,7 @@ That left where the forecast is worked out and in what form the browser gets it.
 - The shade moves between builds.
 - It is how the scoring measures a forecast: by the minutes since the latest end of the earlier reports.
 
-**The cells are a fixed grid for the whole Salish Sea,** the water mask's grid with every block of five by five cells made one (about 450 m). A cell's value is the chance that the group is on that cell's water, divided by the whole cell's area. The model is worked out on the mask's own cells and summed, so the chance lies only on water the mask has, and a pass narrower than a cell still has cells.
+**The cells are a fixed grid for the whole Salish Sea,** the water mask's grid with every block of five by five cells made one (about 450 m). A cell's value is the chance that the group is on that cell's water, divided by the area of that water. The model is worked out on the mask's own cells and summed, so the chance lies only on water the mask has, and a pass narrower than a cell still has cells. The map draws its land over the shade, so only a cell's water shows; dividing by the whole cell would make every cell along a shore pale, where many reports are, and a narrow pass nearly invisible. The browser has no mask, so it can't turn a cell's value back into a chance; nothing in it needs to.
 
 **Each moment keeps the densest cells holding 95 in 100 of the chance,** as whole numbers of a unit the file names. The file also names the chance per square kilometre that the map draws at full strength, so the browser holds no figure that belongs to the model.
 
@@ -51,7 +51,8 @@ That left where the forecast is worked out and in what form the browser gets it.
 - **A file of clock times, rewritten every build.** It goes stale when a build stalls, and makes the task depend on the present time, which no other task does.
 - **A cell is water if any of its mask cells is, at the least distance among them.** Measured over 340 reports, that claimed a median 33% more water within 1.7 km than the mask has, which would thin the forecast by about a quarter where it matters most.
 - **Leaving out groups older than 90 minutes before the newest report,** to keep the file small without a clock. One report dated in the future would have emptied the file. With every group of the busiest evening of summer 2026 the file is about 415 KB, 37 KB compressed.
-- **Holding the bounds of the 50, 80 and 90 in 100 water in the file.** Nothing draws them, and they can be worked out from the cells.
+- **The chance divided by the whole cell's area.** It keeps the sums simple and draws the shore pale, as above.
+- **Holding the bounds of the 50, 80 and 90 in 100 water in the file.** Nothing draws them, and the build can work them out if something comes to.
 
 ## Undecided
 
