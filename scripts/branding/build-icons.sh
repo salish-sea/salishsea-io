@@ -38,6 +38,19 @@ magick "$out/16.png" "$out/32.png" "$out/48.png" public/favicon.ico
 # iOS fills transparency with black, which is where the diamond earns its keep.
 rsvg-convert -w 180 -h 180 "$src/icon-diamond-light.svg" -o public/apple-touch-icon.png
 
+# The home-screen icons public/manifest.webmanifest names (decision 150). Android takes
+# these rather than apple-touch-icon.png.
+for size in 192 512; do
+  rsvg-convert -w "$size" -h "$size" "$src/icon-diamond-light.svg" -o "public/icon-$size.png"
+done
+# The maskable icon: a phone may crop it to any shape that holds the middle four fifths,
+# a circle of 204.8px radius here. The diamond's tips are its farthest points from the
+# middle, so at 408px across they stay inside it. White fills the rest, the colour the
+# light diamond is drawn for, and the manifest's background_color.
+rsvg-convert -w 408 -h 408 "$src/icon-diamond-light.svg" -o "$out/maskable.png"
+magick "$out/maskable.png" -background white -gravity center -extent 512x512 \
+  -alpha remove -alpha off public/icon-maskable-512.png
+
 # og:image. The delivered card is 1201x631; crawlers want exactly 1200x630.
 magick "$src/social-preview.png" -resize 1200x630! \
   -background white -alpha remove -alpha off -quality 92 public/social-card.jpg
