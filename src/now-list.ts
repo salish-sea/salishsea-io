@@ -61,18 +61,34 @@ const sameSpecies = (a: string | null, b: string | null) => !!a && !!b && (`${a}
 
 type HeardLine = Located<NowLine> & {rangeKm: number, whaleOnly: boolean};
 
+/** The key of a hydrophone's line for one species, which the build's forecasts file keys its forecast by too. */
+export const heardKey = (hydrophoneId: string, species: string) => `hydrophone:${hydrophoneId}:${species}`;
+
+/** One hydrophone's detections up to `nowMs` by the species of their stretch, oldest first, as its lines count them. */
+export function detectionsBySpecies(h: StretchDay['hydrophones'][number], day: StretchDay, nowMs: number): Map<string, DetectionTick[]> {
+  const bySpecies = new Map<string, DetectionTick[]>();
+  for (const tick of h.detections) {
+    const species = day.stretches[tick[3]]?.species;
+    if (species !== undefined && tick[0] * 1000 <= nowMs) bySpecies.set(species, [...(bySpecies.get(species) ?? []), tick]);
+  }
+  return bySpecies;
+}
+
+/**
+ * Whether a report can put its group on the list: a whale (see WHALES), alive, and not one that
+ * only repeats what a hydrophone heard, which is at a place someone guessed (decision 128; the
+ * hydrophone has its own line). The build forecasts from the same reports.
+ */
+export const isListed = (o: Occurrence): boolean =>
+  WHALES.has(taxonGroup(o.taxon.scientific_name)) && !isRelayed(o) && o.vitality !== 'dead';
+
 /**
  * A line for each species each hydrophone heard lately, by that species' own detections (those of
  * only a whale counted on its stretches among them), so one species' calls don't speak for another's.
  */
 function heardLines(day: StretchDay, names: Names, nowMs: number): HeardLine[] {
   return day.hydrophones.flatMap(h => {
-    const bySpecies = new Map<string, DetectionTick[]>();
-    for (const tick of h.detections) {
-      const species = day.stretches[tick[3]]?.species;
-      if (species !== undefined && tick[0] * 1000 <= nowMs) bySpecies.set(species, [...(bySpecies.get(species) ?? []), tick]);
-    }
-    return [...bySpecies].flatMap(([species, ticks]): HeardLine[] => {
+    return [...detectionsBySpecies(h, day, nowMs)].flatMap(([species, ticks]): HeardLine[] => {
       const last = ticks.at(-1)!;
       const atMs = last[0] * 1000;
       const run = ticks.filter(([at]) => at * 1000 > atMs - RUN_MS);
@@ -87,7 +103,7 @@ function heardLines(day: StretchDay, names: Names, nowMs: number): HeardLine[] {
       return [{
         point: h.location, scientificName, rangeKm: h.hearing_range_m / 1000, whaleOnly,
         line: {
-          key: `hydrophone:${h.id}:${species}`, title: name.charAt(0).toUpperCase() + name.slice(1), where: `at ${h.name}`, verb: 'heard', atMs,
+          key: heardKey(h.id, species), title: name.charAt(0).toUpperCase() + name.slice(1), where: `at ${h.name}`, verb: 'heard', atMs,
           likely: age < lasts.likely, colour: speciesColour(names, species), unconfirmed: !run.some(([, , confirmed]) => confirmed),
           hydrophone: {slug: h.slug, name: h.name}, opens: {stretch: day.stretches[last[3]]!},
         },
@@ -103,9 +119,7 @@ function heardLines(day: StretchDay, names: Names, nowMs: number): HeardLine[] {
  */
 function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<NowLine>[] {
   return daySegments([...sightings]).flatMap(({occurrences}) => {
-    // A report that only repeats what a hydrophone heard is at a place someone guessed (decision
-    // 128); the hydrophone has its own line. A dead animal is not happening.
-    const reports = occurrences.filter(o => WHALES.has(taxonGroup(o.taxon.scientific_name)) && !isRelayed(o) && o.vitality !== 'dead' && o.observed_at_ms <= nowMs);
+    const reports = occurrences.filter(o => isListed(o) && o.observed_at_ms <= nowMs);
     if (!reports.length) return [];
     const key = occurrences[0]!.id;
     // A bout still going when the clock stands inside it was heard just now.

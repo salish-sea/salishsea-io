@@ -17,7 +17,7 @@ import { parseSighting, saveSighting } from '../../api/sightings.ts';
 import { mergePost, seenOnce } from '../../api/facebook-merge.ts';
 import { me, signIn } from '../../api/users.ts';
 import { TERMS_VERSION } from '../../src/terms.ts';
-import { DAY_CLOCK_SQL, snapshotStore } from './snapshot.ts';
+import { CURRENT_DAYS_SQL, DAY_CLOCK_SQL, snapshotStore } from './snapshot.ts';
 
 let dir: string;
 beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), 'snapshot-store-')); });
@@ -51,6 +51,7 @@ const POSTGRES_TYPES = {
         'subject_location_lon DOUBLE', 'subject_location_lat DOUBLE', 'observer_location_lon DOUBLE',
         'observer_location_lat DOUBLE', 'observed_at TIMESTAMP WITH TIME ZONE', 'entity_id VARCHAR',
         'contributor_id INTEGER', 'provider_id INTEGER', 'collection_id INTEGER', 'source_url VARCHAR', 'accuracy INTEGER'],
+    'snapshot.current_days': ['day VARCHAR'],
     'snapshot.day': ['day VARCHAR'],
     'snapshot.day_clock': ['day VARCHAR', 'now TIMESTAMP WITH TIME ZONE'],
     'snapshot.meta': ['taken_at TIMESTAMP WITH TIME ZONE'],
@@ -150,5 +151,22 @@ describe("the clock the day files' join may read (decision 134)", () => {
         // 00:30 on the morning the clocks go forward (PST, UTC-8) and on the morning they go back (PDT, UTC-7)
         expect((await dayClock('2026-03-08T08:30:00Z')).map(r => r.day)).toEqual(['2026-03-07', '2026-03-08']);
         expect((await dayClock('2026-11-01T07:30:00Z')).map(r => r.day)).toEqual(['2026-10-31', '2026-11-01']);
+    });
+
+    test('the current days, which the forecasts read, are its days without its moment', async () => {
+        const db = await DuckDBInstance.create(':memory:');
+        const conn = await db.connect();
+        try {
+            await conn.run(`ATTACH ':memory:' AS store`);
+            await conn.run('CREATE SCHEMA store.snapshot');
+            await conn.run(`CREATE TABLE store.snapshot.meta AS SELECT TIMESTAMPTZ '2026-12-13T08:30:00Z' AS taken_at`);
+            await conn.run(DAY_CLOCK_SQL);
+            await conn.run(CURRENT_DAYS_SQL);
+            expect((await conn.runAndReadAll('SELECT * FROM store.snapshot.current_days')).getRowObjectsJson())
+                .toEqual([{day: '2026-12-12'}, {day: '2026-12-13'}]);
+        } finally {
+            conn.closeSync();
+            db.closeSync();
+        }
     });
 });

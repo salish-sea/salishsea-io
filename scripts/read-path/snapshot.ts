@@ -119,7 +119,8 @@ export async function snapshotStore(out: string, store: string): Promise<void> {
 }
 
 /**
- * snapshot.year, snapshot.day and snapshot.day_clock, from snapshot.meta, each its own relation so
+ * snapshot.year, snapshot.day, snapshot.day_clock and snapshot.current_days, from snapshot.meta,
+ * each its own relation so
  * that the snapshot's moving every build doesn't move them all. The Pacific year is all a profile
  * page reads of when (salish-xv35.12); the UTC day dates the Darwin Core archive, so it reruns
  * once a day rather than every build.
@@ -141,6 +142,7 @@ async function whenTaken(conn: DuckDBConnection): Promise<void> {
          SELECT strftime(timezone('UTC', taken_at), '%Y-%m-%d') AS day FROM store.snapshot.meta`,
     );
     await conn.run(DAY_CLOCK_SQL);
+    await conn.run(CURRENT_DAYS_SQL);
 }
 
 /** The days that ended less than an hour before the snapshot, today included, each with the snapshot's moment. */
@@ -150,6 +152,14 @@ export const DAY_CLOCK_SQL = `
     FROM store.snapshot.meta, range(2) AS days(back)
     WHERE back = 0
        OR timezone('${DAY_ZONE}', taken_at) - date_trunc('day', timezone('${DAY_ZONE}', taken_at)) < INTERVAL 1 HOUR`;
+
+/**
+ * The days of snapshot.day_clock without its moment, for the forecasts (decision 149), which
+ * read which days are current and nothing of the time: this changes at Pacific midnight and at
+ * 01:00, so it doesn't rerun them on every build, as the clock would.
+ */
+export const CURRENT_DAYS_SQL = `
+    CREATE OR REPLACE TABLE store.snapshot.current_days AS SELECT day FROM store.snapshot.day_clock ORDER BY day`;
 
 if (import.meta.main) {
     await main();
