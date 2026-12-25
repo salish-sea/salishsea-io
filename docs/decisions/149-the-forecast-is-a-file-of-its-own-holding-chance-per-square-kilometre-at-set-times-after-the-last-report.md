@@ -1,6 +1,6 @@
 # 149 — The forecast is a file of its own, holding the chance per square kilometre at set times after a group's last report
 
-**Status:** accepted · **Decided:** 2026-12-24, by Peter (a file of its own, lightly held; a forecast for each branch), the rest designed from those and reviewed · **Work:** bd `salish-2adm.3` (the full design and what is measured before it merges), under the plan in `salish-2adm` · **Builds on:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast and its scoring) · **Relates:** decision 148 (how the map draws it; in review on the branch `fading-shade` when this was written), [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, whose groups are the ones shaded)
+**Status:** accepted · **Decided:** 2026-12-24, by Peter (a file of its own, lightly held; a forecast for each branch), the rest designed from those and reviewed · **Work:** bd `salish-2adm.3` (the full design and what is measured before it merges), under the plan in `salish-2adm` · **Builds on:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast and its scoring) · **Relates:** [148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md) (how the map draws it), [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, whose groups are the ones shaded)
 
 ## Context
 
@@ -42,7 +42,7 @@ That left where the forecast is worked out and in what form the browser gets it.
 - **It is not the scored model exactly.** It is the model cut at 95 in 100, rounded and blended between the set times. In a first trial the file read back scored 0.115 below the exact model and gave the next report no chance in 4.4% of cases, nearly all from the cut. The scores get a row for the file as the browser reads it, so the cost stays in view.
 - **A hydrophone's forecast is not scored against a track's next report,** because detections are on no track, and a bout that ends a track is 5 of the 2,185 cases scored. It will be scored against the next sighting of the species within 20 km, which counts only where people were watching.
 - **It says nothing about a past moment.** The file holds a forecast for each group's latest report, so a link to an earlier time of day gets no shade.
-- **It does not combine groups.** Two branches of one track are two subgroups, each with a whole chance. How overlapping shades combine is the map's to decide.
+- **It does not combine groups.** Two branches of one track are two subgroups, each with a whole chance. Where shades overlap the map draws the stronger, not the sum ([148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md)).
 
 ## Rejected
 
