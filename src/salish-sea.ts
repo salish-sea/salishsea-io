@@ -264,6 +264,17 @@ export default class SalishSea extends LitElement {
       padding: 0 0.5rem;
       width: 100%;
     }
+    /* The narrowest phones, where the row is otherwise 7 pixels short and the share and
+       account buttons would overlap: the header gives up some of its own space, and every
+       button keeps its 44. After the header's rule, whose padding this replaces. */
+    @media (max-width: 21.5rem) {
+      header {
+        padding: 0 0.25rem;
+      }
+      nav.site-nav {
+        margin-left: 0;
+      }
+    }
 
     h1 {
       align-items: center;
