@@ -16,7 +16,7 @@ That left where the forecast is worked out and in what form the browser gets it.
 
 **The build writes the forecast as one file, `/read-path/forecasts.json`, and the browser only draws it** (Peter, 2026-12-24: "yes?"). The model, the water mask and the search for distance by water stay in the build.
 
-**Each branch of a forked track gets a forecast** (Peter). A forecast is made for every report of a track that no later report follows or meets, from that branch's own reports. A report that only repeats what a hydrophone heard is not a position ([128](128-a-sighting-that-relays-a-hydrophone-is-a-pointer-to-the-detection.md)) and is left out of them.
+**Each branch of a forked track gets a forecast** (Peter). A forecast is made for every report of a track that no later report follows or meets, from that branch's own reports. A report that only repeats what a hydrophone heard is not a position ([128](128-a-report-that-only-repeats-what-an-orcasound-hydrophone-heard-leaves-its-tracks-line.md)) and is left out of them.
 
 **A forecast gives the chance per square kilometre at set times after the group's last report,** 0, 10, 20, 30, 45, 60, 75 and 90 minutes, and not at clock times. The browser works out how long ago the last report was by its own clock and blends between the two nearest. So:
 
