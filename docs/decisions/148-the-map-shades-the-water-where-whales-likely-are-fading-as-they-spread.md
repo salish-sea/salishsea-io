@@ -19,7 +19,9 @@ A mockup on 22 December's real reports drew the water shaded in two ways:
 
 **How strong it is at a place is the chance of the whales being there per square kilometre,** not which share of the chance the place falls in. A group last reported long ago has spread over more water, so its shade is paler. Shading by share would get time backwards: the middle of an old group's water is still the likeliest part of it, so it would look as strong as a fresh report. Where the chance is spread evenly, as over a hydrophone's hearing range, a share gives every cell the same value, which says nothing.
 
-**The numbers come from the forecast of [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md).** The plan on `salish-2adm` proposes a file the build rewrites every five minutes, giving the chance per square kilometre in each cell of water for each recent group at a few moments ahead. The browser would only draw it. That plan is not yet decided. Until the forecast exists, the map keeps its rings.
+**The numbers come from the forecast of [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md).** Peter agreed the same day that the forecast is a file of its own, which the build rewrites, holding the chance per square kilometre in each 500 m cell of water, with one forecast for each branch of a track that splits; the browser only draws it. The file's shape is recorded separately, from `salish-2adm`. Until the forecast exists, the map keeps its rings.
+
+**The shade fades to nothing at its edge,** with no line around it, and the map smooths the cells as it draws them. The land is drawn over the shade, so the coastline stays crisp whatever the size of the cells.
 
 **Groups the "Now" list names are the groups shaded, and they fade together,** so the map and the list can't disagree.
 
