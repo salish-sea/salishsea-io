@@ -64,6 +64,13 @@ function nearNext(grid: WaterGrid, c: Case, field: Field, reachM: number) {
     return {near, holding: [Math.floor(holdingCol / BLOCK), Math.floor(holdingRow / BLOCK)] as const};
 }
 
+/**
+ * How much of a share spread evenly over the water within reach falls on these mask cells: their
+ * area there, out of the reach's. Mask cells in different rows differ in area.
+ */
+export const evenShare = (cells: readonly {km2: number, reached: boolean}[], reachKm2: number): number =>
+    cells.reduce((sum, c) => sum + (c.reached ? c.km2 : 0), 0) / reachKm2;
+
 /** The finer measured distances' chance on the mask's cells, summed into the grid's. */
 function measuredCells(grid: WaterGrid, tuned: Tuned, c: Case, field: Field): CellChance[] {
     const {shells, outerM} = measuredShells(c, tuned.distances, 'water', QUANTILES);
@@ -110,15 +117,14 @@ export function scoreFixed(grid: WaterGrid, tuned: Tuned, c: Case, sets = HORIZO
     const measuredM = Math.max(...measuredShells(c, tuned.distances, 'water', QUANTILES).shells.map(s => s.radiusM));
     const field = searchFrom(grid, c, Math.max(withinReachM(c, end + (horizons.at(-1) ?? 0) * 60_000), reachM, measuredM));
 
-    let reached = 0, reachKm2 = 0;
+    let reachKm2 = 0;
     const rowKm2 = Float64Array.from({length: field.h}, (_, r) => maskCellKm2(grid, field.r0 + r));
     field.metres.forEach((metres, k) => {
         if (!(metres <= reachM)) return;
-        reached++;
         reachKm2 += rowKm2[Math.floor(k / field.w)]!;
     });
     const {near, holding} = nearNext(grid, c, field, reachM);
-    const even = near.filter(n => n.reached).length / reached;
+    const even = evenShare(near, reachKm2);
 
     const score = (shade: Shade, centre: LonLat, cells?: readonly CellChance[]): ModelScore => {
         let p = 0;

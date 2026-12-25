@@ -153,9 +153,9 @@ The group's entry in the file, over the same cases.
 | 13 | 34.2 | 47.8 | 8.5 | 10.7 |
 | 19 | 59.4 | 83.9 | 13.9 | 17.6 |
 
-Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons) took 146 ms at the median and 365 ms at the 95th percentile on a desktop computer.
+Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons) took 145 ms at the median and 362 ms at the 95th percentile on a desktop computer.
 
-The case that reaches farthest, made the same way in a process of its own: its peak size was 275 MB, of which 161 MB was there once the mask was loaded.
+The case that reaches farthest, made the same way in a process of its own: its peak size was 267 MB, of which 187 MB was there once the mask was loaded.
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 

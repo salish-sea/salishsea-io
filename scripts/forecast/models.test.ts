@@ -6,6 +6,7 @@ import type { Case, Report } from './cases.ts';
 import { ahead, predicted } from '../../src/forecast-filter.ts';
 import { METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR } from '../../src/forecast-head.ts';
 import { cellsAround, waterDistances, type Cells } from './grid.ts';
+import { evenShare } from './fixed.ts';
 import { COARSE, FEWEST_OTHER_SOURCE, pooled, QUANTILES, tableOf } from './measured.ts';
 import { MODELS, spreading, type Situation, type Tuned } from './models.ts';
 import { verdicts, type Scored } from './score.ts';
@@ -209,4 +210,10 @@ test('the settings tuned to hold are the best-scoring of those that hold, else t
 test('a set with no cases says so in place of its tables', () => {
     expect(keptTable([])).toBe('No cases.');
     expect(overall([])).toBe('No cases.');
+});
+
+test('the even part is even over the water within reach, not over its cells, which differ in area', () => {
+    // Two cells near the next report, one of them out of reach, in a reach of 10 km².
+    expect(evenShare([{km2: 2, reached: true}, {km2: 1, reached: false}], 10)).toBeCloseTo(0.2);
+    expect(evenShare([{km2: 0.5, reached: true}, {km2: 1.5, reached: true}], 10)).toBeCloseTo(0.2);
 });
