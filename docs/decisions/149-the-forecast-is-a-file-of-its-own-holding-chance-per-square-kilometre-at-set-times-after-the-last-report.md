@@ -29,7 +29,7 @@ That left where the forecast is worked out and in what form the browser gets it.
 
 **Each moment keeps the densest cells holding 95 in 100 of the chance,** as whole numbers of a unit the file names. The file also names the chance per square kilometre that the map draws at full strength, so the browser holds no figure that belongs to the model.
 
-**A hydrophone's detections get a forecast too,** one for each hydrophone and species from its last detection, starting as even chance over the hearing range and keyed exactly as the "Now" list keys that hydrophone's line. On some evenings every line of the list is of this kind. It is written whether or not a group was reported inside the range; the list joins the two lines, and the map draws whichever report is later.
+**A hydrophone's detections get a forecast too,** one for each hydrophone and species from its last detection, made as a track's is from a bout at the hydrophone with the hearing range as its radius (so under the filter published it is a bell curve around the hydrophone; as built, 2026-12-25, to keep one implementation of the model), ~~starting as even chance over the hearing range~~ and keyed exactly as the "Now" list keys that hydrophone's line. On some evenings every line of the list is of this kind. It is written whether or not a group was reported inside the range; the list joins the two lines, and the map draws whichever report is later.
 
 **90 minutes is the longest a forecast runs.** The "Now" list drops a group at 75 minutes or sooner, the groups it names are the groups shaded, and the scoring covers horizons to two hours.
 
