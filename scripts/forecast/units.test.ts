@@ -69,7 +69,7 @@ describe('measured distances', () => {
         ];
         const table = tableOf(pairs);
         expect(table['rare']!.water[0]).toEqual(table['all']!.water[0]);
-        expect(table['common']!.water[0]).toEqual([1009, 1015, 1017, 1018, 1019]);
+        expect(table['common']!.water[0]).toEqual([1001, 1003, 1005, 1007, 1009, 1011, 1013, 1015, 1017, 1018, 1019]);
     });
 });
 

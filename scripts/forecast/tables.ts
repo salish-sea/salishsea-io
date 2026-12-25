@@ -1,7 +1,9 @@
 /** The Markdown of the scoring's tables. */
-import { bandName, bandOf, BANDS_MIN, QUANTILES, type DistanceTable } from './measured.ts';
-import { MODELS, SHARES } from './models.ts';
-import { difference, inHeadline, KINDS, summarise, type Scored } from './score.ts';
+import { bandName, bandOf, BANDS_MIN, COARSE, FEWEST_OTHER_SOURCE, pooled, QUANTILES, type DistanceTable } from './measured.ts';
+import { MODELS, SHARES, type SpreadSettings } from './models.ts';
+import { difference, inHeadline, KINDS, summarise, verdicts, type Scored } from './score.ts';
+import type { FilterSettings } from './filter.ts';
+import { PERSIST_MIN, SPREAD_WANDERS, TRUSTS, WIDENS, type Trial } from './tune.ts';
 
 const table = (head: string[], rows: string[][]) =>
     [head, head.map((_, i) => i === 0 ? '---' : '--:'), ...rows].map(r => `| ${r.join(' | ')} |`).join('\n');
@@ -9,6 +11,7 @@ const table = (head: string[], rows: string[][]) =>
 const score = (x: number) => x.toFixed(3);
 const percent = (x: number | undefined) => x === undefined ? '' : `${Math.round(x * 100)}%`;
 const km = (x: number) => x >= 100 ? `${Math.round(x)}` : x.toFixed(1);
+const labelOf = (name: string) => MODELS.find(m => m.name === name)!.label;
 const signed = (x: number) => `${x > 0 ? '+' : ''}${x.toFixed(3)}`;
 const interval = ({by, low, high}: {by: number, low?: number, high?: number}) =>
     low === undefined ? `${signed(by)}` : `${signed(by)} (${signed(low)} to ${signed(high!)})`;
@@ -23,15 +26,19 @@ function cells(cases: readonly Scored[], model: string): string[] {
     ];
 }
 
+/** Said in place of a table over a set with nothing in it. */
+const NO_CASES = 'No cases.';
+
 /** Every model over the same cases. */
 export const overall = (cases: readonly Scored[]) =>
-    table(['model', ...COLUMNS], MODELS.map(m => [m.label, ...cells(cases, m.name)]));
+    cases.length === 0 ? NO_CASES : table(['model', ...COLUMNS], MODELS.map(m => [m.label, ...cells(cases, m.name)]));
 
 /** Differences between pairs of models that the map's ring column doesn't show. */
 export function otherDifferences(cases: readonly Scored[]): string {
-    const pairs: [string, string][] = [['measuredWater', 'measuredLine'], ['measuredWater', 'waterRing'], ['measuredWater', 'bell'], ['bell', 'mockup'], ['bell', 'stay'], ['waterRing', 'stay']];
-    const label = (name: string) => MODELS.find(m => m.name === name)!.label;
-    return table(['difference in score', 'by (95%)'], pairs.map(([a, b]) => [`${label(a)} less ${label(b)}`, interval(difference(cases, a, b))]));
+    const pairs: [string, string][] = [['measuredWater', 'measuredLine'], ['measuredWater', 'waterRing'], ['measuredWater', 'bell'], ['bell', 'mockup'], ['bell', 'stay'], ['waterRing', 'stay'],
+        ['filterHeld', 'measuredFine'], ['spreadHeld', 'measuredFine'], ['spreadHeld', 'filterHeld'],
+        ['measuredFine', 'measuredWater'], ['measuredOther', 'measuredWater'], ['filter', 'measuredFine'], ['spread', 'spreadNoDrift'], ['spread', 'measuredFine'], ['spread', 'filter']];
+    return table(['difference in score', 'by (95%)'], pairs.map(([a, b]) => [`${labelOf(a)} less ${labelOf(b)}`, interval(difference(cases, a, b))]));
 }
 
 function grouped(cases: readonly Scored[], name: string, keys: readonly string[], keyOf: (c: Scored) => string): string {
@@ -58,10 +65,61 @@ export function breakdowns(all: readonly Scored[]): string {
     ].join('\n\n');
 }
 
-export function distanceTables(distances: DistanceTable): string {
+const speciesName = (species: string) => `**${species === 'all' ? 'Every species' : species}**`;
+const kmOf = (metres: readonly number[], shares: readonly number[]) =>
+    shares.map(q => km(metres[QUANTILES.indexOf(q as typeof QUANTILES[number])]! / 1000));
+
+export function distanceTables(distances: DistanceTable, shares: readonly number[] = COARSE, metrics: readonly ('water' | 'line')[] = ['water', 'line']): string {
     return Object.entries(distances).map(([species, t]) => [
-        `**${species === 'all' ? 'Every species' : species}**`,
-        table(['horizon', 'cases', ...QUANTILES.map(q => `water ${q * 100}%`), ...QUANTILES.map(q => `line ${q * 100}%`)],
-            BANDS_MIN.map((_, i) => [bandName(i), `${t.cases[i]}`, ...t.water[i]!.map(d => km(d / 1000)), ...t.line[i]!.map(d => km(d / 1000))])),
+        speciesName(species),
+        table(['horizon', 'cases', ...metrics.flatMap(m => shares.map(q => `${m} ${Math.round(q * 100)}%`))],
+            BANDS_MIN.map((_, i) => [bandName(i), `${t.cases[i]}`, ...metrics.flatMap(m => kmOf(t[m][i]!, shares))])),
     ].join('\n\n')).join('\n\n');
+}
+
+/** Which bands of the other-source distances are read from more than their own cases, and from which. */
+export function poolingOf(distances: DistanceTable): string {
+    const all = distances['all']!.cases;
+    const pairs = all.flatMap((n, band) => Array.from({length: n}, () => ({species: 'all', band, water: 0, line: 0})));
+    const widened = BANDS_MIN.flatMap((_, band) => {
+        const {from, to, pairs: used} = pooled(pairs, band, FEWEST_OTHER_SOURCE);
+        return from === to ? [] : [`${bandName(band)} takes every species' cases of ${bandName(from)} to ${bandName(to)} (${used.length} of them)`];
+    });
+    const borrowed = Object.entries(distances).flatMap(([species, t]) => {
+        if (species === 'all') return [];
+        const bands = t.cases.flatMap((n, i) => n < FEWEST_OTHER_SOURCE ? [bandName(i)] : []);
+        return bands.length === 0 ? [] : [`${species} takes every species' distances at ${bands.join(', ')}`];
+    });
+    return [...borrowed, ...widened].map(line => `- ${line}.`).join('\n') || 'No band or species needed pooling.';
+}
+
+/** The rule for keeping a model, applied over some cases. */
+export function keptTable(cases: readonly Scored[]): string {
+    if (cases.length === 0) return NO_CASES;
+    return table(['model', 'against the best kept above it', 'by (95%)', 'nine-in-ten holds', 'kept'],
+        verdicts(cases, MODELS.map(m => m.name)).map(v => [
+            labelOf(v.model), labelOf(v.against), interval(v.difference), `${(v.heldNine * 100).toFixed(1)}%`, v.kept ? 'yes' : 'no',
+        ]));
+}
+
+/** A setting's score, and how often its nine-in-ten water held, as a grid's cell has them. */
+const trialCell = (t: Trial<unknown>) => `${score(t.score)} (${percent(t.held)})`;
+
+/** A grid for each multiple of the filter's radius. */
+export function filterGrid(trials: readonly Trial<FilterSettings>[]): string {
+    const persists = [...new Set(trials.map(t => t.settings.persistMin))], wanders = [...new Set(trials.map(t => t.settings.wander))];
+    return WIDENS.map(widen => [
+        `Radius times ${widen}:`,
+        table(['wander', ...persists.map(p => `${p} min`)], wanders.map(wander => [
+            `${wander}`,
+            ...persists.map(p => trialCell(trials.find(t => t.settings.widen === widen && t.settings.wander === wander && t.settings.persistMin === p)!)),
+        ])),
+    ].join('\n\n')).join('\n\n');
+}
+
+export function spreadGrid(trials: readonly Trial<SpreadSettings>[]): string {
+    const at = (wander: number, trust: number, persistMin: number) =>
+        trialCell(trials.find(t => t.settings.wander === wander && t.settings.trust === trust && t.settings.persistMin === persistMin)!);
+    return table(['wander', 'no drift', ...TRUSTS.flatMap(t => PERSIST_MIN.map(p => `trust ${t}, ${p} min`))],
+        SPREAD_WANDERS.map(w => [`${w}`, at(w, 0, PERSIST_MIN[0]), ...TRUSTS.flatMap(t => PERSIST_MIN.map(p => at(w, t, p)))]));
 }
