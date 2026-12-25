@@ -6,12 +6,16 @@
  * The first year tunes the measured distances and the settings (written to tuned.json, which
  * the test reads); the second scores every model. See README.md.
  */
+import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { MOST_ACCURACY_M } from '../../src/forecast-head.ts';
+import { latestEndOf, withinReachM } from '../../src/forecast-model.ts';
 import { noneDropped, publishedCases, type Case, type Dropped } from './cases.ts';
 import { datesBetween, fetchDays, readDay, wholeWaterGrid } from './fetch.ts';
+import { chosenHorizons, fixedSection } from './fixed-tables.ts';
+import { scoreFixed, type Cost } from './fixed.ts';
 import { scoreLabelledDays } from './labelled.ts';
 import { FEWEST_OTHER_SOURCE, pairsOf, QUANTILES, SEARCH_M, tableOf } from './measured.ts';
 import { inHeadline, median, scoreCase, summarise } from './score.ts';
@@ -49,11 +53,26 @@ console.log(`chosen: ${JSON.stringify({filter: tuned.filter, spread: tuned.sprea
 const scoring = casesIn(SCORING);
 console.log(`scoring: ${scoring.cases.length} cases`);
 const started = Date.now();
+const costs: Cost[][] = [];
 const scored = scoring.cases.map((c, i) => {
     if (i % 250 === 0) console.log(`${i} scored, ${Math.round((Date.now() - started) / 1000)} s`);
-    return scoreCase(grid, tuned, c);
+    const s = scoreCase(grid, tuned, c);
+    // The grid the file holds is scored on the headline cases alone, being much the slower.
+    if (inHeadline(s)) {
+        const fixed = scoreFixed(grid, tuned, c);
+        Object.assign(s.models, fixed.models);
+        costs.push(fixed.costs);
+    }
+    return s;
 });
 const headline = scored.filter(inHeadline);
+const farthest = (c: Case) => withinReachM(c, latestEndOf(c) + 90 * 60_000);
+const widest = scoring.cases.reduce((a, b) => farthest(b) > farthest(a) ? b : a);
+const memory = JSON.parse(execFileSync(process.execPath, [path.join(import.meta.dirname, 'memory.ts')], {
+    input: JSON.stringify({c: {...widest, notEnd: undefined}, settings: tuned.filterHeld, horizons: chosenHorizons(headline).horizons}),
+    encoding: 'utf8',
+})) as {loadedMb: number, peakMb: number};
+const onFileGrid = fixedSection(headline, costs, memory);
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 const nominalShare = median(headline.map(s => s.models['bell']!.nominalShare!));
 const sameSourceShare = headline.filter(s => s.sameSource).length / headline.length;
@@ -117,6 +136,8 @@ The bell curve's "held 90" is measured on its own nine-in-ten water over the cel
 
 ${otherDifferences(headline)}
 
+${onFileGrid}
+
 ## The twelve hand-labelled days, 10 to 90 minutes
 
 The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. A part of a party (a label with a slash) takes the whole party's earlier reports as its history. **These are not an independent check:** ${inScoringYear} of the ${labelled.days} days lie inside the scoring year, so they score the same reports again under another grouping; eight days were chosen because the join rule went wrong on them; and the labels are an unreviewed draft. ${labelled.days} days, ${labelled.scored.filter(inHeadline).length} headline cases of ${labelled.scored.length}; ${labelled.dropped.repeat} dropped as repeats. ${inTuningYear} of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.
@@ -173,4 +194,5 @@ console.log(keptTable(headline));
 console.log(keptTable(otherCases));
 console.log(overall(headline));
 console.log(overall(otherCases));
+console.log(onFileGrid);
 console.log(`the whole run took ${Math.round((Date.now() - began) / 1000)} s`);

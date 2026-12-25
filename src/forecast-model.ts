@@ -108,18 +108,22 @@ export function searchFrom(grid: WaterGrid, head: Head, radiusM: number): Field 
 }
 
 /** Sums the chance on a search's mask cells into the grid's cells, leaving out the cells with none. */
-export function toGridCells(grid: WaterGrid, {c0, r0, w}: Field, indices: ArrayLike<number>, chance: ArrayLike<number>): CellChance[] {
-    const sums = new Map<number, number>();
+export function toGridCells(grid: WaterGrid, {c0, r0, w, h}: Field, indices: ArrayLike<number>, chance: ArrayLike<number>): CellChance[] {
+    // The grid cells the search's window of mask cells touches.
+    const west = Math.floor(c0 / BLOCK), north = Math.floor(r0 / BLOCK);
+    const cols = Math.floor((c0 + w - 1) / BLOCK) - west + 1, rows = Math.floor((r0 + h - 1) / BLOCK) - north + 1;
+    const sums = new Float64Array(cols * rows);
     for (let i = 0; i < indices.length; i++) {
-        if (chance[i] === 0) continue;
         const k = indices[i]!;
-        const key = Math.floor((r0 + Math.floor(k / w)) / BLOCK) * grid.width + Math.floor((c0 + k % w) / BLOCK);
-        sums.set(key, (sums.get(key) ?? 0) + chance[i]!);
+        sums[(Math.floor((r0 + Math.floor(k / w)) / BLOCK) - north) * cols + Math.floor((c0 + k % w) / BLOCK) - west]! += chance[i]!;
     }
-    return [...sums].map(([key, sum]) => {
-        const col = key % grid.width, row = Math.floor(key / grid.width);
-        return {col, row, chance: sum, waterKm2: waterKm2Of(grid, col, row)};
+    const cells: CellChance[] = [];
+    sums.forEach((sum, i) => {
+        if (sum === 0) return;
+        const col = west + i % cols, row = north + Math.floor(i / cols);
+        cells.push({col, row, chance: sum, waterKm2: waterKm2Of(grid, col, row)});
     });
+    return cells;
 }
 
 /**

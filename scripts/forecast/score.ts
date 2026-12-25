@@ -21,6 +21,8 @@ export type ModelScore = {
     fromCentreM: number,
     /** Whether the forecast gave the next report no chance at all, even with the even part. */
     floored: boolean,
+    /** Whether the forecast alone, without the even part, gave the next report no chance (fixed.ts). */
+    missed?: boolean,
     nominalShare?: number,
     foundNoCell?: number,
 };
