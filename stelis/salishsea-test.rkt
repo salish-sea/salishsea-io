@@ -57,9 +57,9 @@
                              "report's registered animals (decision 134), the catalogue, its register views, "
                              "the candidates and the profile links; "
                              "the mirrors and the register arrive from the ingest graph"))
-(check-equal? (set-count pruned) 16
+(check-equal? (set-count pruned) 17
               (string-append "the calendar, the id index, the pages, the animals pages, the encounters, the profile index, "
-                             "the search index, the quiet days, the stretches, the day in brief, the manifest and the "
+                             "the search index, the quiet days, the stretches, the forecasts, the day in brief, the manifest and the "
                              "Darwin Core archive are off the path to days"))
 
 ;; The catalogue's views over the register are the build's (salishsea decision 064,
@@ -385,6 +385,19 @@
 (check-equal? ((project-path salishsea-project) 'stretches (string->path "/x"))
               (string->path "/x/stretches")
               "the stretches are a directory beside days/, in the export")
+
+;; The forecasts of the current days (salishsea decision 149): the day files and stretch
+;; files, which days are current, the species' names and the water mask. Not the build's
+;; clock, which moves every build, and off the manifest's inputs.
+(check-equal? (sort (inputs-of 'forecasts) symbol<?)
+              '(animal-names-snapshot days snapshot.current_days stretches water-mask.json water-mask.png)
+              "the forecasts' inputs are what forecasts.ts reads")
+(check-eq? (producer-of salishsea-graph 'forecasts.json) 'forecasts)
+(check-eq? (producer-of salishsea-graph 'snapshot.current_days) 'snapshot)
+(check-false (memq 'forecasts manifest-plan) "the manifest doesn't wait on the forecasts")
+(check-equal? ((project-path salishsea-project) 'forecasts.json (string->path "/x"))
+              (string->path "/x/forecasts.json")
+              "the forecasts are a file at the top of the export")
 
 ;; The day in brief (salishsea decision 138): what each report names and the gaps per
 ;; region, read from the occurrences, the two link tables, the register's ranks and
