@@ -53,9 +53,14 @@ export type Group = {
 const isPosition = (o: Occurrence) => isListed(o) && o.location?.lon != null && o.location.lat != null;
 
 function trackGroups(rows: Record<string, unknown>[], nowMs: number): Group[] {
-    const reports = rows.map(row => ({...row, observed_at_ms: Date.parse(row['observed_at'] as string)}) as unknown as Occurrence)
-        .filter(o => o.observed_at_ms <= nowMs);
-    return daySegments(reports).flatMap(segment => headBranches(segment, isPosition)).map(earlier => ({earlier}));
+    const reports = rows.map(row => ({...row, observed_at_ms: Date.parse(row['observed_at'] as string)}) as unknown as Occurrence);
+    // Grouped and linked as the whole day is, and cut to the moment after, as the "Now" list
+    // does. A report yet to come may hold the only `follows` of its track, and without it the
+    // track's other reports would be linked in time order (`dayLinks` in src/track-links.ts).
+    return daySegments(reports).flatMap(segment => {
+        const occurrences = segment.occurrences.filter(o => o.observed_at_ms <= nowMs);
+        return occurrences.length ? headBranches({...segment, occurrences}, isPosition) : [];
+    }).map(earlier => ({earlier}));
 }
 
 /**
@@ -83,8 +88,8 @@ function hydrophoneGroups(days: readonly CurrentDay[], nowMs: number): Group[] {
 }
 
 /**
- * The groups of the current days that can still be shaded at `nowMs`: nothing dated after it is
- * read, and one whose latest report ended more than the last horizon before it is left out.
+ * The groups of the current days that can still be shaded at `nowMs`: no report or detection
+ * dated after it is forecast from, and a group whose latest report ended more than the last horizon before it is left out.
  */
 export function groupsAt(days: readonly CurrentDay[], nowMs: number): Group[] {
     return [...days.flatMap(day => trackGroups(day.reports, nowMs)), ...hydrophoneGroups(days, nowMs)]

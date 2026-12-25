@@ -29,7 +29,9 @@ const NOW = at(60);
 /** 200 by 200 cells of water, about 30 km by 44 km. */
 const SIZE = 200;
 const SPEC = {bbox: [-123, 48, -122.6, 48.4] as [number, number, number, number], width: SIZE, height: SIZE, cell: [0.002, 0.002] as [number, number]};
+// All water but the north-east corner, land about 6 km by 9 km.
 const BITS = new Uint8Array(SIZE / 8 * SIZE).fill(0xff);
+for (let row = 0; row < 40; row++) BITS.fill(0, row * SIZE / 8 + 160 / 8, (row + 1) * SIZE / 8);
 const grid = new WaterGrid(BITS, SPEC);
 
 /** A report as a day file holds it, `north` hundredths of a degree up from the group's first. */
@@ -129,6 +131,14 @@ describe('the forecasts', () => {
         expect(forecast(`hydrophone:feed_a:${HW}`).at).toBe(at(12) / 1000);
     });
 
+    test("a hydrophone's is made at its species' speed, within its hearing range", () => {
+        const bout = {
+            id: 'bout', observed_at_ms: at(12), observed_until: null, location: {lon: -122.9, lat: 48.2}, accuracy: 5000,
+        } as unknown as Occurrence;
+        const {segment: _, ...expected} = makeForecast(grid, {earlier: [bout], speedKmph: 5, lastPoint: toWater(grid, [-122.9, 48.2])!});
+        expect(forecast(`hydrophone:feed_a:${HW}`)).toEqual({...expected, key: `hydrophone:feed_a:${HW}`});
+    });
+
     test('takes the latest detection across the days', () => {
         const earlier = {...STRETCHES, hydrophones: [{...STRETCHES.hydrophones[0]!, detections: [[at(-600) / 1000, KW, 0, 0] as [number, string, 0, number]]}]};
         const both = forecastsAt([{reports: [], stretches: earlier}, {reports: [], stretches: STRETCHES}], NOW);
@@ -140,7 +150,52 @@ describe('the forecasts', () => {
     });
 });
 
+describe('a group there is nothing to forecast from', () => {
+    test('starting off the mask, however near its edge, or far from water, is left out and the others are not', () => {
+        const off = [
+            // About 400 m west of the mask's box, and 3 km from water inside it.
+            report('outside', 20, 'outside', [-123.005, 48.2]), report('inland', 20, 'inland', [-122.64, 48.36]),
+        ];
+        expect(keysAt([...REPORTS, ...off], NOW)).toEqual(expect.arrayContaining(['report:outside', 'report:inland']));
+        expect(forecastsAt([{reports: [...REPORTS, ...off], stretches: STRETCHES}], NOW)).toEqual(forecasts);
+    });
+
+    test('a report with no location is not a position, and its track is forecast from the one before', () => {
+        const reports = [report('n1', 0, 'n1', [-122.95, 48.05]), {...report('n2', 10, 'n1', [-122.95, 48.05], follows('n1')), location: {lon: null, lat: null}}];
+        expect(forecastsAt([{reports: reports as CurrentDay['reports'], stretches: NO_STRETCHES}], NOW).map(f => f.key)).toEqual(['report:n1']);
+    });
+});
+
+describe('a branch met at a relayed report', () => {
+    test('is no head: the link is walked back past the report that is not a position', () => {
+        const reports = [
+            report('x1', 0, 'x1', [-122.75, 48.05]), report('x2', 10, 'x1', [-122.73, 48.06], follows('x1')),
+            report('x3', 15, 'x1', [-122.77, 48.06], follows('x1')),
+            report('relayed', 20, 'x1', [-122.73, 48.07], {...follows('x2'), relays: 'somewhere'}),
+            report('x4', 40, 'x1', [-122.75, 48.08], {follows: 'x3', meets: 'relayed'}),
+        ];
+        expect(keysAt(reports, NOW, NO_STRETCHES)).toEqual(['report:x4']);
+    });
+});
+
 describe("the build's moment", () => {
+    // From 2026-11-04: two bouts that nothing linked yet, the second to become part of the first's
+    // track through a sighting that follows the first.
+    test("keeps the day's links, which a report yet to come may hold", () => {
+        const bout = {accuracy: 6000, area_m: 6000};
+        const reports = [
+            report('first', 0, 'first', [-122.76, 48.14], bout), report('second', 37, 'first', [-122.6, 48.03], bout),
+            report('sighting', 39, 'first', [-122.64, 48.06], follows('first')),
+        ];
+        expect(keysAt(reports, at(38), NO_STRETCHES)).toEqual(['report:first', 'report:second']);
+    });
+
+    test("writes a bout still going at the clock as ending when the day file says it does", () => {
+        const going = report('going', 0, 'going', [-122.95, 48.05], {accuracy: 6000, area_m: 6000, observed_until: new Date(at(14)).toISOString()});
+        const [made] = forecastsAt([{reports: [going], stretches: NO_STRETCHES}], at(10));
+        expect(made!.at).toBe(at(14) / 1000);
+    });
+
     test('ignores a report or detection dated after it, and forecasts its track from the one before', () => {
         // At 18 minutes a3 (20), f3 (20), f4 (30), s3 (20) and the killer whales' second detection (25) are yet to come.
         expect(keysAt(REPORTS, at(18))).toEqual([
@@ -153,6 +208,7 @@ describe("the build's moment", () => {
     test('leaves out a group last reported more than 90 minutes before it', () => {
         const reports = [report('old', -91, 'old', [-122.95, 48.05]), report('new', -89, 'new', [-122.85, 48.05])];
         expect(keysAt(reports, at(0), NO_STRETCHES)).toEqual(['report:new']);
+        expect(keysAt(reports, at(-1), NO_STRETCHES)).toEqual(['report:new', 'report:old']);
         const heard = {...STRETCHES, hydrophones: [{...STRETCHES.hydrophones[0]!, detections:
             [[at(-91) / 1000, KW, 0, 0], [at(-89) / 1000, HW, 0, 1]] as [number, string, 0, number][]}]};
         expect(keysAt([], at(0), heard)).toEqual([`hydrophone:feed_a:${HW}`]);
