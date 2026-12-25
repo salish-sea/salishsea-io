@@ -1,13 +1,14 @@
 /** Scores every model on a case, and sets two models' scores side by side. */
 import { straightLineInWater, type WaterGrid } from '../../src/sea-distance.ts';
-import { metresBetween, radiusOf, coordOf, sameSource, type Case, type Report } from './cases.ts';
+import { coordOf, radiusOf } from '../../src/forecast-head.ts';
+import { metresBetween, sameSource, type Case, type Report } from './cases.ts';
 import { CELL_M, cellAt, cellsAround, lineDistances, waterDistances, type WaterDistances } from './grid.ts';
 import { minutesOf } from './measured.ts';
 import { MODELS, SHARES, withinReachM, type Level, type Model, type Situation, type Tuned } from './models.ts';
 import { linksOf } from './spread.ts';
 
 /** The part of every forecast that is even chance over the water within reach. */
-const EVEN = 0.01;
+export const EVEN = 0.01;
 
 export type ModelScore = {
     /** The natural logarithm of the chance within the next report's radius of its point. */

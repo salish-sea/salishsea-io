@@ -3,13 +3,11 @@
  * report, each read from the 90 m cell of the water mask it falls in, as the reach grid of
  * draft PR 858 samples them.
  */
+import { METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR } from '../../src/forecast-head.ts';
 import { waterDistanceField, type LonLat, type WaterGrid } from '../../src/sea-distance.ts';
 
 export const CELL_M = 500;
 export const CELL_KM2 = (CELL_M / 1000) ** 2;
-
-export const METRES_PER_DEGREE_LAT = 110_574;
-export const METRES_PER_DEGREE_LON_AT_EQUATOR = 111_320;
 
 export type Cells = {
     centre: LonLat,

@@ -6,7 +6,7 @@
  */
 import type { WaterGrid } from '../../src/sea-distance.ts';
 import type { Case } from './cases.ts';
-import type { FilterSettings } from './filter.ts';
+import type { FilterSettings } from '../../src/forecast-filter.ts';
 import { filterModel, spreadModel, type Model, type SpreadSettings, type Tuned } from './models.ts';
 import { HONEST, inHeadline, scoreCase } from './score.ts';
 

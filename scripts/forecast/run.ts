@@ -9,7 +9,8 @@
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { MOST_ACCURACY_M, noneDropped, publishedCases, type Case, type Dropped } from './cases.ts';
+import { MOST_ACCURACY_M } from '../../src/forecast-head.ts';
+import { noneDropped, publishedCases, type Case, type Dropped } from './cases.ts';
 import { datesBetween, fetchDays, readDay, wholeWaterGrid } from './fetch.ts';
 import { scoreLabelledDays } from './labelled.ts';
 import { FEWEST_OTHER_SOURCE, pairsOf, QUANTILES, SEARCH_M, tableOf } from './measured.ts';

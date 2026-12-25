@@ -2,7 +2,7 @@
 import { bandName, bandOf, BANDS_MIN, COARSE, FEWEST_OTHER_SOURCE, pooled, QUANTILES, type DistanceTable } from './measured.ts';
 import { MODELS, SHARES, type SpreadSettings } from './models.ts';
 import { difference, inHeadline, KINDS, summarise, verdicts, type Scored } from './score.ts';
-import type { FilterSettings } from './filter.ts';
+import type { FilterSettings } from '../../src/forecast-filter.ts';
 import { PERSIST_MIN, SPREAD_WANDERS, TRUSTS, WIDENS, type Trial } from './tune.ts';
 
 const table = (head: string[], rows: string[][]) =>

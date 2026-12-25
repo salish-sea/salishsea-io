@@ -1,0 +1,149 @@
+/**
+ * The published forecast model and the grid it is published on (decisions 147, 149): the filter
+ * (forecast-filter.ts) moved ahead along the group's heading and cut to the water it could reach.
+ * The build runs these functions and scripts/forecast/ scores them; the browser imports neither
+ * this module nor the water mask, and reads the build's file with forecast.ts.
+ *
+ * The model is worked out on the water mask's own cells and summed into the grid's cells, each a
+ * block of BLOCK by BLOCK of them (about 450 m), so that the chance lies only on water the mask
+ * has and a pass narrower than a cell still has cells.
+ */
+import { endsAt } from './segments.ts';
+import { nearestWaterCell, SNAP_RADIUS_M, waterDistanceField, type LonLat, type WaterGrid } from './sea-distance.ts';
+import { predicted, type FilterSettings } from './forecast-filter.ts';
+import { METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR, radiusOf, type Head } from './forecast-head.ts';
+import type { CellChance, ForecastGrid } from './forecast.ts';
+
+/** The mask cells along each side of a grid cell. */
+export const BLOCK = 5;
+
+/**
+ * The times after the last report at which the file holds a forecast, in minutes: chosen so that
+ * blending between them costs the score less than 0.01 (docs/research/forecast-scores.md).
+ */
+export const FILE_HORIZONS_MIN: readonly number[] = [0, 10, 20, 30, 45, 60, 75, 90];
+
+/** The least standard deviation, in metres: a report said to be exact, asked about at its own moment, has none. */
+export const LEAST_DEVIATION_M = 50;
+
+/** The point itself where it is in water, else the nearest water cell's centre, else null. */
+export function toWater(grid: WaterGrid, at: LonLat): LonLat | null {
+    if (grid.isWater(...at)) return at;
+    const cell = nearestWaterCell(grid, at[0], at[1], SNAP_RADIUS_M);
+    return cell && [grid.lonOf(cell[0]), grid.latOf(cell[1])];
+}
+
+/** The latest end among the earlier reports, which the horizon is counted from. */
+export const latestEndOf = ({earlier}: Head): number => Math.max(...earlier.map(endsAt));
+
+/**
+ * How far the group could be by water `horizonH` hours after its reports: at the join's fastest
+ * (three times the travel speed), from within the last report's radius, and a margin.
+ */
+export const reachAfterM = ({earlier, speedKmph}: Head, horizonH: number): number =>
+    3 * speedKmph * 1000 * Math.max(horizonH, 0) + radiusOf(earlier[earlier.length - 1]!) + 3000;
+
+/** The same at a time. */
+export const withinReachM = (head: Head, atMs: number): number =>
+    reachAfterM(head, (atMs - latestEndOf(head)) / 3_600_000);
+
+/** The standard deviation of the model's bell curve, from the filter's. */
+export const bellDeviationM = (deviationM: number, {widen}: FilterSettings) =>
+    Math.max(deviationM * (widen ?? 1), LEAST_DEVIATION_M);
+
+/**
+ * The chance on each of a set of cells of a bell curve of standard deviation `s` around a point,
+ * from each cell's distance to it in a straight line and, where the cells differ, its area;
+ * summing to one.
+ */
+export function bellChances(metres: ArrayLike<number>, s: number, areaOf: (i: number) => number = () => 1): Float64Array {
+    let least = Infinity;
+    for (let i = 0; i < metres.length; i++) least = Math.min(least, metres[i]!);
+    // Measured from the nearest cell, so that a curve far narrower than its distance still sits on one.
+    const weights = Float64Array.from(metres, (d, i) => Math.exp((least ** 2 - d ** 2) / (2 * s * s)) * areaOf(i));
+    let total = 0;
+    for (const w of weights) total += w;
+    return weights.map(w => w / total);
+}
+
+/** The fixed grid: the mask's, with every block of BLOCK by BLOCK cells made one. */
+export function forecastGridOf({spec}: WaterGrid): ForecastGrid {
+    const [west, , , north] = spec.bbox;
+    const cell: [number, number] = [spec.cell[0] * BLOCK, spec.cell[1] * BLOCK];
+    const cols = Math.ceil(spec.width / BLOCK), rows = Math.ceil(spec.height / BLOCK);
+    return {bbox: [west, north - rows * cell[1], west + cols * cell[0], north], cell, cols, rows};
+}
+
+/** The area of a mask cell in a row of the mask, in km². */
+export const maskCellKm2 = (grid: WaterGrid, row: number): number => {
+    const [width, height] = grid.metresPerCell(row);
+    return width * height / 1e6;
+};
+
+const waterAreas = new WeakMap<WaterGrid, Map<number, number>>();
+
+/** The area of the water in a grid cell, in km²: its mask cells that are water, reached or not. */
+export function waterKm2Of(grid: WaterGrid, col: number, row: number): number {
+    let known = waterAreas.get(grid);
+    if (!known) waterAreas.set(grid, known = new Map());
+    const key = row * grid.width + col;
+    let area = known.get(key);
+    if (area === undefined) {
+        area = 0;
+        for (let r = row * BLOCK; r < (row + 1) * BLOCK; r++)
+            for (let c = col * BLOCK; c < (col + 1) * BLOCK; c++)
+                if (grid.isWaterCell(c, r)) area += maskCellKm2(grid, r);
+        known.set(key, area);
+    }
+    return area;
+}
+
+export type Field = NonNullable<ReturnType<typeof waterDistanceField>>;
+
+/** The distance by water from the last report to every mask cell within `radiusM`. */
+export function searchFrom(grid: WaterGrid, head: Head, radiusM: number): Field {
+    const field = waterDistanceField(grid, head.lastPoint, radiusM);
+    if (!field) throw new Error(`no water at ${head.lastPoint.join(', ')}: a head's last point is moved to water`);
+    return field;
+}
+
+/** Sums the chance on a search's mask cells into the grid's cells, leaving out the cells with none. */
+export function toGridCells(grid: WaterGrid, {c0, r0, w}: Field, indices: ArrayLike<number>, chance: ArrayLike<number>): CellChance[] {
+    const sums = new Map<number, number>();
+    for (let i = 0; i < indices.length; i++) {
+        if (chance[i] === 0) continue;
+        const k = indices[i]!;
+        const key = Math.floor((r0 + Math.floor(k / w)) / BLOCK) * grid.width + Math.floor((c0 + k % w) / BLOCK);
+        sums.set(key, (sums.get(key) ?? 0) + chance[i]!);
+    }
+    return [...sums].map(([key, sum]) => {
+        const col = key % grid.width, row = Math.floor(key / grid.width);
+        return {col, row, chance: sum, waterKm2: waterKm2Of(grid, col, row)};
+    });
+}
+
+/**
+ * The chance in each grid cell that the group is on its water at `atMs`, and the centre the
+ * filter predicts. `field` is a search from the last point at least as far as the group could
+ * be by then; where none is given, one is made.
+ */
+export function forecastCells(grid: WaterGrid, head: Head, atMs: number, settings: FilterSettings, field?: Field): {centre: LonLat, cells: CellChance[]} {
+    const {centre, deviationM} = predicted(head, atMs, settings);
+    const reachM = withinReachM(head, atMs);
+    const search = field ?? searchFrom(grid, head, reachM);
+    const {c0, r0, w, metres} = search;
+    const kx = METRES_PER_DEGREE_LON_AT_EQUATOR * Math.cos(centre[1] * Math.PI / 180);
+    let count = 0;
+    for (let k = 0; k < metres.length; k++) if (metres[k]! <= reachM) count++;
+    const indices = new Int32Array(count), away = new Float64Array(count), areas = new Float64Array(count);
+    const rowAreas = Float64Array.from({length: search.h}, (_, r) => maskCellKm2(grid, r0 + r));
+    for (let k = 0, i = 0; k < metres.length; k++) {
+        if (!(metres[k]! <= reachM)) continue;
+        const col = k % w, row = Math.floor(k / w);
+        indices[i] = k;
+        away[i] = Math.hypot((grid.lonOf(c0 + col) - centre[0]) * kx, (grid.latOf(r0 + row) - centre[1]) * METRES_PER_DEGREE_LAT);
+        areas[i++] = rowAreas[row]!;
+    }
+    const chance = bellChances(away, bellDeviationM(deviationM, settings), i => areas[i]!);
+    return {centre, cells: toGridCells(grid, search, indices, chance)};
+}
