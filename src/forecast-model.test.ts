@@ -160,7 +160,7 @@ describe.each(masks)('narrow passes in %s', (_, stem) => {
         const laConner: LonLat = [-122.497, 48.3925], padillaBay: LonLat = [-122.5131, 48.4491];
         expect(load().isWater(...laConner)).toBe(true);
         expect(load().isWater(...padillaBay)).toBe(true);
-        // About 6.5 km apart, and farther than 20 km by water.
+        // About 6.4 km apart, and farther than 20 km by water.
         expect(metresByWater(laConner, padillaBay)).toBe(Infinity);
     });
 });
