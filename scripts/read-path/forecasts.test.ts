@@ -9,25 +9,28 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import { makeForecast, toWater } from '../../src/forecast-model.ts';
+import { forecastGridOf, makeForecast, toWater } from '../../src/forecast-model.ts';
 import { forecastsFor, parseForecasts, type ForecastFile } from '../../src/forecast.ts';
 import { nowLines } from '../../src/now-list.ts';
 import { WaterGrid } from '../../src/sea-distance.ts';
 import type { AnimalName } from '../../src/catalog.ts';
 import type { Occurrence, StretchDay } from '../../src/types.ts';
-import { forecastsOfDays, writeForecastsFile, type CurrentDay } from './forecasts.ts';
+import { encodePng } from './water-mask.ts';
+import { forecastsOfGroups, groupsAt, writeForecastsFile, type CurrentDay } from './forecasts.ts';
 
 const KW = 'SSA:0000900', HW = 'SSA:0000901', ORCA = 'Orcinus orca', HUMPBACK = 'Megaptera novaeangliae';
 const NAMES = new Map([[KW, ORCA], [HW, HUMPBACK]]);
 const DAY = '2026-12-20';
 const T0 = Date.parse(`${DAY}T20:00:00Z`);
 const at = (minutes: number) => T0 + minutes * 60_000;
+/** The build's clock for the made-up day: after every report, within 90 minutes of each. */
+const NOW = at(60);
 
 /** 200 by 200 cells of water, about 30 km by 44 km. */
-const grid = (() => {
-    const size = 200, bits = new Uint8Array(size / 8 * size).fill(0xff);
-    return new WaterGrid(bits, {bbox: [-123, 48, -122.6, 48.4], width: size, height: size, cell: [0.002, 0.002]});
-})();
+const SIZE = 200;
+const SPEC = {bbox: [-123, 48, -122.6, 48.4] as [number, number, number, number], width: SIZE, height: SIZE, cell: [0.002, 0.002] as [number, number]};
+const BITS = new Uint8Array(SIZE / 8 * SIZE).fill(0xff);
+const grid = new WaterGrid(BITS, SPEC);
 
 /** A report as a day file holds it, `north` hundredths of a degree up from the group's first. */
 function report(id: string, minutes: number, segment: string, [lon, lat]: [number, number], more: Record<string, unknown> = {}) {
@@ -75,8 +78,12 @@ const STRETCHES: StretchDay = {
     species: {[KW]: KW, [HW]: HW},
 };
 
-const days: CurrentDay[] = [{reports: REPORTS, stretches: STRETCHES}];
-const forecasts = forecastsOfDays(grid, days, NAMES);
+const forecastsAt = (days: CurrentDay[], nowMs: number) => forecastsOfGroups(grid, groupsAt(days, nowMs), NAMES);
+const forecasts = forecastsAt([{reports: REPORTS, stretches: STRETCHES}], NOW);
+/** The keys a moment keeps, without making the forecasts. */
+const keysAt = (reports: CurrentDay['reports'], nowMs: number, stretches = STRETCHES) =>
+    groupsAt([{reports, stretches}], nowMs).map(g => g.heard?.key ?? `report:${g.earlier.at(-1)!.id}`).sort();
+const NO_STRETCHES: StretchDay = {hydrophones: [], stretches: [], species: {}};
 const forecast = (key: string) => forecasts.find(f => f.key === key)!;
 const asOccurrence = (r: (typeof REPORTS)[number]) => ({...r, observed_at_ms: Date.parse(r.observed_at)}) as unknown as Occurrence;
 /** The forecast made directly from these reports, at this speed. */
@@ -86,7 +93,7 @@ const made = (ids: string[], speedKmph = 6.8) => {
     return makeForecast(grid, {earlier, speedKmph, lastPoint: toWater(grid, [lon!, lat!])!});
 };
 
-describe('the forecasts of the current days', () => {
+describe('the forecasts', () => {
     test('one for each head of a track and each hydrophone and species, in order of key', () => {
         expect(forecasts.map(f => f.key)).toEqual([
             `hydrophone:feed_a:${KW}`, `hydrophone:feed_a:${HW}`,
@@ -124,12 +131,31 @@ describe('the forecasts of the current days', () => {
 
     test('takes the latest detection across the days', () => {
         const earlier = {...STRETCHES, hydrophones: [{...STRETCHES.hydrophones[0]!, detections: [[at(-600) / 1000, KW, 0, 0] as [number, string, 0, number]]}]};
-        const both = forecastsOfDays(grid, [{reports: [], stretches: earlier}, {reports: [], stretches: STRETCHES}], NAMES);
+        const both = forecastsAt([{reports: [], stretches: earlier}, {reports: [], stretches: STRETCHES}], NOW);
         expect(both.find(f => f.key === `hydrophone:feed_a:${KW}`)!.at).toBe(at(25) / 1000);
     });
 
     test('does not depend on the order the day lists its reports in', () => {
-        expect(forecastsOfDays(grid, [{reports: REPORTS.toReversed(), stretches: STRETCHES}], NAMES)).toEqual(forecasts);
+        expect(forecastsAt([{reports: REPORTS.toReversed(), stretches: STRETCHES}], NOW)).toEqual(forecasts);
+    });
+});
+
+describe("the build's moment", () => {
+    test('ignores a report or detection dated after it, and forecasts its track from the one before', () => {
+        // At 18 minutes a3 (20), f3 (20), f4 (30), s3 (20) and the killer whales' second detection (25) are yet to come.
+        expect(keysAt(REPORTS, at(18))).toEqual([
+            `hydrophone:feed_a:${KW}`, `hydrophone:feed_a:${HW}`, 'report:a2', 'report:f2', 'report:m2', 'report:m3', 'report:r1', 'report:s1',
+        ]);
+        const heard = groupsAt([{reports: [], stretches: STRETCHES}], at(18)).find(g => g.heard?.species === KW)!;
+        expect(heard.earlier[0]!.observed_at_ms).toBe(at(5));
+    });
+
+    test('leaves out a group last reported more than 90 minutes before it', () => {
+        const reports = [report('old', -91, 'old', [-122.95, 48.05]), report('new', -89, 'new', [-122.85, 48.05])];
+        expect(keysAt(reports, at(0), NO_STRETCHES)).toEqual(['report:new']);
+        const heard = {...STRETCHES, hydrophones: [{...STRETCHES.hydrophones[0]!, detections:
+            [[at(-91) / 1000, KW, 0, 0], [at(-89) / 1000, HW, 0, 1]] as [number, string, 0, number][]}]};
+        expect(keysAt([], at(0), heard)).toEqual([`hydrophone:feed_a:${HW}`]);
     });
 });
 
@@ -142,7 +168,7 @@ describe('every line the "Now" list makes finds its forecast', () => {
         // The day as a build at that moment would have written it.
         const reports = REPORTS.filter(r => Date.parse(r.observed_at) <= now);
         const stretches = {...STRETCHES, hydrophones: STRETCHES.hydrophones.map(h => ({...h, detections: h.detections.filter(([s]) => s * 1000 <= now)}))};
-        const file = {forecasts: forecastsOfDays(grid, [{reports, stretches}], NAMES)} as ForecastFile;
+        const file = {forecasts: forecastsAt([{reports, stretches}], now)} as ForecastFile;
         const lines = nowLines(reports.map(asOccurrence), stretches, names, now);
         expect(lines.length).toBeGreaterThan(0);
         for (const {key} of lines)
@@ -151,7 +177,18 @@ describe('every line the "Now" list makes finds its forecast', () => {
 });
 
 describe('the file', () => {
-    let dir: string, snapshot: string, exportDir: string;
+    let dir: string, snapshot: string, exportDir: string, mask: {png: string, json: string};
+
+    /** Moves the build's clock, as the next snapshot would: today's row, and tomorrow's with no files. */
+    async function clock(nowMs: number) {
+        const db = await DuckDBInstance.create(':memory:');
+        const conn = await db.connect();
+        await conn.run(`ATTACH '${snapshot}' AS store`);
+        await conn.run(`CREATE OR REPLACE TABLE store.snapshot.day_clock AS SELECT day, TIMESTAMPTZ '${new Date(nowMs).toISOString()}' AS now
+            FROM (VALUES ('${DAY}'), ('2026-12-21')) AS d(day)`);
+        conn.closeSync();
+        db.closeSync();
+    }
 
     beforeAll(async () => {
         dir = await mkdtemp(path.join(tmpdir(), 'read-path-forecasts-'));
@@ -160,13 +197,15 @@ describe('the file', () => {
         const conn = await db.connect();
         await conn.run(`ATTACH '${snapshot}' AS store`);
         await conn.run('CREATE SCHEMA store.snapshot');
-        // The second day has no files, as a day with no reports or detections has none.
-        await conn.run(`CREATE TABLE store.snapshot.current_days AS SELECT * FROM (VALUES ('${DAY}'), ('2026-12-21')) AS d(day)`);
         await conn.run('CREATE TABLE store.snapshot.animal_names (doc VARCHAR)');
         for (const [entity_id, inaturalist_scientific_name] of NAMES)
             await conn.run(`INSERT INTO store.snapshot.animal_names VALUES ('${JSON.stringify({entity_id, inaturalist_scientific_name})}')`);
         conn.closeSync();
         db.closeSync();
+        mask = {png: path.join(dir, 'mask.png'), json: path.join(dir, 'mask.json')};
+        await writeFile(mask.png, encodePng({width: SIZE, height: SIZE, bitDepth: 1, data: BITS}));
+        await writeFile(mask.json, JSON.stringify({...SPEC, water: 1}));
+        await clock(NOW);
         exportDir = path.join(dir, 'export');
         for (const [kind, body] of [['days', REPORTS], ['stretches', STRETCHES]] as const) {
             await mkdir(path.join(exportDir, kind), {recursive: true});
@@ -176,23 +215,32 @@ describe('the file', () => {
 
     afterAll(async () => { await rm(dir, {recursive: true, force: true}); });
 
-    test('holds the forecasts, reads back, and is left alone where nothing changed', async () => {
+    test('holds the forecasts, reads back, and is left alone while the groups are the same', async () => {
         const file = path.join(exportDir, 'forecasts.json');
-        expect(await writeForecastsFile(snapshot, exportDir, grid))
+        await clock(NOW);
+        expect(await writeForecastsFile(snapshot, exportDir, mask))
             .toEqual({forecasts: forecasts.length, hydrophones: 2, days: [DAY, '2026-12-21'], written: true});
         const text = await readFile(file, 'utf8');
         expect(parseForecasts(JSON.parse(text))!.forecasts).toEqual(forecasts);
         const then = new Date(2020, 0, 1);
         await utimes(file, then, then);
-        expect((await writeForecastsFile(snapshot, exportDir, grid)).written).toBe(false);
+        // The same moment, and a later one at which every group is still recent enough.
+        for (const nowMs of [NOW, at(80)]) {
+            await clock(nowMs);
+            expect((await writeForecastsFile(snapshot, exportDir, mask)).written).toBe(false);
+        }
         expect((await stat(file)).mtime).toEqual(then);
         expect(await readFile(file, 'utf8')).toBe(text);
     });
 
-    test('is an empty list where there is nothing to forecast', async () => {
+    test("with nothing recent enough, is an empty list on the mask's grid, and the mask's picture is not read", async () => {
         const empty = path.join(dir, 'empty');
         await mkdir(empty);
-        await writeForecastsFile(snapshot, empty, grid);
-        expect(parseForecasts(JSON.parse(await readFile(path.join(empty, 'forecasts.json'), 'utf8')))!.forecasts).toEqual([]);
+        await clock(at(600));
+        const c = await writeForecastsFile(snapshot, empty, {...mask, png: path.join(dir, 'no-such.png')});
+        expect(c.forecasts).toBe(0);
+        const file = parseForecasts(JSON.parse(await readFile(path.join(empty, 'forecasts.json'), 'utf8')))!;
+        expect(file.forecasts).toEqual([]);
+        expect(file.grid).toEqual(forecastGridOf(grid));
     });
 });

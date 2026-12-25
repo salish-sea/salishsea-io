@@ -71,7 +71,7 @@
 ;;   and the encounters read the day files it writes: days/ ──▶ encounters ▶ encounters/
 ;;
 ;;   Where each group may be (decision 149), from the current days' files:
-;;   days/, stretches/, snapshot.current_days, the species' names and the water mask
+;;   days/, stretches/, snapshot.day_clock, the species' names and the water mask
 ;;   ──▶ forecasts ▶ forecasts.json (which the manifest does not wait for)
 ;;
 ;; salishsea.io itself reads these files (salish-xv35.16). Postgres stopped ingesting
@@ -447,12 +447,9 @@
    ;; so today's key moves every build and occurrence-days rewrites that day alone; a day
    ;; whose key leaves is rewritten once more, with no clock.
    (make-artifact 'snapshot.day_clock 'db-relation)
-   ;; The days of the clock without its moment, so what reads only which days are current
-   ;; reruns when they change and not on every build.
-   (make-artifact 'snapshot.current_days 'db-relation)
-   ;; Where each group reported or heard in the current days may be (salishsea decision 149):
-   ;; one file, rewritten only when its forecasts differ. Nothing in it depends on when the
-   ;; build ran.
+   ;; Where each group reported or heard lately may be (salishsea decision 149): one file,
+   ;; rewritten only when its forecasts differ. The build's moment chooses the groups it
+   ;; holds and is not written in it.
    (make-artifact 'forecasts.json 'file)
    ;; The Darwin Core archive GBIF crawls (salish-xv35.9): the zip, its GeoParquet
    ;; sidecar and their checksums, at /dwca/ as the nightly workflow published them.
@@ -617,7 +614,7 @@
   (list
    (make-task 'snapshot 'boundary
               #:outputs (list* 'snapshot-meta 'snapshot-year 'snapshot-day 'snapshot.day_clock
-                               'snapshot.current_days snapshot-input-relations)
+                               snapshot-input-relations)
               #:invoke (snapshot-script "snapshot.ts"))
    ;; The reference tables from their checked-in files (decision 064): a transform, not
    ;; a boundary, since its inputs are declared files. Into the snapshot database, which
@@ -672,15 +669,17 @@
                                        "--water-mask"
                                        (path->string water-mask-png)
                                        (path->string water-mask-json))))
-   ;; The forecasts of the current days (salishsea decision 149): for each head of a track
-   ;; in the day files, and each hydrophone and species in the stretch files, the model in
-   ;; src/forecast-model.ts, on the water mask. Which days are current is all it takes of the
-   ;; clock. The species' names give a hydrophone's species its travel speed. Not a manifest
+   ;; The forecasts (salishsea decision 149): for each head of a track in the current days'
+   ;; files, and each hydrophone and species in their stretch files, last reported or heard
+   ;; no more than the last horizon before the build's clock, the model in
+   ;; src/forecast-model.ts, on the water mask. The clock moves every build, so this runs in
+   ;; every build; with nothing that recent it does not load the mask's picture. The
+   ;; species' names give a hydrophone's species its travel speed. Not a manifest
    ;; input: a shade is less important than a report, so a failure here must not hold the
    ;; map's files back, and the browser asks for the file each minute rather than after a
    ;; new manifest.
    (make-task 'forecasts 'transform
-              #:inputs (list 'days 'stretches 'snapshot.current_days (snapshot-relation "animal_names")
+              #:inputs (list 'days 'stretches 'snapshot.day_clock (snapshot-relation "animal_names")
                              'water-mask.png 'water-mask.json)
               #:outputs '(forecasts.json)
               #:invoke (node-script/code "scripts/read-path/forecasts.ts"
@@ -1111,7 +1110,6 @@
     [(snapshot-year) '("snapshot.year")]
     [(snapshot-day) '("snapshot.day")]
     [(snapshot.day_clock) '("snapshot.day_clock")]
-    [(snapshot.current_days) '("snapshot.current_days")]
     [else
      (cond
        [(or (memq artifact derivation-input-relations)

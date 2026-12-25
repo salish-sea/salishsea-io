@@ -36,6 +36,9 @@ export const BLOCK = 5;
  */
 export const FILE_HORIZONS_MIN: readonly number[] = [0, 10, 20, 30, 45, 60, 75, 90];
 
+/** The longest a forecast runs: a group last reported longer ago than this is left out of the file. */
+export const LAST_HORIZON_MIN = FILE_HORIZONS_MIN[FILE_HORIZONS_MIN.length - 1]!;
+
 /** The least standard deviation, in metres: a report said to be exact, asked about at its own moment, has none. */
 export const LEAST_DEVIATION_M = 50;
 
@@ -47,7 +50,7 @@ export function toWater(grid: WaterGrid, at: LonLat): LonLat | null {
 }
 
 /** The latest end among the earlier reports, which the horizon is counted from. */
-export const latestEndOf = ({earlier}: Head): number => Math.max(...earlier.map(endsAt));
+export const latestEndOf = ({earlier}: Pick<Head, 'earlier'>): number => Math.max(...earlier.map(endsAt));
 
 /**
  * How far the group could be by water `horizonH` hours after its reports: at the join's fastest
@@ -80,7 +83,7 @@ export function bellChances(metres: ArrayLike<number>, s: number, areaOf: (i: nu
 }
 
 /** The fixed grid: the mask's, with every block of BLOCK by BLOCK cells made one. */
-export function forecastGridOf({spec}: WaterGrid): ForecastGrid {
+export function forecastGridOf({spec}: Pick<WaterGrid, 'spec'>): ForecastGrid {
     const [west, , , north] = spec.bbox;
     const cell: [number, number] = [spec.cell[0] * BLOCK, spec.cell[1] * BLOCK];
     const cols = Math.ceil(spec.width / BLOCK), rows = Math.ceil(spec.height / BLOCK);
@@ -177,5 +180,5 @@ export function makeForecast(grid: WaterGrid, head: Head, settings = PUBLISHED_S
 }
 
 /** The text of the forecasts file for these forecasts, made at these horizons. */
-export const forecastsFileText = (grid: WaterGrid, forecasts: Forecast[], horizons = FILE_HORIZONS_MIN): string =>
+export const forecastsFileText = (grid: Pick<WaterGrid, 'spec'>, forecasts: Forecast[], horizons = FILE_HORIZONS_MIN): string =>
     writeForecasts({model: MODEL_NAME, grid: forecastGridOf(grid), full: FULL_STRENGTH_PER_KM2, horizons: [...horizons], forecasts});

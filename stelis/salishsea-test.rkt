@@ -386,14 +386,13 @@
               (string->path "/x/stretches")
               "the stretches are a directory beside days/, in the export")
 
-;; The forecasts of the current days (salishsea decision 149): the day files and stretch
-;; files, which days are current, the species' names and the water mask. Not the build's
-;; clock, which moves every build, and off the manifest's inputs.
+;; The forecasts (salishsea decision 149): the current days' day files and stretch files,
+;; the build's clock, which says which days those are and which groups are recent enough,
+;; the species' names and the water mask. Off the manifest's inputs.
 (check-equal? (sort (inputs-of 'forecasts) symbol<?)
-              '(animal-names-snapshot days snapshot.current_days stretches water-mask.json water-mask.png)
+              '(animal-names-snapshot days snapshot.day_clock stretches water-mask.json water-mask.png)
               "the forecasts' inputs are what forecasts.ts reads")
 (check-eq? (producer-of salishsea-graph 'forecasts.json) 'forecasts)
-(check-eq? (producer-of salishsea-graph 'snapshot.current_days) 'snapshot)
 (check-false (memq 'forecasts manifest-plan) "the manifest doesn't wait on the forecasts")
 (check-equal? ((project-path salishsea-project) 'forecasts.json (string->path "/x"))
               (string->path "/x/forecasts.json")
