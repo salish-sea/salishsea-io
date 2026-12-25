@@ -25,6 +25,8 @@ A mockup on 22 December's real reports drew the water shaded in two ways:
 
 **Groups the "Now" list names are the groups shaded, and they fade together,** so the map and the list can't disagree.
 
+**Where two shades overlap, the stronger is drawn, not their sum.** Two lines that overlap are often the same animals reported twice, such as a group heard at both Andrews Bay and Orcasound Lab, and a sum would count them twice. The two branches of a track that splits are each shaded by their own latest report, so a branch not reported for an hour isn't kept strong by a fresh one.
+
 ## Rejected
 
 - **Outlines at fixed shares (50, 80 and 90 in 100).** They are busier, most of all where two hydrophones' ranges overlap, and a line labelled nine in ten claims more than the forecasts measured: the mockup's own model, whose line was meant to hold the next report nine times in ten, held it 78% of the time.
