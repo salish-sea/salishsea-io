@@ -216,6 +216,10 @@ export default class SalishSea extends LitElement {
       margin-left: auto;
       --site-search-accent: var(--color-chrome-accent);
     }
+    nav.site-nav share-button {
+      align-self: stretch;
+      color: white;
+    }
     /* The account button and its menu (src/account-menu.ts), last in the row: the
        nav's icon button at full strength, underlined in the teal while its menu is open. */
     account-menu {
@@ -225,8 +229,8 @@ export default class SalishSea extends LitElement {
       --account-menu-accent: var(--color-chrome-accent);
     }
     /* A phone: the lockup's mark without its wordmark, and the nav's icons without
-       their names, so the mark, three links, search and the account button share 360
-       pixels. */
+       their names, so the mark, three links, search, share and the account button share
+       360 pixels. */
     @media (max-width: 40rem) {
       h1 img {
         height: 1.75rem;

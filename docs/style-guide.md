@@ -135,6 +135,16 @@ What a page has to tell the visitor about their own standing, such as whether th
 - **What to do about it goes inside the block,** below the sentence that asks for it.
 - **A button that can't be used yet leaves a dashed outline in its place,** and the outline says what is missing ("Sign in to get your button"), so the steps around it still make sense.
 
+## The share button ([decision 150](decisions/150-the-site-installs-from-a-web-app-manifest-and-every-page-has-a-share-button.md))
+
+Every page's nav ends with a share button, after the search button ([`src/share-button.ts`](../src/share-button.ts)).
+
+- **It is in the nav, and always shown,** because the nav is the one row every page has, and a site opened from a home screen may have no address bar to copy a link from. One header is then true of every device.
+- **It looks like the search button:** a 44px target (rule 12) with a 24px outline icon in the header's text colour, dimmed until pointed at, so the two read as one pair.
+- **Where the device has a share sheet, a press opens it** with the page's title and address, and the page says nothing: the sheet is the answer, and closing it is a choice that needs no reply.
+- **Elsewhere a press copies the address and says "Link copied"** for 1.2 seconds, as long as a sighting card's "Copied!", or "Couldn't copy the link". A press that changed nothing on screen would look broken.
+- **The note is a box under the button,** anchored to its right edge so it stays on a phone's screen, and laid over the page so the header doesn't move. It is `--fs-caption` in Regular (rule 5), with the 8px corners and shadow of the search popover, and it doesn't animate (rule 13): it appears and goes.
+
 ## Space and corners (rules 11 and 12)
 
 Space is written in `rem` (or `px` for a hairline nudge), never named: unlike a colour, a step of space has no role beyond its size, so a name would only hide the number.

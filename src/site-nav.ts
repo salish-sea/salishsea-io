@@ -1,6 +1,6 @@
 /**
- * The site's nav, About · Map · Animals and the search button (salish-nkbq, GH #640;
- * Animals since decision 136), on every page: the map's header, the About page, the
+ * The site's nav, About · Map · Animals, the search button and the share button (salish-nkbq,
+ * GH #640; Animals since decision 136, sharing since decision 150), on every page: the map's header, the About page, the
  * animals pages and the profile pages. A
  * template that renders anywhere, prerendered or in the browser. about.html carries the
  * same markup by hand, since it is plain HTML, and a test holds the two together.
@@ -32,7 +32,7 @@ const LINKS: readonly { page: NavPage, href: string, label: string, icon: unknow
 ];
 
 /**
- * The links, the current page's marked, then the search button; `null` on a page the
+ * The links, the current page's marked, then the search and share buttons; `null` on a page the
  * nav doesn't name (a profile). `within` marks the link as the section the page is in
  * (`/whales` under Animals) rather than the page itself. Each link carries its name as
  * aria-label too, since the visible label goes when the row is narrow.
@@ -41,7 +41,7 @@ export function renderSiteNav(current: NavPage | null, within = false) {
   const marked = within ? 'true' : 'page';
   // The part lets the page's stylesheet name the header so it holds still from page to page (src/site.css).
   return html`<nav class="site-nav" part="site-nav" aria-label="Site">${LINKS.map(({ page, href, label, icon }) =>
-    html`<a class=${`${page}-link`} href=${href} aria-current=${page === current ? marked : 'false'} aria-label=${label} title=${label}>${icon}<span class="nav-label">${label}</span></a>`)}<site-search></site-search></nav>`;
+    html`<a class=${`${page}-link`} href=${href} aria-current=${page === current ? marked : 'false'} aria-label=${label} title=${label}>${icon}<span class="nav-label">${label}</span></a>`)}<site-search></site-search><share-button></share-button></nav>`;
 }
 
 /** For pages on a light background. The map's dark header gives the same items its own colours. */
@@ -77,6 +77,9 @@ export const siteNavStyles = css`
   nav.site-nav site-search {
     color: var(--color-text);
     margin-left: auto;
+  }
+  nav.site-nav share-button {
+    color: var(--color-text);
     margin-right: -10px;
   }
   /* When the row runs out of room, the icons speak for themselves. */
