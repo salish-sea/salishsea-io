@@ -26,6 +26,11 @@ const HEADLINE: Record<string, [score: number, held: number, waterKm2: number]> 
     bell: [-2.126, 0.763, 32],
     measuredWater: [-2.114, 0.904, 48.4],
     measuredLine: [-2.348, 0.904, 48.4],
+    measuredFine: [-2.084, 0.904, 48.4],
+    measuredOther: [-2.202, 0.93, 61.1],
+    filter: [-1.98, 0.737, 21.5],
+    spread: [-2.145, 0.895, 49.6],
+    spreadNoDrift: [-2.206, 0.877, 50.1],
 };
 
 describe('forecast scores on the hand-labelled days', () => {
