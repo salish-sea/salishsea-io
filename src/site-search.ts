@@ -24,6 +24,8 @@ import { loadPlaceEntries } from './places.ts';
 import { pageKind, SearchRecorder } from './search-log.ts';
 import { search, type SearchEntry, type SearchIndex } from './search.ts';
 import './page-transitions.ts';
+// The nav's share button, imported here so that it is defined wherever the search button is.
+import './share-button.ts';
 
 /** Where the build's files are served: src/read-path.ts's READ_PATH_BASE, not imported, to keep this island small. */
 const INDEX_URL = '/read-path/search-index.json';

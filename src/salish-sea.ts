@@ -216,6 +216,10 @@ export default class SalishSea extends LitElement {
       margin-left: auto;
       --site-search-accent: var(--color-chrome-accent);
     }
+    nav.site-nav share-button {
+      align-self: stretch;
+      color: white;
+    }
     /* The account button and its menu (src/account-menu.ts), last in the row: the
        nav's icon button at full strength, underlined in the teal while its menu is open. */
     account-menu {
@@ -225,8 +229,8 @@ export default class SalishSea extends LitElement {
       --account-menu-accent: var(--color-chrome-accent);
     }
     /* A phone: the lockup's mark without its wordmark, and the nav's icons without
-       their names, so the mark, three links, search and the account button share 360
-       pixels. */
+       their names, so the mark, three links, search, share and the account button share
+       360 pixels. */
     @media (max-width: 40rem) {
       h1 img {
         height: 1.75rem;
@@ -259,6 +263,17 @@ export default class SalishSea extends LitElement {
       --wordmark-drop: calc(1.75rem * (291.95 / 386.57 - 0.5));
       padding: 0 0.5rem;
       width: 100%;
+    }
+    /* The narrowest phones, where the row is otherwise 7 pixels short and the share and
+       account buttons would overlap: the header gives up some of its own space, and every
+       button keeps its 44. After the header's rule, whose padding this replaces. */
+    @media (max-width: 21.5rem) {
+      header {
+        padding: 0 0.25rem;
+      }
+      nav.site-nav {
+        margin-left: 0;
+      }
     }
 
     h1 {
@@ -342,6 +357,8 @@ export default class SalishSea extends LitElement {
   #isRestoringFromHistory = false
   #isFocusingOccurrence = false
   #mapMoveDebounceTimer: ReturnType<typeof setTimeout> | null = null
+  /** Writes the map move that is waiting on the timer into the address, while one is. */
+  #writeMapMove: (() => void) | null = null
 
   @property({attribute: false})
   private focusedOccurrenceId: string | null = initialParams.occurrenceId;
@@ -765,6 +782,7 @@ export default class SalishSea extends LitElement {
     if (this.#mapMoveDebounceTimer) {
       clearTimeout(this.#mapMoveDebounceTimer);
       this.#mapMoveDebounceTimer = null;
+      this.#writeMapMove = null;
     }
     try {
       const params = parseUrlParams(new URLSearchParams(window.location.search));
@@ -837,10 +855,20 @@ export default class SalishSea extends LitElement {
       if (this.#mapMoveDebounceTimer)
         clearTimeout(this.#mapMoveDebounceTimer);
 
-      this.#mapMoveDebounceTimer = setTimeout(() => {
+      const write = () => {
         setQueryParams({x: x.toFixed(), y: y.toFixed(), z: zoom.toFixed()}, {replace: true});
         this.#mapMoveDebounceTimer = null;
-      }, 500);
+        this.#writeMapMove = null;
+      };
+      this.#writeMapMove = write;
+      this.#mapMoveDebounceTimer = setTimeout(write, 500);
+    });
+    // The share button (src/share-button.ts) reads the address as it is pressed. A map move
+    // still waiting on the timer is written first, so the link shows the view on screen.
+    this.addEventListener('before-share', () => {
+      if (!this.#writeMapMove) return;
+      if (this.#mapMoveDebounceTimer) clearTimeout(this.#mapMoveDebounceTimer);
+      this.#writeMapMove();
     });
     this.addEventListener('sighting-saved', (evt) => {
       const occurrence = (evt as CustomEvent<Occurrence>).detail;

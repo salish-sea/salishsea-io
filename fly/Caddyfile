@@ -311,6 +311,10 @@
 			}
 		}
 
+		# The web app manifest (decision 151). The image has no table of types that knows
+		# .webmanifest, so Caddy would send it with none.
+		header /manifest.webmanifest Content-Type application/manifest+json
+
 		# Content-hashed, so never stale; everything else revalidates, as the AWS
 		# deploy's S3 sync sets it.
 		@hashed path /assets/*

@@ -9,12 +9,12 @@ const about = readFileSync(new URL('../about.html', import.meta.url), 'utf8');
 const terms = readFileSync(new URL('../terms.html', import.meta.url), 'utf8');
 const collapse = (s: string) => s.replace(/\s+/g, ' ').trim();
 
-test('about.html carries, by hand, the nav the template renders for it, icons and search button included', () => {
+test('about.html carries, by hand, the nav the template renders for it, icons and its search and share buttons included', () => {
   const handWritten = about.match(/<nav class="site-nav"[^>]*>.*?<\/nav>/s)![0];
   const rendered = collectResultSync(render(renderSiteNav('about'))).replace(/<!--[^>]*-->/g, '');
   expect(handWritten).toBe(rendered);
   expect(rendered.match(/<a /g)).toHaveLength(3);
-  expect(rendered).toMatch(/<\/a><site-search><\/site-search><\/nav>$/);
+  expect(rendered).toMatch(/<\/a><site-search><\/site-search><share-button><\/share-button><\/nav>$/);
 });
 
 test('and its styles', () => {

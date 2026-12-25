@@ -53,6 +53,7 @@ fs.writeFileSync(d + 'index.html.br', z.brotliCompressSync(fs.readFileSync(d + '
 fs.writeFileSync(d + 'not-published.html', '<!doctype html><title>not published</title>');
 fs.writeFileSync(d + 'not-in-catalog.html', '<!doctype html><title>not in catalog</title>');
 fs.writeFileSync(d + 'social-card.jpg', 'jpg');
+fs.writeFileSync(d + 'manifest.webmanifest', '{}');
 // The animals pages' shell, and the whales page's under its old name for the baseline.
 fs.writeFileSync(d + 'field-guide.html', '<!doctype html><title>animals shell</title>');
 fs.writeFileSync(d + 'bookmarklet.html', '<!doctype html><title>bookmarklet</title>');
@@ -183,6 +184,9 @@ answers "/field-guide.html, the shell's own name" 301 'Location: /animals' /fiel
 answers "/bookmarklet" 200 '<title>bookmarklet' /bookmarklet
 answers "/bookmarklet.html" 301 'Location: /bookmarklet' /bookmarklet.html
 answers "/bookmarklet/" 301 'Location: /bookmarklet' /bookmarklet/
+
+# --- the web app manifest (decision 151) ---------------------------------------------------
+answers "/manifest.webmanifest, under its media type" 200 'Content-Type: application/manifest+json' /manifest.webmanifest
 
 # --- the day in brief's months (decision 138) -------------------------------------------
 answers "a brief month that was built" 200 'Humpback whale' /read-path/brief/2025-06.json
