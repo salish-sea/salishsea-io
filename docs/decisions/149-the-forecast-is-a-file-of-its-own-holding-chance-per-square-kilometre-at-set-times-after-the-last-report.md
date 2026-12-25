@@ -56,7 +56,7 @@ That left where the forecast is worked out and in what form the browser gets it.
 
 ## Undecided
 
-- **Which model is published first.** By the scores so far it is the measured distances by water; models that use a group's heading score better but claim more than they hold (bd `salish-2adm.2`).
+- ~~**Which model is published first.**~~ Settled by the scores on 2026-12-25: a filter that moves the group ahead along its heading, kept to the water it could have reached, with its settings chosen so that its nine-in-ten water holds what it claims. It beats the measured distances by 0.14 of the score in about a quarter less water ([forecast scores](../research/forecast-scores.md)). When this record was written the measured distances led, because the filter had been tuned on the score alone and claimed more than it held.
 - **What a report dated after it arrived does.** Its track has no shade until that time. How often that happens is counted before the file ships.
 - **How a forecast reaches a port system,** which [103](103-what-a-port-needs-is-where-whales-may-be-next.md) left open. The file is a start: it is public and says where and when.
 

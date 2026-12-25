@@ -2,18 +2,18 @@
 import { bandName, bandOf, BANDS_MIN, COARSE, FEWEST_OTHER_SOURCE, pooled, QUANTILES, type DistanceTable } from './measured.ts';
 import { MODELS, SHARES, type SpreadSettings } from './models.ts';
 import { difference, inHeadline, KINDS, summarise, verdicts, type Scored } from './score.ts';
-import type { FilterSettings } from './filter.ts';
+import type { FilterSettings } from '../../src/forecast-filter.ts';
 import { PERSIST_MIN, SPREAD_WANDERS, TRUSTS, WIDENS, type Trial } from './tune.ts';
 
-const table = (head: string[], rows: string[][]) =>
+export const table = (head: string[], rows: string[][]) =>
     [head, head.map((_, i) => i === 0 ? '---' : '--:'), ...rows].map(r => `| ${r.join(' | ')} |`).join('\n');
 
-const score = (x: number) => x.toFixed(3);
+export const score = (x: number) => x.toFixed(3);
 const percent = (x: number | undefined) => x === undefined ? '' : `${Math.round(x * 100)}%`;
-const km = (x: number) => x >= 100 ? `${Math.round(x)}` : x.toFixed(1);
+export const km = (x: number) => x >= 100 ? `${Math.round(x)}` : x.toFixed(1);
 const labelOf = (name: string) => MODELS.find(m => m.name === name)!.label;
 const signed = (x: number) => `${x > 0 ? '+' : ''}${x.toFixed(3)}`;
-const interval = ({by, low, high}: {by: number, low?: number, high?: number}) =>
+export const interval = ({by, low, high}: {by: number, low?: number, high?: number}) =>
     low === undefined ? `${signed(by)}` : `${signed(by)} (${signed(low)} to ${signed(high!)})`;
 
 const COLUMNS = ['score', 'against the map\'s ring (95%)', ...SHARES.map(s => `held ${s}`), 'inside the ring', 'water km²', 'no water', 'centre to next, km', 'no chance'];

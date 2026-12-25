@@ -8,15 +8,14 @@ import { distance } from '@turf/distance';
 import { travelSpeedFor } from '../../src/constants.ts';
 import { relaysHydrophone } from '../../src/relayed.ts';
 import { areaRadiusM, chainsOf, dayLinks, daySegments, endsAt, type Segment } from '../../src/segments.ts';
-import { nearestWaterCell, SNAP_RADIUS_M, type LonLat, type WaterGrid } from '../../src/sea-distance.ts';
+import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
+import { coordOf, type Head } from '../../src/forecast-head.ts';
+import { toWater } from '../../src/forecast-model.ts';
 import type { Occurrence } from '../../src/types.ts';
 import { partyOf, type Labelled } from '../gold/tracks.ts';
 
 export type Report = Occurrence;
 
-/** A report's radius where it has none, as the research note reads it, and the most one is read as. */
-const NO_ACCURACY_M = 1500;
-export const MOST_ACCURACY_M = 20_000;
 /** A next report from the same source this close in time and place to the one before is that sighting posted twice. */
 const REPEAT_MS = 2 * 60 * 1000;
 const REPEAT_M = 300;
@@ -25,38 +24,26 @@ const FEWEST_EARLIER = 3;
 /** The end of the horizons scored, in hours, which is that of the last band the forecast is measured in: itself not scored. */
 export const MOST_HORIZON_H = 2;
 
-export const radiusOf = (report: Report): number => Math.min(report.accuracy ?? NO_ACCURACY_M, MOST_ACCURACY_M);
-export const coordOf = (report: Report): LonLat => [report.location.lon, report.location.lat];
 export const metresBetween = (a: LonLat, b: LonLat): number => distance(a, b, {units: 'meters'});
 
-export type Case = {
+/** A group's head (forecast-head.ts) and its next report. */
+export type Case = Head & {
     /** The track the case is of, which the intervals redraw as a whole. */
     track: string,
     /** The species whose travel speed the track has, as `Genus species`. */
     species: string,
-    speedKmph: number,
-    /** Oldest first; the last of them is the one the forecast is centred on. */
-    earlier: Report[],
     /** The areas on the earlier reports' chain that may not end it, as of the last of them (`chainsOf`). */
     notEnd?: ReadonlySet<string>,
     next: Report,
     /** The next report's start less the latest end among the earlier ones. */
     horizonH: number,
-    /** The last and next reports' points, moved to the nearest water where on land. */
-    lastPoint: LonLat,
+    /** The next report's point, moved to the nearest water where on land, as `lastPoint` is. */
     nextPoint: LonLat,
 };
 
 /** Why cases are left out. */
 export type Dropped = {repeat: number, outsideMask: number, lastOnLand: number, nextOnLand: number, tooLate: number};
 export const noneDropped = (): Dropped => ({repeat: 0, outsideMask: 0, lastOnLand: 0, nextOnLand: 0, tooLate: 0});
-
-/** The point itself where it is in water, else the nearest water cell's centre, else null. */
-export function toWater(grid: WaterGrid, at: LonLat): LonLat | null {
-    if (grid.isWater(...at)) return at;
-    const cell = nearestWaterCell(grid, at[0], at[1], SNAP_RADIUS_M);
-    return cell && [grid.lonOf(cell[0]), grid.latOf(cell[1])];
-}
 
 /** Whether two reports come from the same provider and collection. */
 export const sameSource = (a: Report, b: Report) => a.provider_slug === b.provider_slug && (a.collection ?? '') === (b.collection ?? '');

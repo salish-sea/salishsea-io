@@ -96,6 +96,67 @@ The bell curve's "held 90" is measured on its own nine-in-ten water over the cel
 | Spread over water cells, with drift less Measured distances, finer shape | +0.007 (-0.031 to +0.046) |
 | Spread over water cells, with drift less Filter moved ahead, cut to water | -0.131 (-0.162 to -0.097) |
 
+## On the grid the forecasts file holds
+
+The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the published model is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. 2185 headline cases of the scoring year.
+
+| model | grid | score | held 50 | held 80 | held 90 | held 95 | water km² |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| Filter, tuned to hold | the other sections' | -1.986 | 58.0% | 79.1% | 85.8% | 90.2% | 33.0 |
+| Filter, tuned to hold | the file's | -1.987 | 58.3% | 79.2% | 86.0% | 90.2% | 33.0 |
+| Measured distances, finer shape | the other sections' | -2.130 | 50.6% | 80.5% | 89.1% | 94.0% | 46.0 |
+| Measured distances, finer shape | the file's | -2.130 | 51.0% | 81.0% | 89.5% | 94.4% | 47.0 |
+
+| difference in score | by (95%) |
+| --- | --: |
+| Filter: the file's grid less the other | -0.001 (-0.004 to +0.001) |
+| Measured distances: the file's grid less the other | -0.000 (-0.004 to +0.003) |
+| On the file's grid, the filter less the measured distances | +0.143 (+0.105 to +0.172) |
+
+On the file's grid the plan's rule **still keeps** the published model: its nine-in-ten water held the next report 86.0% of the time, between 85 and 95, and it scores +0.143 (+0.105 to +0.172) against the measured distances, finer shape, on the same grid (which hold 89.5%).
+
+### Blending between horizons
+
+The file holds the model at set times after the last report, and the browser blends the two around the time asked about in a straight line. This is the exact model blended so, with nothing cut or rounded, less the exact model at the time itself. The bands are by the time asked about.
+
+| horizons (minutes) | all | 10-20 min | 20-30 min | 30-45 min | 45-60 min | 60-90 min |
+| --- | --: | --: | --: | --: | --: | --: |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.003 (+0.001 to +0.007) | +0.001 (-0.004 to +0.006) | +0.005 (+0.001 to +0.008) | +0.007 (+0.002 to +0.012) | +0.005 (+0.001 to +0.011) | +0.003 (+0.000 to +0.007) |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.003 (+0.002 to +0.005) | +0.002 (+0.000 to +0.004) | +0.001 (+0.000 to +0.002) | +0.007 (+0.002 to +0.012) | +0.005 (+0.001 to +0.011) | +0.003 (+0.000 to +0.007) |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.002 (+0.001 to +0.004) | +0.002 (+0.000 to +0.004) | +0.001 (+0.000 to +0.002) | +0.005 (+0.002 to +0.007) | +0.003 (-0.000 to +0.006) | +0.002 (+0.001 to +0.005) |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.003) | +0.002 (+0.000 to +0.004) | +0.001 (+0.000 to +0.002) | +0.001 (+0.000 to +0.002) | +0.001 (+0.000 to +0.001) | +0.000 (+0.000 to +0.001) |
+
+The shortest set tried that costs less than 0.01 either way over all the cases is 8: 0, 10, 20, 30, 45, 60, 75, 90. No band by itself costs that much. The build's list (`FILE_HORIZONS_MIN`) is this one.
+
+### The file as read back
+
+Each case's forecast written to the file at each set of horizons, cut to the densest cells holding 95 in 100 of the chance, rounded to 0.0001 chance per km², parsed, and read by `forecastAt` at the case's own time. The last column is how often the forecast alone, without the even part, gave the water within the next report's radius no chance.
+
+| horizons (minutes) | score | against the exact model (95%) | the same, scaled to sum to one | next report given no chance |
+| --- | --: | --: | --: | --: |
+| the exact model | -1.987 |  |  | 0.0% |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.066 | -0.078 (-0.090 to -0.067) | -0.029 (-0.042 to -0.018) | 2.3% |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.073 | -0.086 (-0.101 to -0.074) | -0.037 (-0.052 to -0.024) | 2.7% |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.079 | -0.092 (-0.109 to -0.078) | -0.043 (-0.060 to -0.029) | 2.9% |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.083 | -0.095 (-0.113 to -0.081) | -0.047 (-0.064 to -0.032) | 3.1% |
+
+At the build's 8 horizons the file scores -0.078 against the exact model. Of that, -0.049 is only that the kept cells sum to 0.95 of the chance and not to one (the logarithm of 0.95 is -0.051): with its values scaled to sum to one it would score -0.029, which is what cutting, rounding and blending cost beyond that. The file is not scaled. Its values are the model's own chances per km², which the map draws as strengths, and scaling them would overstate them.
+
+### The size and cost of one group's forecast
+
+The group's entry in the file, over the same cases.
+
+| horizons | raw KB, median | raw KB, 95th | zstd KB, median | zstd KB, 95th |
+| --- | --: | --: | --: | --: |
+| 8 | 23.4 | 32.9 | 5.8 | 7.3 |
+| 11 | 25.8 | 35.7 | 6.6 | 8.3 |
+| 13 | 34.2 | 47.8 | 8.5 | 10.7 |
+| 19 | 59.4 | 83.9 | 13.9 | 17.6 |
+
+Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons) took 145 ms at the median and 362 ms at the 95th percentile on a desktop computer.
+
+The case that reaches farthest, made the same way in a process of its own: its peak size was 267 MB, of which 187 MB was there once the mask was loaded.
+
 ## The twelve hand-labelled days, 10 to 90 minutes
 
 The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. A part of a party (a label with a slash) takes the whole party's earlier reports as its history. **These are not an independent check:** 9 of the 12 days lie inside the scoring year, so they score the same reports again under another grouping; eight days were chosen because the join rule went wrong on them; and the labels are an unreviewed draft. 12 days, 114 headline cases of 192; 1 dropped as repeats. 2 of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.

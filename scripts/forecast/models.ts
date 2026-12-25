@@ -9,8 +9,10 @@
  */
 import { ringAgeHours, ringAnchor, ringRadiusKm, isArea, endsAt, type RingAnchor } from '../../src/segments.ts';
 import type { LonLat } from '../../src/sea-distance.ts';
-import { coordOf, metresBetween, radiusOf, type Case } from './cases.ts';
-import { filtered, NINE_IN_TEN, predicted, type FilterSettings } from './filter.ts';
+import { filtered, NINE_IN_TEN, predicted, type FilterSettings } from '../../src/forecast-filter.ts';
+import { coordOf, radiusOf } from '../../src/forecast-head.ts';
+import { bellChances, bellDeviationM, LEAST_DEVIATION_M, reachAfterM } from '../../src/forecast-model.ts';
+import { metresBetween, type Case } from './cases.ts';
 import { CELL_KM2, CELL_M, cellAt, lineDistances, pointOf, type Cells, type WaterDistances } from './grid.ts';
 import { COARSE, distancesAt, QUANTILES, type DistanceTable } from './measured.ts';
 import { spread, type Spreading } from './spread.ts';
@@ -76,10 +78,34 @@ export type Model = {name: string, label: string, plan: (c: Case, tuned: Tuned) 
  * chance is within 1,200 m, and that is the water said to hold the group 50 times in 100.
  * A level of null is not reported.
  */
-type Shell = {level: Level | null, radiusM: number, upTo: number};
+export type Shell = {level: Level | null, radiusM: number, upTo: number};
 
 /** The chance that is left after the outermost distance is spread as far as this, by water or in a line. */
 type Within = {centre: LonLat, metric: 'water' | 'line', shells: Shell[], outerM?: number};
+
+/**
+ * The chance on each open cell: each shell's share even over the cells in it, by area. Also
+ * gives the open cell nearest the centre, which is inside even a distance smaller than a cell.
+ */
+export function shellChances(metres: ArrayLike<number>, open: (k: number) => boolean, all: readonly Shell[], areaOf: (k: number) => number = () => 1) {
+    let nearest = -1;
+    for (let k = 0; k < metres.length; k++) if (open(k) && (nearest < 0 || metres[k]! < metres[nearest]!)) nearest = k;
+    const shellOf = new Int8Array(metres.length).fill(-1);
+    const area = all.map(() => 0);
+    for (let k = 0; k < metres.length; k++) {
+        if (!open(k)) continue;
+        const i = k === nearest ? 0 : all.findIndex(s => metres[k]! <= s.radiusM);
+        if (i < 0) continue;
+        shellOf[k] = i;
+        area[i]! += areaOf(k);
+    }
+    // A shell no cell's centre falls in gives its share to the one inside it.
+    const share = all.map((s, i) => s.upTo - (i > 0 ? all[i - 1]!.upTo : 0));
+    for (let i = share.length - 1; i > 0; i--) if (area[i] === 0) { share[i - 1]! += share[i]!; share[i] = 0; }
+    const chance = new Float64Array(metres.length);
+    for (let k = 0; k < metres.length; k++) if (shellOf[k]! >= 0) chance[k] = share[shellOf[k]!]! * areaOf(k) / area[shellOf[k]!]!;
+    return {chance, nearest};
+}
 
 export function fromDistances({centre, metric, shells, outerM}: Within): Planned {
     const radiusM = Math.max(...shells.map(s => s.radiusM), outerM ?? 0);
@@ -92,23 +118,7 @@ export function fromDistances({centre, metric, shells, outerM}: Within): Planned
             const metres = field ? field.cells(cells) : lineDistances(cells, centre);
             // Which cells the forecast may sit on: by water, the water reached; in a line, every cell.
             const open = (k: number) => !field || (cells.water[k] === 1 && metres[k]! < Infinity);
-            let nearest = -1;
-            for (let k = 0; k < metres.length; k++) if (open(k) && (nearest < 0 || metres[k]! < metres[nearest]!)) nearest = k;
-            const shellOf = new Int8Array(metres.length).fill(-1);
-            const count = all.map(() => 0);
-            for (let k = 0; k < metres.length; k++) {
-                if (!open(k)) continue;
-                // The cell nearest the centre is inside even a distance smaller than a cell.
-                const i = k === nearest ? 0 : all.findIndex(s => metres[k]! <= s.radiusM);
-                if (i < 0) continue;
-                shellOf[k] = i;
-                count[i]!++;
-            }
-            // A shell no cell's centre falls in gives its share to the one inside it.
-            const share = all.map((s, i) => s.upTo - (i > 0 ? all[i - 1]!.upTo : 0));
-            for (let i = share.length - 1; i > 0; i--) if (count[i] === 0) { share[i - 1]! += share[i]!; share[i] = 0; }
-            const chance = new Float64Array(metres.length);
-            for (let k = 0; k < metres.length; k++) if (shellOf[k]! >= 0) chance[k] = share[shellOf[k]!]! / count[shellOf[k]!]!;
+            const {chance, nearest} = shellChances(metres, open, all);
             const distanceTo = field ? field.at : (point: LonLat) => metresBetween(centre, point);
             const held: Forecast['held'] = {};
             for (const {level, radiusM: within} of shells) {
@@ -151,8 +161,6 @@ function sinceLastM(c: Case): number {
 
 /** How far the bell curve is taken, in nine-in-ten radii; what lies beyond is under a millionth. */
 const BELL_RADII = 2.5;
-/** The least standard deviation, in metres: a report said to be exact, asked about at its own moment, has none. */
-const LEAST_DEVIATION_M = 50;
 
 /**
  * The levels of a forecast whose water cells are given likeliest first, as `keyOf` orders them,
@@ -209,9 +217,8 @@ function bell(c: Case): Planned {
     };
 }
 
-/** How far the group could be by water at the time of the next report: the join's fastest, and a margin. */
-export const withinReachM = (c: Case): number =>
-    3 * c.speedKmph * 1000 * Math.max(c.horizonH, 0) + radiusOf(c.earlier[c.earlier.length - 1]!) + 3000;
+/** How far the group could be by water at the time of the next report (forecast-model.ts). */
+export const withinReachM = (c: Case): number => reachAfterM(c, c.horizonH);
 
 /**
  * The water within the measured distances of the last report: the share of the chance beyond
@@ -220,14 +227,20 @@ export const withinReachM = (c: Case): number =>
  */
 function measured(metric: 'water' | 'line', shares: readonly number[], from: 'distances' | 'otherSource' = 'distances'): Model['plan'] {
     return (c, tuned) => {
-        const distances = distancesAt(tuned[from], metric, c.species, c.horizonH);
-        const shells = shares.map(upTo => ({
-            level: SHARES.find(level => level === Math.round(upTo * 100)) ?? null,
-            radiusM: distances[QUANTILES.indexOf(upTo as typeof QUANTILES[number])]!,
-            upTo,
-        }));
-        return fromDistances({centre: c.lastPoint, metric, shells, outerM: Math.max(withinReachM(c), distances[distances.length - 1]!)});
+        const {shells, outerM} = measuredShells(c, tuned[from], metric, shares);
+        return fromDistances({centre: c.lastPoint, metric, shells, outerM});
     };
+}
+
+/** The measured distances that shape a case's forecast, and how far the chance beyond them is spread. */
+export function measuredShells(c: Case, table: DistanceTable, metric: 'water' | 'line', shares: readonly number[]) {
+    const distances = distancesAt(table, metric, c.species, c.horizonH);
+    const shells: Shell[] = shares.map(upTo => ({
+        level: SHARES.find(level => level === Math.round(upTo * 100)) ?? null,
+        radiusM: distances[QUANTILES.indexOf(upTo as typeof QUANTILES[number])]!,
+        upTo,
+    }));
+    return {shells, outerM: Math.max(withinReachM(c), distances[distances.length - 1]!)};
 }
 
 /** Each case's cells within reach, which every model that asks shares. */
@@ -266,8 +279,8 @@ function sumOverAllCells(at: readonly [number, number], s: number): number {
 export function filterModel(settingsOf: (tuned: Tuned) => FilterSettings): Model['plan'] {
     return (c, tuned) => {
         const settings = settingsOf(tuned);
-        const {centre, deviationM} = predicted(c, settings);
-        const s = Math.max(deviationM * (settings.widen ?? 1), LEAST_DEVIATION_M);
+        const {centre, deviationM} = predicted(c, c.next.observed_at_ms, settings);
+        const s = bellDeviationM(deviationM, settings);
         return {
             reachM: 0,
             centre,
@@ -275,11 +288,9 @@ export function filterModel(settingsOf: (tuned: Tuned) => FilterSettings): Model
                 const {cells} = situation;
                 const metres = lineDistances(cells, centre);
                 const open = withinReach(c, situation).toSorted((a, b) => metres[a]! - metres[b]!);
-                const least = open.length ? metres[open[0]!]! : 0;
-                const weights = open.map(k => Math.exp((least ** 2 - metres[k]! ** 2) / (2 * s * s)));
-                const total = weights.reduce((a, b) => a + b, 0);
+                const shares = bellChances(open.map(k => metres[k]!), s);
                 const chance = new Float64Array(metres.length);
-                open.forEach((k, i) => { chance[k] = weights[i]! / total; });
+                open.forEach((k, i) => { chance[k] = shares[i]!; });
                 // What the whole curve would put on those cells, out of what it puts on all cells.
                 const at: [number, number] = [(centre[0] - cells.centre[0]) / cells.step[0], (centre[1] - cells.centre[1]) / cells.step[1]];
                 let found = 0;
@@ -334,7 +345,7 @@ export function spreading(c: Case, {wander, trust, persistMin}: SpreadSettings, 
     const last = c.earlier[c.earlier.length - 1]!;
     const since = isArea(last) ? endsAt(last) : last.observed_at_ms;
     const persistS = persistMin * 60;
-    const [vx, vy] = trust === 0 ? [0, 0] : filtered(c, filter).state.velocity;
+    const [vx, vy] = trust === 0 ? [0, 0] : filtered(c, c.next.observed_at_ms, filter).state.velocity;
     return {
         seconds: Math.max(0, (c.next.observed_at_ms - since) / 1000),
         rate: wander * (c.speedKmph / 3.6) ** 2 * 1800,

@@ -8,10 +8,9 @@
  * East and north are filtered apart, in metres on a flat map about the last report's point.
  * The two have the same errors, so one covariance serves both.
  */
-import { endsAt } from '../../src/segments.ts';
-import type { LonLat } from '../../src/sea-distance.ts';
-import { coordOf, radiusOf, type Case } from './cases.ts';
-import { METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR } from './grid.ts';
+import { endsAt } from './segments.ts';
+import type { LonLat } from './sea-distance.ts';
+import { coordOf, METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR, radiusOf, type Head } from './forecast-head.ts';
 
 export type FilterSettings = {
     /** How fast the velocity wanders, as a multiple of the travel speed's square. */
@@ -71,16 +70,16 @@ export type Filtered = {
 
 /**
  * The filter run over the earlier reports. A bout is read at its start and at its end, and
- * nothing later than the time asked about is used: an end past it is read as that time.
+ * nothing later than the time asked about (`askedMs`) is used: an end past it is read as that time.
  */
-export function filtered(c: Case, {wander, persistMin}: FilterSettings): Filtered {
+export function filtered(c: Head, askedMs: number, {wander, persistMin}: FilterSettings): Filtered {
     const [lon0, lat0] = c.lastPoint;
     const kx = METRES_PER_DEGREE_LON_AT_EQUATOR * Math.cos(lat0 * Math.PI / 180), ky = METRES_PER_DEGREE_LAT;
     const nodes = c.earlier.flatMap(report => {
         const [lon, lat] = coordOf(report);
         const node = {at: [(lon - lon0) * kx, (lat - lat0) * ky] as Pair, error: (radiusOf(report) / NINE_IN_TEN) ** 2};
         const times = endsAt(report) - report.observed_at_ms >= BOUT_SPAN_MS ? [report.observed_at_ms, endsAt(report)] : [report.observed_at_ms];
-        return times.map(t => ({...node, atMs: Math.min(t, c.next.observed_at_ms)}));
+        return times.map(t => ({...node, atMs: Math.min(t, askedMs)}));
     }).sort((a, b) => a.atMs - b.atMs);
     const persistS = persistMin * 60, sigma2 = wander * (c.speedKmph / 3.6) ** 2 / 2;
     const first = nodes[0]!;
@@ -93,9 +92,9 @@ export function filtered(c: Case, {wander, persistMin}: FilterSettings): Filtere
     return {state, atMs, persistS, sigma2, toLonLat: ([x, y]) => [lon0 + x / kx, lat0 + y / ky]};
 }
 
-/** Where the group is predicted to be at the time of the next report, and how sure the filter is. */
-export function predicted(c: Case, settings: FilterSettings): {centre: LonLat, deviationM: number} {
-    const {state, atMs, persistS, sigma2, toLonLat} = filtered(c, settings);
-    const then = ahead(state, Math.max(0, (c.next.observed_at_ms - atMs) / 1000), persistS, sigma2);
+/** Where the group is predicted to be at `askedMs`, and how sure the filter is. */
+export function predicted(c: Head, askedMs: number, settings: FilterSettings): {centre: LonLat, deviationM: number} {
+    const {state, atMs, persistS, sigma2, toLonLat} = filtered(c, askedMs, settings);
+    const then = ahead(state, Math.max(0, (askedMs - atMs) / 1000), persistS, sigma2);
     return {centre: toLonLat(then.position), deviationM: Math.sqrt(Math.max(then.pp, 0))};
 }
