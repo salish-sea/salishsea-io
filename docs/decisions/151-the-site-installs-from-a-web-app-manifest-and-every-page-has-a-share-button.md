@@ -1,4 +1,4 @@
-# 150 — The site installs to a home screen from a web app manifest, and every page has a share button
+# 151 — The site installs to a home screen from a web app manifest, and every page has a share button
 
 **Status:** accepted · **Decided:** 2026-12-25 · **Work:** bd `salish-tgg5`
 

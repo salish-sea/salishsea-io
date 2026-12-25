@@ -38,7 +38,7 @@ magick "$out/16.png" "$out/32.png" "$out/48.png" public/favicon.ico
 # iOS fills transparency with black, which is where the diamond earns its keep.
 rsvg-convert -w 180 -h 180 "$src/icon-diamond-light.svg" -o public/apple-touch-icon.png
 
-# The home-screen icons public/manifest.webmanifest names (decision 150). Android takes
+# The home-screen icons public/manifest.webmanifest names (decision 151). Android takes
 # these rather than apple-touch-icon.png.
 for size in 192 512; do
   rsvg-convert -w "$size" -h "$size" "$src/icon-diamond-light.svg" -o "public/icon-$size.png"

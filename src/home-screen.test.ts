@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-// Decision 150: a visitor can add the site to a home screen from any page, so every page
+// Decision 151: a visitor can add the site to a home screen from any page, so every page
 // names the manifest and the name an icon goes under. The prerendered pages are built from
 // profile.html and field-guide.html, and a map link's preview from index.html, so the HTML
 // files at the root are all the heads there are. Read off the directory, so a page added

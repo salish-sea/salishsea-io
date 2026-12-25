@@ -135,7 +135,7 @@ What a page has to tell the visitor about their own standing, such as whether th
 - **What to do about it goes inside the block,** below the sentence that asks for it.
 - **A button that can't be used yet leaves a dashed outline in its place,** and the outline says what is missing ("Sign in to get your button"), so the steps around it still make sense.
 
-## The share button ([decision 150](decisions/150-the-site-installs-from-a-web-app-manifest-and-every-page-has-a-share-button.md))
+## The share button ([decision 151](decisions/151-the-site-installs-from-a-web-app-manifest-and-every-page-has-a-share-button.md))
 
 Every page's nav ends with a share button, after the search button ([`src/share-button.ts`](../src/share-button.ts)).
 

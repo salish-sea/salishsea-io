@@ -185,7 +185,7 @@ answers "/bookmarklet" 200 '<title>bookmarklet' /bookmarklet
 answers "/bookmarklet.html" 301 'Location: /bookmarklet' /bookmarklet.html
 answers "/bookmarklet/" 301 'Location: /bookmarklet' /bookmarklet/
 
-# --- the web app manifest (decision 150) ---------------------------------------------------
+# --- the web app manifest (decision 151) ---------------------------------------------------
 answers "/manifest.webmanifest, under its media type" 200 'Content-Type: application/manifest+json' /manifest.webmanifest
 
 # --- the day in brief's months (decision 138) -------------------------------------------

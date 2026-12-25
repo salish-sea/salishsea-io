@@ -36,7 +36,7 @@ edit a source file and re-run it rather than editing the outputs:
 | `public/favicon.svg` | `mark-blue.svg` | Bare mark; `prefers-color-scheme` swaps it to teal on dark tab bars |
 | `public/favicon.ico` | `icon-diamond-light.svg` | Safari ignores SVG favicons |
 | `public/apple-touch-icon.png` | `icon-diamond-light.svg` | iOS fills transparency with black |
-| `public/icon-192.png`, `public/icon-512.png` | `icon-diamond-light.svg` | The home-screen icons the web app manifest names ([decision 150](../decisions/150-the-site-installs-from-a-web-app-manifest-and-every-page-has-a-share-button.md)) |
+| `public/icon-192.png`, `public/icon-512.png` | `icon-diamond-light.svg` | The home-screen icons the web app manifest names ([decision 151](../decisions/151-the-site-installs-from-a-web-app-manifest-and-every-page-has-a-share-button.md)) |
 | `public/icon-maskable-512.png` | `icon-diamond-light.svg` | For phones that crop icons to their own shape: the diamond inside the middle four fifths, white around it |
 | `public/social-card.jpg` | `social-preview.png` | The `og:image`, resized to exactly 1200×630 ([decision 026](../decisions/026-branded-fallback-preview-image.md)) |
 | `src/assets/lockup-dark.svg` | `lockup-horizontal-teal-white.svg` | The app header |

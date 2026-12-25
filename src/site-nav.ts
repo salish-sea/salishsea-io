@@ -1,6 +1,6 @@
 /**
  * The site's nav, About · Map · Animals, the search button and the share button (salish-nkbq,
- * GH #640; Animals since decision 136, sharing since decision 150), on every page: the map's header, the About page, the
+ * GH #640; Animals since decision 136, sharing since decision 151), on every page: the map's header, the About page, the
  * animals pages and the profile pages. A
  * template that renders anywhere, prerendered or in the browser. about.html carries the
  * same markup by hand, since it is plain HTML, and a test holds the two together.

@@ -27,7 +27,7 @@ function browser({ share, writeText }: { share?: (data: ShareData) => Promise<vo
 
 const rejects = (name: string) => () => Promise.reject(new DOMException('no', name));
 
-describe('share-button (decision 150)', () => {
+describe('share-button (decision 151)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     document.title = 'The map';
