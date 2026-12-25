@@ -357,6 +357,8 @@ export default class SalishSea extends LitElement {
   #isRestoringFromHistory = false
   #isFocusingOccurrence = false
   #mapMoveDebounceTimer: ReturnType<typeof setTimeout> | null = null
+  /** Writes the map move that is waiting on the timer into the address, while one is. */
+  #writeMapMove: (() => void) | null = null
 
   @property({attribute: false})
   private focusedOccurrenceId: string | null = initialParams.occurrenceId;
@@ -780,6 +782,7 @@ export default class SalishSea extends LitElement {
     if (this.#mapMoveDebounceTimer) {
       clearTimeout(this.#mapMoveDebounceTimer);
       this.#mapMoveDebounceTimer = null;
+      this.#writeMapMove = null;
     }
     try {
       const params = parseUrlParams(new URLSearchParams(window.location.search));
@@ -852,10 +855,20 @@ export default class SalishSea extends LitElement {
       if (this.#mapMoveDebounceTimer)
         clearTimeout(this.#mapMoveDebounceTimer);
 
-      this.#mapMoveDebounceTimer = setTimeout(() => {
+      const write = () => {
         setQueryParams({x: x.toFixed(), y: y.toFixed(), z: zoom.toFixed()}, {replace: true});
         this.#mapMoveDebounceTimer = null;
-      }, 500);
+        this.#writeMapMove = null;
+      };
+      this.#writeMapMove = write;
+      this.#mapMoveDebounceTimer = setTimeout(write, 500);
+    });
+    // The share button (src/share-button.ts) reads the address as it is pressed. A map move
+    // still waiting on the timer is written first, so the link shows the view on screen.
+    this.addEventListener('before-share', () => {
+      if (!this.#writeMapMove) return;
+      if (this.#mapMoveDebounceTimer) clearTimeout(this.#mapMoveDebounceTimer);
+      this.#writeMapMove();
     });
     this.addEventListener('sighting-saved', (evt) => {
       const occurrence = (evt as CustomEvent<Occurrence>).detail;

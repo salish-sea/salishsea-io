@@ -5,7 +5,8 @@
  *
  * Where the browser has a share sheet (`navigator.share`) a press hands it the page's
  * title and address; elsewhere it copies the address and says so. The address is read at
- * the press, so on the map it carries the day and the view shown then.
+ * the press, after a `before-share` event that lets the page bring it up to date, so on the
+ * map it carries the day and the view shown then.
  *
  * src/site-search.ts imports it, so it is defined wherever the nav's search button is.
  */
@@ -79,6 +80,9 @@ export class ShareButton extends LitElement {
   }
 
   private async share() {
+    // A page that writes its address late (the map, half a second after a move) writes it
+    // now, on hearing this, so the address read next is the one for what is on screen.
+    this.dispatchEvent(new Event('before-share', { bubbles: true, composed: true }));
     const url = window.location.href;
     if (navigator.share) {
       try {

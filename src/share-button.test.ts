@@ -56,6 +56,17 @@ describe('share-button (decision 150)', () => {
     expect(status(button)).toBe('');
   });
 
+  it('lets the page bring its address up to date before reading it', async () => {
+    const share = vi.fn(() => Promise.resolve());
+    browser({ share });
+    const button = await mount();
+    // As the map does with a move it hasn't written yet.
+    const write = () => window.history.replaceState(null, '', '/?d=2026-12-25&x=1&y=2&z=9');
+    document.addEventListener('before-share', write, { once: true });
+    await press(button);
+    expect(share).toHaveBeenCalledWith({ title: 'The map', url: `${window.location.origin}/?d=2026-12-25&x=1&y=2&z=9` });
+  });
+
   it('does nothing more when the visitor closes the share sheet', async () => {
     const writeText = vi.fn(() => Promise.resolve());
     browser({ share: rejects('AbortError'), writeText });
