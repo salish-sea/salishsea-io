@@ -176,6 +176,8 @@ export function makeForecast(grid: WaterGrid, head: Head, settings = PUBLISHED_S
     const end = latestEndOf(head), last = head.earlier[head.earlier.length - 1]!;
     const field = searchFrom(grid, head, withinReachM(head, end + horizons[horizons.length - 1]! * 60_000));
     const moments = horizons.map(h => writeMoment(forecastCells(grid, head, end + h * 60_000, settings, field).cells));
+    // `at` is when the reports ended, as they say: a bout still going at the build's clock ends
+    // a little after it, and is not cut to it, which would write the clock into the file.
     return {key: `report:${last.id}`, segment: last.segment ?? last.id, at: end / 1000, moments};
 }
 
