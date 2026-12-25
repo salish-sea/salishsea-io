@@ -62,7 +62,14 @@ That left where the forecast is worked out and in what form the browser gets it.
 
 ## Consequences
 
-- A new task in the build's graph, `forecasts`, reading the day files, the stretches, the day clock (to choose the current days, and for nothing else) and the water mask.
+- A new task in the build's graph, `forecasts`, reading the day files, the stretches, the current days (`snapshot.current_days`, the day clock's days without its moment, which would otherwise rerun the task on every build), the species' names and the water mask.
 - A module shared by the build and the browser, `src/forecast.ts`, holds the file's types and gives the map a group's forecasts and the cells for a moment. It accepts only the version it knows, so a tab running older code shows no shade and not a wrong one.
 - The scoring moves to the fixed grid, and reports each model on both grids.
 - [`CONTEXT.md`](../../CONTEXT.md) gains "forecast".
+
+## As built (2026-12-25)
+
+- **A hydrophone's forecast does not start as even chance over the hearing range.** It is made as a track's is, from a bout at the hydrophone with the hearing range as its radius, so under the filter published it is a bell curve around the hydrophone.
+- **A species with no measured travel speed,** such as a fin whale or a report of only a whale, is forecast at the killer whale's, the fastest there is.
+- **The file is larger than the figure above,** which was for the measured distances. With the filter published, the busiest day of summer 2026 (27 September, 31 forecasts) makes about 1.0 MB, 200 KB compressed.
+- **The manifest does not depend on the forecasts but does come after them in time,** because Stelis runs one task at a time ([runbook](../runbook/read-path-build.md)).
