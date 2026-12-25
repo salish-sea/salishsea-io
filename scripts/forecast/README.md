@@ -26,4 +26,4 @@ The one without drift is the same with no velocity trusted, its rate of spreadin
 node scripts/forecast/run.ts
 ```
 
-It fetches the day files and the basemap's water mask once, into `node_modules/.cache/forecast/`, chooses the settings ([`tune.ts`](tune.ts)), and writes [the tables](../../docs/research/forecast-scores.md) and `tuned.json`. It takes about ten minutes on a desktop computer. The years are at the head of [`run.ts`](run.ts). [`score.test.ts`](score.test.ts) records the figures on the labelled days without the network, so run the script first when a change should move the measured distances or the settings.
+It fetches the day files and the basemap's water mask once, into `node_modules/.cache/forecast/`, chooses the settings ([`tune.ts`](tune.ts)), and writes [the tables](../../docs/research/forecast-scores.md) and `tuned.json`. It takes about a quarter of an hour on a desktop computer. The years are at the head of [`run.ts`](run.ts). [`score.test.ts`](score.test.ts) records the figures on the labelled days without the network, so run the script first when a change should move the measured distances or the settings.

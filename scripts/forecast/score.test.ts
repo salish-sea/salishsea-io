@@ -31,6 +31,8 @@ const HEADLINE: Record<string, [score: number, held: number, waterKm2: number]> 
     filter: [-1.98, 0.737, 21.5],
     spread: [-2.145, 0.895, 49.6],
     spreadNoDrift: [-2.206, 0.877, 50.1],
+    filterHeld: [-1.959, 0.833, 30.9],
+    spreadHeld: [-2.145, 0.895, 49.6],
 };
 
 describe('forecast scores on the hand-labelled days', () => {
