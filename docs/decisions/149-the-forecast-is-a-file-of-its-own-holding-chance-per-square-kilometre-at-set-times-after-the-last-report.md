@@ -20,7 +20,7 @@ That left where the forecast is worked out and in what form the browser gets it.
 
 **A forecast gives the chance per square kilometre at set times after the group's last report,** 0, 10, 20, 30, 45, 60, 75 and 90 minutes, and not at clock times. The browser works out how long ago the last report was by its own clock and blends between the two nearest. So:
 
-- The file is a plain function of the reports, the detections and the water mask. Nothing written in it depends on when the build ran, and the task reruns only when those change. (Amended below: the values still depend on nothing else, but which groups the file holds now depends on the build's clock, and the task runs on every build.)
+- A forecast's values are a plain function of the reports, the detections and the water mask, and no time of the build is written. Which groups the file holds depends on the build's clock, and the task runs on every build (amended 2026-12-25, below, when every group of the day proved too much to write and to fetch). ~~The file is a plain function of the reports, the detections and the water mask. Nothing written in it depends on when the build ran, and the task reruns only when those change.~~
 - A stalled build leaves a file that is still right for the reports it knew of.
 - The shade moves between builds.
 - It is how the scoring measures a forecast: by the minutes since the latest end of the earlier reports.
