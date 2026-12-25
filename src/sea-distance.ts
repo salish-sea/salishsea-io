@@ -115,7 +115,7 @@ export function straightLineInWater(grid: WaterGrid, a: LonLat, b: LonLat): bool
 export const SNAP_RADIUS_M = 2000;
 
 /** The nearest water cell within the radius, by metres from the point, or null. */
-function nearestWaterCell(grid: WaterGrid, lon: number, lat: number, radiusM: number): [col: number, row: number] | null {
+export function nearestWaterCell(grid: WaterGrid, lon: number, lat: number, radiusM: number): [col: number, row: number] | null {
     const col0 = grid.colAt(lon), row0 = grid.rowAt(lat);
     const [mx, my] = grid.metresPerCell(Math.floor(row0));
     const reachC = Math.ceil(radiusM / mx), reachR = Math.ceil(radiusM / my);
@@ -596,4 +596,58 @@ export function seaDistanceFor(grid: WaterGrid): (a: LonLat, b: LonLat) => numbe
             case 'no-water': return distance(a, b) * 1000;
         }
     };
+}
+
+/** Moves of the search from one point to every cell: the eight neighbours, and the eight knight's moves, which cut the error of a ring in open water from about 8% to about 2%. */
+const REACH_MOVES: readonly (readonly [number, number])[] = [
+    ...NEIGHBOURS,
+    [-2, -1], [-2, 1], [2, -1], [2, 1], [-1, -2], [1, -2], [-1, 2], [1, 2],
+];
+
+/**
+ * How far it is by water from a point to every cell of the mask within `radiusM` of it:
+ * Dijkstra over the cells, with the neighbours' and the knight's moves
+ * and each move's length in metres. A knight's move needs the two cells it passes between
+ * to be water, so it never cuts a corner of land. A point on land is first moved to the
+ * nearest water within SNAP_RADIUS_M, as `seaDistance` does. Returns the distances in
+ * metres over the window of cells that was searched, Infinity where not reached; null when
+ * the point is outside the mask or no water is near it.
+ */
+export function waterDistanceField(grid: WaterGrid, at: LonLat, radiusM: number):
+    {c0: number, r0: number, w: number, h: number, metres: Float64Array} | null {
+    if (!grid.contains(at[0], at[1])) return null;
+    const start = grid.isWater(at[0], at[1]) ? [Math.floor(grid.colAt(at[0])), Math.floor(grid.rowAt(at[1]))] as [number, number] : nearestWaterCell(grid, at[0], at[1], SNAP_RADIUS_M);
+    if (!start) return null;
+    const [mxHere, my] = grid.metresPerCell(start[1]);
+    const reachR = Math.ceil(radiusM / my) + 1;
+    const reachC = Math.ceil(radiusM / mxHere) + 1;
+    const c0 = Math.max(0, start[0] - reachC), c1 = Math.min(grid.width - 1, start[0] + reachC);
+    const r0 = Math.max(0, start[1] - reachR), r1 = Math.min(grid.height - 1, start[1] + reachR);
+    const w = c1 - c0 + 1, h = r1 - r0 + 1;
+    const mx = new Float64Array(h);
+    for (let r = 0; r < h; r++) mx[r] = grid.metresPerCell(r0 + r)[0];
+
+    const metres = new Float64Array(w * h).fill(Infinity);
+    const open: Heap = {f: [], id: []};
+    const startId = (start[1] - r0) * w + (start[0] - c0);
+    metres[startId] = 0;
+    push(open, 0, startId);
+    while (open.f.length > 0) {
+        const f = open.f[0]!;
+        const id = pop(open);
+        if (f > metres[id]!) continue; // a stale entry
+        const c = c0 + id % w, r = r0 + Math.floor(id / w);
+        for (const [dc, dr] of REACH_MOVES) {
+            const nc = c + dc, nr = r + dr;
+            if (nc < c0 || nc > c1 || nr < r0 || nr > r1 || !grid.isWaterCell(nc, nr)) continue;
+            if (Math.abs(dc) === 2 && !(grid.isWaterCell(c + dc / 2, r) && grid.isWaterCell(c + dc / 2, nr))) continue;
+            if (Math.abs(dr) === 2 && !(grid.isWaterCell(c, r + dr / 2) && grid.isWaterCell(nc, r + dr / 2))) continue;
+            const g = f + Math.hypot(dc * (mx[r - r0]! + mx[nr - r0]!) / 2, dr * my);
+            const nid = (nr - r0) * w + (nc - c0);
+            if (g >= metres[nid]! || g > radiusM) continue;
+            metres[nid] = g;
+            push(open, g, nid);
+        }
+    }
+    return {c0, r0, w, h, metres};
 }

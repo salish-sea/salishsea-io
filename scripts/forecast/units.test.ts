@@ -1,0 +1,135 @@
+/** The pieces of the forecast scoring on made-up inputs. */
+import { describe, expect, onTestFinished, test, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { WaterGrid } from '../../src/sea-distance.ts';
+import { encodePng } from '../read-path/water-mask.ts';
+import { noneDropped, publishedCases } from './cases.ts';
+import { wholeWaterGrid } from './fetch.ts';
+import { bandName, bandOf, quantile, tableOf } from './measured.ts';
+import { MODELS, SHARES } from './models.ts';
+import { areaOf, difference, inHeadline, summarise, type Scored } from './score.ts';
+import { breakdowns } from './tables.ts';
+
+/** A square of open water, 0.01 degrees a cell. */
+const sea = new WaterGrid(new Uint8Array(13 * 100).fill(0xff), {bbox: [-123, 48, -122, 49], width: 100, height: 100, cell: [0.01, 0.01]});
+
+/** A killer whale sighting `minute` minutes after noon, a little north of the one a minute before. */
+function report(id: string, minute: number, follows?: string, fields: Record<string, unknown> = {}) {
+    const at = (m: number) => new Date(Date.UTC(2026, 0, 1, 20, m)).toISOString();
+    return {
+        id, observed_at: at(minute), segment: 'a', ...(follows && {follows}), identifiers: [],
+        taxon: {species_id: 1, scientific_name: 'Orcinus orca'}, location: {lon: -122.5, lat: 48.3 + minute / 2000},
+        provider_slug: 'maplify', collection: 'Orca Network', accuracy: 1500, ...fields,
+    };
+}
+
+describe('publishedCases', () => {
+    const names = (cases: ReturnType<typeof publishedCases>) => cases.map(c => `${c.earlier.map(r => r.id).join('')}>${c.next.id}`).sort();
+
+    test('counts once the cases two chains of a forked track share', () => {
+        const file = [report('a', 0), report('b', 10, 'a'), report('c', 20, 'b'), report('d', 30, 'c'), report('e', 40, 'd'), report('f', 41, 'd')];
+        expect(names(publishedCases(sea, '2026-01-01', file, noneDropped()))).toEqual(['abc>d', 'abcd>e', 'abcd>f']);
+    });
+
+    test('drops a next report posted twice, and measures the horizon from the latest end', () => {
+        const long = report('b', 10, 'a', {observed_until: report('x', 35).observed_at});
+        const file = [report('a', 0), long, report('c', 20, 'b'), report('d', 50, 'c'), report('e', 51, 'd', {location: report('d', 50).location})];
+        const dropped = noneDropped();
+        const cases = publishedCases(sea, '2026-01-01', file, dropped);
+        expect(names(cases)).toEqual(['abc>d']);
+        expect(cases[0]!.horizonH).toBeCloseTo(15 / 60);
+        expect(dropped.repeat).toBe(1);
+    });
+
+    test('a bout heard before a fork that comes later may still end the chain', () => {
+        const bout = report('b', 10, 'a', {provider_slug: 'orcasound', area_m: 6000, accuracy: 6000});
+        const file = [report('a', 0), bout, report('c', 11, 'b'), report('d', 30, 'c'), report('e', 40, 'd'), report('f', 41, 'd')];
+        for (const c of publishedCases(sea, '2026-01-01', file, noneDropped())) expect([...c.notEnd!]).toEqual([]);
+    });
+});
+
+describe('measured distances', () => {
+    test('a band runs from its lower edge up to but not including its upper one', () => {
+        expect([9.9, 10, 89.9, 90].map(m => bandName(bandOf(m / 60)))).toEqual(['0-10 min', '10-20 min', '60-90 min', '90-120 min']);
+        expect([10, 90].map(m => inHeadline({horizonH: m / 60}))).toEqual([true, false]);
+    });
+
+    test('quantile is the smallest value that enough of them do not pass', () => {
+        expect([0.25, 0.5, 0.9, 1].map(q => quantile([1, 2, 3, 4], q))).toEqual([1, 2, 4, 4]);
+    });
+
+    test('a species with few cases in a band takes every species’ distances there', () => {
+        const pairs = [
+            ...Array.from({length: 20}, (_, i) => ({species: 'common', band: 0, water: 1000 + i, line: 900 + i})),
+            {species: 'rare', band: 0, water: 9000, line: 9000},
+        ];
+        const table = tableOf(pairs);
+        expect(table['rare']!.water[0]).toEqual(table['all']!.water[0]);
+        expect(table['common']!.water[0]).toEqual([1009, 1015, 1017, 1018, 1019]);
+    });
+});
+
+/** A case where every model scores alike but the first, which scores `better` more. */
+function scored(i: number, horizonMin: number, better: number): Scored {
+    return {
+        track: `t${i % 7}`, species: 'Orcinus orca', horizonH: horizonMin / 60, area: 'elsewhere', kind: 'the rest',
+        crossesLand: false, sameSource: true,
+        models: Object.fromEntries(MODELS.map((m, k) => [m.name, {
+            score: -2 + (k === 0 ? better : 0), held: Object.fromEntries(SHARES.map(s => [s, true])),
+            waterKm2: 1, noWater: 0, fromCentreM: 100, floored: false,
+        }])),
+    };
+}
+
+test('a difference is paired by case, and its seeded interval is the same twice', () => {
+    const cases = Array.from({length: 30}, (_, i) => scored(i, 20, i % 3));
+    const [a, b] = [MODELS[0]!.name, MODELS[1]!.name];
+    const once = difference(cases, a, b);
+    expect(once.by).toBe(1);
+    expect(once.low).toBeLessThanOrEqual(1);
+    expect(once.high).toBeGreaterThanOrEqual(1);
+    expect(difference(cases, a, b)).toEqual(once);
+    expect(difference(cases.slice(0, 19), a, b)).toEqual({by: expect.any(Number)});
+});
+
+test('a band’s count in the tables is the number of cases in it', () => {
+    const text = breakdowns([10, 10, 19, 20].map((m, i) => scored(i, m, 0)));
+    expect(text).toContain('| 10-20 min (3) |');
+    expect(text).toContain('| 20-30 min (1) |');
+});
+
+test('no cases is an error, not a table or a report of nothing', () => {
+    expect(() => tableOf([])).toThrow(/no tuning cases/);
+    expect(() => summarise([], MODELS[0]!.name)).toThrow(/no cases/);
+});
+
+test('the cached water mask is fetched again when the style names another', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'forecast-mask-'));
+    onTestFinished(() => { rmSync(dir, {recursive: true, force: true}); vi.unstubAllGlobals(); });
+    const served = new Map<string, Uint8Array>();
+    const named = (name: string, extension: string, bytes: Uint8Array) => {
+        const url = `https://example.org/${name}-${createHash('sha256').update(bytes).digest('hex').slice(0, 16)}.${extension}`;
+        served.set(url, bytes);
+        return url;
+    };
+    vi.stubGlobal('fetch', async (url: string) => new Response(served.get(url) as Uint8Array<ArrayBuffer>));
+    const style = path.join(dir, 'style.json');
+    /** A style naming a mask of one cell, water or land. */
+    const name = (water: number) => {
+        const mask = named('mask', 'png', encodePng({width: 1, height: 1, bitDepth: 1, data: new Uint8Array([water])}));
+        const grid = named('grid', 'json', Buffer.from(JSON.stringify({water: 1, bbox: [0, 0, 1, 1], width: 1, height: 1, cell: [1, 1]})));
+        writeFileSync(style, JSON.stringify({metadata: {'salishsea:water': {mask, grid}}}));
+    };
+    name(0x80);
+    expect((await wholeWaterGrid(style, dir)).isWaterCell(0, 0)).toBe(true);
+    name(0);
+    expect((await wholeWaterGrid(style, dir)).isWaterCell(0, 0)).toBe(false);
+});
+
+test('where the two boxes meet, off the west side of Whidbey, is Admiralty Inlet’s', () => {
+    expect(areaOf([-122.78, 48.4])).toBe('Admiralty Inlet and Whidbey');
+});
