@@ -121,6 +121,11 @@ describe('a file this module cannot read is refused, and never throws', () => {
         expect(parseForecasts(good())).not.toBeNull();
     });
 
+    test('an empty moment, and one in the far corner, are read', () => {
+        expect(parseForecasts(withMoment(writeMoment([]))(good()))).not.toBeNull();
+        expect(parseForecasts(withMoment({window: [1119, 2280, 1, 1], cells: [1]})(good()))).not.toBeNull();
+    });
+
     test.each<[string, (file: any) => unknown]>([
         ['no horizons, and forecasts of no moments', f => ({...withForecast({moments: []})(f), horizons: []})],
         ['horizons as strings', f => ({...f, horizons: ['0', '10']})],
@@ -141,6 +146,13 @@ describe('a file this module cannot read is refused, and never throws', () => {
         ['a window at a negative column', withMoment({window: [-1, 0, 1, 1], cells: [1]})],
         ['a window of part of a cell', withMoment({window: [0, 0, 0.5, 2], cells: [1]})],
         ['a window of negative sides', withMoment({window: [0, 0, -1, -1], cells: [1]})],
+        ['a window west of the grid', withMoment({window: [-1, 20, 2, 1], cells: [1, 1]})],
+        ['a window north of the grid', withMoment({window: [10, -1, 1, 2], cells: [1, 1]})],
+        ['a window starting past its east edge', withMoment({window: [1120, 20, 1, 1], cells: [1]})],
+        ['a window running past its east edge', withMoment({window: [1119, 20, 2, 1], cells: [1, 1]})],
+        ['a window starting past its south edge', withMoment({window: [10, 2281, 1, 1], cells: [1]})],
+        ['a window running past its south edge', withMoment({window: [10, 2280, 1, 2], cells: [1, 1]})],
+        ['an empty window off the grid', withMoment({window: [1120, 0, 0, 0], cells: []})],
         ['fewer cells than the window holds', withMoment({window: [0, 0, 2, 1], cells: [1]})],
         ['cells as strings', withMoment({window: [0, 0, 1, 1], cells: ['1']})],
         ['a negative cell', withMoment({window: [0, 0, 1, 1], cells: [-1]})],

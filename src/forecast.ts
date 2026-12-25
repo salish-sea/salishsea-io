@@ -134,6 +134,10 @@ function isMoment(moment: unknown): moment is Moment {
     return isListOf(moment['cells'], isCount, cols! * rows!);
 }
 
+/** Whether a moment's window lies on the grid; an empty one at the corner does. */
+const isOn = ({cols, rows}: ForecastGrid, {window: [col, row, wide, high]}: Moment) =>
+    col < cols && row < rows && col + wide <= cols && row + high <= rows;
+
 const isForecast = (forecast: unknown, moments: number) =>
     isObject(forecast) && typeof forecast['key'] === 'string' && isNumber(forecast['at']) &&
     (forecast['segment'] === undefined || typeof forecast['segment'] === 'string') &&
@@ -149,7 +153,8 @@ export function parseForecasts(json: unknown): ForecastFile | null {
     if (!isNumber(unit) || unit <= 0 || !isNumber(full)) return null;
     if (!isListOf(horizons, isNumber) || horizons.length === 0 || horizons.some((h, i) => i > 0 && h <= horizons[i - 1]!)) return null;
     if (!Array.isArray(forecasts) || !forecasts.every(f => isForecast(f, horizons.length))) return null;
-    return json as unknown as ForecastFile;
+    const file = json as unknown as ForecastFile;
+    return file.forecasts.every(f => f.moments.every(m => isOn(file.grid, m))) ? file : null;
 }
 
 /** A track's forecasts, one for each branch, or a hydrophone line's. */
