@@ -2,8 +2,9 @@
 import { straightLineInWater, type WaterGrid } from '../../src/sea-distance.ts';
 import { metresBetween, radiusOf, coordOf, sameSource, type Case, type Report } from './cases.ts';
 import { CELL_M, cellAt, cellsAround, lineDistances, waterDistances, type WaterDistances } from './grid.ts';
-import { minutesOf, type DistanceTable } from './measured.ts';
-import { MODELS, SHARES, withinReachM, type Level, type Situation } from './models.ts';
+import { minutesOf } from './measured.ts';
+import { MODELS, SHARES, withinReachM, type Level, type Model, type Situation, type Tuned } from './models.ts';
+import { linksOf } from './spread.ts';
 
 /** The part of every forecast that is even chance over the water within reach. */
 const EVEN = 0.01;
@@ -20,6 +21,7 @@ export type ModelScore = {
     /** Whether the forecast gave the next report no chance at all, even with the even part. */
     floored: boolean,
     nominalShare?: number,
+    foundNoCell?: number,
 };
 
 export const KINDS = ['a bout', 'a point near shore, taken to be the observer\'s', 'the rest'] as const;
@@ -60,10 +62,10 @@ export function areaOf([lon, lat]: readonly [number, number]): string {
     return 'elsewhere';
 }
 
-export function scoreCase(grid: WaterGrid, table: DistanceTable, c: Case): Scored {
+export function scoreCase(grid: WaterGrid, tuned: Tuned, c: Case, models: readonly Model[] = MODELS): Scored {
     const last = c.earlier[c.earlier.length - 1]!;
     const reachM = withinReachM(c);
-    const planned = MODELS.map(model => ({model, planned: model.plan(c, table)}));
+    const planned = models.map(model => ({model, planned: model.plan(c, tuned)}));
     // The cells cover everything any model reaches, from wherever it is centred.
     const radiusM = Math.max(reachM, ...planned.map(p => p.planned.reachM + metresBetween(c.lastPoint, p.planned.centre)));
     const cells = cellsAround(grid, c.lastPoint, radiusM + CELL_M);
@@ -80,6 +82,9 @@ export function scoreCase(grid: WaterGrid, table: DistanceTable, c: Case): Score
         return field;
     };
 
+    let joined: Int32Array | undefined;
+    const links: Situation['links'] = open => joined ??= linksOf(grid, cells, open);
+
     const fromLast = water(c.lastPoint, reachM).cells(cells);
     const reach: number[] = [];
     for (let k = 0; k < fromLast.length; k++) if (cells.water[k] === 1 && fromLast[k]! <= reachM) reach.push(k);
@@ -91,16 +96,16 @@ export function scoreCase(grid: WaterGrid, table: DistanceTable, c: Case): Score
     const holding = cellAt(cells, c.nextPoint), nextRadius = radiusOf(c.next);
     for (let k = 0; k < near.length; k++) if (cells.water[k] === 1 && (near[k]! <= nextRadius || k === holding)) within.push(k);
 
-    const models: Scored['models'] = {};
+    const scores: Scored['models'] = {};
     for (const {model, planned: p} of planned) {
-        const {chance, centre, held, nominalShare} = p.forecast({cells, water});
+        const {chance, centre, held, nominalShare, foundNoCell} = p.forecast({cells, water, links});
         let onWater = 0;
         for (let k = 0; k < chance.length; k++) if (cells.water[k] === 1) onWater += chance[k]!;
         let p1 = 0;
         for (const k of within) p1 += (1 - EVEN) * chance[k]! + EVEN * even[k]!;
         const floored = !(p1 > 0);
         const level = held.ring ?? held[90]!;
-        models[model.name] = {
+        scores[model.name] = {
             // A next report past all reach is scored as if it lay in one cell of the even part.
             score: Math.log(floored ? EVEN / Math.max(reach.length, 1) : p1),
             held: Object.fromEntries([...SHARES, 'ring' as const].flatMap(l => held[l] ? [[l, held[l].holds(c.nextPoint)]] : [])),
@@ -109,6 +114,7 @@ export function scoreCase(grid: WaterGrid, table: DistanceTable, c: Case): Score
             fromCentreM: metresBetween(centre, c.nextPoint),
             floored,
             ...(nominalShare !== undefined && {nominalShare}),
+            ...(foundNoCell !== undefined && {foundNoCell}),
         };
     }
     return {
@@ -119,7 +125,7 @@ export function scoreCase(grid: WaterGrid, table: DistanceTable, c: Case): Score
         kind: kindOf(last),
         crossesLand: !straightLineInWater(grid, c.lastPoint, c.nextPoint),
         sameSource: sameSource(last, c.next),
-        models,
+        models: scores,
     };
 }
 
@@ -183,7 +189,40 @@ export type Summary = {
     /** Median km from the forecast's centre to the next report. */
     fromCentreKm: number,
     floored: number,
+    /** Mean share of the filter's bell curve on no cell it may sit on, where the model is the filter. */
+    foundNoCell?: number,
 };
+
+/** The share of cases the nine-in-ten water, or a ring, held the next report must lie between these for a model to be kept. */
+export const HONEST = [0.85, 0.95] as const;
+
+export type Verdict = {
+    model: string,
+    /** The highest-scoring of the models listed before it, on the same cases. */
+    against: string,
+    difference: ReturnType<typeof difference>,
+    heldNine: number,
+    kept: boolean,
+};
+
+/**
+ * The plan's rule for keeping a model (bd salish-2adm), applied to each model in turn but the
+ * first: it scores higher than the best of those before it by more than chance, the interval
+ * from redrawing whole tracks lying above zero, and its nine-in-ten water holds the next
+ * report between 85 and 95 times in 100.
+ */
+export function verdicts(cases: readonly Scored[], models: readonly string[]): Verdict[] {
+    const summaries = models.map(m => summarise(cases, m));
+    let best = 0;
+    return models.slice(1).map((model, n) => {
+        const i = n + 1, against = models[best]!, s = summaries[i]!;
+        const d = difference(cases, model, against);
+        const heldNine = s.held.ring ?? s.held[90]!;
+        const kept = d.low !== undefined && d.low > 0 && heldNine >= HONEST[0] && heldNine <= HONEST[1];
+        if (s.score > summaries[best]!.score) best = i;
+        return {model, against, difference: d, heldNine, kept};
+    });
+}
 
 export function summarise(cases: readonly Scored[], model: string): Summary {
     // With no cases every figure would be NaN, and written into the report as one.
@@ -199,5 +238,6 @@ export function summarise(cases: readonly Scored[], model: string): Summary {
         noWater: mean(scores.map(s => s.noWater)),
         fromCentreKm: median(scores.map(s => s.fromCentreM / 1000)),
         floored: scores.filter(s => s.floored).length,
+        ...(scores[0]!.foundNoCell !== undefined && {foundNoCell: mean(scores.map(s => s.foundNoCell!))}),
     };
 }
