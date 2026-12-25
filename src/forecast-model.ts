@@ -12,7 +12,20 @@ import { endsAt } from './segments.ts';
 import { nearestWaterCell, SNAP_RADIUS_M, waterDistanceField, type LonLat, type WaterGrid } from './sea-distance.ts';
 import { predicted, type FilterSettings } from './forecast-filter.ts';
 import { METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR, radiusOf, type Head } from './forecast-head.ts';
-import type { CellChance, ForecastGrid } from './forecast.ts';
+import { writeForecasts, writeMoment, type CellChance, type Forecast, type ForecastGrid } from './forecast.ts';
+import publishedSettings from './forecast-settings.json' with {type: 'json'};
+
+/**
+ * The settings the published model runs with: those the scoring chooses for the filter tuned to
+ * hold what it claims (scripts/forecast/run.ts writes forecast-settings.json).
+ */
+export const PUBLISHED_SETTINGS: FilterSettings = publishedSettings;
+
+/** What the file calls the model, for people; no code reads it. */
+export const MODEL_NAME = 'filter-tuned-to-hold';
+
+/** The chance per square kilometre the map draws at full strength, which the file carries. */
+export const FULL_STRENGTH_PER_KM2 = 0.13;
 
 /** The mask cells along each side of a grid cell. */
 export const BLOCK = 5;
@@ -151,3 +164,18 @@ export function forecastCells(grid: WaterGrid, head: Head, atMs: number, setting
     const chance = bellChances(away, bellDeviationM(deviationM, settings), i => areas[i]!);
     return {centre, cells: toGridCells(grid, search, indices, chance)};
 }
+
+/**
+ * A group's forecast as the file holds it: one search by water, and the model at each horizon
+ * after the latest end of its reports. The build and the scoring both call this.
+ */
+export function makeForecast(grid: WaterGrid, head: Head, settings = PUBLISHED_SETTINGS, horizons = FILE_HORIZONS_MIN): Forecast {
+    const end = latestEndOf(head), last = head.earlier[head.earlier.length - 1]!;
+    const field = searchFrom(grid, head, withinReachM(head, end + horizons[horizons.length - 1]! * 60_000));
+    const moments = horizons.map(h => writeMoment(forecastCells(grid, head, end + h * 60_000, settings, field).cells));
+    return {key: `report:${last.id}`, segment: last.segment ?? last.id, at: end / 1000, moments};
+}
+
+/** The text of the forecasts file for these forecasts, made at these horizons. */
+export const forecastsFileText = (grid: WaterGrid, forecasts: Forecast[], horizons = FILE_HORIZONS_MIN): string =>
+    writeForecasts({model: MODEL_NAME, grid: forecastGridOf(grid), full: FULL_STRENGTH_PER_KM2, horizons: [...horizons], forecasts});

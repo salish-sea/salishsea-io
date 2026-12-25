@@ -1,6 +1,6 @@
 /** The Markdown of the section on the grid the forecasts file holds (fixed.ts). */
 import { FILE_HORIZONS_MIN } from '../../src/forecast-model.ts';
-import { blendKey, fileKey, FIXED, FIXED_FINE, HORIZON_SETS, type Cost } from './fixed.ts';
+import { blendKey, fileKey, FIXED, FIXED_FINE, HORIZON_SETS, scaledKey, type Size } from './fixed.ts';
 import { bandName, bandOf, BANDS_MIN, quantile } from './measured.ts';
 import { SHARES } from './models.ts';
 import { difference, HONEST, mean, summarise, verdicts, type Scored } from './score.ts';
@@ -16,6 +16,7 @@ export function chosenHorizons(headline: readonly Scored[]): {horizons: readonly
 }
 
 const named = (horizons: readonly number[]) => `${horizons.length}: ${horizons.join(', ')}`;
+const signed = (x: number) => `${x > 0 ? '+' : ''}${x.toFixed(3)}`;
 const oneDecimal = (x: number) => `${(x * 100).toFixed(1)}%`;
 const medianAnd95th = (values: number[]) => {
     const sorted = values.sort((a, b) => a - b);
@@ -23,7 +24,7 @@ const medianAnd95th = (values: number[]) => {
 };
 
 /** The section, over the headline cases. */
-export function fixedSection(headline: readonly Scored[], costs: readonly (readonly Cost[])[], memory: {loadedMb: number, peakMb: number}): string {
+export function fixedSection(headline: readonly Scored[], fileSizes: readonly (readonly Size[])[], times: number[], memory: {loadedMb: number, peakMb: number}): string {
     const rows: [string, string, string][] = [
         ['Filter, tuned to hold', "the other sections'", 'filterHeld'], ['Filter, tuned to hold', "the file's", FIXED],
         ['Measured distances, finer shape', "the other sections'", 'measuredFine'], ['Measured distances, finer shape', "the file's", FIXED_FINE],
@@ -47,20 +48,22 @@ export function fixedSection(headline: readonly Scored[], costs: readonly (reado
         ...bands.map(b => interval(difference(headline.filter(c => bandOf(c.horizonH) === b), blendKey(n), FIXED))),
     ]));
     const missed = (key: string) => oneDecimal(mean(headline.map(c => c.models[key]!.missed ? 1 : 0)));
-    const readBack = table(['horizons (minutes)', 'score', 'against the exact model (95%)', 'next report given no chance'], [
-        ['the exact model', score(summarise(headline, FIXED).score), '', missed(FIXED)],
+    const readBack = table(['horizons (minutes)', 'score', 'against the exact model (95%)', 'the same, scaled to sum to one', 'next report given no chance'], [
+        ['the exact model', score(summarise(headline, FIXED).score), '', '', missed(FIXED)],
         ...HORIZON_SETS.map((set, n) => [
             named(set), score(summarise(headline, fileKey(n)).score),
-            interval(difference(headline, fileKey(n), FIXED)), missed(fileKey(n)),
+            interval(difference(headline, fileKey(n), FIXED)), interval(difference(headline, scaledKey(n), FIXED)), missed(fileKey(n)),
         ]),
     ]);
-    const sizes = table(['horizons', 'raw KB, median', 'raw KB, 95th', 'zstd KB, median', 'zstd KB, 95th', 'ms, median', 'ms, 95th'], HORIZON_SETS.map((set, n) => [
+    const sizes = table(['horizons', 'raw KB, median', 'raw KB, 95th', 'zstd KB, median', 'zstd KB, 95th'], HORIZON_SETS.map((set, n) => [
         `${set.length}`,
-        ...medianAnd95th(costs.map(c => c[n]!.bytes)).map(b => (b / 1000).toFixed(1)),
-        ...medianAnd95th(costs.map(c => c[n]!.zstdBytes)).map(b => (b / 1000).toFixed(1)),
-        ...medianAnd95th(costs.map(c => c[n]!.ms)).map(ms => `${Math.round(ms)}`),
+        ...medianAnd95th(fileSizes.map(c => c[n]!.bytes)).map(b => (b / 1000).toFixed(1)),
+        ...medianAnd95th(fileSizes.map(c => c[n]!.zstdBytes)).map(b => (b / 1000).toFixed(1)),
     ]));
-
+    const [medianMs, mostMs] = medianAnd95th([...times]).map(ms => Math.round(ms!));
+    const builtSet = HORIZON_SETS.findIndex(set => set.join() === FILE_HORIZONS_MIN.join());
+    const whole = difference(headline, fileKey(builtSet), FIXED).by, scaled = difference(headline, scaledKey(builtSet), FIXED).by;
+    const madeOf = `At the build's ${FILE_HORIZONS_MIN.length} horizons the file scores ${signed(whole)} against the exact model. Of that, ${signed(whole - scaled)} is only that the kept cells sum to 0.95 of the chance and not to one (the logarithm of 0.95 is ${signed(Math.log(0.95))}): with its values scaled to sum to one it would score ${signed(scaled)}, which is what cutting, rounding and blending cost beyond that. The file is not scaled. Its values are the model's own chances per km², which the map draws as strengths, and scaling them would overstate them.`;
     const {horizons, met} = chosenHorizons(headline);
     const chosen = met
         ? `The shortest set tried that costs less than ${MOST_BLEND_COST} either way over all the cases is ${named(horizons)}.`
@@ -96,11 +99,15 @@ Each case's forecast written to the file at each set of horizons, cut to the den
 
 ${readBack}
 
+${madeOf}
+
 ### The size and cost of one group's forecast
 
-The group's entry in the file, and the time to make it (a search by water, the model at each horizon and the writing), over the same cases on a desktop computer.
+The group's entry in the file, over the same cases.
 
 ${sizes}
 
-The case that reaches farthest, made at ${horizons.length} horizons in a process of its own: its peak size was ${memory.peakMb} MB, of which ${memory.loadedMb} MB was there once the mask was loaded.`;
+Making one group's forecast as the build will (\`makeForecast\` and writing the file, at ${FILE_HORIZONS_MIN.length} horizons) took ${medianMs} ms at the median and ${mostMs} ms at the 95th percentile on a desktop computer.
+
+The case that reaches farthest, made the same way in a process of its own: its peak size was ${memory.peakMb} MB, of which ${memory.loadedMb} MB was there once the mask was loaded.`;
 }

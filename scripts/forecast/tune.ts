@@ -4,11 +4,27 @@
  * taken, both of all settings and of those whose nine-in-ten water held what it says. The
  * scoring year is not read here.
  */
+import { readFileSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { PUBLISHED_SETTINGS } from '../../src/forecast-model.ts';
 import type { WaterGrid } from '../../src/sea-distance.ts';
 import type { Case } from './cases.ts';
 import type { FilterSettings } from '../../src/forecast-filter.ts';
 import { filterModel, spreadModel, type Model, type SpreadSettings, type Tuned } from './models.ts';
 import { HONEST, inHeadline, scoreCase } from './score.ts';
+
+const TUNED = path.join(import.meta.dirname, 'tuned.json');
+/** The one copy of the filter tuned to hold's settings, which the build reads. */
+const PUBLISHED = path.join(import.meta.dirname, '../../src/forecast-settings.json');
+
+/** The checked-in choices: tuned.json, and the published model's settings from src/. */
+export const readTuned = (): Tuned => ({...JSON.parse(readFileSync(TUNED, 'utf8')), filterHeld: PUBLISHED_SETTINGS});
+
+export function writeTuned({filterHeld, ...others}: Tuned): void {
+    writeFileSync(TUNED, `${JSON.stringify(others)}\n`);
+    writeFileSync(PUBLISHED, `${JSON.stringify(filterHeld)}\n`);
+}
 
 /** The research note's grid (appendix A.5). */
 export const FILTER_GRID: readonly FilterSettings[] = [0.01, 0.03, 0.1, 0.3, 1, 3, 10]

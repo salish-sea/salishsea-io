@@ -5,17 +5,19 @@
  * mask is the fixture's.
  */
 import { describe, expect, test } from 'vitest';
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { loadWaterGrid } from '../read-path/water-mask.ts';
-import { scoreLabelledDays } from './labelled.ts';
-import { MODELS, type Tuned } from './models.ts';
-import { inHeadline, summarise } from './score.ts';
+import { FILE_HORIZONS_MIN } from '../../src/forecast-model.ts';
+import { fileKey, FIXED, FIXED_FINE, scoreFixed } from './fixed.ts';
+import { labelledCases, scoreLabelledDays } from './labelled.ts';
+import { MODELS } from './models.ts';
+import { inHeadline, mean, summarise, type Scored } from './score.ts';
+import { readTuned } from './tune.ts';
 
 const at = (name: string) => fileURLToPath(new URL(name, import.meta.url));
 const grid = loadWaterGrid(at('../read-path/fixtures/water-mask/water-mask.png'), at('../read-path/fixtures/water-mask/water-mask.json'));
-const tuned = JSON.parse(readFileSync(at('tuned.json'), 'utf8')) as Tuned;
+const tuned = readTuned();
 
 /** By model: the deciding score, how often the nine-in-ten water (or the ring) held the next report, and its median km² of water. */
 const HEADLINE: Record<string, [score: number, held: number, waterKm2: number]> = {
@@ -49,5 +51,31 @@ describe('forecast scores on the hand-labelled days', () => {
             const s = summarise(headline, name);
             return [name, [round(s.score, 3), round(s.held.ring ?? s.held[90]!, 3), round(s.waterKm2, 1)]];
         }))).toEqual(HEADLINE);
+    });
+});
+
+/**
+ * The same figures on the grid the forecasts file holds: the published model, the finer measured
+ * distances, and the file written at the build's horizons and read back, with the share of cases
+ * it gave the next report no chance.
+ */
+describe('forecast scores on the hand-labelled days, on the grid the file holds', () => {
+    const cases = labelledCases(grid).cases.filter(inHeadline);
+    const scored = cases.map(c => ({...c, models: scoreFixed(grid, tuned, c, [FILE_HORIZONS_MIN]).models}) as unknown as Scored);
+    const round = (x: number, places: number) => Math.round(x * 10 ** places) / 10 ** places;
+
+    test("each model's headline figures, 10 to 90 minutes", () => {
+        expect(Object.fromEntries([FIXED, FIXED_FINE].map(name => {
+            const s = summarise(scored, name);
+            return [name, [round(s.score, 3), round(s.held[90]!, 3), round(s.waterKm2, 1)]];
+        }))).toEqual({[FIXED]: [-1.951, 0.851, 31.1], [FIXED_FINE]: [-2.077, 0.93, 49.6]});
+    });
+
+    test('the file as read back', () => {
+        const file = fileKey(0);
+        expect([
+            round(mean(scored.map(s => s.models[file]!.score)), 3),
+            round(mean(scored.map(s => s.models[file]!.missed ? 1 : 0)), 3),
+        ]).toEqual([-2.022, 0.009]);
     });
 });

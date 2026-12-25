@@ -11,21 +11,20 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { MOST_ACCURACY_M } from '../../src/forecast-head.ts';
-import { latestEndOf, withinReachM } from '../../src/forecast-model.ts';
+import { forecastsFileText, latestEndOf, makeForecast, withinReachM } from '../../src/forecast-model.ts';
 import { noneDropped, publishedCases, type Case, type Dropped } from './cases.ts';
 import { datesBetween, fetchDays, readDay, wholeWaterGrid } from './fetch.ts';
-import { chosenHorizons, fixedSection } from './fixed-tables.ts';
-import { scoreFixed, type Cost } from './fixed.ts';
+import { fixedSection } from './fixed-tables.ts';
+import { scoreFixed, type Size } from './fixed.ts';
 import { scoreLabelledDays } from './labelled.ts';
 import { FEWEST_OTHER_SOURCE, pairsOf, QUANTILES, SEARCH_M, tableOf } from './measured.ts';
 import { inHeadline, median, scoreCase, summarise } from './score.ts';
 import { breakdowns, distanceTables, filterGrid, keptTable, otherDifferences, overall, poolingOf, spreadGrid } from './tables.ts';
-import { best, tune } from './tune.ts';
+import { best, tune, writeTuned } from './tune.ts';
 
 const TUNING = ['2024-12-17', '2025-12-16'] as const, SCORING = ['2025-12-17', '2026-12-16'] as const;
 const root = path.join(import.meta.dirname, '../..');
 const OUT = path.join(root, 'docs/research/forecast-scores.md');
-const TUNED = path.join(import.meta.dirname, 'tuned.json');
 
 const began = Date.now();
 const failed = await fetchDays([...datesBetween(...TUNING), ...datesBetween(...SCORING)]);
@@ -47,13 +46,13 @@ const pairs = pairsOf(grid, tuning.cases);
 const distances = tableOf(pairs);
 const otherSource = tableOf(pairs.filter(p => !p.sameSource), FEWEST_OTHER_SOURCE);
 const {tuned, filterTrials, spreadTrials, filterHeld, spreadHeld} = tune(grid, {distances, otherSource}, tuning.cases);
-writeFileSync(TUNED, `${JSON.stringify(tuned)}\n`);
+writeTuned(tuned);
 console.log(`chosen: ${JSON.stringify({filter: tuned.filter, spread: tuned.spread, noDrift: tuned.noDrift, filterHeld, spreadHeld})}, ${Math.round((Date.now() - began) / 1000)} s in`);
 
 const scoring = casesIn(SCORING);
 console.log(`scoring: ${scoring.cases.length} cases`);
 const started = Date.now();
-const costs: Cost[][] = [];
+const sizes: Size[][] = [], times: number[] = [];
 const scored = scoring.cases.map((c, i) => {
     if (i % 250 === 0) console.log(`${i} scored, ${Math.round((Date.now() - started) / 1000)} s`);
     const s = scoreCase(grid, tuned, c);
@@ -61,7 +60,10 @@ const scored = scoring.cases.map((c, i) => {
     if (inHeadline(s)) {
         const fixed = scoreFixed(grid, tuned, c);
         Object.assign(s.models, fixed.models);
-        costs.push(fixed.costs);
+        sizes.push(fixed.sizes);
+        const began = performance.now();
+        forecastsFileText(grid, [makeForecast(grid, c, tuned.filterHeld)]);
+        times.push(performance.now() - began);
     }
     return s;
 });
@@ -69,10 +71,10 @@ const headline = scored.filter(inHeadline);
 const farthest = (c: Case) => withinReachM(c, latestEndOf(c) + 90 * 60_000);
 const widest = scoring.cases.reduce((a, b) => farthest(b) > farthest(a) ? b : a);
 const memory = JSON.parse(execFileSync(process.execPath, [path.join(import.meta.dirname, 'memory.ts')], {
-    input: JSON.stringify({c: {...widest, notEnd: undefined}, settings: tuned.filterHeld, horizons: chosenHorizons(headline).horizons}),
+    input: JSON.stringify({c: {...widest, notEnd: undefined}, settings: tuned.filterHeld}),
     encoding: 'utf8',
 })) as {loadedMb: number, peakMb: number};
-const onFileGrid = fixedSection(headline, costs, memory);
+const onFileGrid = fixedSection(headline, sizes, times, memory);
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 const nominalShare = median(headline.map(s => s.models['bell']!.nominalShare!));
 const sameSourceShare = headline.filter(s => s.sameSource).length / headline.length;
