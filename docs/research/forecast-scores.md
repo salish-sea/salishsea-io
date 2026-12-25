@@ -132,26 +132,30 @@ The shortest set tried that costs less than 0.01 either way over all the cases i
 
 Each case's forecast written to the file at each set of horizons, cut to the densest cells holding 95 in 100 of the chance, rounded to 0.0001 chance per km², parsed, and read by `forecastAt` at the case's own time. The last column is how often the forecast alone, without the even part, gave the water within the next report's radius no chance.
 
-| horizons (minutes) | score | against the exact model (95%) | next report given no chance |
-| --- | --: | --: | --: |
-| the exact model | -1.987 |  | 0.0% |
-| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.066 | -0.078 (-0.090 to -0.067) | 2.3% |
-| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.073 | -0.086 (-0.101 to -0.074) | 2.7% |
-| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.079 | -0.092 (-0.109 to -0.078) | 2.9% |
-| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.083 | -0.095 (-0.113 to -0.081) | 3.1% |
+| horizons (minutes) | score | against the exact model (95%) | the same, scaled to sum to one | next report given no chance |
+| --- | --: | --: | --: | --: |
+| the exact model | -1.987 |  |  | 0.0% |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.066 | -0.078 (-0.090 to -0.067) | -0.029 (-0.042 to -0.018) | 2.3% |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.073 | -0.086 (-0.101 to -0.074) | -0.037 (-0.052 to -0.024) | 2.7% |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.079 | -0.092 (-0.109 to -0.078) | -0.043 (-0.060 to -0.029) | 2.9% |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.083 | -0.095 (-0.113 to -0.081) | -0.047 (-0.064 to -0.032) | 3.1% |
+
+At the build's 8 horizons the file scores -0.078 against the exact model. Of that, -0.049 is only that the kept cells sum to 0.95 of the chance and not to one (the logarithm of 0.95 is -0.051): with its values scaled to sum to one it would score -0.029, which is what cutting, rounding and blending cost beyond that. The file is not scaled. Its values are the model's own chances per km², which the map draws as strengths, and scaling them would overstate them.
 
 ### The size and cost of one group's forecast
 
-The group's entry in the file, and the time to make it (a search by water, the model at each horizon and the writing), over the same cases on a desktop computer.
+The group's entry in the file, over the same cases.
 
-| horizons | raw KB, median | raw KB, 95th | zstd KB, median | zstd KB, 95th | ms, median | ms, 95th |
-| --- | --: | --: | --: | --: | --: | --: |
-| 8 | 23.4 | 32.9 | 5.8 | 7.3 | 148 | 373 |
-| 11 | 25.8 | 35.7 | 6.6 | 8.3 | 168 | 396 |
-| 13 | 34.2 | 47.8 | 8.5 | 10.7 | 196 | 459 |
-| 19 | 59.4 | 83.9 | 13.9 | 17.6 | 283 | 643 |
+| horizons | raw KB, median | raw KB, 95th | zstd KB, median | zstd KB, 95th |
+| --- | --: | --: | --: | --: |
+| 8 | 23.4 | 32.9 | 5.8 | 7.3 |
+| 11 | 25.8 | 35.7 | 6.6 | 8.3 |
+| 13 | 34.2 | 47.8 | 8.5 | 10.7 |
+| 19 | 59.4 | 83.9 | 13.9 | 17.6 |
 
-The case that reaches farthest, made at 8 horizons in a process of its own: its peak size was 267 MB, of which 149 MB was there once the mask was loaded.
+Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons) took 146 ms at the median and 365 ms at the 95th percentile on a desktop computer.
+
+The case that reaches farthest, made the same way in a process of its own: its peak size was 275 MB, of which 161 MB was there once the mask was loaded.
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 
