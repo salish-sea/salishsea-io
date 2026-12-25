@@ -85,6 +85,19 @@ describe('share-button (decision 150)', () => {
     expect(status(button)).toBe('Link copied');
   });
 
+  it('after the share sheet fails and the copy with it, copies at the next press without the sheet', async () => {
+    const share = vi.fn(rejects('DataError'));
+    // As Safari does: the first copy comes too long after the press, the second straight from one.
+    const writeText = vi.fn().mockRejectedValueOnce(new DOMException('no', 'NotAllowedError')).mockResolvedValue(undefined);
+    browser({ share, writeText });
+    const button = await mount();
+    await press(button);
+    expect(status(button)).toBe('Press again to copy the link');
+    await press(button);
+    expect(share).toHaveBeenCalledTimes(1);
+    expect(status(button)).toBe('Link copied');
+  });
+
   it('without a share sheet, copies the address and says so for a moment', async () => {
     const writeText = vi.fn(() => Promise.resolve());
     browser({ writeText });

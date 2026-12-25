@@ -4,7 +4,7 @@
  * visitor gets the link to what is in front of them.
  *
  * Where the browser has a share sheet (`navigator.share`) a press hands it the page's
- * title and address; elsewhere it copies the address and says so. The address is read at
+ * title and address; elsewhere, or once the sheet has failed, it copies the address and says so. The address is read at
  * the press, after a `before-share` event that lets the page bring it up to date, so on the
  * map it carries the day and the view shown then.
  *
@@ -72,6 +72,8 @@ export class ShareButton extends LitElement {
 
   @state() private note = '';
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** The share sheet failed on this page, other than by being closed: presses copy from then on. */
+  private sheetFailed = false;
 
   disconnectedCallback() {
     super.disconnectedCallback();
@@ -84,20 +86,23 @@ export class ShareButton extends LitElement {
     // now, on hearing this, so the address read next is the one for what is on screen.
     this.dispatchEvent(new Event('before-share', { bubbles: true, composed: true }));
     const url = window.location.href;
-    if (navigator.share) {
+    if (navigator.share && !this.sheetFailed) {
       try {
         await navigator.share({ title: document.title, url });
         return;
       } catch (error) {
         // The visitor closed the sheet, and wants nothing done.
         if ((error as Error).name === 'AbortError') return;
+        this.sheetFailed = true;
       }
     }
     try {
       await navigator.clipboard.writeText(url);
       this.say('Link copied');
     } catch {
-      this.say("Couldn't copy the link");
+      // Safari copies only straight from a press, and the sheet's failure has used this
+      // one up. The next press skips the sheet, so it can copy.
+      this.say(this.sheetFailed ? 'Press again to copy the link' : "Couldn't copy the link");
     }
   }
 
