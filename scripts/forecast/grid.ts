@@ -8,8 +8,8 @@ import { waterDistanceField, type LonLat, type WaterGrid } from '../../src/sea-d
 export const CELL_M = 500;
 export const CELL_KM2 = (CELL_M / 1000) ** 2;
 
-const METRES_PER_DEGREE_LAT = 110_574;
-const METRES_PER_DEGREE_LON_AT_EQUATOR = 111_320;
+export const METRES_PER_DEGREE_LAT = 110_574;
+export const METRES_PER_DEGREE_LON_AT_EQUATOR = 111_320;
 
 export type Cells = {
     centre: LonLat,
