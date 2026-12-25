@@ -2,6 +2,8 @@
  * What a forecast is made from, and the few readings of a report that the forecast and its
  * scoring share.
  */
+import { travelSpeedFor, travelSpeedKmH } from './constants.ts';
+import { chainsOf, linksOf, type Segment } from './segments.ts';
 import type { LonLat } from './sea-distance.ts';
 import type { Occurrence } from './types.ts';
 
@@ -23,3 +25,34 @@ export type Head = {
     /** The last report's point, moved to the nearest water where on land (`toWater`). */
     lastPoint: LonLat,
 };
+
+/**
+ * The speed the build forecasts a species at where `travelSpeedFor` has none, as for a fin whale
+ * or a report of only "a whale": the fastest in the table, so that the shade is the wider and
+ * the paler. No model was scored on such a species.
+ */
+export const UNMEASURED_SPEED_KMPH = travelSpeedKmH['Orcinus orca']!;
+
+export const forecastSpeedKmph = (scientificName: string | null): number =>
+    travelSpeedFor(scientificName) ?? UNMEASURED_SPEED_KMPH;
+
+/**
+ * The reports the build makes each of a track's forecasts from, oldest first, one list for each
+ * head: a position that no later position of the track follows or meets. A forked track has a
+ * head for each branch. Each list is the head's chain (`chainsOf`) less the reports that are not
+ * positions (`isPosition`), and a link through such a report counts as a link past it.
+ */
+export function headBranches(segment: Segment, isPosition: (report: Occurrence) => boolean): Occurrence[][] {
+    const {of} = linksOf(segment);
+    const branches = chainsOf(segment).map(chain => chain.reports.filter(isPosition)).filter(b => b.length > 0);
+    const passed = new Set(branches.flatMap(b => b.slice(0, -1).map(r => r.id)));
+    const members = new Set(segment.occurrences.map(r => r.id));
+    for (const report of segment.occurrences.filter(isPosition)) {
+        let met = of.get(report.id)?.meets;
+        while (met && members.has(met.id) && !isPosition(met)) met = of.get(met.id)?.follows;
+        if (met) passed.add(met.id);
+    }
+    // Chains that differ only in reports that are not positions end at one head.
+    const heads = new Map(branches.map(b => [b[b.length - 1]!.id, b]));
+    return [...heads].filter(([id]) => !passed.has(id)).map(([, branch]) => branch);
+}
