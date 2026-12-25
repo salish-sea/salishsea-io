@@ -443,7 +443,7 @@ let forecasts: {file?: ForecastFile, etag?: string, asking?: Promise<ForecastFil
  * Meant to be asked each minute while the tab is visible, on the poll that checks the manifest,
  * and not only after a new one: the manifest does not wait for this file, so it can be written
  * after the manifest of its build. Each ask sends the ETag of the file last read, so an
- * unchanged one costs a "not modified" and is not parsed again.
+ * unchanged one, readable or not, costs a "not modified" and is not parsed again.
  *
  * Never an error, because the map is right without a shade. A file that is missing, that doesn't
  * parse, or that is of another version is no forecasts. A request that fails answers the file
@@ -477,7 +477,9 @@ async function askForecasts(state: typeof forecasts): Promise<ForecastFile | nul
     }
   }
   state.file = file ?? undefined;
-  state.etag = file ? response.headers.get('ETag') ?? undefined : undefined;
+  // Kept for a file that couldn't be read too, so that a tab on older code than the build asks
+  // whether it has changed rather than downloading it again each minute.
+  state.etag = response.ok ? response.headers.get('ETag') ?? undefined : undefined;
   return file;
 }
 

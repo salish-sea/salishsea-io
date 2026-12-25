@@ -875,6 +875,24 @@ describe('fetchForecasts', () => {
     expect(fetch).toHaveBeenLastCalledWith('/read-path/forecasts.json');
   });
 
+  test.each([
+    ['of another version', text.replace('"version":1', '"version":2')],
+    ['not JSON', '<!doctype html>'],
+  ])('asks whether a file %s has changed, and it is still no forecasts while it has not', async (_, body) => {
+    const fetch = answers(new Response(body, {headers: {ETag: '"b"'}}), new Response(null, {status: 304}));
+    expect(await fetchForecasts()).toBeNull();
+    expect(await fetchForecasts()).toBeNull();
+    expect(fetch).toHaveBeenLastCalledWith('/read-path/forecasts.json', {headers: {'If-None-Match': '"b"'}});
+  });
+
+  test('is let go with the other kept files', async () => {
+    const fetch = answers(good(), new Response(null, {status: 503}));
+    await fetchForecasts();
+    forgetKeptFiles();
+    expect(await fetchForecasts()).toBeNull();
+    expect(fetch).toHaveBeenLastCalledWith('/read-path/forecasts.json');
+  });
+
   test.each<[string, Response | Error]>([
     ['a network failure', new TypeError('offline')],
     ['a server error', new Response(null, {status: 502})],
