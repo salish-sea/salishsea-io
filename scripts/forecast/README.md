@@ -28,7 +28,7 @@ The published model is scored a second time on the fixed grid the forecasts file
 
 ## A channel the mask closes
 
-The water mask has about 1.1 km of land across the Swinomish Channel near its north end (48.439° to 48.449° N), so from La Conner to Padilla Bay is 46 km by water against 6.4 km straight, and no forecast gets through the channel (bd `salish-2adm.5`). [`forecast-model.test.ts`](../../src/forecast-model.test.ts) records it, and fails once the mask is fixed.
+The water mask has about 1.1 km of land across the Swinomish Channel near its north end (48.439° to 48.449° N), so the way by water from La Conner to Padilla Bay is 46 km against 6.4 km straight, and no forecast gets through the channel (bd `salish-2adm.5`). [`forecast-model.test.ts`](../../src/forecast-model.test.ts) records it, and fails once the mask is fixed.
 
 ## Running it
 
