@@ -1,6 +1,6 @@
 # 149 — The forecast is a file of its own, holding the chance per square kilometre at set times after a group's last report
 
-**Status:** accepted · **Decided:** 2026-12-24, by Peter (a file of its own, lightly held; a forecast for each branch), the rest designed from those and reviewed · **Work:** bd `salish-2adm.3` (the full design and what is measured before it merges), under the plan in `salish-2adm` · **Builds on:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast and its scoring) · **Relates:** [148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md) (how the map draws it), [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, whose groups are the ones shaded)
+**Status:** accepted, amended 2026-12-25 (which groups the file holds; see "Amended" below) · **Decided:** 2026-12-24, by Peter (a file of its own, lightly held; a forecast for each branch), the rest designed from those and reviewed · **Work:** bd `salish-2adm.3` (the full design and what is measured before it merges), under the plan in `salish-2adm` · **Builds on:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast and its scoring) · **Relates:** [148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md) (how the map draws it), [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, whose groups are the ones shaded)
 
 ## Context
 
@@ -20,7 +20,7 @@ That left where the forecast is worked out and in what form the browser gets it.
 
 **A forecast gives the chance per square kilometre at set times after the group's last report,** 0, 10, 20, 30, 45, 60, 75 and 90 minutes, and not at clock times. The browser works out how long ago the last report was by its own clock and blends between the two nearest. So:
 
-- The file is a plain function of the reports, the detections and the water mask. Nothing written in it depends on when the build ran, and the task reruns only when those change.
+- The file is a plain function of the reports, the detections and the water mask. Nothing written in it depends on when the build ran, and the task reruns only when those change. (Amended below: the values still depend on nothing else, but which groups the file holds now depends on the build's clock, and the task runs on every build.)
 - A stalled build leaves a file that is still right for the reports it knew of.
 - The shade moves between builds.
 - It is how the scoring measures a forecast: by the minutes since the latest end of the earlier reports.
@@ -57,19 +57,40 @@ That left where the forecast is worked out and in what form the browser gets it.
 ## Undecided
 
 - ~~**Which model is published first.**~~ Settled by the scores on 2026-12-25: a filter that moves the group ahead along its heading, kept to the water it could have reached, with its settings chosen so that its nine-in-ten water holds what it claims. It beats the measured distances by 0.14 of the score in about a quarter less water ([forecast scores](../research/forecast-scores.md)). When this record was written the measured distances led, because the filter had been tuned on the score alone and claimed more than it held.
-- **What a report dated after it arrived does.** Its track has no shade until that time. How often that happens is counted before the file ships.
+- ~~**What a report dated after it arrived does.**~~ Settled on 2026-12-25 (see "Amended"): the build ignores a report dated after its clock until that time comes, as the "Now" list does, so its track is forecast from the report before it.
 - **How a forecast reaches a port system,** which [103](103-what-a-port-needs-is-where-whales-may-be-next.md) left open. The file is a start: it is public and says where and when.
 
 ## Consequences
 
-- A new task in the build's graph, `forecasts`, reading the day files, the stretches, the current days (`snapshot.current_days`, the day clock's days without its moment, which would otherwise rerun the task on every build), the species' names and the water mask.
+- A new task in the build's graph, `forecasts`, reading the day files, the stretches, the build's clock (`snapshot.day_clock`), the species' names and the water mask.
 - A module shared by the build and the browser, `src/forecast.ts`, holds the file's types and gives the map a group's forecasts and the cells for a moment. It accepts only the version it knows, so a tab running older code shows no shade and not a wrong one.
 - The scoring moves to the fixed grid, and reports each model on both grids.
 - [`CONTEXT.md`](../../CONTEXT.md) gains "forecast".
+
+## Amended (2026-12-25): the file holds only groups that can still be shaded
+
+The first build of the task wrote a forecast for every head of the current days, as decided above, and was measured on real days. On 27 September 2026, the busiest day of that summer, the file held 31 forecasts and was 1.0 MB, 200 KB compressed; the task took 10 seconds, and 17 when yesterday was still current. Most of those groups had last been reported hours before, and the "Now" list drops a group at 75 minutes, so nothing would have drawn them. An open tab would have fetched 200 KB each time any report of the day changed, and the build runs one task at a time, so those seconds would have delayed the map's reports. The figure of 37 KB above was for the measured distances, whose even bands compress far better than the filter's bell.
+
+**So the file holds only groups whose last report is no more than 90 minutes before the build's clock,** and the task takes the clock and runs on every build.
+
+- **Reports and detections dated after the clock are ignored until their time comes,** as the "Now" list ignores them. A track with such a report is forecast from the report before it. This settles what was undecided above, and it is why leaving groups out by the clock is safe where leaving them out by the newest report's time was not.
+- **Nothing of the clock is written.** The times still count from each group's last report, the browser still moves the shade by its own clock, and a stalled build's file is still right for the groups it holds. When the groups and their reports are the same from one build to the next, the bytes are the same and the file is not rewritten.
+- **What is given up:** the task is no longer a plain function of the reports, and "nothing written in it depends on when the build ran" is now true of the values and not of which groups are there.
+- **With nothing to forecast the task loads no water mask** and takes about 0.2 seconds.
+
+Replayed at five-minute steps through four busy days:
+
+| Day | Forecasts, greatest and median | Compressed size, greatest and median | Task time, greatest and median | Fetched by a tab open all day |
+|---|--:|--:|--:|--:|
+| 27 September 2026 | 11 and 1 | 74 KB and 9 KB | 4.4 s and 0.6 s | 3.6 MB |
+| 12 December 2026 | 6 and 2 | 55 KB and 16 KB | 3.1 s and 0.8 s | 3.4 MB |
+| 11 August 2026 | 8 and 0 | 51 KB and 0.2 KB | 2.6 s and 0.2 s | 1.8 MB |
+| 5 September 2026 | 8 and 2 | 60 KB and 13 KB | 3.4 s and 0.9 s | 1.3 MB |
+
+The replays used each day's file as it stood at the day's end, so reports that arrived late or were edited are not simulated. The task's peak memory was 367 MB, on a desktop computer.
 
 ## As built (2026-12-25)
 
 - **A hydrophone's forecast does not start as even chance over the hearing range.** It is made as a track's is, from a bout at the hydrophone with the hearing range as its radius, so under the filter published it is a bell curve around the hydrophone.
 - **A species with no measured travel speed,** such as a fin whale or a report of only a whale, is forecast at the killer whale's, the fastest there is.
-- **The file is larger than the figure above,** which was for the measured distances. With the filter published, the busiest day of summer 2026 (27 September, 31 forecasts) makes about 1.0 MB, 200 KB compressed.
-- **The manifest does not depend on the forecasts but does come after them in time,** because Stelis runs one task at a time ([runbook](../runbook/read-path-build.md)).
+- **The manifest does not depend on the forecasts but does come after them in time,** because Stelis runs one task at a time ([runbook](../runbook/read-path-build.md)). If the task fails, the manifest is still written.
