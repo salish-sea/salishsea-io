@@ -4,10 +4,9 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
-import { forecastCells, forecastGridOf, toWater, waterKm2Of, BLOCK } from './forecast-model.ts';
-import { writeForecasts, writeMoment } from './forecast.ts';
+import { forecastCells, forecastGridOf, forecastsFileText, makeForecast, searchFrom, toWater, waterKm2Of, withinReachM, BLOCK } from './forecast-model.ts';
 import type { Head } from './forecast-head.ts';
-import { WaterGrid, type LonLat } from './sea-distance.ts';
+import { WaterGrid, waterDistanceField, type LonLat } from './sea-distance.ts';
 import type { Occurrence } from './types.ts';
 
 /** 100 by 100 mask cells, land west of column 53 but for column 2. */
@@ -24,36 +23,95 @@ const report = ([lon, lat]: LonLat) => ({id: 'a', observed_at_ms: 0, accuracy: 1
 const headAt = (grid: WaterGrid, at: LonLat): Head => ({earlier: [report(at)], speedKmph: 6.8, lastPoint: toWater(grid, at)!});
 
 test('the fixed grid makes one cell of every block of five by five mask cells', () => {
-    const grid = forecastGridOf(shore());
-    expect([grid.cols, grid.rows, grid.cell[0]]).toEqual([20, 20, 0.005]);
+    // 102 by 103 mask cells: the last block east and south reaches past the mask.
+    const mask = new WaterGrid(new Uint8Array(13 * 103), {bbox: [-123, 48, -122.898, 48.103], width: 102, height: 103, cell: [0.001, 0.001]});
+    const {bbox, cell, cols, rows} = forecastGridOf(mask);
+    expect([cols, rows]).toEqual([21, 21]);
+    expect(cell).toEqual([0.005, 0.005]);
+    [-123, 48.103 - 21 * 0.005, -123 + 21 * 0.005, 48.103].forEach((edge, k) => expect(bbox[k]).toBeCloseTo(edge, 10));
 });
 
 describe('the model on the fixed grid', () => {
     const water = shore();
     const head = headAt(water, [-122.93, 48.05]);
     // A bell curve so wide as to be level: every place on the water is as likely as any other.
-    const level = forecastCells(water, head, 30 * 60_000, {wander: 1, persistMin: 60, widen: 1000}).cells;
+    const level = forecastCells(water, head, 30 * 60_000, {wander: 1, persistMin: 60, widen: 1e9}).cells;
 
     test('puts all its chance on water', () => {
         expect(level.reduce((sum, c) => sum + c.chance, 0)).toBeCloseTo(1, 10);
         expect(level.every(c => c.waterKm2 > 0)).toBe(true);
     });
 
-    test('gives a cell that is mostly land the same value as open water', () => {
+    test('gives a cell that is mostly land the same value as open water, whatever its row', () => {
         // Column 10 of the grid holds mask columns 50 to 54, of which only 53 and 54 are water.
-        const perKm2 = (col: number) => {
-            const cell = level.find(c => c.col === col && c.row === 10)!;
+        const perKm2 = (col: number, row: number) => {
+            const cell = level.find(c => c.col === col && c.row === row)!;
             return cell.chance / cell.waterKm2;
         };
         expect(waterKm2Of(water, 10, 10) / waterKm2Of(water, 12, 10)).toBeCloseTo(2 / BLOCK);
-        expect(perKm2(10) / perKm2(12)).toBeCloseTo(1, 4);
+        expect(perKm2(10, 10) / perKm2(12, 10)).toBeCloseTo(1, 9);
+        // Mask cells narrow toward the pole, by about one part in ten thousand between these rows.
+        expect(perKm2(12, 9) / perKm2(12, 11)).toBeCloseTo(1, 9);
+    });
+});
+
+/** Open water, 400 by 400 mask cells of about 75 m by 110 m, but for where `water` says otherwise. */
+function sea(water: (col: number, row: number) => boolean = () => true): WaterGrid {
+    const size = 400, stride = size / 8;
+    const bits = new Uint8Array(stride * size);
+    for (let row = 0; row < size; row++)
+        for (let col = 0; col < size; col++)
+            if (water(col, row)) bits[row * stride + (col >> 3)]! |= 0x80 >> (col & 7);
+    return new WaterGrid(bits, {bbox: [-123, 48, -122.6, 48.4], width: size, height: size, cell: [0.001, 0.001]});
+}
+
+const settings = {wander: 1, persistMin: 60};
+
+describe('the model on open water', () => {
+    const water = sea();
+    /** Mask cell (col, row)'s centre. */
+    const centreOf = (col: number, row: number): LonLat => [water.lonOf(col), water.latOf(row)];
+    // Three reports going north, ten minutes and about a kilometre apart.
+    const going: Head = {
+        earlier: [218, 209, 200].map((row, i) => ({...report(centreOf(200, row)), id: `${i}`, observed_at_ms: i * 600_000, accuracy: 200})),
+        speedKmph: 6.8, lastPoint: centreOf(200, 200),
+    };
+
+    test('centres its bell where the filter predicts, ahead of the last report', () => {
+        const {centre, cells} = forecastCells(water, going, 50 * 60_000, settings);
+        const {bbox, cell} = forecastGridOf(water);
+        const meanLat = cells.reduce((sum, c) => sum + c.chance * (bbox[3] - (c.row + 0.5) * cell[1]), 0);
+        // About 2.5 km north of the last report.
+        expect(centre[1] - going.lastPoint[1]).toBeGreaterThan(0.015);
+        expect(meanLat - going.lastPoint[1]).toBeGreaterThan(0.01);
     });
 
-    test('the same inputs give the same bytes', () => {
-        const written = () => writeForecasts({
-            model: 'm', grid: forecastGridOf(water), full: 0.13, horizons: [0],
-            forecasts: [{key: 'k', at: 0, moments: [writeMoment(forecastCells(water, head, 600_000, {wander: 1, persistMin: 60}).cells)]}],
-        });
+    test('reaches farther the longer after the last report', () => {
+        const farthest = (minutes: number) => {
+            const {cells} = forecastCells(water, going, 1_200_000 + minutes * 60_000, {...settings, widen: 1e9});
+            return Math.max(...cells.map(c => c.row)) - Math.min(...cells.map(c => c.row));
+        };
+        expect(farthest(30)).toBeGreaterThan(farthest(0) * 2);
+    });
+
+    test('gives the same cells from a search that went farther', () => {
+        const at = 30 * 60_000;
+        const wider = searchFrom(water, going, withinReachM(going, at) * 2);
+        expect(forecastCells(water, going, at, settings, wider)).toEqual(forecastCells(water, going, at, settings));
+    });
+
+    test('counts its blocks from the mask’s corner, not from where a search began', () => {
+        // The only water is the mask cells of one block, column 40 and row 40 of the grid.
+        const pond = sea((col, row) => col >= 200 && col < 205 && row >= 200 && row < 205);
+        const head = headAt(pond, centreOf(203, 203));
+        const search = waterDistanceField(pond, head.lastPoint, withinReachM(head, 0))!;
+        expect([search.c0 % BLOCK, search.r0 % BLOCK]).not.toContain(0);
+        const {cells} = forecastCells(pond, head, 0, settings);
+        expect(cells).toEqual([{col: 40, row: 40, chance: expect.closeTo(1, 10), waterKm2: expect.closeTo(waterKm2Of(pond, 40, 40), 10)}]);
+    });
+
+    test('makes the same bytes from the same inputs', () => {
+        const written = () => forecastsFileText(water, [makeForecast(water, going, settings, [0, 30])], [0, 30]);
         expect(written()).toBe(written());
     });
 });
@@ -65,28 +123,44 @@ const masks = [
     ['the whole mask, where fetched', '../node_modules/.cache/forecast/water-mask'],
 ] as const;
 
+/**
+ * Each pass, with water on either side of it, and the most the way by water between them can be
+ * if it goes through the pass.
+ */
+const passes: [name: string, pass: LonLat, from: LonLat, to: LonLat, throughM: number][] = [
+    ['Deception Pass', [-122.645, 48.406], [-122.665, 48.408], [-122.625, 48.405], 3500],
+    ['Dodd Narrows', [-123.817, 49.135], [-123.825, 49.140], [-123.810, 49.128], 2200],
+    ['Pole Pass', [-122.988, 48.601], [-123.0006, 48.5999], [-122.9781, 48.6007], 2300],
+    ['Mosquito Pass', [-123.174, 48.590], [-123.175, 48.575], [-123.170, 48.603], 3800],
+];
+
 describe.each(masks)('narrow passes in %s', (_, stem) => {
     const fetched = existsSync(at(`${stem}.png`));
-    const load = () => loadWaterGrid(at(`${stem}.png`), at(`${stem}.json`));
     let grid: WaterGrid;
+    const load = () => grid ??= loadWaterGrid(at(`${stem}.png`), at(`${stem}.json`));
+    const metresByWater = (from: LonLat, to: LonLat) => {
+        const {c0, r0, w, metres} = waterDistanceField(load(), from, 20_000)!;
+        return metres[(Math.floor(load().rowAt(to[1])) - r0) * w + Math.floor(load().colAt(to[0])) - c0]!;
+    };
 
-    test.skipIf(!fetched).each([
-        ['Deception Pass', [-122.645, 48.406]],
-        ['Dodd Narrows', [-123.817, 49.135]],
-        ['Pole Pass', [-122.988, 48.601]],
-        ['Mosquito Pass', [-123.174, 48.590]],
-        ['the Swinomish Channel, at La Conner', [-122.497, 48.3925]],
-    ] as [string, LonLat][])('%s has a grid cell with water', (_name, [lon, lat]) => {
-        grid ??= load();
-        expect(grid.isWater(lon, lat)).toBe(true);
-        expect(waterKm2Of(grid, Math.floor(grid.colAt(lon) / BLOCK), Math.floor(grid.rowAt(lat) / BLOCK))).toBeGreaterThan(0);
+    test.skipIf(!fetched).each(passes)('%s is open: a cell with water, and chance gets through', (_name, pass, from, to, throughM) => {
+        const block = ([lon, lat]: LonLat) => [Math.floor(load().colAt(lon) / BLOCK), Math.floor(load().rowAt(lat) / BLOCK)] as const;
+        expect(load().isWater(...pass)).toBe(true);
+        expect(waterKm2Of(load(), ...block(pass))).toBeGreaterThan(0);
+        expect(metresByWater(from, to)).toBeLessThan(throughM);
+        const {cells} = forecastCells(load(), headAt(load(), from), 30 * 60_000, settings);
+        const [col, row] = block(to);
+        expect(cells.find(c => c.col === col && c.row === row)?.chance).toBeGreaterThan(0);
     });
 
-    test.skipIf(!fetched)('a forecast from just west of Deception Pass puts chance east of it', () => {
-        grid ??= load();
-        const {cells} = forecastCells(grid, headAt(grid, [-122.66, 48.407]), 60 * 60_000, {wander: 1, persistMin: 60});
-        const {bbox, cell} = forecastGridOf(grid);
-        const east = cells.filter(c => bbox[0] + c.col * cell[0] > -122.63 && bbox[3] - c.row * cell[1] < 48.42);
-        expect(east.reduce((sum, c) => sum + c.chance, 0)).toBeGreaterThan(0.01);
+    // bd salish-2adm.5. The mask has about 1.1 km of land across the channel near its north end
+    // (48.439° to 48.449° N), so no forecast goes through. This fails once the mask is fixed:
+    // move the channel into `passes` then.
+    test.skipIf(!fetched)('the Swinomish Channel is closed in the water mask, between La Conner and Padilla Bay', () => {
+        const laConner: LonLat = [-122.497, 48.3925], padillaBay: LonLat = [-122.5131, 48.4491];
+        expect(load().isWater(...laConner)).toBe(true);
+        expect(load().isWater(...padillaBay)).toBe(true);
+        // About 6.5 km apart, and farther than 20 km by water.
+        expect(metresByWater(laConner, padillaBay)).toBe(Infinity);
     });
 });

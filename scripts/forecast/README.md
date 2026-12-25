@@ -26,6 +26,10 @@ The one without drift is the same with no velocity trusted, its rate of spreadin
 
 The published model is scored a second time on the fixed grid the forecasts file holds (decision 149), beside the finer measured distances as a second witness ([`fixed.ts`](fixed.ts)). There the model is worked out on the water mask's own cells and summed into the grid's, and a cell's chance is taken to lie evenly over its water. The same script scores two things the file adds: blending between the set times it holds, and the whole file written and read back as the browser reads it, which is a cut and rounded picture of the model. It also measures the size of a group's forecast and the time and memory to make one ([`memory.ts`](memory.ts)).
 
+## A channel the mask closes
+
+The water mask has about 1.1 km of land across the Swinomish Channel near its north end (48.439° to 48.449° N), so La Conner to Padilla Bay is 43.8 km by water against 8.7 km straight, and no forecast gets through (bd `salish-2adm.5`). [`forecast-model.test.ts`](../../src/forecast-model.test.ts) records it, and fails once the mask is fixed.
+
 ## Running it
 
 ```bash
