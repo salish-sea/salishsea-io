@@ -1,6 +1,6 @@
 # 148 — The map shades the water where whales likely are, fading as the chance spreads out
 
-**Status:** accepted · **Decided:** 2026-12-24, by Peter, from a mockup on the real map · **Work:** bd `salish-zwdo` (the design pass), the forecast in `salish-2adm` · **Builds on:** [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, which left the shading open), [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast it draws) · **Replaces, once built:** the "now" and "in 30min" rings of [077](077-a-ring-shows-where-the-animal-may-have-been.md) and [126](126-a-tie-from-a-sighting-to-a-hydrophone-runs-by-water.md)
+**Status:** accepted · **Decided:** 2026-12-24, by Peter, from a mockup on the real map · **Work:** bd `salish-zwdo` (the design pass), the forecast in `salish-2adm` · **Builds on:** [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, which left the shading open), [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast it draws) · **Replaces, once built:** the "now" and "in 30min" rings of [077](077-a-ring-shows-where-the-animal-may-have-been.md) and [126](126-a-bout-is-an-area-the-animals-were-in-not-a-point-a-tracks-line-runs-to.md)
 
 ## Context
 
@@ -33,6 +33,8 @@ A mockup on 22 December's real reports drew the water shaded in two ways:
 
 - **The colour and the greatest strength.** The mockup used red; red was found acceptable earlier in the design pass. A shade over the water must not hide the depth bands or the tracks.
 - **How long after the last report a group is shaded,** which follows from the forecast's scores (147).
+- **What a hydrophone's line in the "Now" list shows when its detections belong to no track.** The forecast is made for tracks, and detections don't join tracks yet ([125](125-a-hydrophones-day-is-one-mark-and-each-stretch-of-its-detections-is-a-card.md)). The mockup shaded the hearing range grown at swimming speed; whether the forecast covers such detections too is for its file's design.
+- **What a link to a past moment (`?d=…&t=…`) shows.** The file holds the forecast as of the latest build, so it says nothing about an earlier moment. Showing no shade there is the simple answer.
 - **What a signed-in visitor's own sighting shows before the build publishes it.** It has no forecast yet. The plan keeps a circle for it.
 
 ## Consequences
