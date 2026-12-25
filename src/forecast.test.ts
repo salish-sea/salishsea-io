@@ -1,8 +1,9 @@
 /** Writing and reading the forecasts file, on made-up cells. */
 import { describe, expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
 
 import {
-    forecastAt, forecastsFor, parseForecasts, valueAt, writeForecasts, writeMoment, UNIT,
+    blend, forecastAt, forecastsFor, parseForecasts, shadeOf, valueAt, writeForecasts, writeMoment, UNIT,
     type CellChance, type ForecastFile, type Moment,
 } from './forecast.ts';
 
@@ -33,6 +34,18 @@ describe('a moment', () => {
 
     test('runs its rows north to south', () => {
         expect(writeMoment([cell(3, 7, 0.6), cell(4, 8, 0.4)])).toEqual({window: [3, 7, 2, 2], cells: [30_000, 0, 0, 20_000]});
+    });
+
+    test('leaves out of its window a kept cell that rounds to no units', () => {
+        // The second cell is needed to reach 95 in 100, and its chance is spread too thin to write.
+        expect(writeMoment([cell(0, 0, 0.9), cell(10, 10, 0.1, 10_000)])).toEqual({window: [0, 0, 1, 1], cells: [45_000]});
+    });
+
+    test('takes its cells densest first, not those with the most chance', () => {
+        // By chance alone the first two come to 0.8 and the third, denser than the second, ends
+        // the count at a value that would leave the first out.
+        const {window} = writeMoment([cell(0, 0, 0.5, 1), cell(1, 0, 0.3, 0.003), cell(2, 0, 0.2, 0.02)]);
+        expect(window).toEqual([0, 0, 3, 1]);
     });
 
     test('of no water is empty', () => {
@@ -76,10 +89,98 @@ describe('the file', () => {
         expect(at(10.5)).toBeNull();
     });
 
+    test('gives each count the unit the file names', () => {
+        const coarser = {...file, unit: UNIT * 10};
+        expect(valueAt(forecastAt(coarser, forecast, 0)!, 10, 20)).toBeCloseTo(50, 3);
+    });
+
+    test('is the same bytes however its objects’ keys are ordered', () => {
+        const shuffled = writeForecasts({
+            horizons: [0], full: 0.13, model: 'made up',
+            grid: {rows: 2281, cols: 1120, cell: [0.00625, 0.004165], bbox: [-129, 42, -122, 51.5]},
+            forecasts: [{moments: [{cells: early.cells, window: early.window}], at: 1000, segment: 'a', key: 'report:b'}],
+        });
+        expect(shuffled).toBe(written([early], [0]));
+    });
+
     test('of another version, or cut short, is not read', () => {
         const json = JSON.parse(written([early, late], [0, 10]));
         expect(parseForecasts({...json, version: 2})).toBeNull();
         expect(parseForecasts({...json, horizons: [0, 10, 20]})).toBeNull();
         expect(parseForecasts(null)).toBeNull();
     });
+});
+
+describe('a file this module cannot read is refused, and never throws', () => {
+    const good = () => JSON.parse(written([writeMoment([cell(10, 20, 1)]), writeMoment([cell(11, 20, 1)])], [0, 10]));
+    const withForecast = (fields: object) => (file: any) => ({...file, forecasts: [{...file.forecasts[0], ...fields}]});
+    const withMoment = (moment: unknown) => (file: any) => withForecast({moments: [moment, file.forecasts[0].moments[1]]})(file);
+    const withGrid = (fields: object) => (file: any) => ({...file, grid: {...file.grid, ...fields}});
+
+    test('the file the others are made from is read', () => {
+        expect(parseForecasts(good())).not.toBeNull();
+    });
+
+    test.each<[string, (file: any) => unknown]>([
+        ['no horizons, and forecasts of no moments', f => ({...withForecast({moments: []})(f), horizons: []})],
+        ['horizons as strings', f => ({...f, horizons: ['0', '10']})],
+        ['horizons out of order', f => ({...f, horizons: [10, 0]})],
+        ['a horizon twice', f => ({...f, horizons: [10, 10]})],
+        ['fewer moments than horizons', f => ({...f, horizons: [0, 10, 20]})],
+        ['a unit that is not a number', f => ({...f, unit: '0.0001'})],
+        ['no full strength', f => ({...f, full: undefined})],
+        ['forecasts that are not a list', f => ({...f, forecasts: {}})],
+        ['a forecast that is null', f => ({...f, forecasts: [null]})],
+        ['a forecast with no time', withForecast({at: undefined})],
+        ['a forecast with no key', withForecast({key: undefined})],
+        ['a segment that is a number', withForecast({segment: 1})],
+        ['moments that are not a list', withForecast({moments: 'ab'})],
+        ['a moment that is null', withMoment(null)],
+        ['a moment with no window', withMoment({cells: []})],
+        ['a window of three numbers', withMoment({window: [0, 0, 0], cells: []})],
+        ['a window at a negative column', withMoment({window: [-1, 0, 1, 1], cells: [1]})],
+        ['a window of part of a cell', withMoment({window: [0, 0, 0.5, 2], cells: [1]})],
+        ['a window of negative sides', withMoment({window: [0, 0, -1, -1], cells: [1]})],
+        ['fewer cells than the window holds', withMoment({window: [0, 0, 2, 1], cells: [1]})],
+        ['cells as strings', withMoment({window: [0, 0, 1, 1], cells: ['1']})],
+        ['a negative cell', withMoment({window: [0, 0, 1, 1], cells: [-1]})],
+        ['a cell of part of a unit', withMoment({window: [0, 0, 1, 1], cells: [1.5]})],
+        ['a grid that is a string', f => ({...f, grid: 'grid'})],
+        ['a grid with a short box', withGrid({bbox: [0, 0, 1]})],
+        ['a grid with cells of no size', withGrid({cell: [0, 0.004]})],
+        ['a grid with no count of columns', withGrid({cols: undefined})],
+    ])('%s', (_, spoil) => {
+        expect(parseForecasts(spoil(good()))).toBeNull();
+    });
+
+    test.each([undefined, null, 3, 'file', []])('%j', json => {
+        expect(parseForecasts(json)).toBeNull();
+    });
+});
+
+describe('blending two shades', () => {
+    const one = (col: number, row: number, perKm2: number) => shadeOf([{col, row, perKm2}]);
+
+    test('covers both windows, whichever reaches farther west or north', () => {
+        const both = blend(one(5, 5, 2), one(3, 4, 4), 0.25);
+        expect(both.window).toEqual([3, 4, 3, 2]);
+        expect([valueAt(both, 5, 5), valueAt(both, 3, 4)]).toEqual([1.5, 1]);
+    });
+
+    test('takes an empty side as nothing anywhere, adding no cells to the window', () => {
+        const none = shadeOf([]);
+        for (const [a, b] of [[none, one(5, 5, 2)], [one(5, 5, 2), none]] as const) {
+            const half = blend(a, b, 0.5);
+            expect(half.window).toEqual([5, 5, 1, 1]);
+            expect(valueAt(half, 5, 5)).toBe(1);
+        }
+        expect(blend(none, none, 0.5)).toEqual(none);
+    });
+});
+
+// The browser loads forecast.ts, so it must not pull in the model or the water mask. With no
+// import at all, it cannot.
+test('forecast.ts imports nothing', () => {
+    const source = readFileSync(new URL('forecast.ts', import.meta.url), 'utf8');
+    expect(source).not.toMatch(/^\s*import\b|\bimport\s*\(|^\s*export\b[^;=(]*\bfrom\s*['"]/m);
 });

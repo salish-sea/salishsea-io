@@ -92,39 +92,64 @@ export function blend(a: Shade, b: Shade, w: number): Shade {
  * kilometre of water, as the one where the densest cells reach `holds` of the chance, rounded
  * to whole units, over the smallest window that holds them.
  */
-export function writeMoment(chances: readonly CellChance[], unit = UNIT, holds = HOLDS): Moment {
+export function writeMoment(chances: readonly CellChance[]): Moment {
     const cells = chances.map(c => ({...c, perKm2: c.chance / c.waterKm2})).sort((a, b) => b.perKm2 - a.perKm2);
     const total = cells.reduce((sum, c) => sum + c.chance, 0);
     let sum = 0, least = 0;
     for (const c of cells) {
         sum += c.chance;
         least = c.perKm2;
-        if (sum >= holds * total - 1e-12) break;
+        if (sum >= HOLDS * total - 1e-12) break;
     }
-    const kept = cells.filter(c => c.perKm2 >= least && Math.round(c.perKm2 / unit) > 0);
+    const kept = cells.filter(c => c.perKm2 >= least && Math.round(c.perKm2 / UNIT) > 0);
     const {window, perKm2} = shadeOf(kept);
-    return {window, cells: Array.from(perKm2, v => Math.round(v / unit))};
+    return {window, cells: Array.from(perKm2, v => Math.round(v / UNIT))};
 }
 
-/** The file's text. The same arguments give the same bytes. */
-export function writeForecasts({model, grid, full, horizons, forecasts}: Pick<ForecastFile, 'model' | 'grid' | 'full' | 'horizons' | 'forecasts'>): string {
-    const file: ForecastFile = {version: FORECAST_VERSION, model, grid, unit: UNIT, full, holds: HOLDS, horizons, forecasts};
+/** The file's text. The same values give the same bytes, whatever order their keys were made in. */
+export function writeForecasts({model, grid: {bbox, cell, cols, rows}, full, horizons, forecasts}: Pick<ForecastFile, 'model' | 'grid' | 'full' | 'horizons' | 'forecasts'>): string {
+    const file: ForecastFile = {
+        version: FORECAST_VERSION, model, grid: {bbox, cell, cols, rows}, unit: UNIT, full, holds: HOLDS, horizons,
+        forecasts: forecasts.map(({key, segment, at, moments}) => ({
+            key, ...(segment !== undefined && {segment}), at, moments: moments.map(({window, cells}) => ({window, cells})),
+        })),
+    };
     return JSON.stringify(file);
 }
 
-const isMoment = (m: Moment | null | undefined) =>
-    Array.isArray(m?.window) && m.window.length === 4 && Array.isArray(m.cells) && m.cells.length === m.window[2] * m.window[3];
+type Json = Record<string, unknown>;
+const isObject = (x: unknown): x is Json => typeof x === 'object' && x !== null && !Array.isArray(x);
+const isNumber = (x: unknown): x is number => Number.isFinite(x);
+const isCount = (x: unknown): x is number => Number.isInteger(x) && (x as number) >= 0;
+const isListOf = <T>(x: unknown, is: (item: unknown) => item is T, length?: number): x is T[] =>
+    Array.isArray(x) && (length === undefined || x.length === length) && x.every(is);
+
+const isGrid = (grid: unknown) =>
+    isObject(grid) && isListOf(grid['bbox'], isNumber, 4) && isListOf(grid['cell'], isNumber, 2) &&
+    grid['cell'].every(side => side > 0) && isCount(grid['cols']) && isCount(grid['rows']);
+
+function isMoment(moment: unknown): moment is Moment {
+    if (!isObject(moment) || !isListOf(moment['window'], isCount, 4)) return false;
+    const [, , cols, rows] = moment['window'];
+    return isListOf(moment['cells'], isCount, cols! * rows!);
+}
+
+const isForecast = (forecast: unknown, moments: number) =>
+    isObject(forecast) && typeof forecast['key'] === 'string' && isNumber(forecast['at']) &&
+    (forecast['segment'] === undefined || typeof forecast['segment'] === 'string') &&
+    isListOf(forecast['moments'], isMoment, moments);
 
 /**
- * The file from its parsed JSON, or null where it is not a version 1 file, so that a tab running
- * older code than the build shows no shade rather than a wrong one.
+ * The file from its parsed JSON, or null where it is not a version 1 file this module can read,
+ * so that a tab running older code than the build shows no shade rather than a wrong one.
  */
 export function parseForecasts(json: unknown): ForecastFile | null {
-    const file = json as Partial<ForecastFile> | null;
-    if (file?.version !== FORECAST_VERSION || !file.grid || typeof file.unit !== 'number' || !Array.isArray(file.horizons) || !Array.isArray(file.forecasts)) return null;
-    const {horizons} = file;
-    const whole = file.forecasts.every(f => typeof f?.at === 'number' && Array.isArray(f.moments) && f.moments.length === horizons.length && f.moments.every(isMoment));
-    return whole ? file as ForecastFile : null;
+    if (!isObject(json) || json['version'] !== FORECAST_VERSION || !isGrid(json['grid'])) return null;
+    const {unit, full, horizons, forecasts} = json;
+    if (!isNumber(unit) || unit <= 0 || !isNumber(full)) return null;
+    if (!isListOf(horizons, isNumber) || horizons.length === 0 || horizons.some((h, i) => i > 0 && h <= horizons[i - 1]!)) return null;
+    if (!Array.isArray(forecasts) || !forecasts.every(f => isForecast(f, horizons.length))) return null;
+    return json as unknown as ForecastFile;
 }
 
 /** A track's forecasts, one for each branch, or a hydrophone line's. */
