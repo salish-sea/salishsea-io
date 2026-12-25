@@ -1,6 +1,6 @@
 /** The Markdown of the scoring's tables. */
 import { bandName, bandOf, BANDS_MIN, COARSE, FEWEST_OTHER_SOURCE, pooled, QUANTILES, type DistanceTable } from './measured.ts';
-import { MODELS, SHARES, type SpreadSettings } from './models.ts';
+import { MODELS, SHARES, type Model, type SpreadSettings } from './models.ts';
 import { difference, inHeadline, KINDS, summarise, verdicts, type Scored } from './score.ts';
 import type { FilterSettings } from '../../src/forecast-filter.ts';
 import { PERSIST_MIN, SPREAD_WANDERS, TRUSTS, WIDENS, type Trial } from './tune.ts';
@@ -11,7 +11,8 @@ export const table = (head: string[], rows: string[][]) =>
 export const score = (x: number) => x.toFixed(3);
 const percent = (x: number | undefined) => x === undefined ? '' : `${Math.round(x * 100)}%`;
 export const km = (x: number) => x >= 100 ? `${Math.round(x)}` : x.toFixed(1);
-const labelOf = (name: string) => MODELS.find(m => m.name === name)!.label;
+const labelIn = (models: readonly Model[], name: string) => models.find(m => m.name === name)!.label;
+const labelOf = (name: string) => labelIn(MODELS, name);
 const signed = (x: number) => `${x > 0 ? '+' : ''}${x.toFixed(3)}`;
 export const interval = ({by, low, high}: {by: number, low?: number, high?: number}) =>
     low === undefined ? `${signed(by)}` : `${signed(by)} (${signed(low)} to ${signed(high!)})`;
@@ -30,8 +31,8 @@ function cells(cases: readonly Scored[], model: string): string[] {
 const NO_CASES = 'No cases.';
 
 /** Every model over the same cases. */
-export const overall = (cases: readonly Scored[]) =>
-    cases.length === 0 ? NO_CASES : table(['model', ...COLUMNS], MODELS.map(m => [m.label, ...cells(cases, m.name)]));
+export const overall = (cases: readonly Scored[], models: readonly Model[] = MODELS) =>
+    cases.length === 0 ? NO_CASES : table(['model', ...COLUMNS], models.map(m => [m.label, ...cells(cases, m.name)]));
 
 /** Differences between pairs of models that the map's ring column doesn't show. */
 export function otherDifferences(cases: readonly Scored[]): string {
@@ -94,11 +95,11 @@ export function poolingOf(distances: DistanceTable): string {
 }
 
 /** The rule for keeping a model, applied over some cases. */
-export function keptTable(cases: readonly Scored[]): string {
+export function keptTable(cases: readonly Scored[], models: readonly Model[] = MODELS): string {
     if (cases.length === 0) return NO_CASES;
     return table(['model', 'against the best kept above it', 'by (95%)', 'nine-in-ten holds', 'kept'],
-        verdicts(cases, MODELS.map(m => m.name)).map(v => [
-            labelOf(v.model), labelOf(v.against), interval(v.difference), `${(v.heldNine * 100).toFixed(1)}%`, v.kept ? 'yes' : 'no',
+        verdicts(cases, models.map(m => m.name)).map(v => [
+            labelIn(models, v.model), labelIn(models, v.against), interval(v.difference), `${(v.heldNine * 100).toFixed(1)}%`, v.kept ? 'yes' : 'no',
         ]));
 }
 

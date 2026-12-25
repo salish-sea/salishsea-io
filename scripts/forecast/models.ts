@@ -69,6 +69,8 @@ export type Tuned = {
     /** Chosen among the settings whose nine-in-ten water held what it says on the tuning year. */
     filterHeld: FilterSettings,
     spreadHeld: SpreadSettings,
+    /** The filter tuned to hold on the cases of one and of two earlier reports alone (short.ts). */
+    filterShort?: {one: FilterSettings, two: FilterSettings},
 };
 
 export type Model = {name: string, label: string, plan: (c: Case, tuned: Tuned) => Planned};
