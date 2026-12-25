@@ -4,7 +4,8 @@
  *   node scripts/forecast/run.ts
  *
  * The first year tunes the measured distances and the settings (written to tuned.json, which
- * the test reads); the second scores every model. See README.md.
+ * the test reads); the second scores every model. Cases of one and of two earlier reports are
+ * tuned and scored apart from those of three or more (short.ts). See README.md.
  */
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';

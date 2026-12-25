@@ -9,7 +9,7 @@ import type { WaterGrid } from '../../src/sea-distance.ts';
 import { COUNTS, isRepeat, type Case, type Count, type DroppedByCount } from './cases.ts';
 import { bandName, BANDS_MIN, pairsOf, QUANTILES, tableOf, type DistanceTable } from './measured.ts';
 import { filterModel, MODELS, type Model, type Tuned } from './models.ts';
-import { difference, inHeadline, scoreCase, summarise, type Scored } from './score.ts';
+import { difference, inHeadline, scoreCase, summarise, verdicts, type Scored } from './score.ts';
 import { shareOf, type Shares } from './shares.ts';
 import { filterGrid, interval, keptTable, km, overall, score, table } from './tables.ts';
 import { FILTER_GRID, tuneFilterHeld, WIDENS, type Trial } from './tune.ts';
@@ -147,6 +147,24 @@ const gridOf = (count: Short, {tuning}: ShortResults) => `#### From ${reportsOf(
 
 ${filterGrid(tuning[count].trials)}`;
 
+/** The model each count's rule ends on: the last one kept, over all its headline cases. */
+function keptByCount({tuning, scored}: ShortResults): string {
+    return table(['earlier reports', 'the model the rule keeps', 'score', 'nine-in-ten holds'], COUNTS.map(count => {
+        const models = count === 'three or more' ? MODELS : modelsFor(count, tuning[count].own, tuning[count].chosen.settings);
+        const headline = scored[count].filter(inHeadline);
+        const kept = verdicts(headline, models.map(m => m.name)).findLast(v => v.kept);
+        const model = models.find(m => m.name === kept?.model) ?? models[0]!;
+        return [count, model.label, score(summarise(headline, model.name).score), holds(headline, model.name)];
+    }));
+}
+
+/** What a count's own measured distances change, against those of three or more on its cases. */
+function ownDistances(count: Short, {scored}: ShortResults): string {
+    const headline = scored[count].filter(inHeadline);
+    const water = (model: string) => km(summarise(headline, model).waterKm2);
+    return `- From ${reportsOf(count)}, the distances read from that count's cases score ${interval(difference(headline, 'measuredOwn', fineModel.name))} against those of three or more, and their nine-in-ten water holds ${holds(headline, 'measuredOwn')} (median ${water('measuredOwn')} km²) where the others' holds ${holds(headline, fineModel.name)} (${water(fineModel.name)} km²).`;
+}
+
 export function shortSection(results: ShortResults): string {
     const {scored, distances, tuning, years, shares, repeatedPairs} = results;
     const three = scored['three or more'].filter(inHeadline);
@@ -155,6 +173,10 @@ export function shortSection(results: ShortResults): string {
 Cases are made from one and from two earlier reports by the same rules as from three or more: a next report that repeats the last is left out, and one 120 minutes on or later is dropped. A repeat among the earlier reports counts with them, as the build counts it: ${repeatedPairs} of the scoring year's ${scored.two.length} cases of two have a second report that repeats the first.
 
 ${counts(years)}
+
+The plan's rule, applied to each count apart (the tables of each are below), ends on these. Each model is set against the best kept above it in the list, so which is kept can turn on the order; the two made from a count's own cases are listed last.
+
+${keptByCount(results)}
 
 ### How many reports a published forecast is made from
 
@@ -175,6 +197,10 @@ ${againstMeasured(three, MODELS)}
 The distance by water, in km, that held the next report 50, 90 and 95 times in 100, read from the tuning year's cases of each count, every species together. The other sections' measured distances are those of three or more, and those are what the measured distances in the tables above are too, save the row that says otherwise.
 
 ${distancesByCount({one: tuning.one.own, two: tuning.two.own, 'three or more': distances})}
+
+What that does to the comparison, on the scoring year's headline cases:
+
+${SHORT.map(count => ownDistances(count, results)).join('\n')}
 
 ### The settings tried for one and for two
 
