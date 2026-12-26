@@ -7,6 +7,7 @@
  */
 
 import { TERMS_VERSION } from './terms.ts';
+import type { SeenPost } from './facebook-merged-post.ts';
 import type { Occurrence, UpsertObservationArgs } from './types.ts';
 
 /** Who is signed in, as GET /api/me answers. */
@@ -180,3 +181,10 @@ export function signedInDay<T extends {id: string, contributor_id: number | null
   file: T[], own: T[] | null, contributorId: number | null, extent: Extent | null): T[] {
   return withinRegion(contributorId !== null && own ? overlayOwn(file, own, contributorId) : file, extent);
 }
+
+/**
+ * The posts with a line or comment first seen on a Pacific day, members' comments and names
+ * included (decisions 120 and 152): for curators only, and never to be stored or logged.
+ */
+export const fetchReviewPosts = async (day: string) =>
+  (await call<{day: string, posts: SeenPost[]}>('GET', `/api/review/posts?${new URLSearchParams({day})}`)).posts;

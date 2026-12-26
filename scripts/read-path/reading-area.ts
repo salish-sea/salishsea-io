@@ -13,34 +13,12 @@
  * a spread group say something about where the animals were, but not that they were there.
  */
 
+import { MARGIN_KM, ROUTE_MARGIN_KM } from '../../src/reading-margins.ts';
 import type { WaterGrid } from '../../src/sea-distance.ts';
 import type { Role } from '../../src/place-finder.ts';
 import type { OutlineList, Shape, ShapedPlace } from './place-shapes.ts';
 
 type Geometry = OutlineList['features'][number]['geometry'];
-
-/**
- * The margin round a place's shape, in km, by its kind: the distance within which nine in ten of
- * Orca Network's staff placed the reports that name a place of that kind as where the animals were,
- * measured to an island's outline or a water's region and otherwise to the place's point. Measured
- * on 2026-12-02 over the staff-points set (scripts/read-path/fixtures/staff-points/), leaving out
- * readings more than 20 km off, which are the finder's mistakes rather than the staff's offsets: a
- * curator corrects those, and a margin wide enough to hold them would claim far too much for every
- * other reading. A town's margin is the widest because its point is the town's middle, inland,
- * while reports of it are on the water off its shore (salish-i1a.3.18.2).
- */
-export const MARGIN_KM: Readonly<Record<string, number>> = {
-    water: 2.5, island: 2.8, point: 3.7, community: 3.6, park: 4.1, nature_reserve: 4.1, ferry_terminal: 4.2,
-    town: 6.1, village: 6.1, hamlet: 6.1, city: 6.1,
-    // Andrews Bay and the other bays from GNIS (decision 119): a water with only a point
-    bay: 2.5,
-    // A town measured from its waterfront, not its point (decision 131). Chosen by Peter on 2026-12-02
-    // from maps of nine towns' areas at 1 to 3.5 km, as the margin of "between" was: 2 km holds 37 of
-    // the staff's 57 points for those towns (3.5 km, nine in ten, holds 49 but reaches across
-    // Possession Sound from Mukilteo to Clinton). Many of the points outside name a ferry crossing,
-    // not the town ("in the Mukilteo/Clinton ferry lanes"), which is a reading of its own.
-    waterfront: 2,
-};
 
 /**
  * The margin of the lens "between A and B" claims, in km: how much longer than the gap the way from
@@ -56,11 +34,7 @@ export const MARGIN_KM: Readonly<Record<string, number>> = {
  */
 export const BETWEEN_MARGIN_KM = 1;
 
-/**
- * How far a ferry crossing's area reaches from the line between its terminals (salish-i1a.3.18.4):
- * a report "in the Mukilteo/Clinton ferry lanes" places the animals somewhere along the crossing.
- */
-export const ROUTE_MARGIN_KM = 1;
+export { MARGIN_KM, ROUTE_MARGIN_KM };
 
 export type ReadingArea = {
     /** What the area is drawn round: a water's region, an island's outline (with the islands joined to it), or the place's point. */
