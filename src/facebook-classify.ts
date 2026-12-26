@@ -6,9 +6,14 @@
 // most of the demo's mistakes (Fable's review of 2026-11-15). The rules are plain, so a
 // person can see why a row got its kind.
 
-import { parseTitle } from './title.mjs';
+import { parseTitle, type PostTitle } from './facebook-title.ts';
+import { byTime, type Row } from './facebook-rows.ts';
 
-export const REPORT_KINDS = new Set(['report']);
+export type RowKind =
+    | 'title' | 'standing' | 'other post' | 'thanks' | 'staff edit' | 'webcam' | 'hydrophone' | 'report'
+    | 'credit' | 'note' | 'edited away' | 'staff time' | 'question' | 'nothing seen' | 'continuation' | 'talk';
+
+export const REPORT_KINDS: ReadonlySet<RowKind> = new Set<RowKind>(['report']);
 
 const TIME_THEN_DASH = /^\W*(?:\d{1,2}[:.]\d{2}|\d{3,4})\s*(?:[ap]\.?m\.?)?\s*[-–—]/i;
 const STAFF = /^orca network$/i;
@@ -20,45 +25,81 @@ const SEEN = /\b(see|seen|saw|seeing|visible|fins?|blows?|breach\w*|spotted|surf
 const HYDROPHONE = /\b(calls?|calling|hydro(phone)?s?|audible|vocals?|vocalizing|clicks|echolocation|heard)\b/i;
 const WEBCAM = /\b(live ?stream|webcam|web cam|cam)\b/i;
 
+/** Long text in two posts or more is the group's standing notes (the laws, where to see more), not a report. */
+export const STANDING_MIN_CHARS = 60;
+
+/** The texts that stand in two posts or more, among these rows. */
+export function standingTexts(rows: Iterable<{postId: string, text: string}>): Set<string> {
+    const posts = new Map<string, Set<string>>();
+    for (const r of rows) {
+        if (r.text.length < STANDING_MIN_CHARS) continue;
+        const ids = posts.get(r.text);
+        if (ids) ids.add(r.postId);
+        else posts.set(r.text, new Set([r.postId]));
+    }
+    return new Set([...posts].filter(([, ids]) => ids.size >= 2).map(([text]) => text));
+}
+
 /** The name a reply starts with (the person it answers, as Facebook writes it) and the text after it. */
-export function mentionOf(text, names) {
+export function mentionOf(text: string, names: readonly string[]): {name: string | null, rest: string} {
   const sorted = [...new Set(names)].filter(Boolean).sort((a, b) => b.length - a.length);
   for (const n of sorted) if (text.startsWith(n) && /^[\s,:–—-]/.test(text.slice(n.length))) return { name: n, rest: text.slice(n.length).replace(/^[\s,:–—-]+/, '') };
   return { name: null, rest: text };
 }
 
 /** A reply's text without the name it starts with. */
-export const stripMention = (text, names) => mentionOf(text, names).rest;
+export const stripMention = (text: string, names: readonly string[]) => mentionOf(text, names).rest;
 
 /** A staff reply giving a comment the time it lacked: "thanks! time, 9:22", "time 1:15pm". */
-export function staffTime(row) {
+export function staffTime(row: Pick<Row, 'kind' | 'author' | 'text'>): string | null {
   if (row.kind !== 'reply' || !STAFF.test(row.author ?? '')) return null;
   const m = /\btime[,:]?\s*(\d{1,2}[:.]\d{2}\s*(?:[ap]\.?m\.?)?)/i.exec(row.text);
-  return m ? m[1] : null;
+  return m ? m[1]! : null;
+}
+
+/**
+ * The time the staff's replies give each row, as written, by row key. A reply is for whoever
+ * it answers: the name it starts with, or else the one Facebook says it answers (`answers`).
+ * With neither, or with the name of the comment's author, it is for the comment at the head
+ * of the thread; otherwise for that person's latest reply before it.
+ */
+export function staffTimes(rows: readonly Row[], answers: (row: Row) => string | undefined = () => undefined): Map<string, string> {
+  const names = rows.flatMap((r) => r.author ? [r.author] : []);
+  const head = new Map(rows.flatMap((r) => r.kind === 'comment' && r.commentId ? [[r.commentId, r] as const] : []));
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    const time = staffTime(r);
+    if (!time || !r.replyTo) continue;
+    const name = mentionOf(r.text, names).name ?? answers(r);
+    const comment = head.get(r.replyTo);
+    const target = !name || name === comment?.author ? comment
+      : rows.filter((x) => x.replyTo === r.replyTo && x.author === name && byTime(x, r) < 0).sort(byTime).at(-1);
+    if (target && !out.has(target.key)) out.set(target.key, time);
+  }
+  return out;
 }
 
 /**
  * For one post's rows: the post's title (null when it is not a day post) and each row's
- * kind, by key. `reading(row)` gives the stored reading, `places(row)` the stored places.
+ * kind, by key. Without a title nothing is a sighting, unless `untitled` asks for the rows
+ * to be read all the same: a title staff wrote some other way would otherwise hide a day.
  */
-export function classifyPost(rows, standing = new Set()) {
+export function classifyPost(rows: readonly Row[], standing: ReadonlySet<string> = new Set(), {untitled = false} = {}): {title: PostTitle | null, kinds: Map<string, RowKind>} {
   // The post as it stands: a line edited away (a title staff have since changed) is not its text.
   const lines = rows.filter((r) => r.kind === 'line' && !r.gone).sort((a, b) => a.seq - b.seq);
   const first = lines[0];
-  const title = first ? parseTitle(first.text, first.first_seen) : null;
-  const kinds = new Map();
-  const reading = (r) => JSON.parse(r.reading ?? '{}');
-  const says = (r) => {
-    const x = reading(r);
-    return !!(r.clock || x.direction || x.behaviour?.length || x.claims?.length || x.pods?.length || JSON.parse(r.places ?? '[]').length);
-  };
+  const title = first ? parseTitle(first.text, first.firstSeen) : null;
+  const kinds = new Map<string, RowKind>();
+  const says = (r: Row) =>
+    !!(r.clock || r.reading.direction || r.reading.behaviour?.length || r.reading.claims?.length || r.places.length);
 
   let afterReport = false;
   for (const r of lines) {
-    let k;
+    let k: RowKind;
     if (standing.has(r.text)) k = 'standing';
-    else if (!title) k = 'other post';
-    else if (r === first) k = 'title';
+    else if (!title && !untitled) k = 'other post';
+    // A line that reads as a title is no report: an old wording of the title stays beside the new.
+    else if ((title && r === first) || parseTitle(r.text, r.firstSeen)) k = 'title';
     else if (/^\W*(big |huge |many )?(thanks|thank you|appreciations|shout ?out)/i.test(r.text)) k = 'thanks';
     else if (/^\W*edit\b/i.test(r.text)) k = 'staff edit';
     // A detection is a detection even when it starts with its time ("11:30 - calls loud and clear").
@@ -72,15 +113,15 @@ export function classifyPost(rows, standing = new Set()) {
   }
   for (const r of rows.filter((r) => r.kind === 'line' && r.gone)) kinds.set(r.key, 'edited away');
 
-  const byId = new Map(rows.filter((r) => r.comment_id).map((r) => [r.comment_id, r]));
-  const names = rows.map((r) => r.author).filter(Boolean);
+  const byId = new Map(rows.flatMap((r) => r.commentId ? [[r.commentId, r] as const] : []));
+  const names = rows.flatMap((r) => r.author ? [r.author] : []);
   for (const r of rows.filter((r) => r.kind !== 'line')) {
     // A link's query string ("salishsea.io/?d=…") is not a question mark.
     const t = stripMention(r.text, names).replace(/\bhttps?:\/\/\S+/g, '');
-    const parent = r.reply_to ? byId.get(r.reply_to) : null;
-    let k;
+    const parent = r.replyTo ? byId.get(r.replyTo) : null;
+    let k: RowKind;
     if (standing.has(r.text)) k = 'standing';
-    else if (!title) k = 'other post';
+    else if (!title && !untitled) k = 'other post';
     else if (staffTime(r)) k = 'staff time';
     // A question, even one that gives a time ("Were they off Camano at 11:30?"); but a report
     // that starts with its time and ends by asking something ("1150 northbound, any IDs?") is a report.

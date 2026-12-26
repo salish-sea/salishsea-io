@@ -25,23 +25,12 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Temporal } from 'temporal-polyfill/implementation';
 
 import { OBSERVATION_TIME_ZONE } from '../src/constants.ts';
+import type { Seen, SeenComment, SeenLine, SeenPost } from '../src/facebook-merged-post.ts';
 import type { FacebookPost } from './facebook-post.ts';
 import { isoMicros } from './sightings.ts';
 
-type Seen = {firstSeenAt: string, lastSeenAt: string};
-
-export type SeenLine = Seen & {text: string, nth: number, position: number};
-export type SeenComment = Seen & {
-    id: string, replyTo: string | null, replyToName: string, author: string, position: number,
-    postedAt: string, exact: boolean, ago: string, media: string[],
-    texts: (Seen & {text: string, cutShort: boolean})[],
-};
-/** A post as one send, or several, saw it. Every time is isoMicros's, whose text sorts by time. */
-export type SeenPost = Seen & {
-    postId: string, groupId: string, media: string[],
-    linesSeenAt: string | null, commentsSeenAt: string | null,
-    lines: SeenLine[], comments: SeenComment[],
-};
+// The shape is the site's, which reads reports from it (src/facebook-reports.ts).
+export type { SeenComment, SeenLine, SeenPost };
 
 /** What a send added, for its sender. */
 export type Added = {new_lines: number, new_comments: number, changed_comments: number};
@@ -49,7 +38,7 @@ export type Added = {new_lines: number, new_comments: number, changed_comments: 
 /** What one send saw, at the moment the bookmarklet took the post. */
 export function seenOnce(read: FacebookPost, address: {group: string, post: string}, takenAt: Date): SeenPost {
     const at = isoMicros(takenAt);
-    const seen = {firstSeenAt: at, lastSeenAt: at};
+    const seen: Seen = {firstSeenAt: at, lastSeenAt: at};
     // Which text a "See more" cuts short isn't known, so all of this send's may be.
     const cutShort = read.cutShort > 0;
     const count = new Map<string, number>();

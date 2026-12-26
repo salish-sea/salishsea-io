@@ -7,14 +7,15 @@ import { readFile, writeFile, readdir, stat, unlink, mkdir } from 'node:fs/promi
 import { timingSafeEqual, randomUUID, createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
-import { readSighting } from '../../src/sighting-text.ts';
-import { readPost, agoToTime, clockTime, postId, sentPostId, fromDialog, EXPANDERS } from './read.mjs';
+import { readSighting, podLetters } from '../../src/sighting-text.ts';
+import { clockTime } from '../../src/clock-time.ts';
+import { readPost, agoToTime, postId, sentPostId, fromDialog, EXPANDERS } from './read.mjs';
 import { bookmarkletFor } from './bookmarklet.mjs';
 import { openStore, recordSend, rereadAll } from './store.mjs';
 import { loadPlaces } from './places.mjs';
-import { contextFor } from './context.mjs';
-import { classifyPost, stripMention, staffTime, REPORT_KINDS } from './classify.mjs';
-import { threadFor } from './thread.mjs';
+import { contextFor } from '../../src/facebook-context.ts';
+import { classifyPost, stripMention, staffTimes as staffTimesOf, standingTexts, REPORT_KINDS, STANDING_MIN_CHARS } from '../../src/facebook-classify.ts';
+import { threadFor } from '../../src/facebook-thread.ts';
 
 const DATA = process.env.FB_DEMO_DATA ?? new URL('./data/', import.meta.url).pathname;
 const config = JSON.parse(await readFile(join(DATA, 'config.json'), 'utf8'));
@@ -120,10 +121,10 @@ function rowHtml(r, { marks = false, newKeys = new Set(), postUrl = null, info =
   }
   const reading = JSON.parse(r.reading ?? '{}');
   const places = JSON.parse(r.places ?? '[]');
-  const codes = (reading.claims ?? []).map((c) => esc(claimLabel(c)));
+  const codes = (reading.claims ?? []).filter((c) => c.kind !== 'pod').map((c) => esc(claimLabel(c)));
   // the species its words name, beside the animals it names or borrows
   const species = (reading.taxa ?? []).length ? chips(reading.taxa.map((t) => esc(taxonLabel(t)))) : '';
-  const pods = (reading.pods ?? []).map((p) => esc(p + ' pod'));
+  const pods = (reading.claims ?? []).filter((c) => c.kind === 'pod').map((c) => esc(claimLabel(c)));
   const placeChip = (p) => (p.unknown
     ? `<span class="unknown" title="Not in the site's gazetteers, so it can't be put on the map">${esc(p.name)}?</span>`
     : `<a href="https://salishsea.io${esc(p.href)}" title="${esc(p.kind)} ${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}${p.alike > 1 ? ` (one of ${p.alike} with this name)` : ''}">${esc(p.name)}${p.abbreviation ? ` (${esc(p.abbreviation)})` : ''}${p.written ? ` (“${esc(p.written)}”)` : ''}${p.alike > 1 ? ` ×${p.alike}` : ''}</a>`);
@@ -161,23 +162,28 @@ ${['', 'right', 'partly', 'wrong', 'not a sighting'].map((o) => `<option value="
 // Orca Network's standing text (the laws, the viewpoints map) is in every day's post. Long
 // text that has appeared in two posts or more is shown folded and left out of the figures;
 // a short report can repeat word for word ("Still there") and must stay open to marking.
-const STANDING_MIN_CHARS = 60;
-const standingTexts = () => new Set(db.prepare(
-  'SELECT text FROM items WHERE length(text) >= ? GROUP BY text HAVING count(DISTINCT post_id) >= 2').all(STANDING_MIN_CHARS).map((r) => r.text));
+const storedStandingTexts = () => standingTexts(db.prepare(
+  'SELECT post_id AS postId, text FROM items WHERE length(text) >= ?').all(STANDING_MIN_CHARS));
+
+// A stored row as the site's rules for reading posts take it (src/facebook-rows.ts).
+const asRow = (r) => ({
+  key: r.key, kind: r.kind, text: r.text, author: r.author, commentId: r.comment_id, replyTo: r.reply_to, gone: !!r.gone,
+  seq: r.seq, firstSeen: r.first_seen, clock: r.clock, reading: JSON.parse(r.reading ?? '{}'), places: JSON.parse(r.places ?? '[]'),
+});
 
 // Everything worked out about one post's rows when a page is drawn: each row's kind
-// (classify.mjs), the post's title, the animals a report borrows (reports only), the time
-// a staff reply gives the comment it answers, and what a report's author adds in replies (thread.mjs).
-function analysePost(rows, standing) {
+// (src/facebook-classify.ts), the post's title, the animals a report borrows (reports only), the time
+// a staff reply gives the comment it answers, and what a report's author adds in replies (src/facebook-thread.ts).
+function analysePost(stored, standing) {
+  const rows = stored.map(asRow);
   const { title, kinds } = classifyPost(rows, standing);
   const reports = new Set(rows.filter((r) => REPORT_KINDS.has(kinds.get(r.key))).map((r) => r.key));
   const threads = threadFor(rows, kinds, reports);
   const context = contextFor(rows, standing, reports, threads);
-  const staffTimes = new Map();
-  for (const r of rows) { const t = staffTime(r); if (t && !staffTimes.has(r.reply_to)) staffTimes.set(r.reply_to, t); }
+  const staffTimes = staffTimesOf(rows);
   return { title, kinds, reports, context, staffTimes, threads };
 }
-function analyseAll(rows, standing = standingTexts()) {
+function analyseAll(rows, standing = storedStandingTexts()) {
   const posts = new Map([...Map.groupBy(rows, (r) => r.post_id)].map(([id, rs]) => [id, analysePost(rs, standing)]));
   return {
     posts,
@@ -186,7 +192,7 @@ function analyseAll(rows, standing = standingTexts()) {
       const t = a.threads.get(r.key);
       // What the replies add besides animals, which the row's borrowed animals (ctx) carry.
       const thread = t && (t.clock || t.direction || t.places.length) ? { clock: t.clock, direction: t.direction, places: t.places, from: t.from } : null;
-      return { kind: a.kinds.get(r.key), report: a.reports.has(r.key), ctx: a.context.get(r.key), staffTime: r.comment_id ? a.staffTimes.get(r.comment_id) : null, title: a.title, thread };
+      return { kind: a.kinds.get(r.key), report: a.reports.has(r.key), ctx: a.context.get(r.key), staffTime: a.staffTimes.get(r.key) ?? null, title: a.title, thread };
     },
   };
 }
@@ -234,7 +240,7 @@ function stats(rows, infoOf) {
   const pct = (k) => `${Math.round((100 * k) / n)}%`;
   const has = (f) => reports.filter(f).length;
   const reading = (r) => JSON.parse(r.reading ?? '{}');
-  const own = (r) => reading(r).claims?.length || reading(r).pods?.length;
+  const own = (r) => reading(r).claims?.length;
   const marked = rows.map((r) => markOf(r, infoOf(r))).filter((m) => m.mark);
   const count = (m) => marked.filter((r) => r.mark === m).length;
   const kinds = Map.groupBy(rows.filter((r) => !infoOf(r).report), (r) => infoOf(r).kind);
@@ -259,7 +265,7 @@ function listPage(k) {
   const rows = db.prepare('SELECT * FROM items ORDER BY first_seen, seq').all();
   const sends = db.prepare('SELECT * FROM sends ORDER BY at DESC LIMIT 30').all();
   const byPost = Map.groupBy(rows, (r) => r.post_id);
-  const standing = standingTexts();
+  const standing = storedStandingTexts();
   const { posts: analyses, infoOf } = analyseAll(rows, standing);
   const sections = posts.map((p) => `<h2 id="p${esc(p.post_id)}">${esc(postHeading(p, analyses.get(p.post_id), byPost.get(p.post_id) ?? []))}</h2>
 ${p.url ? `<p class="muted"><a href="${esc(p.url)}" rel="noreferrer">The post on Facebook</a>${mediaLinks(p.media) ? ` · its ${mediaLinks(p.media)}` : ''}</p>` : ''}
@@ -374,8 +380,8 @@ async function capture(req) {
   const all = db.prepare('SELECT * FROM items WHERE post_id = ? ORDER BY first_seen, seq').all(id);
   const rows = all.filter((r) => keys.has(r.key));
   const fresh = new Set(rows.filter((r) => r.first_seen === now).map((r) => r.key));
-  const a = analysePost(all, standingTexts());
-  const infoOf = (r) => ({ kind: a.kinds.get(r.key), report: a.reports.has(r.key), ctx: a.context.get(r.key), staffTime: r.comment_id ? a.staffTimes.get(r.comment_id) : null, title: a.title });
+  const a = analysePost(all, storedStandingTexts());
+  const infoOf = (r) => ({ kind: a.kinds.get(r.key), report: a.reports.has(r.key), ctx: a.context.get(r.key), staffTime: a.staffTimes.get(r.key) ?? null, title: a.title });
   const w = warnings(send);
   const out = `<p><b>Thank you.</b> ${a.title ? '' : '<b>This is not a day post</b>, so nothing in it is read as a sighting. '}${rows.filter((r) => a.reports.has(r.key)).length} reports among ${read.lines.length} lines of the post and ${read.comments.length} comments: ${result.added} new, ${result.changed} changed${result.gone ? `, ${result.gone} lines gone from the post` : ''}. New ones are shaded.</p>
 ${w.map((x) => `<p class="warn">${x}</p>`).join('')}
@@ -428,7 +434,7 @@ function csv() {
     const ctx = info.ctx;
     const m = markOf(r, info);
     const row = { ...r, est_time: iso(r.est_time), first_seen: iso(r.first_seen), last_seen: iso(r.last_seen),
-      whales: (reading.claims ?? []).map(claimLabel).join(' '), species: (reading.taxa ?? []).map(taxonLabel).join('; '), pods: (reading.pods ?? []).join(' '), direction: reading.direction,
+      whales: (reading.claims ?? []).filter((c) => c.kind !== 'pod').map(claimLabel).join(' '), species: (reading.taxa ?? []).map(taxonLabel).join('; '), pods: podLetters({ claims: reading.claims ?? [] }).join(' '), direction: reading.direction,
       behaviour: (reading.behaviour ?? []).join(' '), media: JSON.parse(r.media ?? '[]').join(' '), post_media: postMedia.get(r.post_id) ?? '',
       post_date: info.title?.date ?? '', post_kind: info.title?.kind ?? '', post_group: info.title?.group ?? '', post_region: info.title?.region ?? '',
       row_kind: info.kind ?? '', time_from_staff: info.staffTime ?? '',
