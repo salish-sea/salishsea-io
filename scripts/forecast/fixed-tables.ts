@@ -77,7 +77,7 @@ export function fixedSection(headline: readonly Scored[], fileSizes: readonly (r
 
     return `## On the grid the forecasts file holds
 
-The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the filter, which the build publishes for three or more reports, is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. ${headline.length} headline cases of the scoring year.
+The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the filter, which the build publishes for three or more reports and for a last report that is an area, is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. ${headline.length} headline cases of the scoring year.
 
 ${grids}
 

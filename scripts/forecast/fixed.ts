@@ -13,7 +13,7 @@ import {
 } from '../../src/forecast-model.ts';
 import { radiusOf, METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR } from '../../src/forecast-head.ts';
 import {
-    blend, forecastAt, parseForecasts, shadeOf, valueAt, writeMoment,
+    blend, forecastAt, parseForecasts, shadeOf, UNIT, valueAt, writeMoment,
     type CellChance, type Moment, type Shade,
 } from '../../src/forecast.ts';
 import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
@@ -40,7 +40,10 @@ export const scaledKey = (set: number) => `scaled${set}`;
 
 /** The size of one group's forecast in the file at a set of horizons. */
 export type Size = {bytes: number, zstdBytes: number};
-export type FixedScores = {models: Record<string, ModelScore>, sizes: Size[]};
+/** The times after the last report at which a forecast's densest water is recorded, in minutes. */
+export const PEAK_MIN = [0, 30, 60] as const;
+/** `peaks` has, for each of PEAK_MIN among the horizons scored, the greatest value the file holds then, per km². */
+export type FixedScores = {models: Record<string, ModelScore>, sizes: Size[], peaks: number[]};
 
 const perKm2 = (cells: readonly CellChance[]) => shadeOf(cells.map(c => ({col: c.col, row: c.row, perKm2: c.chance / c.waterKm2})));
 
@@ -160,7 +163,11 @@ export function horizonsScored(grid: WaterGrid, c: Case, {field, score}: ReturnT
         sizes.push({bytes: Buffer.byteLength(forecast), zstdBytes: zstdCompressSync(forecast).length});
         return {blend: blended, file: score(back, exactCells.centre), scaled: score(scaledToOne(grid, back), exactCells.centre)};
     });
-    return {exact, bySet, sizes};
+    const peaks = PEAK_MIN.flatMap(h => {
+        const moment = atHorizon.get(h)?.moment;
+        return moment ? [moment.cells.reduce((most, n) => Math.max(most, n), 0) * UNIT] : [];
+    });
+    return {exact, bySet, sizes, peaks};
 }
 
 /** Scores a case with the horizon sets given; with none, the filter and the measured distances alone. */
@@ -171,7 +178,7 @@ export function scoreFixed(grid: WaterGrid, tuned: Tuned, c: Case, sets = HORIZO
     const measuredM = measuredReachM(c, c.next.observed_at_ms, tuned.distances);
     const scoring = scoringOf(grid, c, Math.max(withinReachM(c, end + (horizonsOf(sets).at(-1) ?? 0) * 60_000), measuredM));
     const fine = measuredCells(grid, c, c.next.observed_at_ms, tuned.distances, scoring.field);
-    const {exact, bySet, sizes} = horizonsScored(grid, c, scoring, (at, field) => forecastCells(grid, c, at, settings, field), sets);
+    const {exact, bySet, sizes, peaks} = horizonsScored(grid, c, scoring, (at, field) => forecastCells(grid, c, at, settings, field), sets);
     const models: Record<string, ModelScore> = {
         [FIXED]: exact,
         [FIXED_FINE]: scoring.score(perKm2(fine.cells), c.lastPoint, fine.cells),
@@ -181,5 +188,5 @@ export function scoreFixed(grid: WaterGrid, tuned: Tuned, c: Case, sets = HORIZO
         models[fileKey(n)] = s.file;
         models[scaledKey(n)] = s.scaled;
     });
-    return {models, sizes};
+    return {models, sizes, peaks};
 }
