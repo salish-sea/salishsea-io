@@ -226,7 +226,10 @@ describe('the shade on the water (decision 148)', () => {
   };
   // jsdom has no ImageData.
   class FakeImageData {
-    constructor(public data: Uint8ClampedArray, public width: number, public height: number) {}
+    data: Uint8ClampedArray; width: number; height: number;
+    constructor(data: Uint8ClampedArray, width: number, height: number) {
+      this.data = data; this.width = width; this.height = height;
+    }
   }
   const given = {image: new FakeImageData(picture.pixels, 1, 1), coordinates: picture.coordinates};
 
