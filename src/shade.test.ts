@@ -48,12 +48,12 @@ describe('shadePicture', () => {
       expect(corner[0]).toBeCloseTo(expected[0], 9);
       expect(corner[1]).toBeCloseTo(expected[1], 9);
     }
-    expect(picture.width).toBe(3);
+    expect([picture.width, picture.height]).toEqual([3, 3]);
     const middle = (Math.floor(picture.height / 2) * 3 + 1) * 4;
     expect([...picture.pixels.slice(middle, middle + 4)]).toEqual([...SHADE_COLOUR, Math.round(SHADE_OPACITY * 255)]);
     for (let y = 0; y < picture.height; y++)
       for (let x = 0; x < 3; x++)
-        if (x !== 1 || y === 0 || y === picture.height - 1)
+        if (x !== 1 || y !== 1)
           expect(picture.pixels[(y * 3 + x) * 4 + 3]).toBe(0);
   });
 

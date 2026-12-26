@@ -81,8 +81,9 @@ export function shadePicture(file: ForecastFile | null, lines: readonly NowLine[
   const top = mercatorY(northLat), bottom = mercatorY(southLat);
 
   const width = east - west;
-  // Enough rows that the southernmost cells, the shortest on the map, still get one each.
-  const height = Math.ceil((top - bottom) / (mercatorY(southLat + cellHeight) - bottom));
+  // Enough rows that the southernmost cells, the shortest on the map, still get one each. The
+  // hundredth keeps a small window, whose cells are all about one height, at a row a cell.
+  const height = Math.ceil((top - bottom) / (mercatorY(southLat + cellHeight) - bottom) - 0.01);
   const pixels = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y++) {
     const lat = latitudeAt(top - (y + 0.5) * (top - bottom) / height);
