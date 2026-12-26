@@ -11,6 +11,7 @@ import { countOf, noneDroppedByCount, publishedCases } from './cases.ts';
 import { wholeWaterGrid } from './fetch.ts';
 import { bandName, bandOf, quantile, tableOf } from './measured.ts';
 import { MODELS, SHARES } from './models.ts';
+import { caseAsBuilt } from './rule.ts';
 import { replayShares } from './shares.ts';
 import { areaOf, difference, inHeadline, summarise, type Scored } from './score.ts';
 import { breakdowns } from './tables.ts';
@@ -72,6 +73,25 @@ describe('cases from one and two earlier reports', () => {
         const file = [report('a', 0), report('b', 10, 'a'), report('c', 20, 'a'), report('d', 30, 'c'), report('e', 40, 'd')];
         expect(names(publishedCases(sea, '2026-01-01', file, noneDroppedByCount()))).toEqual(
             ['a>b one', 'a>c one', 'ac>d two', 'acd>e three or more']);
+    });
+});
+
+describe('a case as the build would make its forecast', () => {
+    const relayed = {relays: 'somewhere'};
+    const caseOf = (...file: ReturnType<typeof report>[]) => publishedCases(sea, '2026-01-01', file, noneDroppedByCount()).at(-1)!;
+
+    test('leaves out an earlier report that only repeats a hydrophone, and counts the rest', () => {
+        const c = caseOf(report('a', 0), report('b', 10, 'a'), report('c', 20, 'b', relayed), report('d', 30, 'c'));
+        const built = caseAsBuilt(sea, c)!;
+        expect([countOf(c), countOf(built)]).toEqual(['three or more', 'two']);
+        expect(built.earlier.map(r => r.id)).toEqual(['a', 'b']);
+        expect(built.horizonH).toBeCloseTo(20 / 60);
+    });
+
+    test('is the case itself where nothing is left out, and none where everything is', () => {
+        const c = caseOf(report('a', 0), report('b', 10, 'a'));
+        expect(caseAsBuilt(sea, c)).toBe(c);
+        expect(caseAsBuilt(sea, caseOf(report('a', 0, undefined, relayed), report('b', 10, 'a')))).toBeNull();
     });
 });
 

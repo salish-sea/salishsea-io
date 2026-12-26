@@ -153,7 +153,7 @@ const DRAWS = 400, FEWEST_FOR_INTERVAL = 20;
  * How much higher model a scores than model b on the cases, on average, with a 95% interval
  * from redrawing whole tracks. No interval for fewer than 20 cases.
  */
-export function difference(cases: readonly Scored[], a: string, b: string): {by: number, low?: number, high?: number} {
+export function difference(cases: readonly Pick<Scored, 'track' | 'models'>[], a: string, b: string): {by: number, low?: number, high?: number} {
     const by = mean(cases.map(c => c.models[a]!.score - c.models[b]!.score));
     if (cases.length < FEWEST_FOR_INTERVAL) return {by};
     const tracks = new Map<string, {sum: number, n: number}>();
@@ -229,7 +229,7 @@ export function verdicts(cases: readonly Scored[], models: readonly string[]): V
     });
 }
 
-export function summarise(cases: readonly Scored[], model: string): Summary {
+export function summarise(cases: readonly Pick<Scored, 'models'>[], model: string): Summary {
     // With no cases every figure would be NaN, and written into the report as one.
     if (cases.length === 0) throw new Error("no cases to summarise: were the scoring year's day files read?");
     const scores = cases.map(c => c.models[model]!);

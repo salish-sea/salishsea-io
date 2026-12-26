@@ -4,21 +4,23 @@
  *   node scripts/forecast/run.ts
  *
  * The first year tunes the measured distances and the settings (written to tuned.json, which
- * the test reads); the second scores every model. Cases of one and of two earlier reports are
- * tuned and scored apart from those of three or more (short.ts). See README.md.
+ * the test reads, and the parts the build runs with to src/); the second scores every model.
+ * Cases of one and of two earlier reports are tuned and scored apart from those of three or more
+ * (short.ts), and then all together by the rule the build publishes by (rule.ts). See README.md.
  */
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { MOST_ACCURACY_M } from '../../src/forecast-head.ts';
-import { forecastsFileText, latestEndOf, makeForecast, withinReachM } from '../../src/forecast-model.ts';
+import { forecastsFileText, latestEndOf, makeForecast, publishedReachM, type PublishedModel } from '../../src/forecast-model.ts';
 import { countOf, noneDroppedByCount, publishedCases, type Case } from './cases.ts';
 import { datesBetween, fetchDays, readDay, wholeWaterGrid } from './fetch.ts';
 import { fixedSection } from './fixed-tables.ts';
 import { scoreFixed, type Size } from './fixed.ts';
 import { scoreLabelledDays } from './labelled.ts';
-import { FEWEST_OTHER_SOURCE, pairsOf, QUANTILES, SEARCH_M, tableOf } from './measured.ts';
+import { FEWEST_OTHER_SOURCE, pairsOf, QUANTILES, SEARCH_M, tableOf, waterOnly } from './measured.ts';
+import { caseAsBuilt, ruleSection, scoreRule, type RuleScored } from './rule.ts';
 import { inHeadline, median, scoreCase, summarise } from './score.ts';
 import { breakdowns, distanceTables, filterGrid, keptTable, otherDifferences, overall, poolingOf, spreadGrid } from './tables.ts';
 import { replayShares } from './shares.ts';
@@ -54,13 +56,28 @@ const otherSource = tableOf(pairs.filter(p => !p.sameSource), FEWEST_OTHER_SOURC
 const {tuned, filterTrials, spreadTrials, filterHeld, spreadHeld} = tune(grid, {distances, otherSource}, tuning.cases);
 const short = tuneShort(grid, tuned, tuning.byCount);
 tuned.filterShort = {one: short.one.chosen.settings, two: short.two.chosen.settings};
-writeTuned(tuned);
+/** What the build will run with: written to src/ here, and scored below. */
+const model: PublishedModel = {settings: tuned.filterHeld, distances: {one: waterOnly(short.one.own), two: waterOnly(short.two.own)}};
+writeTuned(tuned, model.distances);
 console.log(`chosen: ${JSON.stringify({filter: tuned.filter, spread: tuned.spread, noDrift: tuned.noDrift, filterHeld, spreadHeld, filterShort: tuned.filterShort})}, ${Math.round((Date.now() - began) / 1000)} s in`);
 
 const scoring = casesIn(SCORING);
 console.log(`scoring: ${scoring.cases.length} cases`);
 const started = Date.now();
 const sizes: Size[][] = [], times: number[] = [];
+/** Each case's scores by the rule as published, and the milliseconds its forecast took to make. */
+const ruled: RuleScored[] = [], ruleTimes: number[] = [];
+let leftOut = 0;
+/** Scores a headline case by the rule; `fixed` is its scores on the grid already made. */
+function addRuled(c: Case, fixed?: Parameters<typeof scoreRule>[3]) {
+    const built = caseAsBuilt(grid, c);
+    if (!built) { leftOut++; return; }
+    // Scores already made are of the case as it stands.
+    ruled.push(scoreRule(grid, model, built, built === c ? fixed : undefined));
+    const began = performance.now();
+    forecastsFileText(grid, [makeForecast(grid, built, model)]);
+    ruleTimes.push(performance.now() - began);
+}
 const scored = scoring.cases.map((c, i) => {
     if (i % 250 === 0) console.log(`${i} scored, ${Math.round((Date.now() - started) / 1000)} s`);
     const s = scoreCase(grid, tuned, c);
@@ -70,8 +87,9 @@ const scored = scoring.cases.map((c, i) => {
         Object.assign(s.models, fixed.models);
         sizes.push(fixed.sizes);
         const began = performance.now();
-        forecastsFileText(grid, [makeForecast(grid, c, tuned.filterHeld)]);
+        forecastsFileText(grid, [makeForecast(grid, c, model)]);
         times.push(performance.now() - began);
+        addRuled(c, fixed);
     }
     return s;
 });
@@ -79,16 +97,20 @@ const [scoredOne, scoredTwo] = SHORT.map(count => {
     console.log(`scoring ${scoring.byCount[count].length} cases of ${count}, ${Math.round((Date.now() - started) / 1000)} s`);
     return scoreShort(grid, tuned, short, count, scoring.byCount[count]);
 });
+for (const c of [...scoring.byCount.one, ...scoring.byCount.two]) if (inHeadline(c)) addRuled(c);
+console.log(`scored ${ruled.length} cases by the rule, ${Math.round((Date.now() - started) / 1000)} s`);
 const shares = ([['tuning', TUNING], ['scoring', SCORING]] as const)
     .map(([name, dates]) => ({name, shares: replayShares(grid, dates[0], dates[1], readDay)}));
 const headline = scored.filter(inHeadline);
-const farthest = (c: Case) => withinReachM(c, latestEndOf(c) + 90 * 60_000);
-const widest = scoring.cases.reduce((a, b) => farthest(b) > farthest(a) ? b : a);
+const farthest = (c: Case) => publishedReachM(c, latestEndOf(c) + 90 * 60_000, model);
+const everyCase = Object.values(scoring.byCount).flat().flatMap(c => caseAsBuilt(grid, c) ?? []);
+const widest = everyCase.reduce((a, b) => farthest(b) > farthest(a) ? b : a);
 const memory = JSON.parse(execFileSync(process.execPath, [path.join(import.meta.dirname, 'memory.ts')], {
-    input: JSON.stringify({c: {...widest, notEnd: undefined}, settings: tuned.filterHeld}),
+    input: JSON.stringify({c: {...widest, notEnd: undefined}}),
     encoding: 'utf8',
 })) as {loadedMb: number, peakMb: number};
 const onFileGrid = fixedSection(headline, sizes, times, memory);
+const asPublished = ruleSection(ruled, ruleTimes, leftOut);
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 const nominalShare = median(headline.map(s => s.models['bell']!.nominalShare!));
 const sameSourceShare = headline.filter(s => s.sameSource).length / headline.length;
@@ -143,6 +165,8 @@ ${keptTable(headline)}
 The ${otherCases.length} of them whose next report is from another source than the last:
 
 ${keptTable(otherCases)}
+
+${asPublished}
 
 ${shortSection({
     tuning: short,
@@ -223,5 +247,6 @@ console.log(keptTable(otherCases));
 console.log(overall(headline));
 console.log(overall(otherCases));
 console.log(onFileGrid);
+console.log(asPublished);
 console.log(JSON.stringify(shares));
 console.log(`the whole run took ${Math.round((Date.now() - began) / 1000)} s`);
