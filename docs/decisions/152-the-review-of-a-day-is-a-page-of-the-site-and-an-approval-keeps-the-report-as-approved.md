@@ -20,7 +20,7 @@ The prototype read one past day from a file made by hand. The real one reads liv
 
 **When an observer edits an approved comment, the new wording replaces the report.** It returns to waiting with the new wording.
 
-**Each report keeps one current state, with a version, and every change is kept beside it.** A change names the version it was made on and is refused if another curator changed the report first, so no one approves a place they didn't see. The API refuses an approval without a place, a time, or a reason for a moved point, as the page does. The history of changes, with what the reader said each time, is the labelled data of [decision 124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (bd `salish-quqf.3`).
+**Each report keeps one current state, with a version, and every change is kept beside it.** A change names the version it was made on and is refused if another curator changed the report first, so no one approves a place they didn't see. An approval also names the wording it approved, and it is refused if the store has since received a newer wording of that comment, so no one approves words they didn't see. The API refuses an approval without a place, a time, or a reason for a moved point, as the page does. The history of changes, with what the reader said each time, is the labelled data of [decision 124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (bd `salish-quqf.3`).
 
 **Each report gets an id of our own when it is first decided.** The post's lines are known by their text, which Orca Network's staff edit during the day, so Facebook's keys can't carry a decision.
 
@@ -41,6 +41,10 @@ The prototype read one past day from a file made by hand. The real one reads liv
 5. The store of decisions and of reports the staff add, and the full page.
 6. Distance by sea in the page.
 7. Publishing.
+
+## Open
+
+**How a reworded line of the post keeps its decision.** A line is known by its text, so a line Orca Network's staff reword looks like a new line. It should return the report it carried to waiting, with the new wording, not leave the approval behind and start a second report. How the page tells a reworded line from a new one is settled with the store of decisions (step 5).
 
 ## Not now
 
