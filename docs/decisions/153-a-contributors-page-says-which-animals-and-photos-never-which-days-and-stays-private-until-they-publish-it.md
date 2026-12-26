@@ -28,6 +28,8 @@ Designing it on 2026-12-25 and 26, Peter said that the line between quantifying 
 
 **A collection page opens by saying whose records these are:** who saw the animals, who recorded the reports, and how the reports reached us. Peter, on the first mockup of Orca Network's page: it was not clear whether the figures were of records produced by Orca Network, by its members or by the public. For Orca Network the answer is that members of the public report in its Facebook group or by text, phone or email, and its staff check each report and place it on the Cascadia Web Map, which we read.
 
+**A collection's page is not a variation on a contributor's page.** Peter, after two mockups of Orca Network's page built as one (a table of animals, a map, a count for each year): the page should present Orca Network as an organisation, and its contributors. What the paragraphs above say a page shows about animals therefore holds for a contributor page; what an organisation's page shows in their place is open (below).
+
 **The collection page comes first,** starting with Orca Network's. It is public.
 
 ## Rejected
@@ -42,6 +44,7 @@ Designing it on 2026-12-25 and 26, Peter said that the line between quantifying 
 
 These follow from the decision and are not yet answered.
 
+0. **What an organisation's page shows about its contributors.** Peter suggested a leaderboard of contributions. Measured on 2026-12-26 from the data download: 14,283 of Orca Network's 18,238 reports carry a name, 3,129 names in all, of which 2,080 appear once, 194 ten times or more and 21 a hundred times or more. Two of the four most frequent names are Orca Network's own Whale Sighting Network coordinators, who are sometimes credited for relaying a report and not for seeing the animals, and one of the ten most frequent is Washington State Ferries. Names spelled two ways are not merged (bd `salish-8fm`). A ranking would also name, in public, people who never signed in here, while a contributor's own page stays private until they publish it.
 1. **Place on a contributor page.** Proposed: counts by water region and no map of points, because the animals a person reports cluster off the shore where that person watches. A collection page may keep a map, since it gathers many people's reports.
 2. **Whether a photo links to its sighting,** which has a day and a place. Proposed: not from a contributor page; a photo's caption gives the animal, the year, the credit and the licence.
 3. **Whether curators see anything about a person who has no account here:** a Maplify witness, an iNaturalist observer, a Facebook group member whose comment someone else sent. Proposed: no page of any kind exists for them, for curators either; what a curator needs to judge a report belongs to the review of a day ([152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md)) and is a decision of its own.
