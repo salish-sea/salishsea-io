@@ -32,7 +32,7 @@ export class ReviewTable extends LitElement {
       white-space: nowrap;
       z-index: 3;
     }
-    td { border-bottom: 1px solid var(--color-border); overflow-wrap: anywhere; padding: 8px 4px; vertical-align: top; }
+    td { border-bottom: 1px solid var(--color-border); overflow-wrap: break-word; padding: 8px 4px; vertical-align: top; }
     tr.row { cursor: pointer; }
     tr.row:hover td { background: var(--color-surface-subtle); }
     tr.row.selected td { background: var(--color-primary-tint); }
@@ -66,7 +66,7 @@ export class ReviewTable extends LitElement {
     .node { border: 2px solid; border-radius: 50%; box-sizing: border-box; height: 12px; left: 6px; position: absolute; top: 12px; width: 12px; }
     .prior .node { box-shadow: 0 0 0 4px var(--color-warning-border); }
     .time { font-family: var(--font-mono); font-size: var(--fs-mono); white-space: nowrap; }
-    td.from { max-width: 8rem; }
+    td.from { min-width: 5.5rem; }
     td.report { min-width: 12rem; }
     td.read { max-width: 10rem; min-width: 6rem; }
     td.place { max-width: 12rem; min-width: 8rem; }

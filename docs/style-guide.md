@@ -217,3 +217,7 @@ The review of a day ([`src/review-page.ts`](../src/review-page.ts), [`src/review
 - **A value measured from another record shows which one.** Pointing at a report, or selecting it, tints the report it was measured from in the warning's tint, rings its node, and thickens the line between them on the map.
 - **A colour that tells groups or speeds apart is never the only sign.** A group has a heading and its own stretch of the track line; a speed beyond what the join rule allows is dashed, red and said in words. Both sets are data colours (rule 9): groups from Okabe and Ito's palette, speeds from blue through amber and orange to a dashed red.
 - **Nothing moves under the curator** (rule 13): new reports wait behind a bar until pressed, the map jumps rather than flies, and it is fitted to the day once.
+
+![The review of an invented day](images/review-day.png)
+
+![A report selected: its area, the other place read, and the report it was measured from](images/review-selected.png)

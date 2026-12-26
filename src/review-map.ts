@@ -35,12 +35,12 @@ export class ReviewMap extends LitElement {
       background: var(--color-surface);
       border: 1px solid var(--color-border);
       border-radius: 4px;
-      bottom: 8px;
       font-size: var(--fs-caption);
       font-weight: 400;
       left: 8px;
       padding: 0 8px;
       position: absolute;
+      top: 8px;
     }
     .legend summary { cursor: pointer; line-height: 44px; min-height: 44px; }
     .legend ul { list-style: none; margin: 0; padding: 0 0 8px; }
