@@ -90,13 +90,15 @@ async function loadDay(date: string): Promise<ReviewDay> {
 export class ReviewPage extends LitElement {
   static styles = [siteNavStyles, linkStyles, css`
     :host { display: flex; flex-direction: column; height: 100dvh; }
+    /* One baseline for the day's title, the date, the guide's button and the counts: the space
+       under them is the header's, since a margin on one of them would lift it off the line. */
     header {
-      align-items: center;
+      align-items: baseline;
       border-bottom: 1px solid var(--color-border);
       display: flex;
       flex-wrap: wrap;
       gap: 0 16px;
-      padding: 0 16px;
+      padding: 0 16px 8px;
     }
     header nav.site-nav { flex: 1 0 100%; margin: 0 0 0 -10px; }
     h1 { font-size: var(--fs-h6); font-weight: 700; margin: 0; }
@@ -105,11 +107,10 @@ export class ReviewPage extends LitElement {
       border-radius: 4px;
       font: inherit;
       font-size: var(--fs-body2);
-      margin-bottom: 8px;
       min-height: 44px;
       padding: 0 8px;
     }
-    .guide { margin-bottom: 8px; position: relative; }
+    .guide { position: relative; }
     .guide button {
       background: none;
       border: 0;
