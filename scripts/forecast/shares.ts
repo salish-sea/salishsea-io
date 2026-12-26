@@ -46,7 +46,7 @@ function groupsOf(grid: WaterGrid, reports: Occurrence[]): Group[] {
     return daySegments(reports).flatMap(headBranches).flatMap((earlier): Group[] => {
         const point = coordOf(earlier[earlier.length - 1]!);
         if (!grid.contains(...point) || !toWater(grid, point)) return [];
-        return [{count: countOf({earlier}), endMs: latestEndOf({earlier, speedKmph: 0, lastPoint: point}), unmeasured: !travelSpeedFor(earlier[0]!.taxon.scientific_name)}];
+        return [{count: countOf({earlier}), endMs: latestEndOf({earlier}), unmeasured: !travelSpeedFor(earlier[0]!.taxon.scientific_name)}];
     });
 }
 
