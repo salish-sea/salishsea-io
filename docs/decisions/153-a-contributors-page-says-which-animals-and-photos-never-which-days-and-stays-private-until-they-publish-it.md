@@ -14,11 +14,13 @@ Designing it on 2026-12-25 and 26, Peter said that the line between quantifying 
 
 **Neither page shows anything at the resolution of a day.** No dates of sightings, no calendar of active days, no list of recent sightings.
 
-**A page says which animals were reported, broadly:** which species, and which individuals and groups (matrilines, pods, populations) the reports named, each linked to its profile page.
+**A page says which animals were reported, broadly:** which species, and for which species or populations the reports identify individual animals. It does not list the animals named. Peter: no one cares exactly which animals someone has named; a reader wants to know whether this person, or this collection's reporters, can identify a species or population to the individual. Naming a matriline counts as identifying individuals, because a matriline can be identified only by recognising its members.
+
+**Everything on a page says something about the contributor or the collection, not merely about the animals.** That is why the finest grain of time is the year: a count for each year says how much was reported and when the reporting began, while the months of the year summed over all years say when gray whales come, which is about the whales.
 
 **A page shows the photos contributed.** A collection page shows only photos that came from the organisation behind the collection, not photos that its reporters took. Nothing we hold today says a photo is an organisation's own (Orca Network's reach us through Maplify, taken by the people who reported), so for now no collection page has photos. A research group such as the Orca Behavior Institute, or a whale-watching company, might contribute its own later.
 
-**A collection page for an organisation shows news or blog items from that organisation.** A collection with no organisation behind it (a Facebook group, an app) shows none.
+**A collection page for an organisation shows news or blog items from that organisation,** above the figures about its reports. A collection with no organisation behind it (a Facebook group, an app) shows none.
 
 **"What became of it" is left out for now:** how many sightings someone else confirmed, how many were joined into a group's track, that they are in the data download, and who the data is served to.
 
@@ -32,16 +34,17 @@ Designing it on 2026-12-25 and 26, Peter said that the line between quantifying 
 
 - **One page shape called a contributor page for people and organisations alike** (the October sketch). A collection is not an observer, and the two differ in who may see the page and in what is safe to show.
 - **A strip of active days and a list of recent sightings** (proposed 2026-12-25). Both are a log of a person's days.
+- **The months of the year summed over all years** (proposed with the first mockup). They date nothing, but they describe the animals' seasons, not the collection.
+- **A list of every pod, matriline and whale named, each with a count** (the first mockup). It answers a question nobody asks of a contributor.
 - **Public by default.** A person who logged a sighting did not ask for a page about themselves.
 
 ## Open
 
 These follow from the decision and are not yet answered.
 
-1. **The finest grain of time.** Proposed: the year (a count for each year), and the months of the year summed over all years, which says a season without dating anything.
-2. **Place on a contributor page.** Proposed: counts by water region and no map of points, because the animals a person reports cluster off the shore where that person watches. A collection page may keep a map, since it gathers many people's reports.
-3. **Whether a photo links to its sighting,** which has a day and a place. Proposed: not from a contributor page; a photo's caption gives the animal, the year, the credit and the licence.
-4. **Whether curators see anything about a person who has no account here:** a Maplify witness, an iNaturalist observer, a Facebook group member whose comment someone else sent. Proposed: no page of any kind exists for them, for curators either; what a curator needs to judge a report belongs to the review of a day ([152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md)) and is a decision of its own.
-5. **Where an organisation's news comes from.** Proposed: the checked-in list of [decision 137](137-further-reading-is-a-checked-in-list-of-cards-keyed-by-register-entity.md), with an item able to name an organisation as well as an animal, so a story from Orca Network about J pod shows on both pages, each with a summary in our words. A feed read by the build would keep itself current, but on 2026-12-26 Orca Network's feed held no items and Cascadia's newest was from 2022; of the organisations in `data/reference/organizations.tsv`, only Orcasound's and MBARI's had items from this year.
-6. **Addresses.** Proposed: `/collections/<slug>`, the slug from `data/reference/collections.tsv`, and `/contributors/<id>/<slug>`.
-7. **How a private page is served.** Its figures come from the build, which writes only public files. Proposed: the build writes each contributor's figures where Caddy does not serve them, the write API gives them to the contributor and to curators, and a page made public is prerendered like the other profile pages.
+1. **Place on a contributor page.** Proposed: counts by water region and no map of points, because the animals a person reports cluster off the shore where that person watches. A collection page may keep a map, since it gathers many people's reports.
+2. **Whether a photo links to its sighting,** which has a day and a place. Proposed: not from a contributor page; a photo's caption gives the animal, the year, the credit and the licence.
+3. **Whether curators see anything about a person who has no account here:** a Maplify witness, an iNaturalist observer, a Facebook group member whose comment someone else sent. Proposed: no page of any kind exists for them, for curators either; what a curator needs to judge a report belongs to the review of a day ([152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md)) and is a decision of its own.
+4. **Where an organisation's news comes from.** Proposed: the checked-in list of [decision 137](137-further-reading-is-a-checked-in-list-of-cards-keyed-by-register-entity.md), with an item able to name an organisation as well as an animal, so a story from Orca Network about J pod shows on both pages, each with a summary in our words. A feed read by the build would keep itself current, but on 2026-12-26 Orca Network's feed held no items and Cascadia's newest was from 2022; of the organisations in `data/reference/organizations.tsv`, only Orcasound's and MBARI's had items from this year.
+5. **Addresses.** Proposed: `/collections/<slug>`, the slug from `data/reference/collections.tsv`, and `/contributors/<id>/<slug>`.
+6. **How a private page is served.** Its figures come from the build, which writes only public files. Proposed: the build writes each contributor's figures where Caddy does not serve them, the write API gives them to the contributor and to curators, and a page made public is prerendered like the other profile pages.
