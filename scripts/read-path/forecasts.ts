@@ -102,6 +102,9 @@ function forecastOf(grid: WaterGrid, {earlier, heard}: Group, names: ScientificN
     const {lon, lat} = earlier[earlier.length - 1]!.location;
     const lastPoint: LonLat | null = grid.contains(lon!, lat!) ? toWater(grid, [lon!, lat!]) : null;
     if (!lastPoint) return [];
+    // A track's species is its first report's, as its travel speed is in the map's tracks and as the
+    // scoring's cases have it, so that the measured distances are read by the species they were
+    // read from. A later report may name the animals only loosely.
     const scientificName = heard ? names.get(heard.species) ?? null : earlier[0]!.taxon.scientific_name;
     const forecast = makeForecast(grid, {earlier, species: speciesOf(scientificName), speedKmph: forecastSpeedKmph(scientificName), lastPoint});
     if (!heard) return [forecast];

@@ -59,8 +59,10 @@ export const FULL_STRENGTH_PER_KM2 = 0.13;
 export const BLOCK = 5;
 
 /**
- * The times after the last report at which the file holds a forecast, in minutes: chosen so that
- * blending between them costs the score less than 0.01 (docs/research/forecast-scores.md).
+ * The times after the last report at which the file holds a forecast, in minutes. They were chosen
+ * so that blending between them changes the filter's score by less than 0.01. By the rule now
+ * published the score differs by more than that at 30 to 45 minutes, where the blend scores the
+ * higher (docs/research/forecast-scores.md).
  */
 export const FILE_HORIZONS_MIN: readonly number[] = [0, 10, 20, 30, 45, 60, 75, 90];
 

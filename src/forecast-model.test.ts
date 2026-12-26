@@ -5,12 +5,12 @@ import { fileURLToPath } from 'node:url';
 
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
 import {
-    forecastCells, forecastGridOf, forecastsFileText, makeForecast, measuredCells, publishedCells, searchFrom, toWater, waterKm2Of, withinReachM,
-    BLOCK, PUBLISHED,
+    forecastCells, forecastGridOf, forecastsFileText, makeForecast, measuredCells, measuredReachM, publishedCells, searchFrom, toWater,
+    waterKm2Of, withinReachM, BLOCK, FILE_HORIZONS_MIN, MODEL_NAME, PUBLISHED,
 } from './forecast-model.ts';
-import type { Head } from './forecast-head.ts';
+import { forecastSpeedKmph, type Head } from './forecast-head.ts';
 import { writeMoment } from './forecast.ts';
-import { QUANTILES, type WaterDistanceTable } from './forecast-measured.ts';
+import { distancesAt, QUANTILES, type WaterDistanceTable } from './forecast-measured.ts';
 import { WaterGrid, waterDistanceField, type LonLat } from './sea-distance.ts';
 import type { Occurrence } from './types.ts';
 
@@ -142,6 +142,23 @@ describe('the model the number of reports picks', () => {
     test.each([[1, 'one'], [2, 'two']] as const)('%i reports are forecast by the measured distances of %s', (reports, count) => {
         const head = group(reports);
         expect(publishedCells(water, head, atMs, model)).toEqual(measuredCells(water, head, atMs, model.distances[count]));
+    });
+
+    test('a forecast is searched as far as the measured distances go, past what could be travelled', () => {
+        const head = group(1), far = {...model, distances: {one: table(3), two: table(3)}};
+        expect(measuredReachM(head, atMs / 3, far.distances.one)).toBeGreaterThan(withinReachM(head, atMs / 3));
+        const [moment] = makeForecast(water, head, far, [10]).moments;
+        expect(moment).toEqual(writeMoment(measuredCells(water, head, atMs / 3, far.distances.one).cells));
+    });
+
+    test('what is spread evenly goes by the last report’s radius, whatever the first’s is', () => {
+        const head = group(2), [first, last] = head.earlier;
+        const wide = (a: number, b: number): Head => ({...head, earlier: [{...first!, accuracy: a}, {...last!, accuracy: b}]});
+        const fine: WaterDistanceTable = {all: {cases: Array<number>(7).fill(100),
+            water: Array.from({length: 7}, () => [0, 500, 800, 1100, 1500, 2000, 2500, 3200, 4500, 6000, 9000])}};
+        const cells = (of: Head) => measuredCells(water, of, atMs, fine).cells;
+        expect(cells(wide(5000, 200))).toEqual(cells(wide(200, 200)));
+        expect(cells(wide(200, 5000))).not.toEqual(cells(wide(200, 200)));
     });
 
     test('three reports are forecast by the filter', () => {
@@ -283,5 +300,52 @@ describe.each(masks)('narrow passes in %s', (_, stem) => {
         expect(load().isWater(...padillaBay)).toBe(true);
         // About 6.4 km apart, and farther than 20 km by water.
         expect(metresByWater(laConner, padillaBay)).toBe(Infinity);
+    });
+});
+
+describe('the checked-in tables of measured distances', () => {
+    /** Open water, about 110 km a side, in mask cells of about 150 m by 220 m: no table's forecast meets its edge. */
+    const water = (() => {
+        const size = 512;
+        return new WaterGrid(new Uint8Array(size / 8 * size).fill(0xff), {bbox: [-123.75, 47.8, -122.25, 48.8], width: size, height: size,
+            cell: [1.5 / size, 1 / size]});
+    })();
+    const at: LonLat = [-123, 48.3];
+    const group = (reports: number, species: string): Head => ({
+        earlier: Array.from({length: reports}, (_, i) => ({...report(at), id: `${i}`, observed_at_ms: 0})),
+        species, speedKmph: forecastSpeedKmph(species), lastPoint: at,
+    });
+    const tables = ([['one', 1], ['two', 2]] as const).flatMap(([count, reports]) =>
+        Object.keys(PUBLISHED.distances[count]).map(species => ({count, reports, species})));
+
+    test.each(tables)('$count, $species: no share’s distance shrinks from one of the file’s horizons to the next', ({count, species}) => {
+        const rows = PUBLISHED.distances[count][species]!.water;
+        const read = FILE_HORIZONS_MIN.map(m => distancesAt(rows, m / 60));
+        for (let h = 1; h < read.length; h++)
+            read[h]!.forEach((distance, q) => expect(distance).toBeGreaterThanOrEqual(read[h - 1]![q]!));
+    });
+
+    test.each(tables)('$count, $species: the densest value of a forecast in open water never rises', ({reports, species}) => {
+        const peaks = makeForecast(water, group(reports, species === 'all' ? 'Balaenoptera physalus' : species)).moments
+            .map(({cells}) => Math.max(...cells));
+        for (let h = 1; h < peaks.length; h++) expect(peaks[h]).toBeLessThanOrEqual(peaks[h - 1]!);
+    });
+
+    /** The distances from the report within which half and nine tenths of a killer whale's chance lie at 30 minutes. */
+    test.each([[1, [3.5, 7]], [2, [2.9, 5.4]]] as const)('with %i reports, half and nine tenths lie within these distances', (reports, recorded) => {
+        const {bbox, cell} = forecastGridOf(water);
+        const away = publishedCells(water, group(reports, 'Orcinus orca'), 30 * 60_000).cells.map(c => ({chance: c.chance, km: Math.hypot(
+            (bbox[0] + (c.col + 0.5) * cell[0] - at[0]) * 111.32 * Math.cos(at[1] * Math.PI / 180),
+            (bbox[3] - (c.row + 0.5) * cell[1] - at[1]) * 110.574)})).sort((a, b) => a.km - b.km);
+        const within = (share: number) => {
+            let sum = 0;
+            return +away.find(c => (sum += c.chance) >= share)!.km.toFixed(1);
+        };
+        expect([within(0.5), within(0.9)]).toEqual(recorded);
+    });
+
+    test('the file names the rule it was made by', () => {
+        expect(MODEL_NAME).toBe('measured-distances-for-one-or-two-sightings-else-filter');
+        expect(JSON.parse(forecastsFileText(water, [])).model).toBe(MODEL_NAME);
     });
 });

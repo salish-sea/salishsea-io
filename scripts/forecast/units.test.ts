@@ -7,11 +7,12 @@ import path from 'node:path';
 
 import { WaterGrid } from '../../src/sea-distance.ts';
 import { encodePng } from '../read-path/water-mask.ts';
+import { PUBLISHED } from '../../src/forecast-model.ts';
 import { countOf, noneDroppedByCount, publishedCases } from './cases.ts';
 import { wholeWaterGrid } from './fetch.ts';
-import { bandName, bandOf, quantile, tableOf } from './measured.ts';
+import { bandName, bandOf, neverShrinking, pooledUpward, QUANTILES, quantile, tableOf } from './measured.ts';
 import { MODELS, SHARES } from './models.ts';
-import { caseAsBuilt } from './rule.ts';
+import { caseAsBuilt, scoreRule } from './rule.ts';
 import { replayShares } from './shares.ts';
 import { areaOf, difference, inHeadline, summarise, type Scored } from './score.ts';
 import { breakdowns } from './tables.ts';
@@ -92,6 +93,41 @@ describe('a case as the build would make its forecast', () => {
         const c = caseOf(report('a', 0), report('b', 10, 'a'));
         expect(caseAsBuilt(sea, c)).toBe(c);
         expect(caseAsBuilt(sea, caseOf(report('a', 0, undefined, relayed), report('b', 10, 'a')))).toBeNull();
+    });
+});
+
+describe('a case scored by the rule', () => {
+    const scoredFrom = (...file: ReturnType<typeof report>[]) =>
+        scoreRule(sea, PUBLISHED, publishedCases(sea, '2026-01-01', file, noneDroppedByCount()).at(-1)!, undefined, undefined, [[0, 30, 90]])!;
+
+    test('is made by the measured distances for one report, and set beside the filter', () => {
+        const {scored} = scoredFrom(report('a', 0), report('b', 30, 'a'));
+        expect([scored.count, scored.measured]).toEqual(['one', true]);
+        expect(scored.models['rule']!.score).not.toBeCloseTo(scored.models['filterAlone']!.score, 3);
+    });
+
+    test('is made from the reports the build would use', () => {
+        const {scored, head} = scoredFrom(report('a', 0), report('b', 10, 'a', {relays: 'somewhere'}), report('c', 30, 'b'));
+        expect(head.earlier.map(r => r.id)).toEqual(['a']);
+        expect(scored.count).toBe('one');
+    });
+});
+
+describe('distances that never shrink with the horizon', () => {
+    test('a run that falls takes its weighted mean, which keeps the mean of the whole', () => {
+        const values = [1, 5, 3, 9], weights = [1, 3, 1, 1];
+        const pooled = pooledUpward(values, weights);
+        expect(pooled).toEqual([1, 4.5, 4.5, 9]);
+        const mean = (of: number[]) => of.reduce((sum, v, i) => sum + v * weights[i]!, 0);
+        expect(mean(pooled)).toBeCloseTo(mean(values));
+        expect(pooledUpward([6, 4, 2], [1, 1, 1])).toEqual([4, 4, 4]);
+    });
+
+    test('a table is pooled share by share over its bands, each weighed by its cases', () => {
+        const row = (metres: number) => QUANTILES.map(() => metres);
+        const table = neverShrinking({all: {cases: [1, 3], water: [row(900), row(500)], line: [row(100), row(200)]}});
+        expect(table['all']!.water).toEqual([row(600), row(600)]);
+        expect(table['all']!.line).toEqual([row(100), row(200)]);
     });
 });
 

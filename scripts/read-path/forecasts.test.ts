@@ -139,6 +139,16 @@ describe('the forecasts', () => {
         for (const key of ['report:a3', 'report:s3', 'report:r1']) expect(spread(key).length).toBeGreaterThan(0);
     });
 
+    test('a group’s species is its first report’s, which the scoring reads the measured distances by', () => {
+        const humpback = {taxon: {scientific_name: HUMPBACK, species_id: 1}};
+        const rows = [report('v1', 0, 'v1', [-122.95, 48.2]), report('v2', 10, 'v1', [-122.95, 48.21], {...follows('v1'), ...humpback})];
+        const [made] = forecastsAt([{reports: rows, stretches: NO_STRETCHES}], NOW);
+        const earlier = rows.map(asOccurrence);
+        const directly = (species: string) => makeForecast(grid, {earlier, species, speedKmph: 6.8, lastPoint: toWater(grid, [-122.95, 48.21])!});
+        expect(made).toEqual(directly(ORCA));
+        expect(made).not.toEqual(directly(HUMPBACK));
+    });
+
     test("a hydrophone's forecast and a one-report bout's are the filter's, byte for byte, as before the measured distances", () => {
         const bout = {
             id: 'bout', observed_at_ms: at(12), observed_until: null, location: {lon: -122.9, lat: 48.2}, accuracy: 5000, area_m: 5000,

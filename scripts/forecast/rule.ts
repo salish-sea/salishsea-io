@@ -6,17 +6,19 @@
  */
 import { coordOf, forecastSpeedKmph, speciesOf } from '../../src/forecast-head.ts';
 import {
-    FILE_HORIZONS_MIN, forecastCells, FULL_STRENGTH_PER_KM2, latestEndOf, measuredCells, measuredTableFor, publishedCells, publishedReachM, toWater, withinReachM, type PublishedModel,
+    FILE_HORIZONS_MIN, forecastCells, FULL_STRENGTH_PER_KM2, latestEndOf, measuredCells, measuredReachM, measuredTableFor,
+    publishedCells, publishedReachM, toWater, withinReachM, type PublishedModel,
 } from '../../src/forecast-model.ts';
-import { blend, shadeOf, type CellChance } from '../../src/forecast.ts';
+import type { WaterDistanceTable } from '../../src/forecast-measured.ts';
+import { shadeOf, UNIT, writeMoment, type CellChance } from '../../src/forecast.ts';
 import { isArea } from '../../src/segments.ts';
 import type { WaterGrid } from '../../src/sea-distance.ts';
 import { isPosition } from '../read-path/forecasts.ts';
 import { countOf, COUNTS, type Case, type Count } from './cases.ts';
 import { blendKey, fileKey, FIXED, HORIZON_SETS, horizonsScored, PEAK_MIN, scaledKey, scoringOf, type FixedScores } from './fixed.ts';
-import { bandName, bandOf, BANDS_MIN, minutesOf, quantile } from './measured.ts';
+import { bandName, bandOf, BANDS_MIN, quantile } from './measured.ts';
 import { SHARES } from './models.ts';
-import { difference, HONEST, mean, summarise, type ModelScore, type Scored } from './score.ts';
+import { difference, HONEST, inHeadline, mean, summarise, type ModelScore, type Scored } from './score.ts';
 import { interval, km, score, table } from './tables.ts';
 
 /** The `models` keys of a case scored by the rule; FILTER is the filter alone, at its own time. */
@@ -25,10 +27,10 @@ const RULE = 'rule', FILTER = 'filterAlone';
 const FROM_POINT = 'ruleFromPoint';
 const ruleBlend = (n: number) => `ruleBlend${n}`, ruleFile = (n: number) => `ruleFile${n}`, ruleScaled = (n: number) => `ruleScaled${n}`;
 
-/** The band of horizons whose blend the section looks at, and its middle, where the measured distances bend. */
-const BENT_BAND = BANDS_MIN.indexOf(45), MIDDLE_MIN = (BANDS_MIN[BENT_BAND - 1]! + BANDS_MIN[BENT_BAND]!) / 2;
-/** A case's blend with a moment at MIDDLE_MIN, where its forecast is by the measured distances and in BENT_BAND. */
-const MIDDLE = 'ruleMiddle';
+/** The measured distances read from groups of three reports, for a case of exactly three. */
+const OF_THREE = 'ofThree';
+/** The band of horizons whose blend the section states, where it differs most. */
+const BENT_BAND = BANDS_MIN.indexOf(45);
 /** Blending may cost this much in the score, either way, before the file needs more horizons. */
 const MOST_BLEND_COST = 0.01;
 
@@ -45,6 +47,7 @@ export function caseAsBuilt(grid: WaterGrid, c: Case): Case | null {
     const lastPoint = grid.contains(...point) ? toWater(grid, point) : null;
     if (!lastPoint) return null;
     const name = earlier[0]!.taxon.scientific_name;
+    // The species is the first report's, as in the build (scripts/read-path/forecasts.ts).
     return {
         ...c, earlier, lastPoint, species: speciesOf(name), speedKmph: forecastSpeedKmph(name),
         horizonH: (c.next.observed_at_ms - latestEndOf({earlier})) / 3_600_000,
@@ -57,50 +60,65 @@ export type RuleScored = Pick<Scored, 'track' | 'horizonH' | 'models'> & Pick<Fi
     measured: boolean,
     /** Whether the last report the forecast is made from is an area. */
     area: boolean,
+    /** As `peaks`, of the measured distances read from a point, where they make the forecast. */
+    pointPeaks?: number[],
 };
 
 /**
- * A case's scores under the rule. Where the rule is the filter and the case was scored by it
- * already (`fixed`, from `scoreFixed` with every list of horizons), those scores are taken.
+ * A case's scores under the rule, from the reports the build would make its forecast from
+ * (`caseAsBuilt`), which `head` gives back. Null where the case is left out: the build would
+ * forecast nothing, or without the reports it would not use the next one falls past the horizons
+ * scored, where the file shades nothing. Where the rule is the filter and the case as it stands
+ * was scored by it already (`fixed`, from `scoreFixed` with every list of horizons), those scores
+ * are taken. `ofThree` is a table of measured distances to score beside a case of three reports.
  */
-export function scoreRule(grid: WaterGrid, model: PublishedModel, c: Case, fixed?: FixedScores, lists = HORIZON_SETS): RuleScored {
+export function scoreRule(
+    grid: WaterGrid, model: PublishedModel, asGiven: Case, fixed?: FixedScores, ofThree?: WaterDistanceTable, lists = HORIZON_SETS,
+): {scored: RuleScored, head: Case} | null {
+    const c = caseAsBuilt(grid, asGiven);
+    if (!c || !inHeadline(c)) return null;
     const count = countOf(c), {track, horizonH} = c;
-    const measured = measuredTableFor(c, model) !== undefined, area = isArea(c.earlier[c.earlier.length - 1]!);
-    const of = {track, horizonH, count, measured, area};
-    if (count === 'three or more' && fixed) {
+    const table = measuredTableFor(c, model), area = isArea(c.earlier[c.earlier.length - 1]!);
+    const of = {track, horizonH, count, measured: table !== undefined, area};
+    const at = c.next.observed_at_ms, end = latestEndOf(c);
+    const shaded = (cells: readonly CellChance[]) => shadeOf(cells.map(({col, row, chance, waterKm2}) => ({col, row, perKm2: chance / waterKm2})));
+    const three = c.earlier.length === 3 && !area ? ofThree : undefined;
+    const scoreOfThree = (scoring: ReturnType<typeof scoringOf>): Record<string, ModelScore> => {
+        if (!three) return {};
+        const {cells, centre} = measuredCells(grid, c, at, three, scoring.field);
+        return {[OF_THREE]: scoring.score(shaded(cells), centre, cells)};
+    };
+    if (count === 'three or more' && fixed && c === asGiven) {
         const taken: [string, string][] = [[RULE, FIXED], [FILTER, FIXED], [FROM_POINT, FIXED], ...lists.flatMap((_, n): [string, string][] =>
             [[ruleBlend(n), blendKey(n)], [ruleFile(n), fileKey(n)], [ruleScaled(n), scaledKey(n)]])];
-        return {...of, sizes: fixed.sizes, peaks: fixed.peaks, models: Object.fromEntries(taken.map(([to, from]) => [to, fixed.models[from]!]))};
+        const models = Object.fromEntries(taken.map(([to, from]) => [to, fixed.models[from]!]));
+        if (three) Object.assign(models, scoreOfThree(scoringOf(grid, c, measuredReachM(c, at, three))));
+        return {scored: {...of, sizes: fixed.sizes, peaks: fixed.peaks, models}, head: c};
     }
-    const at = c.next.observed_at_ms, end = latestEndOf(c);
-    // As far as either model asks at any time scored.
+    // As far as any model scored here asks at any time.
     const times = [at, ...lists.flat().map(h => end + h * 60_000)];
-    const scoring = scoringOf(grid, c, Math.max(...times.map(t => Math.max(publishedReachM(c, t, model), withinReachM(c, t)))));
+    const scoring = scoringOf(grid, c, Math.max(
+        ...times.map(t => Math.max(publishedReachM(c, t, model), withinReachM(c, t))), three ? measuredReachM(c, at, three) : 0));
     const {exact, bySet, sizes, peaks} = horizonsScored(grid, c, scoring, (t, field) => publishedCells(grid, c, t, model, field), lists);
     const alone = forecastCells(grid, c, at, model.settings, scoring.field);
-    const shade = shadeOf(alone.cells.map(({col, row, chance, waterKm2}) => ({col, row, perKm2: chance / waterKm2})));
-    const models: Record<string, ModelScore> = {[RULE]: exact, [FILTER]: scoring.score(shade, alone.centre, alone.cells)};
+    const models: Record<string, ModelScore> = {
+        [RULE]: exact, [FILTER]: scoring.score(shaded(alone.cells), alone.centre, alone.cells), [FROM_POINT]: exact, ...scoreOfThree(scoring),
+    };
     bySet.forEach((s, n) => {
         models[ruleBlend(n)] = s.blend;
         models[ruleFile(n)] = s.file;
         models[ruleScaled(n)] = s.scaled;
     });
-    const table = measuredTableFor(c, model);
+    let pointPeaks: number[] | undefined;
     if (table) {
         const point = measuredCells(grid, c, at, table, scoring.field, 0);
-        const shaded = shadeOf(point.cells.map(({col, row, chance, waterKm2}) => ({col, row, perKm2: chance / waterKm2})));
-        models[FROM_POINT] = scoring.score(shaded, point.centre, point.cells);
-    } else {
-        models[FROM_POINT] = exact;
+        models[FROM_POINT] = scoring.score(shaded(point.cells), point.centre, point.cells);
+        pointPeaks = PEAK_MIN.map(h => {
+            const {cells} = writeMoment(measuredCells(grid, c, end + h * 60_000, table, scoring.field, 0).cells);
+            return cells.reduce((most, n) => Math.max(most, n), 0) * UNIT;
+        });
     }
-    if (measured && bandOf(horizonH) === BENT_BAND) {
-        const minutes = minutesOf(horizonH), [from, to] = minutes < MIDDLE_MIN
-            ? [BANDS_MIN[BENT_BAND - 1]!, MIDDLE_MIN] : [MIDDLE_MIN, BANDS_MIN[BENT_BAND]!];
-        const shadeAt = (cells: readonly CellChance[]) => shadeOf(cells.map(({col, row, chance, waterKm2}) => ({col, row, perKm2: chance / waterKm2})));
-        const [a, b] = [from, to].map(h => shadeAt(publishedCells(grid, c, end + h * 60_000, model, scoring.field).cells));
-        models[MIDDLE] = scoring.score(blend(a!, b!, (minutes - from) / (to - from)), c.lastPoint);
-    }
-    return {...of, sizes, peaks, models};
+    return {scored: {...of, sizes, peaks, models, ...(pointPeaks && {pointPeaks})}, head: c};
 }
 
 const percent = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -166,15 +184,27 @@ export function ruleSection(cases: readonly RuleScored[], times: number[], leftO
     const keptByArea = cases.filter(c => c.count !== 'three or more' && c.area);
     const all = blending(cases), measured = blending(few);
 
-    // Which way blending goes at 30 to 45 minutes, where it differs most.
+    // Which way blending goes where it differs most.
     const inBent = (some: readonly RuleScored[]) => some.filter(c => bandOf(c.horizonH) === BENT_BAND);
     const bent = inBent(cases), bentFew = inBent(few);
-    const off = (some: readonly RuleScored[], key: string) => difference(some, key, RULE).by;
-    const way = (x: number) => x >= 0 ? 'higher' : 'lower';
-    const size = (x: number) => Math.abs(x).toFixed(3);
-    const [first, last] = [BANDS_MIN[BENT_BAND - 1]!, BANDS_MIN[BENT_BAND]!];
-    const bentText = `At ${first} to ${last} minutes the blend scores ${way(off(bent, ruleBlend(built())))} than the forecast made at the exact time, by ${size(off(bent, ruleBlend(built())))} over all ${bent.length} cases there, and ${way(off(bentFew, ruleBlend(built())))} by ${size(off(bentFew, ruleBlend(built())))} over the ${bentFew.length} the measured distances make. A higher score means the blend gave the next report more chance than the forecast at its time did. The measured distances are read in straight lines between the middles of the bands of horizon, so how fast they grow changes at ${MIDDLE_MIN} minutes, between the file's moments at ${first} and ${last}: with a moment at ${MIDDLE_MIN} as well, the blend over those ${bentFew.length} cases is ${size(off(bentFew, MIDDLE))} ${way(off(bentFew, MIDDLE))} than the forecast at the exact time.`;
+    const off = (some: readonly RuleScored[]) => difference(some, ruleBlend(built()), RULE).by;
+    const by = (x: number) => `${x >= 0 ? 'higher' : 'lower'} by ${Math.abs(x).toFixed(3)}`;
+    const bentText = `At ${BANDS_MIN[BENT_BAND - 1]} to ${BANDS_MIN[BENT_BAND]} minutes the blend scores ${by(off(bent))} than the forecast made at the exact time over all ${bent.length} cases there, and ${by(off(bentFew))} over the ${bentFew.length} the measured distances make. A higher score means the blend gave the next report more chance than the forecast at its time did.`;
 
+    // What the choice for one and for two rests on: which of the two held each next report.
+    const paired = table(['reports', 'cases', 'inside both', 'inside the measured distances’ only', 'inside the filter’s only', 'inside neither'],
+        (['one', 'two'] as const).map(count => {
+            const some = few.filter(c => c.count === count);
+            const among = (measuredHeld: boolean, filterHeld: boolean) =>
+                `${some.filter(c => c.models[RULE]!.held[90] === measuredHeld && c.models[FILTER]!.held[90] === filterHeld).length}`;
+            return [count, `${some.length}`, among(true, true), among(true, false), among(false, true), among(false, false)];
+        }));
+    const threes = cases.filter(c => c.models[OF_THREE]);
+    const ofThree = table(['forecast', 'cases', 'score', 'held 90', 'water km²'],
+        ([['the filter, as published', RULE], ['measured distances from groups of three reports', OF_THREE]] as const).map(([name, key]) => {
+            const s = summarise(threes, key);
+            return [name, `${threes.length}`, score(s.score), percent(s.held[90]!), km(s.waterKm2)];
+        }));
     const missed = (some: readonly RuleScored[], key: string) => percent(mean(some.map(c => c.models[key]!.missed ? 1 : 0)));
     const readBack = table(['horizons (minutes)', 'score', 'against the exact forecast (95%)', 'the same, scaled to sum to one', 'next report given no chance'], [
         ['the exact forecast', score(summarise(cases, RULE).score), '', '', missed(cases, RULE)],
@@ -195,9 +225,13 @@ export function ruleSection(cases: readonly RuleScored[], times: number[], leftO
         ['measured distances, one report', few.filter(c => c.count === 'one')],
         ['filter, three or more reports', cases.filter(c => c.count === 'three or more')],
     ];
+    const fromPointOne = few.filter(c => c.count === 'one');
     const peaks = table(['forecast', 'cases', ...PEAK_MIN.flatMap(m => [`${m} min: median`, `${m} min: 95th`])], densest.map(([label, some]) => [
         label, `${some.length}`, ...PEAK_MIN.flatMap((_, i) => medianAnd95th(some.map(c => c.peaks[i]!)).map(x => x!.toFixed(3))),
-    ]));
+    ]).concat([[
+        'measured distances from a point, one report', `${fromPointOne.length}`,
+        ...PEAK_MIN.flatMap((_, i) => medianAnd95th(fromPointOne.map(c => c.pointPeaks![i]!)).map(x => x!.toFixed(3))),
+    ]]));
 
     return `## The rule as published
 
@@ -218,6 +252,18 @@ ${floorRows}
 ${floorDifference}
 
 ${floorVerdict}
+
+### What the choice for one and for two rests on
+
+Of the cases the measured distances make, how many had the next report inside the nine-in-ten water of each:
+
+${paired}
+
+The cases of exactly three reports, which the filter makes, beside measured distances read from the tuning year's groups of three reports as those of one and of two are:
+
+${ofThree}
+
+The measured distances less the filter, in score (95%): ${interval(difference(threes, OF_THREE, RULE))}.
 
 ### Blending between horizons, by the rule
 

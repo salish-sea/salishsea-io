@@ -19,7 +19,7 @@ import { datesBetween, fetchDays, readDay, wholeWaterGrid } from './fetch.ts';
 import { fixedSection } from './fixed-tables.ts';
 import { scoreFixed, type Size } from './fixed.ts';
 import { scoreLabelledDays } from './labelled.ts';
-import { FEWEST_OTHER_SOURCE, pairsOf, QUANTILES, SEARCH_M, tableOf, waterOnly } from './measured.ts';
+import { builtTableOf, FEWEST_OTHER_SOURCE, pairsOf, QUANTILES, SEARCH_M, tableOf, waterOnly } from './measured.ts';
 import { caseAsBuilt, ruleSection, scoreRule, type RuleScored } from './rule.ts';
 import { inHeadline, median, scoreCase, summarise } from './score.ts';
 import { breakdowns, distanceTables, filterGrid, keptTable, otherDifferences, overall, poolingOf, spreadGrid } from './tables.ts';
@@ -68,16 +68,15 @@ const sizes: Size[][] = [], times: number[] = [];
 /** Each case's scores by the rule as published, and the milliseconds its forecast took to make. */
 const ruled: RuleScored[] = [], ruleTimes: number[] = [];
 let leftOut = 0;
+/** The measured distances of groups of three reports, scored beside the filter and published nowhere. */
+const ofThree = waterOnly(builtTableOf(grid, tuning.cases.filter(c => c.earlier.length === 3)));
 /** Scores a headline case by the rule; `fixed` is its scores on the grid already made. */
 function addRuled(c: Case, fixed?: Parameters<typeof scoreRule>[3]) {
-    const built = caseAsBuilt(grid, c);
-    // Without the reports that are not positions the next one can fall past the horizons scored,
-    // where the file shades nothing.
-    if (!built || !inHeadline(built)) { leftOut++; return; }
-    // Scores already made are of the case as it stands.
-    ruled.push(scoreRule(grid, model, built, built === c ? fixed : undefined));
+    const rule = scoreRule(grid, model, c, fixed, ofThree);
+    if (!rule) { leftOut++; return; }
+    ruled.push(rule.scored);
     const began = performance.now();
-    forecastsFileText(grid, [makeForecast(grid, built, model)]);
+    forecastsFileText(grid, [makeForecast(grid, rule.head, model)]);
     ruleTimes.push(performance.now() - began);
 }
 const scored = scoring.cases.map((c, i) => {
