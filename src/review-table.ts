@@ -10,7 +10,7 @@ import { observedZoneName } from './constants.ts';
 import { hopText, SPEED_STEPS, type Hop, type Mark, type ReviewDay, type ReviewGroup, type ReviewRow } from './review-day.ts';
 import { clockText, excerpt, marked, onTrack, trackLines, type TrackCell } from './review-text.ts';
 
-const SPEED_WORDS = ['', 'up to twice their usual speed', 'up to three times their usual speed', 'faster than the join rule allows'];
+const SPEED_WORDS = ['', 'up to twice their usual speed', 'up to three times their usual speed', 'beyond what the join rule allows'];
 
 @customElement('review-table')
 export class ReviewTable extends LitElement {
@@ -124,6 +124,10 @@ export class ReviewTable extends LitElement {
         </button>
       </td></tr>
       ${group.rows.map(row => this.renderRow(row, group, hops.get(row.id), lines.get(row.id)!, prior, times))}
+      ${group.otherDay.length ? html`<tr class="left-out"><td colspan="7"><details>
+        <summary>${group.otherDay.length} ${group.otherDay.length === 1 ? 'report' : 'reports'} of another day in this post</summary>
+        <ul>${group.otherDay.map(r => html`<li>${r.author ? html`<span class="name">${r.author}</span>: ` : nothing}${r.text}</li>`)}</ul>
+      </details></td></tr>` : nothing}
       ${group.leftOut.length ? html`<tr class="left-out"><td colspan="7"><details>
         <summary>${group.leftOut.length} ${group.leftOut.length === 1 ? 'line or comment' : 'lines and comments'} of this post left out</summary>
         <ul>${group.leftOut.map(l => html`<li><span class="name">${l.kind}</span>${l.author ? html` · ${l.author}` : nothing}: ${l.text}</li>`)}</ul>
@@ -177,6 +181,7 @@ export class ReviewTable extends LitElement {
     const step = hop.step;
     return html`<span class=${step === 3 ? 'far' : ''}>${step ? html`<span class="swatch" style="background:${SPEED_STEPS[step].colour}"></span>` : nothing}${hopText(hop)}</span>
       <span class="sub">${from === null || from === undefined ? nothing : html`from <span class="time">${clockText(from, null)}</span>, `}in a straight line</span>
+      ${hop.approximate ? html`<span class="sub">time not known exactly</span>` : nothing}
       ${step ? html`<span class="sub">${SPEED_WORDS[step]}</span>` : nothing}`;
   }
 }

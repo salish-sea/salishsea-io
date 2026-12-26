@@ -163,7 +163,7 @@ export class ReviewMap extends LitElement {
   }
 
   override updated(changed: PropertyValues) {
-    if (this.loaded && ['day', 'selected', 'hover'].some(p => changed.has(p))) this.draw();
+    if (this.loaded && ['day', 'selected', 'hover'].some(p => changed.has(p))) this.draw(changed.has('selected'));
   }
 
   /** Shows these rows' points, as after a press on a group's heading. */
@@ -174,9 +174,18 @@ export class ReviewMap extends LitElement {
     this.map.fitBounds(bounds, {padding: 48, maxZoom: 12, animate: false});
   }
 
-  private draw() {
+  /** `chose`: the selection changed, which alone may move the map after the day's first fit. */
+  private draw(chose = false) {
     const map = this.map, day = this.day;
-    if (!map || !day) return;
+    if (!map) return;
+    if (!day) {
+      // Nothing of a day no longer shown stays on the map.
+      for (const id of SOURCES) map.getSource<GeoJSONSource>(id)!.setData(collection([]));
+      for (const marker of this.markers) marker.remove();
+      this.markers = [];
+      this.fitted = null;
+      return;
+    }
     const put = (id: typeof SOURCES[number], features: Drawn[]) => map.getSource<GeoJSONSource>(id)!.setData(collection(features));
     const rows = new Map(day.groups.flatMap(g => g.rows.map(r => [r.id, {row: r, colour: g.colour}] as const)));
     const point = (r: ReviewRow): [number, number] => [r.place!.lon, r.place!.lat];
@@ -216,14 +225,14 @@ export class ReviewMap extends LitElement {
       return new Marker({element}).setLngLat([other.lon, other.lat]).addTo(map);
     });
 
-    // The day is fitted once, so a refresh or a change of choice never moves the map under the curator.
+    // The day is fitted once, so a refresh or a hover never moves the map under the curator.
     if (this.fitted !== day.date) {
       const all = [...rows.values()].map(v => v.row);
       if (all.some(r => r.place)) {
         this.fitted = day.date;
         this.fit(all);
       }
-    } else if (place && !map.getBounds().contains([place.lon, place.lat])) map.jumpTo({center: [place.lon, place.lat]});
+    } else if (chose && place && !map.getBounds().contains([place.lon, place.lat])) map.jumpTo({center: [place.lon, place.lat]});
   }
 }
 

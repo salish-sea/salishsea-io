@@ -9,14 +9,14 @@ import { distance } from '@turf/distance';
 
 import { observedDate, travelSpeedFor } from './constants.ts';
 import { channelOf } from './encounter.ts';
-import { currentWording, reportsOf, standingTextsOf, type Finder, type LeftOut, type Report, type ReportTime } from './facebook-reports.ts';
+import { currentWording, reportsOf, standingTextsOf, type Finder, type LeftOut, type PostReports, type Report, type ReportTime } from './facebook-reports.ts';
 import type { SeenPost } from './facebook-merged-post.ts';
 import type { PostTitle } from './facebook-title.ts';
 import type { AnimalName } from './catalog.ts';
 import type { FinderPlace, Found, Role } from './place-finder.ts';
 import { MARGIN_KM, ROUTE_MARGIN_KM } from './reading-margins.ts';
 import { chosenPlace, placed, reportEntity, reportIdentifiers, reportPlaces, reportToOccurrence } from './review-occurrence.ts';
-import { occurrences2segments } from './segments.ts';
+import { HOP_ALLOWANCE_M, HOP_LIMIT_HOURS, HOP_LIMIT_M, pairScore } from './segments.ts';
 import { labelForSegment } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 
@@ -66,8 +66,15 @@ export type ReviewRow = {
   unknown: string[],
   /** The other places the reader found, or could have meant by the chosen name, numbered from 1 on the map. */
   others: PlaceView[],
-  /** What the join takes, for a report with a time and a place. */
+  /** What the join takes, for a report with a time of sighting and a place. */
   occurrence: Occurrence | null,
+  /** Its time is only when it was posted, so no speed is worked out from it. */
+  approximate: boolean,
+  /**
+   * For a Facebook report, what the reader made of it and when the wording it read was first
+   * seen: what an approval will keep (decision 152).
+   */
+  facebookReport: {report: Report, wordingFirstSeenAt: string} | null,
 };
 
 /** From a report to the one before it in its group, in a straight line. */
@@ -77,6 +84,8 @@ export type Hop = {
   minutes: number,
   /** The speed it implies beside the animals' usual speed (`speedStep`); null where that isn't known. */
   step: 0 | 1 | 2 | 3 | null,
+  /** Either report's time is only when it was posted. */
+  approximate: boolean,
 };
 
 export type ReviewGroup = {
@@ -87,14 +96,16 @@ export type ReviewGroup = {
   post: boolean,
   /** Newest first, a report with no time last. */
   rows: ReviewRow[],
-  /** A post's lines and comments that are none of its reports of this day. */
-  leftOut: {key: string, kind: LeftOut['kind'] | 'another day', author: string | null, text: string}[],
+  /** A post's lines and comments that are no report. */
+  leftOut: {key: string, kind: LeftOut['kind'], author: string | null, text: string}[],
+  /** A post's reports of other days. */
+  otherDay: {key: string, author: string | null, text: string}[],
 };
 
 export type ReviewDay = {date: string, groups: ReviewGroup[], hops: Map<string, Hop>};
 
-/** A colour for each post, in turn (data colours: Okabe and Ito's, told apart without red and green). */
-export const GROUP_COLOURS = ['#D55E00', '#009E73', '#0072B2', '#CC79A7', '#56B4E9', '#E69F00'];
+/** A colour for each post, in turn (data colours: greens, purple, pink and brown, none a speed's). */
+export const GROUP_COLOURS = ['#009E73', '#7B3294', '#E377C2', '#8C564B', '#808000'];
 /** A group of published reports alone (data colour). */
 export const OTHER_COLOUR = '#6B7280';
 
@@ -107,12 +118,17 @@ export const SPEED_STEPS = [
   {colour: '#2c7fb8', label: 'their usual speed or less'},
   {colour: '#e3a21a', label: 'up to twice it'},
   {colour: '#e3631a', label: 'up to three times'},
-  {colour: '#b3261e', label: 'faster than the join rule allows'},
+  {colour: '#b3261e', label: 'beyond what the join rule allows'},
 ] as const;
 
-/** Which of `SPEED_STEPS` a hop is, after the join rule's 3 km allowance for where each report was placed. */
+/**
+ * Which of `SPEED_STEPS` a hop is, after the join rule's allowance for where each report was placed:
+ * the last for any hop farther or longer than the rule joins, however slow.
+ */
 export function speedStep(km: number, minutes: number, usualKmh: number): 0 | 1 | 2 | 3 {
-  const ratio = minutes > 0 ? Math.max(0, km - 3) / (minutes / 60) / usualKmh : (km > 3 ? Infinity : 0);
+  if (km * 1000 > HOP_LIMIT_M || minutes > HOP_LIMIT_HOURS * 60) return 3;
+  const beyond = km - HOP_ALLOWANCE_M / 1000;
+  const ratio = minutes > 0 ? Math.max(0, beyond) / (minutes / 60) / usualKmh : (beyond > 0 ? Infinity : 0);
   return ratio <= 1 ? 0 : ratio <= 2 ? 1 : ratio <= 3 ? 2 : 3;
 }
 
@@ -237,6 +253,13 @@ function repliesOf(post: SeenPost, report: Report): {answers: Reply | null, repl
   };
 }
 
+/** When the report's wording was first seen: a comment's current wording, or a line's own. */
+function wordingFirstSeenAt(post: SeenPost, report: Report): string {
+  const comment = post.comments.find(c => c.id === report.key);
+  if (comment) return currentWording(comment)?.firstSeenAt ?? comment.firstSeenAt;
+  return post.lines.find(l => `${post.postId}:${l.nth}:${l.text}` === report.key)?.firstSeenAt ?? post.firstSeenAt;
+}
+
 function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, names: Names, near: Near): ReviewRow {
   const {place, others, unknown} = reportPlaceViews(report, near);
   return {
@@ -255,11 +278,15 @@ function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, na
     others,
     unknown,
     occurrence: reportToOccurrence(report, title, names),
+    approximate: report.time?.from === 'posted',
+    facebookReport: {report, wordingFirstSeenAt: wordingFirstSeenAt(post, report)},
   };
 }
 
-/** A published report's text without the markup Maplify and iNaturalist send. */
-const plain = (body: string | null) => (body ?? '').replace(/<br\s*\/?\s*>/gi, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+/** A published report's text without the markup Maplify and iNaturalist send, its blocks kept apart. */
+const plain = (body: string | null) => (body ?? '')
+  .replace(/<\/?(?:br|p|div|li|ul|ol|h[1-6]|tr|td|blockquote)\b[^>]*>/gi, ' ')
+  .replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 
 function otherRow(o: Occurrence, near: Near): ReviewRow {
   const {lon, lat} = o.location ?? {lon: null, lat: null};
@@ -285,6 +312,8 @@ function otherRow(o: Occurrence, near: Near): ReviewRow {
     unknown: [],
     others: [],
     occurrence: lon === null || lat === null ? null : o,
+    approximate: false,
+    facebookReport: null,
   };
 }
 
@@ -306,81 +335,127 @@ function hopsOf(rows: readonly ReviewRow[], hops: Map<string, Hop>): void {
     const metres = km(before.place!, row.place!), minutes = (row.at! - before.at!) / 60;
     const usual = travelSpeedFor(row.occurrence?.taxon.scientific_name ?? null)
       ?? travelSpeedFor(before.occurrence?.taxon.scientific_name ?? null);
+    const approximate = before.approximate || row.approximate;
     hops.set(row.id, {
       from: before.id,
       km: Math.round(metres * 10) / 10,
       minutes: Math.round(minutes),
-      step: usual ? speedStep(metres, minutes, usual) : null,
+      step: usual && !approximate ? speedStep(metres, minutes, usual) : null,
+      approximate,
     });
   }
 }
 
+export type ReadPost = {post: SeenPost, read: PostReports};
+
+/** Each post's reports, as the reader makes them. */
+export function readPosts(posts: readonly SeenPost[], finder: Finder): ReadPost[] {
+  const standing = standingTextsOf(posts);
+  return posts.map(post => ({post, read: reportsOf(post, finder, standing)}));
+}
+
+/** The register entities the posts' reports are of or name: the ones whose names a day needs. */
+export function entitiesOf(reads: readonly ReadPost[]): string[] {
+  return [...new Set(reads.flatMap(({read}) => read.reports.flatMap(r =>
+    [reportEntity(r, read.title), ...r.reading.taxa.map(t => t.taxon)].filter((e): e is string => !!e))))];
+}
+
 /**
- * The day's groups. Each post is a group of its reports. A published report is under a post when
- * the join rule (segments.ts), run here over both together with straight-line distances, puts it
- * in a track with one of that post's reports; under the post nearest it in time, when the track
- * holds several posts'. Otherwise it is in a group with the others of the track the build put it
- * in (`segment`).
+ * The posts of two of the API's answers, each once: a post sent on both days comes in both, and
+ * the copy seen later is kept. In the order first seen.
  */
-export function buildReviewDay({date, posts, others, finder, places, names}: {
+export function mergePosts(...answers: (readonly SeenPost[])[]): SeenPost[] {
+  const seen = (p: SeenPost) => [p.lastSeenAt, p.linesSeenAt, p.commentsSeenAt].toSorted().at(-1)!;
+  const byId = new Map<string, SeenPost>();
+  for (const post of answers.flat()) {
+    const had = byId.get(post.postId);
+    if (!had || seen(post) >= seen(had)) byId.set(post.postId, post);
+  }
+  return [...byId.values()].sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt) || a.postId.localeCompare(b.postId));
+}
+
+/**
+ * How well a published track fits a post: the best score the join rule (segments.ts) gives any
+ * pair of one report from each, in straight lines, with the Facebook report placed only as
+ * closely as its place's radius. Infinity when no pair would join.
+ */
+function fit(track: readonly Occurrence[], post: ReviewGroup): number {
+  let best = Infinity;
+  for (const row of post.rows) {
+    const mine = row.occurrence;
+    if (!row.facebook || !mine) continue;
+    for (const theirs of track) {
+      if (!theirs.location) continue;
+      const [earlier, later] = theirs.observed_at_ms < mine.observed_at_ms ? [theirs, mine] : [mine, theirs];
+      best = Math.min(best, pairScore(earlier, later, (row.place?.radiusKm ?? 0) * 1000));
+    }
+  }
+  return best;
+}
+
+/**
+ * The day's groups. Each post is a group of its reports, and the published reports keep the
+ * tracks the build put them in (`segment`). A track goes whole under the post it fits best
+ * (`fit`); one that fits none is a group of its own.
+ */
+export function buildReviewDay({date, reads, others, places, names}: {
   date: string,
-  posts: readonly SeenPost[],
+  reads: readonly ReadPost[],
   others: readonly Occurrence[],
-  finder: Finder,
   places: readonly FinderPlace[],
   names: Names,
 }): ReviewDay {
   const near = nearTown(places);
-  const standing = standingTextsOf(posts);
   const onDay = (at: number) => observedDate(new Date(at * 1000).toISOString()).toString() === date;
-  const groups = posts.map((post): ReviewGroup => {
-    const read = reportsOf(post, finder, standing);
+  const groups = reads.flatMap(({post, read}): ReviewGroup[] => {
     const ofDay = (r: Report) => r.time ? onDay(r.time.at) : read.date === date;
-    return {
+    const rows = read.reports.filter(ofDay).map(r => facebookRow(post, r, read.title, names, near)).sort(newestFirst);
+    // The next day's answer brings posts that have nothing to do with this one.
+    if (!rows.length && read.date !== date) return [];
+    return [{
       id: `post:${post.postId}`,
       label: postLabel(read.title),
       colour: OTHER_COLOUR,
       post: true,
-      rows: read.reports.filter(ofDay).map(r => facebookRow(post, r, read.title, names, near)).sort(newestFirst),
-      leftOut: [
-        ...read.others.map(({key, kind, author, text}) => ({key, kind, author, text})),
-        ...read.reports.filter(r => !ofDay(r)).map(r => ({key: r.key, kind: 'another day' as const, author: r.author, text: r.text})),
-      ],
-    };
+      rows,
+      leftOut: read.others.map(({key, kind, author, text}) => ({key, kind, author, text})),
+      otherDay: read.reports.filter(r => !ofDay(r)).map(({key, author, text}) => ({key, author, text})),
+    }];
   });
-
-  const postOf = new Map(groups.flatMap(g => g.rows.map(r => [r.id, g] as const)));
-  const occurrences = [...others, ...groups.flatMap(g => g.rows.flatMap(r => r.occurrence ? [r.occurrence] : []))];
-  const joined = new Map<string, ReviewGroup>();
-  for (const segment of occurrences2segments(occurrences)) {
-    const fromPosts = segment.occurrences.filter(o => postOf.has(o.id));
-    if (!fromPosts.length) continue;
-    for (const o of segment.occurrences) {
-      if (postOf.has(o.id)) continue;
-      const nearest = fromPosts.reduce((a, b) => Math.abs(b.observed_at_ms - o.observed_at_ms) < Math.abs(a.observed_at_ms - o.observed_at_ms) ? b : a);
-      joined.set(o.id, postOf.get(nearest.id)!);
-    }
-  }
 
   const tracks = new Map<string, Occurrence[]>();
   for (const o of others) {
-    const post = joined.get(o.id);
-    if (post) { post.rows.push(otherRow(o, near)); continue; }
     const id = o.segment ?? o.id;
     tracks.set(id, [...tracks.get(id) ?? [], o]);
   }
-  const trackGroups = [...tracks].map(([id, members]): ReviewGroup => {
+  // Fitted against the posts' own reports, before any track is put under one.
+  const placedUnder = [...tracks].map(([id, members]) => {
+    let best: ReviewGroup | null = null, score = Infinity;
+    for (const post of groups) {
+      const s = fit(members, post);
+      if (s < score) [best, score] = [post, s];
+    }
+    return {id, members, post: best};
+  });
+  const trackGroups: ReviewGroup[] = [];
+  for (const {id, members, post} of placedUnder) {
+    if (post) {
+      post.rows.push(...members.map(o => otherRow(o, near)));
+      continue;
+    }
     const oldestFirst = members.toSorted((a, b) => a.observed_at_ms - b.observed_at_ms);
+    const sources = [...new Set(oldestFirst.map(channelOf))].join(', ');
     const place = oldestFirst.findLast(o => o.place)?.place;
-    return {
+    trackGroups.push({
       id: `track:${id}`,
-      label: [labelForSegment(oldestFirst), place].filter(Boolean).join(' · '),
+      label: [sources, labelForSegment(oldestFirst), place].filter(Boolean).join(' · '),
       colour: OTHER_COLOUR,
       post: false,
       rows: members.map(o => otherRow(o, near)).sort(newestFirst),
       leftOut: [],
-    };
-  });
+      otherDay: [],
+    });
+  }
 
   for (const group of groups) group.rows.sort(newestFirst);
   const byNewest = (a: ReviewGroup, b: ReviewGroup) => groupNewest(b) - groupNewest(a) || a.id.localeCompare(b.id);

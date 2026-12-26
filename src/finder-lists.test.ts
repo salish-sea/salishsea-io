@@ -6,7 +6,7 @@ import { PLACE_LISTS } from './places.ts';
 const columns = ['name', 'kind', 'lon', 'lat', 'zoom', 'other_names'];
 /** Made-up lists, one place each, under the addresses both loaders ask for. */
 const answer = (url: string): unknown => {
-    if (url.includes('ferries')) return {features: []};
+    if (url.includes('ferries')) return {features: [{properties: {name: 'Example route', terminals: ['Edmonds', 'Kingston'], other_names: ['Example Boat']}}]};
     if (url.includes('parks')) return {columns, places: [['Charles Richey Senior Viewpoint', 'park', -122.4, 47.5, 14, []]]};
     return {columns, places: [[`Example ${PLACE_LISTS.indexOf(url)}`, 'point', -122.5, 48, 11, ['Another name']]]};
 };
@@ -23,6 +23,7 @@ describe('the place finder\'s lists', () => {
         const [places, abbreviations, routes] = browser;
         expect(places.map(p => p.name)).toContain('Example 0');
         expect(abbreviations.length).toBeGreaterThan(0);
-        expect(routes.length).toBeGreaterThan(0);
+        expect(places.find(p => p.name === 'Charles Richey Senior Viewpoint')).toMatchObject({park: true});
+        expect(routes.find(r => r.name === 'Example Boat')).toMatchObject({route: 'Edmonds–Kingston', boat: true});
     });
 });

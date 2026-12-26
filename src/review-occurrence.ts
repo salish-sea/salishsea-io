@@ -69,17 +69,14 @@ export function reportEntity(report: Pick<Report, 'reading' | 'borrowed'>, title
   return taxon ?? named ?? (title?.kind ? TITLE_ENTITIES[title.kind] ?? null : null);
 }
 
-/** Every entity `reportToOccurrence` may ask the names of. */
-export const REPORT_ENTITIES: readonly string[] = [KILLER_WHALE, BIGGS, RESIDENT, SOUTHERN_RESIDENT, HUMPBACK, GRAY, BALEEN];
-
 const DIRECTIONS: ReadonlySet<string> = new Set(['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']);
 
 /** A report's direction as an occurrence has it: a compass point, or null. */
 export const directionOf = (d: string | null): TravelDirection | null => d && DIRECTIONS.has(d) ? d as TravelDirection : null;
 
 /**
- * A report as an occurrence, at its chosen place (`chosenPlace`), or null when it has no time or
- * no place to put it at. `names` are the site's published names of animals (animal-names.json),
+ * A report as an occurrence, at its chosen place (`chosenPlace`), or null when it has no time of
+ * sighting (`posted` is none) or no place to put it at. `names` are the site's published names of animals (animal-names.json),
  * which give each entity its species, as they do for a sighting not yet built (own-occurrence.ts).
  */
 export function reportToOccurrence(
@@ -87,7 +84,8 @@ export function reportToOccurrence(
   names: ReadonlyMap<string, Pick<AnimalName, 'common_name' | 'taxon_common_name' | 'inaturalist_scientific_name' | 'species_id'>>,
 ): Occurrence | null {
   const place = chosenPlace(report);
-  if (!place || !report.time) return null;
+  // A time taken from when it was posted says nothing exact of when the animals were there.
+  if (!place || !report.time || report.time.from === 'posted') return null;
   const entity = reportEntity(report, title);
   const name = entity ? names.get(entity) : undefined;
   const at = report.time.at * 1000;

@@ -10,19 +10,19 @@ import type { Occurrence } from './types.ts';
 export const FIXTURE_DAY = '2026-11-12';
 
 /** A time on the fixture's day, on Washington's clock, as the API writes it. */
-const at = (clock: string) => new Date(`${FIXTURE_DAY}T${clock}:00-08:00`).toISOString().replace('Z', '000Z');
+export const at = (clock: string) => new Date(`${FIXTURE_DAY}T${clock}:00-08:00`).toISOString().replace('Z', '000Z');
 const seenAt = (clock: string) => ({firstSeenAt: at(clock), lastSeenAt: at('16:00')});
 
-const line = (text: string, position: number, clock = '09:30'): SeenLine => ({...seenAt(clock), text, nth: 0, position});
+export const line = (text: string, position: number, clock = '09:30'): SeenLine => ({...seenAt(clock), text, nth: 0, position});
 
-function comment(id: string, author: string, clock: string, text: string, extra: Partial<SeenComment> = {}): SeenComment {
+export function comment(id: string, author: string, clock: string, text: string, extra: Partial<SeenComment> = {}): SeenComment {
   return {
     ...seenAt(clock), id, replyTo: null, replyToName: '', author, position: Number(id), postedAt: at(clock), exact: true, ago: '',
     media: [], texts: [{...seenAt(clock), text, cutShort: false}], ...extra,
   };
 }
 
-const post = (postId: string, lines: SeenLine[], comments: SeenComment[]): SeenPost => ({
+export const post = (postId: string, lines: SeenLine[], comments: SeenComment[]): SeenPost => ({
   ...seenAt('09:30'), postId, groupId: '1', media: [], linesSeenAt: at('16:00'), commentsSeenAt: at('16:00'), lines, comments,
 });
 
@@ -49,10 +49,10 @@ export const FIXTURE_POSTS: SeenPost[] = [
 
 const taxon = (scientific_name: string, vernacular_name: string, species_id: number, entity_id: string) =>
   ({scientific_name, vernacular_name, species_id, entity_id});
-const BIGGS = taxon('Orcinus orca rectipinnus', 'Bigg’s killer whale', 41521, 'SSA:0000002');
+export const BIGGS = taxon('Orcinus orca rectipinnus', 'Bigg’s killer whale', 41521, 'SSA:0000002');
 const SEAL = taxon('Phoca vitulina', 'Harbor seal', 41695, 'SSA:0000904');
 
-function published(id: string, clock: string, lon: number, lat: number, what: Occurrence['taxon'], extra: Partial<Occurrence> = {}): Occurrence {
+export function published(id: string, clock: string, lon: number, lat: number, what: Occurrence['taxon'], extra: Partial<Occurrence> = {}): Occurrence {
   return {
     id, url: null, attribution: 'Example Observer on an example source', body: null, accuracy: null, certainty: null,
     collection: 'Orca Network', confirmation: 'confirmed', disagreements: null, vitality: null, contributor_id: null, count: null,

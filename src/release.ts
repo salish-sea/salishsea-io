@@ -37,7 +37,8 @@ export function releaseIfKnown(): string {
   return known ?? 'unknown';
 }
 
-async function fetchRelease(): Promise<string> {
+/** The release the site serves now, asked afresh: 'unknown' when it can't be read. */
+export async function fetchRelease(): Promise<string> {
   try {
     const response = await fetch(RELEASE_FILE, {signal: AbortSignal.timeout(10_000)});
     if (!response.ok) return 'unknown';

@@ -4,8 +4,9 @@
  * For curators only, and read-only.
  *
  * What members wrote stays in this page: it loads no error reporting (no Sentry, as on the
- * bookmarklet's page), writes none of it to storage or the console, and puts only the day in its
- * address.
+ * bookmarklet's page), records no search typed on it, writes none of it to storage or the console,
+ * puts only the day in its address, and reloads after a sign-in so that Google's sign-in script
+ * is never in the page beside it.
  */
 
 import { css, html, LitElement, nothing } from 'lit';
@@ -13,16 +14,17 @@ import { customElement, state } from 'lit/decorators.js';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { Temporal } from 'temporal-polyfill/implementation';
 
-import { observationToday } from './constants.ts';
+import { EARLIEST_OBSERVATION_DATE, observationToday } from './constants.ts';
 import { formatDate } from './date-format.ts';
 import type { Finder } from './facebook-reports.ts';
+import { fetchRelease, release } from './release.ts';
+import { recordNoSearches } from './search-log.ts';
 import { loadFinderListsInBrowser } from './finder-lists-browser.ts';
 import { drawGoogleButton } from './google-signin.ts';
 import { linkStyles } from './icons.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { fetchAnimalNames, fetchDayOccurrences, fetchManifest, NotBuiltYet } from './read-path.ts';
-import { buildReviewDay, rowIds, type ReviewDay } from './review-day.ts';
-import { REPORT_ENTITIES } from './review-occurrence.ts';
+import { buildReviewDay, entitiesOf, mergePosts, readPosts, rowIds, type ReviewDay } from './review-day.ts';
 import './review-map.ts';
 import './review-table.ts';
 import { renderSiteNav, siteNavStyles } from './site-nav.ts';
@@ -30,19 +32,27 @@ import './site-search.ts';
 import type { Occurrence } from './types.ts';
 import { ApiError, fetchMe, fetchReviewPosts, signIn, type Me } from './write-api.ts';
 
+recordNoSearches();
+
 export const POLL_MS = 30_000;
+/** How long after the last change to the date field a typed date is taken as meant. */
+const SETTLE_MS = 800;
+
+/** `value` as a day the page shows, from the earliest the site has to today, or null. */
+function validDay(value: string): string | null {
+  try {
+    const day = Temporal.PlainDate.from(value, {overflow: 'reject'});
+    return Temporal.PlainDate.compare(day, EARLIEST_OBSERVATION_DATE) < 0 || Temporal.PlainDate.compare(day, observationToday()) > 0
+      ? null : day.toString();
+  } catch {
+    return null;
+  }
+}
 
 /** The day `?d=` names, or today in Washington. */
 export function dayOf(search: string): string {
   const d = new URLSearchParams(search).get('d');
-  if (d) {
-    try {
-      return Temporal.PlainDate.from(d, {overflow: 'reject'}).toString();
-    } catch {
-      // Not a date: today.
-    }
-  }
-  return observationToday().toString();
+  return (d && validDay(d)) || observationToday().toString();
 }
 
 type Lists = {finder: Finder, places: FinderPlace[]};
@@ -53,18 +63,24 @@ const finderLists = () => lists ??= loadFinderListsInBrowser().then(
   error => { lists = null; throw error; });
 
 async function loadDay(date: string): Promise<ReviewDay> {
-  const posts = await fetchReviewPosts(date);
+  // The API answers by the day a line or comment was first sent, so what happened late on a day
+  // and was sent after midnight is in the next day's answer.
+  const next = Temporal.PlainDate.from(date).add({days: 1});
+  const days = Temporal.PlainDate.compare(next, observationToday()) > 0 ? [date] : [date, next.toString()];
+  const posts = mergePosts(...await Promise.all(days.map(fetchReviewPosts)));
   // Reading the manifest has a kept day file from an older build checked.
   await fetchManifest();
-  const [others, names, {finder, places}] = await Promise.all([
+  const [others, {finder, places}] = await Promise.all([
     fetchDayOccurrences<Occurrence>(date, null).catch(error => {
       if (error instanceof NotBuiltYet) return [];
       throw error;
     }),
-    fetchAnimalNames(REPORT_ENTITIES).catch(() => new Map()),
     finderLists(),
   ]);
-  return buildReviewDay({date, posts, others: others.map(o => ({...o, observed_at_ms: Date.parse(o.observed_at)})), finder, places, names});
+  const reads = readPosts(posts, finder);
+  // Without the names no report would have a species, and the groups would fall apart: fail instead.
+  const names = await fetchAnimalNames(entitiesOf(reads));
+  return buildReviewDay({date, reads, others: others.map(o => ({...o, observed_at_ms: Date.parse(o.observed_at)})), places, names});
 }
 
 @customElement('review-page')
@@ -122,12 +138,20 @@ export class ReviewPage extends LitElement {
   @state() private problem: string | null = null;
   @state() private selected: string | null = null;
   @state() private hover: string | null = null;
+  /** The site has been deployed since the page loaded. */
+  @state() private outdated = false;
+  private loadedRelease = 'unknown';
+  private settling: ReturnType<typeof setTimeout> | undefined;
+  /** Its own method so a test can stand in for it. */
+  reload = () => window.location.reload();
 
   private table = createRef<HTMLElementTagNameMap['review-table']>();
   private map = createRef<HTMLElementTagNameMap['review-map']>();
   private timer: ReturnType<typeof setInterval> | undefined;
-  /** The date a load is under way for, so a poll doesn't start a second. */
+  /** The date the latest load is under way for, so a poll doesn't start a second. */
   private loading: string | null = null;
+  /** Counts loads, so that one a later load has superseded is dropped. */
+  private loads = 0;
 
   override connectedCallback() {
     super.connectedCallback();
@@ -135,6 +159,7 @@ export class ReviewPage extends LitElement {
     window.addEventListener('keydown', this.onKey);
     document.addEventListener('visibilitychange', this.onVisible);
     this.timer = setInterval(() => this.poll(), POLL_MS);
+    release().then(r => { this.loadedRelease = r; });
     this.identify();
   }
 
@@ -144,6 +169,7 @@ export class ReviewPage extends LitElement {
     window.removeEventListener('keydown', this.onKey);
     document.removeEventListener('visibilitychange', this.onVisible);
     clearInterval(this.timer);
+    clearTimeout(this.settling);
   }
 
   private async identify() {
@@ -160,9 +186,10 @@ export class ReviewPage extends LitElement {
     const date = this.date;
     if (this.loading === date) return;
     this.loading = date;
+    const load = ++this.loads;
     try {
       const day = await loadDay(date);
-      if (date !== this.date) return;
+      if (load !== this.loads || date !== this.date) return;
       this.problem = null;
       const shown = this.shown;
       if (!shown || shown.date !== date || rowIds(shown).join('\n') === rowIds(day).join('\n')) {
@@ -170,7 +197,7 @@ export class ReviewPage extends LitElement {
         this.pending = null;
       } else this.pending = day;
     } catch (error) {
-      if (date !== this.date) return;
+      if (load !== this.loads || date !== this.date) return;
       // Say what to do, never what was in the answer: it may hold what members wrote.
       if (error instanceof ApiError && error.status === 401) {
         this.me = null;
@@ -180,12 +207,22 @@ export class ReviewPage extends LitElement {
         this.shown = this.pending = null;
       } else this.problem = 'We couldn’t read this day. We will try again shortly.';
     } finally {
-      if (this.loading === date) this.loading = null;
+      if (load === this.loads) this.loading = null;
     }
   }
 
   private poll() {
-    if (!document.hidden && this.me?.contributor.curator) this.load();
+    if (document.hidden) return;
+    this.checkRelease();
+    if (this.me?.contributor.curator) this.load();
+  }
+
+  /** A tab left open all day keeps the code it loaded: say when the site has moved on. */
+  private async checkRelease() {
+    const now = await fetchRelease();
+    if (now === 'unknown') return;
+    if (this.loadedRelease === 'unknown') this.loadedRelease = now;
+    else if (now !== this.loadedRelease) this.outdated = true;
   }
 
   private onVisible = () => this.poll();
@@ -201,13 +238,26 @@ export class ReviewPage extends LitElement {
     if (this.me?.contributor.curator) this.load();
   }
 
-  private chooseDate(event: Event) {
-    const value = (event.target as HTMLInputElement).value;
-    if (!value) return;
+  // A date field reports a change for each digit typed into its year, so wait for it to stop.
+  private onDateChange(event: Event) {
+    const field = event.target as HTMLInputElement;
+    clearTimeout(this.settling);
+    this.settling = setTimeout(() => this.chooseDate(field.value), SETTLE_MS);
+  }
+
+  private onDateDone(event: Event) {
+    if (event instanceof KeyboardEvent && event.key !== 'Enter') return;
+    clearTimeout(this.settling);
+    this.chooseDate((event.target as HTMLInputElement).value);
+  }
+
+  private chooseDate(value: string) {
+    const day = validDay(value);
+    if (!day || day === this.date) return;
     const url = new URL(window.location.href);
-    url.searchParams.set('d', value);
+    url.searchParams.set('d', day);
     window.history.pushState(null, '', url);
-    this.show(dayOf(url.search));
+    this.show(day);
   }
 
   private takePending() {
@@ -240,12 +290,13 @@ export class ReviewPage extends LitElement {
     if (!parent || parent.childElementCount) return;
     drawGoogleButton(parent as HTMLElement, async (credential, nonce) => {
       try {
-        this.me = await signIn(credential, nonce);
+        await signIn(credential, nonce);
       } catch {
         this.problem = 'Signing in failed. Reload the page to try again.';
         return;
       }
-      if (this.me.contributor.curator) await this.load();
+      // Without Google's script, which a fresh page of a signed-in curator never loads.
+      this.reload();
     }).catch(() => { this.problem = 'Google’s sign-in button couldn’t load. A content blocker may be stopping it.'; });
   }
 
@@ -261,15 +312,18 @@ export class ReviewPage extends LitElement {
     const day = this.shown;
     const title = formatDate(Temporal.PlainDate.from(this.date), {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
     const rows = day?.groups.flatMap(g => g.rows) ?? [];
+    const otherDay = day?.groups.reduce((n, g) => n + g.otherDay.length, 0) ?? 0;
     const fresh = this.pending && day ? rowIds(this.pending).filter(id => !rowIds(day).includes(id)).length : 0;
     return html`
       <header>
         ${renderSiteNav(null)}
         <h1>${title}</h1>
-        <input type="date" aria-label="Day" .value=${this.date} @change=${this.chooseDate}>
-        <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${rows.filter(r => !r.facebook).length} published` : 'Reading…'}</p>
+        <input type="date" aria-label="Day" .value=${this.date} min=${EARLIEST_OBSERVATION_DATE.toString()} max=${observationToday().toString()}
+            @change=${this.onDateChange} @blur=${this.onDateDone} @keydown=${this.onDateDone}>
+        <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${rows.filter(r => !r.facebook).length} published${otherDay ? ` · ${otherDay} of another day` : ''}` : 'Reading…'}</p>
       </header>
       ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
+      ${this.outdated ? html`<button type="button" class="bar" @click=${this.reload}>The page has been updated: reload</button>` : nothing}
       ${this.pending ? html`<button type="button" class="bar" @click=${this.takePending}>
         ${fresh ? `${fresh} new ${fresh === 1 ? 'report' : 'reports'}` : 'The day has changed'}: show</button>` : nothing}
       ${day && !rows.length ? html`<p class="none">No reports for this day.</p>` : nothing}

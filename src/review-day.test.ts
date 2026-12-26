@@ -2,8 +2,10 @@ import { describe, expect, test } from 'vitest';
 
 import { reportsOf, standingTextsOf, type ReportTime } from './facebook-reports.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
-import { buildReviewDay, duration, nearTown, postLabel, rowIds, speedStep, timeSource } from './review-day.ts';
-import { FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED } from './review-fixture.ts';
+import { buildReviewDay, duration, entitiesOf, GROUP_COLOURS, mergePosts, nearTown, postLabel, readPosts, speedStep, SPEED_STEPS, timeSource } from './review-day.ts';
+import { at, BIGGS, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post, published } from './review-fixture.ts';
+import type { SeenPost } from './facebook-merged-post.ts';
+import type { Occurrence } from './types.ts';
 import { chosenPlace, reportEntity, reportToOccurrence } from './review-occurrence.ts';
 import { clockText, excerpt, marked, trackLines } from './review-text.ts';
 
@@ -17,7 +19,16 @@ const places = [
 ];
 const finder = placeFinder(places);
 const names = new Map(FIXTURE_NAMES.map(n => [n.entity_id, n]));
-const day = () => buildReviewDay({date: FIXTURE_DAY, posts: FIXTURE_POSTS, others: FIXTURE_PUBLISHED, finder, places, names});
+const build = (posts: readonly SeenPost[], others: readonly Occurrence[] = [], date = FIXTURE_DAY) =>
+  buildReviewDay({date, reads: readPosts(posts, finder), others, places, names});
+const day = () => build(FIXTURE_POSTS, FIXTURE_PUBLISHED);
+/** A post of orcas with these comments, each posted at the clock time it starts with. */
+const orcas = (id: string, ...comments: [id: string, text: string][]) => post(id,
+  [line('Thursday, November 12th - ORCAS (Port Susan)', 0)],
+  comments.map(([commentId, text]) => comment(commentId, 'Wren Example', text.slice(0, 5), text)));
+const maplify = (id: string, clock: string, lon: number, lat: number, segment = id) =>
+  published(id, clock, lon, lat, BIGGS, {segment, body: 'Orcas'});
+const groupOf = (built: ReturnType<typeof build>, id: string) => built.groups.find(g => g.rows.some(r => r.id === id))!.id;
 const read = () => reportsOf(FIXTURE_POSTS[0]!, finder, standingTextsOf(FIXTURE_POSTS));
 
 describe('a report as an occurrence', () => {
@@ -76,10 +87,19 @@ describe('the day', () => {
     expect(left.map(l => l.kind)).toContain('thanks');
   });
 
-  test('a report of another day is left out of the day, and listed', () => {
-    const other = buildReviewDay({date: '2026-11-11', posts: FIXTURE_POSTS, others: [], finder, places, names});
-    expect(rowIds(other)).toEqual([]);
-    expect(other.groups[0]!.leftOut.map(l => l.kind)).toContain('another day');
+  test('lists a post’s reports of another day apart from what was left out', () => {
+    const late = post('903', [line('Thursday, November 12th - ORCAS (Port Susan)', 0)], [
+      comment('21', 'Wren Example', '10:00', '10:00 orcas off Langley'),
+      comment('22', 'Robin Sample', '10:00', 'Orcas off Langley', {postedAt: new Date(Date.parse(at('10:00')) + 86_400_000).toISOString()}),
+    ]);
+    const [group] = build([late]).groups;
+    expect(group!.rows.map(r => r.id)).toEqual(['facebook:21']);
+    expect(group!.otherDay.map(r => r.key)).toEqual(['22']);
+    expect(group!.leftOut.map(l => l.key)).not.toContain('22');
+  });
+
+  test('drops a post of another day that has no report of this one', () => {
+    expect(build(FIXTURE_POSTS, [], '2026-11-11').groups).toEqual([]);
   });
 
   test('measures each report from the one before it in its group, in a straight line', () => {
@@ -103,7 +123,90 @@ describe('the day', () => {
   });
 });
 
+describe('published tracks under posts', () => {
+  test('a track goes under the post it fits best, not the one nearest in time', () => {
+    const built = build(
+      [orcas('a', ['1', '11:00 orcas off Camano Head']), orcas('b', ['2', '11:30 orcas off Hat Island'])],
+      [maplify('maplify:1', '11:10', -122.32, 48.02)]);
+    expect(groupOf(built, 'maplify:1')).toBe('post:b');
+    expect(built.groups.map(g => g.id).toSorted()).toEqual(['post:a', 'post:b']);
+  });
+
+  test('a track stays whole', () => {
+    const built = build([orcas('a', ['1', '10:08 orcas off Langley'])], [
+      maplify('maplify:1', '10:10', -122.406, 48.08),
+      maplify('maplify:2', '10:40', -122.41, 48.13, 'maplify:1'),
+      maplify('maplify:3', '11:10', -122.42, 48.18, 'maplify:1'),
+    ]);
+    expect(built.groups.map(g => g.id)).toEqual(['post:a']);
+    expect(built.groups[0]!.rows).toHaveLength(4);
+  });
+
+  test('the same sighting entered at the same minute joins, within the place’s radius', () => {
+    const built = build([orcas('a', ['1', '10:00 orcas off Camano Head'])], [maplify('maplify:1', '10:00', -122.368, 48.092)]);
+    expect(groupOf(built, 'maplify:1')).toBe('post:a');
+  });
+
+  test('a track that fits no post is its own group, named by its source and animals', () => {
+    const built = build([orcas('a', ['1', '10:00 orcas off Camano Head'])], [maplify('maplify:1', '10:00', -123.2, 48.5)]);
+    const track = built.groups.find(g => !g.post)!;
+    expect(track.label).toMatch(/^Orca Network · /);
+    expect(track.label).not.toContain('maplify:');
+  });
+
+  test('two posts whose reports the join would put in one track stay two groups', () => {
+    const built = build([orcas('a', ['1', '10:00 orcas off Camano Head']), orcas('b', ['2', '10:20 orcas off Hat Island'])],
+      [maplify('maplify:1', '10:00', -122.368, 48.056)]);
+    expect(built.groups.map(g => [g.id, g.rows.length]).toSorted()).toEqual([['post:a', 2], ['post:b', 1]]);
+  });
+
+  test('a time that is only when it was posted joins nothing and colours no hop', () => {
+    const rough = post('a', [line('Thursday, November 12th - ORCAS (Port Susan)', 0)], [
+      comment('1', 'Wren Example', '10:00', '10:00 orcas off Camano Head'),
+      comment('2', 'Robin Sample', '11:00', 'Orcas off Hat Island', {exact: false, ago: '1 hour ago'}),
+    ]);
+    const built = build([rough]);
+    expect(built.hops.get('facebook:2')).toMatchObject({step: null, approximate: true});
+    const alone = build([post('a', rough.lines, [rough.comments[1]!])], [maplify('maplify:1', '11:00', -122.32, 48.02)]);
+    expect(groupOf(alone, 'maplify:1')).toBe('track:maplify:1');
+  });
+
+  test('a published report’s paragraphs stay apart', () => {
+    const built = build([], [{...maplify('maplify:1', '10:00', -122.368, 48.056), body: '<p>Orcas off Clinton</p><p>Heading <b>south</b></p>'}]);
+    expect(built.groups[0]!.rows[0]!.text).toBe('Orcas off Clinton Heading south');
+  });
+});
+
+describe('the API’s two answers', () => {
+  test('are one list of posts, keeping the copy seen later', () => {
+    const [first, second] = FIXTURE_POSTS as [SeenPost, SeenPost];
+    const newer = {...first, commentsSeenAt: at('17:00'), comments: []};
+    expect(mergePosts([first, second], [newer])).toEqual([newer, second]);
+    expect(mergePosts([newer], [first])).toEqual([newer]);
+  });
+
+  test('give the entities whose names the day needs', () => {
+    const seal = orcas('a', ['1', '10:00 harbor seal off Camano Head']);
+    expect(entitiesOf(readPosts([seal], finder)).length).toBeGreaterThan(0);
+  });
+
+  test('a row keeps what the reader made and when its wording was first seen', () => {
+    const row = day().groups.flatMap(g => g.rows).find(r => r.id === 'facebook:1')!;
+    expect(row.facebookReport?.report.key).toBe('1');
+    expect(row.facebookReport?.wordingFirstSeenAt).toBe(at('10:30'));
+  });
+});
+
 describe('speeds, times and text', () => {
+  test('a hop past the join rule’s distance or time is the last step, however slow', () => {
+    expect(speedStep(25, 360, 6)).toBe(3);
+    expect(speedStep(5, 13 * 60, 6)).toBe(3);
+  });
+
+  test('no group colour is a speed colour', () => {
+    expect(GROUP_COLOURS.filter(c => SPEED_STEPS.some(s => s.colour === c.toLowerCase()))).toEqual([]);
+  });
+
   test('a speed is a step of the usual, after 3 km of placing', () => {
     expect(speedStep(3, 1, 6)).toBe(0);
     expect(speedStep(9, 60, 6)).toBe(0);
@@ -134,7 +237,7 @@ describe('speeds, times and text', () => {
 
   test('the track line runs down a group and past a report with no place', () => {
     const row = (id: string, placed: boolean) => ({id, at: 1, place: placed ? {} : null}) as never;
-    const hops = new Map([['c', {from: 'a', km: 1, minutes: 1, step: 2 as const}]]);
+    const hops = new Map([['c', {from: 'a', km: 1, minutes: 1, step: 2 as const, approximate: false}]]);
     const lines = trackLines([row('c', true), row('b', false), row('a', true)], hops);
     expect(lines.get('c')).toEqual({up: undefined, down: 2});
     expect(lines.get('b')).toEqual({up: 2, down: 2});
