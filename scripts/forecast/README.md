@@ -43,3 +43,11 @@ node scripts/forecast/run.ts
 ```
 
 It fetches the day files and the basemap's water mask once, into `node_modules/.cache/forecast/`, chooses the settings and measures the distances ([`tune.ts`](tune.ts)), and writes [the tables](../../docs/research/forecast-scores.md), `tuned.json` and the two files in `src/` that the build reads. It takes about an hour on a desktop computer. The years are at the head of [`run.ts`](run.ts). [`score.test.ts`](score.test.ts) records the figures on the labelled days without the network, so run the script first when a change should move the measured distances or the settings.
+
+[`replay.ts`](replay.ts) replays a day as the build would have forecast it, every five minutes, for the size and time figures in [the runbook](../../docs/runbook/read-path-build.md):
+
+```
+node scripts/forecast/replay.ts 2026-09-27 2026-12-12
+```
+
+It takes from the published site the day files and the hydrophones' stretch files of each date and the day before, the animals' names and the water mask. `--without-hydrophones` leaves the stretch files out, to see what the track reports alone come to.
