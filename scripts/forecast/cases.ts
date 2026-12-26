@@ -9,7 +9,7 @@ import { travelSpeedFor } from '../../src/constants.ts';
 import { relaysHydrophone } from '../../src/relayed.ts';
 import { areaRadiusM, chainsOf, dayLinks, daySegments, endsAt, type Segment } from '../../src/segments.ts';
 import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
-import { coordOf, speciesOf, type Head } from '../../src/forecast-head.ts';
+import { coordOf, isPosition, speciesOf, type Head } from '../../src/forecast-head.ts';
 import { toWater } from '../../src/forecast-model.ts';
 import type { Occurrence } from '../../src/types.ts';
 import { partyOf, type Labelled } from '../gold/tracks.ts';
@@ -58,22 +58,27 @@ export const isRepeat = (before: Report, next: Report) =>
     metresBetween(coordOf(before), coordOf(next)) <= REPEAT_M;
 
 /**
- * The cases of one group's reports, oldest first: each n from `fewest` up, then report n + 1.
- * One already in `seen`, as the cases two chains of a forked track share are, is skipped. Only a
- * next report that repeats the last is left out; a repeat among the earlier reports is counted
- * with them, as the build counts it.
+ * The cases of one group's chain of reports, oldest first: for each report after the first, that
+ * report is the next one, and the earlier reports are those before it on the chain that are
+ * positions (`isPosition`, the build's own test), where there are at least `fewest` of them. So a
+ * relayed report, which is at a place someone guessed (decision 128), is not among the earlier
+ * reports, is not the report a forecast is made from, and does not count towards how many there
+ * are. One already in `seen`, as the cases two chains of a forked track share are, is skipped.
+ * Only a next report that repeats the last is left out; a repeat among the earlier reports is
+ * counted with them, as the build counts it.
  */
 function casesOf(grid: WaterGrid, track: string, reports: Report[], fewest: number, droppedFrom: (earlier: Report[]) => Dropped, seen: Set<string>, notEndOf?: (last: Report) => ReadonlySet<string>): Case[] {
-    const first = reports[0]!;
-    const speedKmph = first.vitality === 'dead' ? undefined : travelSpeedFor(first.taxon.scientific_name);
-    if (!speedKmph) return [];
-    const species = speciesOf(first.taxon.scientific_name);
     const cases: Case[] = [];
-    for (let n = fewest; n < reports.length; n++) {
-        const earlier = reports.slice(0, n), last = earlier[n - 1]!, next = reports[n]!;
-        const key = reports.slice(0, n + 1).map(r => r.id).join(' ');
+    for (let n = 1; n < reports.length; n++) {
+        const earlier = reports.slice(0, n).filter(isPosition), next = reports[n]!;
+        if (earlier.length < fewest) continue;
+        // The species is the first position's, as in the build (scripts/read-path/forecasts.ts).
+        const name = earlier[0]!.taxon.scientific_name, speedKmph = travelSpeedFor(name);
+        if (!speedKmph) continue;
+        const key = [...earlier, next].map(r => r.id).join(' ');
         if (seen.has(key)) continue;
         seen.add(key);
+        const last = earlier[earlier.length - 1]!;
         const dropped = droppedFrom(earlier);
         const horizonH = (next.observed_at_ms - Math.max(...earlier.map(endsAt))) / 3_600_000;
         if (isRepeat(last, next)) { dropped.repeat++; continue; }
@@ -84,7 +89,7 @@ function casesOf(grid: WaterGrid, track: string, reports: Report[], fewest: numb
         const nextPoint = toWater(grid, coordOf(next));
         if (!nextPoint) { dropped.nextOnLand++; continue; }
         const notEnd = notEndOf?.(last);
-        cases.push({track, species, speedKmph, earlier, ...(notEnd && {notEnd}), next, horizonH, lastPoint, nextPoint});
+        cases.push({track, species: speciesOf(name), speedKmph, earlier, ...(notEnd && {notEnd}), next, horizonH, lastPoint, nextPoint});
     }
     return cases;
 }

@@ -27,10 +27,10 @@
 import { readFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { headBranches, forecastSpeedKmph, speciesOf } from '../../src/forecast-head.ts';
+import { headBranches, forecastSpeedKmph, isPosition, speciesOf } from '../../src/forecast-head.ts';
 import { forecastsFileText, LAST_HORIZON_MIN, latestEndOf, makeForecast, toWater } from '../../src/forecast-model.ts';
 import type { Forecast } from '../../src/forecast.ts';
-import { detectionsBySpecies, heardKey, isListed } from '../../src/now-list.ts';
+import { detectionsBySpecies, heardKey } from '../../src/now-list.ts';
 import type { WaterGrid, LonLat } from '../../src/sea-distance.ts';
 import { daySegments } from '../../src/segments.ts';
 import type { Occurrence, StretchDay } from '../../src/types.ts';
@@ -60,9 +60,6 @@ export type Group = {
     /** A hydrophone's line: its key, and the species heard, by its register entity. */
     heard?: {key: string, species: string},
 };
-
-/** Whether a report is one a track's forecast is made from, and counted by. */
-export const isPosition = (o: Occurrence) => isListed(o) && o.location?.lon != null && o.location.lat != null;
 
 function trackGroups(rows: Record<string, unknown>[], nowMs: number): Group[] {
     const reports = rows.map(row => ({...row, observed_at_ms: Date.parse(row['observed_at'] as string)}) as unknown as Occurrence);

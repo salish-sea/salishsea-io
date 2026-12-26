@@ -4,16 +4,15 @@
  * which groups of reported whales the forecasts file holds (decision 149, as amended).
  *
  * The rule is `groupsAt`'s, in the build's forecasts task, whose heads (`headBranches`) and
- * reports (`isPosition`) are the build's own. A hydrophone's forecasts are not counted: they are
+ * reports (`isPosition`, both in src/forecast-head.ts) are the build's own. A hydrophone's forecasts are not counted: they are
  * made from detections, which the day files do not hold, and no case scores them.
  */
 import { travelSpeedFor } from '../../src/constants.ts';
-import { coordOf, headBranches } from '../../src/forecast-head.ts';
+import { coordOf, headBranches, isPosition } from '../../src/forecast-head.ts';
 import { FILE_HORIZONS_MIN, latestEndOf, toWater } from '../../src/forecast-model.ts';
 import type { WaterGrid } from '../../src/sea-distance.ts';
 import { daySegments } from '../../src/segments.ts';
 import type { Occurrence } from '../../src/types.ts';
-import { isPosition } from '../read-path/forecasts.ts';
 import { DAY_ZONE } from '../read-path/pacific-day.ts';
 import { countOf, COUNTS, type Count } from './cases.ts';
 

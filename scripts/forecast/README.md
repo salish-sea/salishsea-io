@@ -8,7 +8,7 @@ The published model is not here. It is in `src/`, where the build runs it and th
 
 ## What is scored
 
-A **case** is a group's earlier reports and its next report: the forecast is asked for the time of the next report, from the earlier ones alone. Groups are the published tracks, a forked track one chain at a time ([`cases.ts`](cases.ts) says which cases are left out, and why). A **model** gives a chance to each 500 m cell around the last report ([`models.ts`](models.ts)).
+A **case** is a group's earlier reports and its next report: the forecast is asked for the time of the next report, from the earlier ones alone. Groups are the published tracks, a forked track one chain at a time ([`cases.ts`](cases.ts) says which cases are left out, and why). The earlier reports are those the build would make a forecast from (`isPosition`, [`forecast-head.ts`](../../src/forecast-head.ts)). A relayed report, one that only repeats what a hydrophone heard, is at a place someone guessed (decision 128), so it is left out of them: it is not the report a forecast is made from and does not count towards how many there are. A **model** gives a chance to each 500 m cell around the last report ([`models.ts`](models.ts)).
 
 The **deciding score** is the logarithm of the chance the model gave to the water within the next report's own radius, after a small even share over everything within reach is mixed in, so that a miss is costly and not infinitely so. Averaged over cases 10 to 90 minutes on, it rewards a forecast for being right and narrow together. The other figures (how often the water said to hold the group did, how much water that is, how much chance fell on land) are read beside it ([`score.ts`](score.ts)).
 

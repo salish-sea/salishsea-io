@@ -20,7 +20,7 @@ import { fixedSection } from './fixed-tables.ts';
 import { scoreFixed, type Size } from './fixed.ts';
 import { scoreLabelledDays } from './labelled.ts';
 import { builtTableOf, FEWEST_OTHER_SOURCE, pairsOf, QUANTILES, SEARCH_M, tableOf, waterOnly } from './measured.ts';
-import { caseAsBuilt, ruleSection, scoreRule, type RuleScored } from './rule.ts';
+import { ruleSection, scoreRule, type RuleScored } from './rule.ts';
 import { inHeadline, median, scoreCase, summarise } from './score.ts';
 import { breakdowns, distanceTables, filterGrid, keptTable, otherDifferences, overall, poolingOf, spreadGrid } from './tables.ts';
 import { replayShares } from './shares.ts';
@@ -67,16 +67,13 @@ const started = Date.now();
 const sizes: Size[][] = [], times: number[] = [];
 /** Each case's scores by the rule as published, and the milliseconds its forecast took to make. */
 const ruled: RuleScored[] = [], ruleTimes: number[] = [];
-let leftOut = 0;
 /** The measured distances of groups of three reports, scored beside the filter and published nowhere. */
 const ofThree = waterOnly(builtTableOf(grid, tuning.cases.filter(c => c.earlier.length === 3)));
 /** Scores a headline case by the rule; `fixed` is its scores on the grid already made. */
 function addRuled(c: Case, fixed?: Parameters<typeof scoreRule>[3]) {
-    const rule = scoreRule(grid, model, c, fixed, ofThree);
-    if (!rule) { leftOut++; return; }
-    ruled.push(rule.scored);
+    ruled.push(scoreRule(grid, model, c, fixed, ofThree));
     const began = performance.now();
-    forecastsFileText(grid, [makeForecast(grid, rule.head, model)]);
+    forecastsFileText(grid, [makeForecast(grid, c, model)]);
     ruleTimes.push(performance.now() - began);
 }
 const scored = scoring.cases.map((c, i) => {
@@ -104,14 +101,14 @@ const shares = ([['tuning', TUNING], ['scoring', SCORING]] as const)
     .map(([name, dates]) => ({name, shares: replayShares(grid, dates[0], dates[1], readDay)}));
 const headline = scored.filter(inHeadline);
 const farthest = (c: Case) => publishedReachM(c, latestEndOf(c) + 90 * 60_000, model);
-const everyCase = Object.values(scoring.byCount).flat().flatMap(c => caseAsBuilt(grid, c) ?? []);
+const everyCase = Object.values(scoring.byCount).flat();
 const widest = everyCase.reduce((a, b) => farthest(b) > farthest(a) ? b : a);
 const memory = JSON.parse(execFileSync(process.execPath, [path.join(import.meta.dirname, 'memory.ts')], {
     input: JSON.stringify({c: {...widest, notEnd: undefined}}),
     encoding: 'utf8',
 })) as {loadedMb: number, peakMb: number};
 const onFileGrid = fixedSection(headline, sizes, times, memory);
-const asPublished = ruleSection(ruled, ruleTimes, leftOut);
+const asPublished = ruleSection(ruled, ruleTimes);
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 const nominalShare = median(headline.map(s => s.models['bell']!.nominalShare!));
 const sameSourceShare = headline.filter(s => s.sameSource).length / headline.length;
