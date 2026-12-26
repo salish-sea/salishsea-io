@@ -39,7 +39,12 @@
  *                                             collapsed, sort, new_lines, new_comments,
  *                                             changed_comments} read, 422 {send_id, error}
  *                                             not. What the post says is kept
- *                                             (facebook-merge.ts), and no route returns it
+ *                                             (facebook-merge.ts), and only the next route
+ *                                             returns it
+ *   GET    /api/review/posts?day=YYYY-MM-DD   {day, posts}: the posts with a line or comment
+ *                                             first seen on that Pacific day, members'
+ *                                             comments and names included (120): 401 signed
+ *                                             out, 403 not a curator, 400 not a date
  *
  * A change to a sighting wakes the build (BUILD_COMMAND: the snapshot and what derives from
  * it, fly/start.sh) at once, so the published files follow within seconds: a running
@@ -55,11 +60,14 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { Temporal } from 'temporal-polyfill/implementation';
+
 import { WORKFLOW_AUTHOR } from '../scripts/feedback/filing.ts';
 import { ownOccurrence } from '../src/own-occurrence.ts';
 import { TERMS_VERSION } from '../src/terms.ts';
 import { BuildCoalescer, commandBuild, SAVE_OPTIONS } from '../scripts/read-path/coalesce.ts';
 import { animalNames, type NamesLookup } from './animal-names.ts';
+import { postsSeenOn } from './facebook-merge.ts';
 import { MAX_SEND_BYTES, parseSend, receiveSend, sweepSends } from './facebook-sends.ts';
 import { parseFeedback, rateLimiter, submitFeedback } from './feedback.ts';
 import { googleKeys, InvalidToken, verifyIdToken, type KeySource } from './google.ts';
@@ -163,6 +171,16 @@ async function json(req: IncomingMessage, max = MAX_BODY): Promise<Record<string
 function send(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
     res.writeHead(status, {'content-type': 'application/json', 'cache-control': 'no-store', ...headers});
     res.end(JSON.stringify(body));
+}
+
+/** A date written YYYY-MM-DD, or a 400. */
+function calendarDay(given: string | null): Temporal.PlainDate {
+    try {
+        if (given !== null && /^\d{4}-\d{2}-\d{2}$/.test(given)) return Temporal.PlainDate.from(given);
+    } catch {
+        // a month or a day that no calendar has
+    }
+    throw new HttpError(400, 'send ?day=YYYY-MM-DD');
 }
 
 /**
@@ -299,6 +317,14 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
                 throw new HttpError(429, 'too many sends; try again in a few minutes');
             const answer = await receiveSend(api.store, api.facebookSends.dir, who, input, receivedAt);
             return send(res, answer.status, answer.body);
+        }
+        if (url.pathname === '/api/review/posts' && method === 'GET') {
+            const who = currentUser(api, req);
+            if (who === null) throw new HttpError(401, 'sign in first');
+            if (!who.contributor.curator) throw new HttpError(403, 'this account may not review posts');
+            const day = calendarDay(url.searchParams.get('day'));
+            return send(res, 200, {day: day.toString(), posts: postsSeenOn(api.store, day)},
+                {'cache-control': 'private, no-store'});
         }
         throw new HttpError(404, 'no such route');
     } catch (error) {
