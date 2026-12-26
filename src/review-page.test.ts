@@ -102,7 +102,7 @@ describe('the review page', () => {
     await vi.waitFor(() => expect(table(page).querySelectorAll('tr.row')).toHaveLength(before + 2));
   });
 
-  test('j selects the first report and k goes back; only the day is in the address', async () => {
+  test('j selects the first report and k goes back, and the address follows', async () => {
     const page = await open();
     await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
     const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}));
@@ -110,7 +110,87 @@ describe('the review page', () => {
     press('j');
     press('k');
     await vi.waitFor(() => expect(table(page).querySelector('tr.selected')).toBe(table(page).querySelector('tr.row')));
+    expect(named()).toBe(table(page).querySelector('tr.row')!.getAttribute('data-id'));
+    press('Escape');
     expect(window.location.search).toBe(`?d=${FIXTURE_DAY}`);
+  });
+
+  const named = () => new URLSearchParams(window.location.search).get('r');
+  const selectedRow = (page: Element) => table(page).querySelector('tr.selected')?.getAttribute('data-id') ?? null;
+  const rowOf = (page: Element, id: string) => table(page).querySelector<HTMLTableRowElement>(`tr.row[data-id="${id}"]`)!;
+  /** Stands in for the table's scrolling, which jsdom has none of. */
+  const watchReveal = async () => {
+    const {ReviewTable} = await import('./review-table.ts');
+    return vi.spyOn(ReviewTable.prototype, 'reveal');
+  };
+  const openAt = (r: string) => window.history.replaceState(null, '', `/review?d=${FIXTURE_DAY}&r=${encodeURIComponent(r)}`);
+
+  test('the report the address names is selected and scrolled to on load', async () => {
+    const reveal = await watchReveal();
+    openAt('facebook:4');
+    const page = await shown();
+    await vi.waitFor(() => expect(selectedRow(page)).toBe('facebook:4'));
+    await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith('facebook:4'));
+    poll();
+    await vi.waitFor(() => expect(askedPosts().length).toBeGreaterThan(2));
+    expect(reveal).toHaveBeenCalledTimes(1);
+    reveal.mockRestore();
+  });
+
+  test('selecting replaces the address, and a chosen date drops the report', async () => {
+    const page = await shown();
+    const before = window.history.length;
+    rowOf(page, 'facebook:4').click();
+    expect(named()).toBe('facebook:4');
+    rowOf(page, 'maplify:1').click();
+    expect(named()).toBe('maplify:1');
+    expect(window.history.length).toBe(before);
+    const field = page.shadowRoot!.querySelector<HTMLInputElement>('input[type=date]')!;
+    field.value = '2026-11-11';
+    field.dispatchEvent(new Event('blur'));
+    expect(window.location.search).toBe('?d=2026-11-11');
+  });
+
+  test('a line of a post is named without any of its words, and found again by that name', async () => {
+    const page = await shown();
+    const line = [...table(page).querySelectorAll<HTMLTableRowElement>('tr.row')].find(r => r.dataset['id']!.includes('Kayak Point'))!;
+    line.click();
+    expect(named()).toMatch(/^facebook:line:[0-9a-f]{8}$/);
+    const address = window.location.search;
+    page.remove();
+    window.history.replaceState(null, '', `/review${address}`);
+    const again = await shown();
+    await vi.waitFor(() => expect(selectedRow(again)).toBe(line.dataset['id']));
+  });
+
+  test('a report that isn’t on the day selects nothing', async () => {
+    openAt('facebook:999');
+    const page = await shown();
+    await page.updateComplete;
+    expect(selectedRow(page)).toBeNull();
+  });
+
+  test.each([false, true])('a report a later poll brings is selected only if nothing else is (%s)', async chose => {
+    const reveal = await watchReveal();
+    openAt('facebook:11');
+    const page = await shown();
+    if (chose) {
+      rowOf(page, 'facebook:4').click();
+      await vi.waitFor(() => expect(reveal).toHaveBeenCalled());
+    }
+    reveal.mockClear();
+    posts = FIXTURE_POSTS;
+    poll();
+    const bar = await vi.waitFor(() => {
+      const found = page.shadowRoot!.querySelector<HTMLButtonElement>('.bar');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    bar.click();
+    await vi.waitFor(() => expect(rowOf(page, 'facebook:11')).not.toBeNull());
+    await vi.waitFor(() => expect(selectedRow(page)).toBe(chose ? 'facebook:4' : 'facebook:11'));
+    expect(reveal).not.toHaveBeenCalled();
+    reveal.mockRestore();
   });
 
   test('a day that fails to load says so without the answer’s words', async () => {

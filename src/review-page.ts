@@ -1,11 +1,11 @@
 /**
- * /review?d=YYYY-MM-DD (decision 152): a day's Facebook reports, read here in the browser and
+ * /review?d=YYYY-MM-DD&r=<report> (decision 152): a day's Facebook reports, read here in the browser and
  * grouped by the post they came from, beside the day's published reports, on a table and a map.
  * For curators only, and read-only.
  *
  * What members wrote stays in this page: it loads no error reporting (no Sentry, as on the
  * bookmarklet's page), records no search typed on it, writes none of it to storage or the console,
- * puts only the day in its address, and reloads after a sign-in so that Google's sign-in script
+ * puts only the day and the selected report's opaque name (`addressId`) in its address, and reloads after a sign-in so that Google's sign-in script
  * is never in the page beside it.
  */
 
@@ -24,7 +24,7 @@ import { drawGoogleButton } from './google-signin.ts';
 import { linkStyles } from './icons.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { fetchAnimalNames, fetchDayOccurrences, fetchManifest, NotBuiltYet } from './read-path.ts';
-import { buildReviewDay, entitiesOf, mergePosts, readPosts, rowIds, type ReviewDay } from './review-day.ts';
+import { addressId, buildReviewDay, entitiesOf, mergePosts, readPosts, rowIds, type ReviewDay } from './review-day.ts';
 import './review-map.ts';
 import './review-table.ts';
 import { renderSiteNav, siteNavStyles } from './site-nav.ts';
@@ -54,6 +54,9 @@ export function dayOf(search: string): string {
   const d = new URLSearchParams(search).get('d');
   return (d && validDay(d)) || observationToday().toString();
 }
+
+/** The report `?r=` names, or null. */
+const reportOf = (search: string) => new URLSearchParams(search).get('r');
 
 type Lists = {finder: Finder, places: FinderPlace[]};
 let lists: Promise<Lists> | null = null;
@@ -141,6 +144,8 @@ export class ReviewPage extends LitElement {
   /** The site has been deployed since the page loaded. */
   @state() private outdated = false;
   private loadedRelease = 'unknown';
+  /** The report the address names, until it is on the shown day or the curator chooses one. */
+  private wanted = reportOf(window.location.search);
   private settling: ReturnType<typeof setTimeout> | undefined;
   /** Its own method so a test can stand in for it. */
   reload = () => window.location.reload();
@@ -193,7 +198,7 @@ export class ReviewPage extends LitElement {
       this.problem = null;
       const shown = this.shown;
       if (!shown || shown.date !== date || rowIds(shown).join('\n') === rowIds(day).join('\n')) {
-        this.shown = day;
+        this.showReading(day);
         this.pending = null;
       } else this.pending = day;
     } catch (error) {
@@ -232,6 +237,7 @@ export class ReviewPage extends LitElement {
   private show(date: string) {
     if (date === this.date) return;
     this.date = date;
+    this.wanted = reportOf(window.location.search);
     this.shown = this.pending = null;
     this.selected = this.hover = null;
     this.problem = null;
@@ -256,18 +262,56 @@ export class ReviewPage extends LitElement {
     if (!day || day === this.date) return;
     const url = new URL(window.location.href);
     url.searchParams.set('d', day);
+    url.searchParams.delete('r');
     window.history.pushState(null, '', url);
     this.show(day);
   }
 
   private takePending() {
-    this.shown = this.pending;
+    if (this.pending) this.showReading(this.pending);
     this.pending = null;
   }
 
-  private async select(id: string | null) {
+  /**
+   * Shows a reading of the day, and selects the report the address names if it is now there. Only
+   * the day's first reading scrolls to it: after that, nothing moves under the curator.
+   */
+  private showReading(day: ReviewDay) {
+    const first = !this.shown;
+    this.shown = day;
+    if (!this.wanted || this.selected) return;
+    const row = day.groups.flatMap(g => g.rows).find(r => addressId(r) === this.wanted);
+    if (!row) return;
+    this.wanted = null;
+    this.selected = row.id;
+    if (first) this.reveal(row.id);
+  }
+
+  /** The curator's choice of a report, or of none. */
+  private select(id: string | null) {
+    this.wanted = null;
     this.selected = id;
-    if (!id) return;
+    this.writeAddress(id);
+    if (id) this.reveal(id);
+  }
+
+  // In place of the history entry, so Back leaves the day rather than stepping through reports.
+  private writeAddress(id: string | null) {
+    const row = this.shown?.groups.flatMap(g => g.rows).find(r => r.id === id);
+    const url = new URL(window.location.href);
+    // The day too, so that a link made on today's page opens the same day tomorrow.
+    if (row) {
+      url.searchParams.set('d', this.date);
+      url.searchParams.set('r', addressId(row));
+    } else url.searchParams.delete('r');
+    try {
+      window.history.replaceState(window.history.state, '', url);
+    } catch {
+      // Safari refuses more than 100 in 30 seconds, as a held j can ask: the address lags.
+    }
+  }
+
+  private async reveal(id: string) {
     await this.updateComplete;
     await this.table.value?.updateComplete;
     this.table.value?.reveal(id);
@@ -278,7 +322,7 @@ export class ReviewPage extends LitElement {
     if (event.ctrlKey || event.metaKey || event.altKey || !this.shown) return;
     const typing = event.composedPath()[0];
     if (typing instanceof HTMLElement && typing.matches('input, textarea, select, [contenteditable]')) return;
-    if (event.key === 'Escape') { this.selected = null; return; }
+    if (event.key === 'Escape') { this.select(null); return; }
     if (event.key !== 'j' && event.key !== 'k') return;
     const ids = rowIds(this.shown);
     const at = this.selected ? ids.indexOf(this.selected) : -1;

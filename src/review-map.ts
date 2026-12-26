@@ -167,7 +167,9 @@ export class ReviewMap extends LitElement {
   override updated(changed: PropertyValues) {
     const before = changed.get('day') as ReviewDay | null | undefined;
     if (before && before.date !== this.day?.date) this.pendingFit = null;
-    if (this.loaded && ['day', 'selected', 'hover'].some(p => changed.has(p))) this.draw(changed.has('selected'));
+    // A selection that arrives with a new reading of the day came from the page's address,
+    // not from a press on the report, and doesn't move the map.
+    if (this.loaded && ['day', 'selected', 'hover'].some(p => changed.has(p))) this.draw(changed.has('selected') && !changed.has('day'));
   }
 
   /** Shows these rows' points, as after a press on a group's heading. */
