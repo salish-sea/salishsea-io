@@ -83,18 +83,18 @@ Over every case, the rule's nine-in-ten water held the next report 86.5% of the 
 
 ### About the last report
 
-The measured distances spread evenly about the last report, as published, beside the same read from a point, over the cases of one and of two reports:
+The measured distances spread evenly about the last report, as published, beside the same read from a point, over the cases of one and of two reports that they make:
 
 | reports | measured distances | cases | score | held 90 | water km² |
 | --- | --: | --: | --: | --: | --: |
-| one | even about the report | 652 | -2.555 | 87.6% | 104 |
-| one | from a point | 652 | -2.543 | 87.6% | 102 |
-| two | even about the report | 451 | -2.436 | 87.1% | 64.1 |
-| two | from a point | 451 | -2.428 | 86.9% | 62.9 |
+| one | even about the report | 638 | -2.560 | 87.8% | 103 |
+| one | from a point | 638 | -2.548 | 87.8% | 99.9 |
+| two | even about the report | 450 | -2.438 | 87.1% | 64.0 |
+| two | from a point | 450 | -2.430 | 86.9% | 62.8 |
 
 | reports | even about the report less from a point, in score (95%) |
 | --- | --: |
-| one | -0.012 (-0.020 to -0.005) |
+| one | -0.012 (-0.020 to -0.004) |
 | two | -0.008 (-0.019 to +0.003) |
 
 **For one, it scores lower than from a point by more than chance.**
@@ -173,7 +173,7 @@ The group's entry in the file at the build's 8 horizons.
 | two | 31.2 | 44.0 | 5.6 | 7.1 |
 | three or more | 23.4 | 32.8 | 5.8 | 7.2 |
 
-Making one group's forecast (`makeForecast` and writing the file) took 179 ms at the median and 501 ms at the 95th percentile on a desktop computer.
+Making one group's forecast (`makeForecast` and writing the file) took 178 ms at the median and 497 ms at the 95th percentile on a desktop computer.
 
 ### The densest water of a forecast
 
@@ -652,9 +652,9 @@ The group's entry in the file, over the same cases.
 | 13 | 34.2 | 47.8 | 8.5 | 10.7 |
 | 19 | 59.4 | 83.9 | 13.9 | 17.6 |
 
-Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons; for these cases, of three or more reports, that is the filter) took 147 ms at the median and 368 ms at the 95th percentile on a desktop computer.
+Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons; for these cases, of three or more reports, that is the filter) took 145 ms at the median and 367 ms at the 95th percentile on a desktop computer.
 
-The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was 305 MB, of which 204 MB was there once the mask was loaded.
+The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was 302 MB, of which 213 MB was there once the mask was loaded.
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 
