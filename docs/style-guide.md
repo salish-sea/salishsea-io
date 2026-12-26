@@ -218,6 +218,7 @@ The review of a day ([`src/review-page.ts`](../src/review-page.ts), [`src/review
 - **A colour that tells groups or speeds apart is never the only sign.** A group has a heading and its own stretch of the track line; a speed beyond what the join rule allows is dashed, red and said in words. Both sets are data colours (rule 9) and share no hue, so a line's colour is never read as a group's: speeds run from blue through amber and orange to a dashed red and are only ever lines; groups are green, purple, pink, brown and olive.
 - **Nothing moves under the curator** (rule 13): new reports wait behind a bar until pressed, the map jumps rather than flies, is fitted to the day once, and after that moves only when another report is selected.
 - **The selected report is in the address** (`?d=` and `r=`), so a reload or a link opens the day on it, scrolled into view. The address is replaced rather than added to, so Back doesn't step through reports, and it carries no words a member wrote. A report that only a later reading brings is selected without scrolling or moving the map.
+- **The keys that work are listed beside the date,** under “Keys”, closed until pressed and laid over the table and map. A key is added to the list when it starts to work, not before.
 
 ![The review of an invented day](images/review-day.png)
 

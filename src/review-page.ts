@@ -109,6 +109,24 @@ export class ReviewPage extends LitElement {
       min-height: 44px;
       padding: 0 8px;
     }
+    .keys { color: var(--color-text-secondary); font-size: var(--fs-caption); font-weight: 400; margin-bottom: 8px; position: relative; }
+    .keys summary { cursor: pointer; line-height: 44px; min-height: 44px; }
+    /* Over the table and map, so that opening it moves neither. */
+    .keys dl {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 4px;
+      display: grid;
+      gap: 4px 8px;
+      grid-template-columns: auto auto;
+      margin: 0;
+      padding: 8px;
+      position: absolute;
+      white-space: nowrap;
+      z-index: 4;
+    }
+    .keys dt { font-family: var(--font-mono); }
+    .keys dd { margin: 0; }
     .counts { color: var(--color-text-secondary); font-size: var(--fs-body2); margin: 0; }
     .bar {
       background: var(--color-primary-tint);
@@ -364,6 +382,14 @@ export class ReviewPage extends LitElement {
         <h1>${title}</h1>
         <input type="date" aria-label="Day" .value=${this.date} min=${EARLIEST_OBSERVATION_DATE.toString()} max=${observationToday().toString()}
             @change=${this.onDateChange} @blur=${this.onDateDone} @keydown=${this.onDateDone}>
+        <details class="keys">
+          <summary>Keys</summary>
+          <dl>
+            <dt>j</dt><dd>next report</dd>
+            <dt>k</dt><dd>previous report</dd>
+            <dt>Esc</dt><dd>clear the selection</dd>
+          </dl>
+        </details>
         <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${rows.filter(r => !r.facebook).length} published${otherDay ? ` · ${otherDay} of another day` : ''}` : 'Reading…'}</p>
       </header>
       ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}

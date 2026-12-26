@@ -193,6 +193,12 @@ describe('the review page', () => {
     reveal.mockRestore();
   });
 
+  test('lists the keys that work', async () => {
+    const page = await shown();
+    const keys = page.shadowRoot!.querySelector('details.keys')!;
+    expect([...keys.querySelectorAll('dt')].map(k => k.textContent)).toEqual(['j', 'k', 'Esc']);
+  });
+
   test('a day that fails to load says so without the answer’s words', async () => {
     const fetched = globalThis.fetch;
     vi.stubGlobal('fetch', async (input: string) => String(input).startsWith('/api/review') ? new Response('{"error":"Wren wrote this"}', {status: 500}) : fetched(input));
