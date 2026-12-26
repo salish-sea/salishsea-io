@@ -1,7 +1,7 @@
 /** Ported from the Facebook demo's tests, where these rules were first written (salish-i1a.3.30). */
 
 import { describe, expect, test } from 'vitest';
-import { clockTime } from './clock-time.ts';
+import { clockTime, readClock } from './clock-time.ts';
 
 describe('clockTime', () => {
     test('four digits before a unit of distance are not a time', () => {
@@ -25,6 +25,8 @@ describe('clockTime', () => {
     // From Peter's marks on the demo's sends of 2026-11-29 (salish-i1a.3.21).
     test('clock times: three digits, seconds, ranges and corrections', () => {
       expect(clockTime('945 Viewing from Lime Kiln')).toBe('09:45');
+      // a word after three digits starting with P is not "pm" (a review read it so)
+      expect(readClock('945 Passing Point No Point')).toEqual({clock: '09:45', eitherHalf: true});
       expect(clockTime('920 more closer to the west side')).toBe('09:20');
       expect(clockTime('300 yards off the point')).toBe(null); // a distance, not three o'clock
       expect(clockTime('100 orcas or so')).toBe(null);
