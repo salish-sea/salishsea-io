@@ -3,7 +3,7 @@ import type { PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js'
 import { addProtocol, AttributionControl, GPUInitializationError, Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
-import type { GeoJSONSource, LngLatBoundsLike, MapGeoJSONFeature, MapMouseEvent, PointLike } from 'maplibre-gl';
+import type { GeoJSONSource, ImageSource, LngLatBoundsLike, MapGeoJSONFeature, MapMouseEvent, PointLike } from 'maplibre-gl';
 import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
 import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import type { Feature, FeatureCollection, LineString, MultiLineString } from 'geojson';
@@ -11,7 +11,7 @@ import { circle } from '@turf/circle';
 import './obs-panel.ts';
 import './obs-summary.ts';
 
-import { addImages, badgeImage, badgeImageId, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HEARING_RING_COLOUR, HYDROPHONE_LABEL_MIN_ZOOM, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, type SourceId } from './style.ts';
+import { addImages, badgeImage, badgeImageId, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HEARING_RING_COLOUR, HYDROPHONE_LABEL_MIN_ZOOM, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, SHADE_LAYER, SHADE_SOURCE, type SourceId } from './style.ts';
 import { ANCHORAGE_NOTE_LAYER, anchorageNote, HABITAT_NOTE_LAYERS, habitatNote, hauloutNote } from './map-note.ts';
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
@@ -28,6 +28,7 @@ import { catalogCodes, loadCatalogCodes } from './individual-links.ts';
 import { formatDate } from './date-format.ts';
 import { KIND_COLOR, KINDS, type DotKind } from './profile-map.ts';
 import { fetchHauloutSites, NO_STRETCHES } from './read-path.ts';
+import type { ShadePicture } from './shade.ts';
 import { reportError } from './report-error.ts';
 import { reportGeolocationError } from './geolocation-message.ts';
 import { fromLonLat, mapZoom, permalinkZoom, toLonLat } from './map-view.ts';
@@ -93,6 +94,8 @@ export class ObsMap extends LitElement {
   #names: Names = new Map();
   /** The Pacific day the stretches are of, checked against today at each draw: a tab left open past midnight must stop saying "heard 2 min ago" of yesterday. */
   #stretchesDate: string | null = null;
+  /** The shade's picture, or null for none, kept as the sources' data is, to be given to a new or restored map. */
+  #shade: ShadePicture | null = null;
   /** The marks on the map, by hydrophone. */
   readonly #marks = new Map<string, {marker: Marker, side: 'left' | 'right'}>();
 
@@ -406,6 +409,8 @@ user-location-control.inactive svg { color: var(--color-text); }
   #drawAll(map: MapLibreMap) {
     for (const [id, data] of this.#data)
       map.getSource<GeoJSONSource>(id)!.setData(data);
+    // The restored style has the shade's corners and no picture.
+    this.#drawShade();
     this.#applyVisibility();
     this.#select(this.#selectedId);
     this.#drawMarks();
@@ -415,6 +420,22 @@ user-location-control.inactive svg { color: var(--color-text); }
     this.#data.set(id, data);
     if (this.#loaded)
       this.#map!.getSource<GeoJSONSource>(id)!.setData(data);
+  }
+
+  /** Shade the water with `picture` (shade.ts), or with nothing. */
+  public setShade(picture: ShadePicture | null) {
+    this.#shade = picture;
+    this.#drawShade();
+  }
+
+  #drawShade() {
+    if (!this.#loaded) return;
+    const map = this.#map!, shade = this.#shade;
+    // MapLibre reads an ImageData's bytes itself, and premultiplies them by their alpha.
+    if (shade)
+      map.getSource<ImageSource>(SHADE_SOURCE)!.updateImage({
+        image: new ImageData(shade.pixels, shade.width, shade.height), coordinates: shade.coordinates});
+    map.setLayoutProperty(SHADE_LAYER, 'visibility', shade ? 'visible' : 'none');
   }
 
   protected onClick(evt: MapMouseEvent) {

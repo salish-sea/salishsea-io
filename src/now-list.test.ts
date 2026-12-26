@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { linkedMoment } from './clock.ts';
-import { nowLines, type NowLine } from './now-list.ts';
+import { linesToday, nowLines, type NowLine } from './now-list.ts';
 import { headingAt } from './now-list-element.ts';
 import { ago, CETACEA, type Names } from './stretches.ts';
 import type { DetectionTick, Occurrence, StretchDay } from './types.ts';
@@ -198,6 +198,36 @@ test('the list is headed "Now", or by the time a link asks for', () => {
   expect(headingAt(NOW)).toBe('At 15:30 PST');
 });
 
+describe('what a line stands for, and when it goes', () => {
+  const minutesAgo = (ms: number) => (NOW - ms) / 60_000;
+
+  test('a group\'s line stands for its segment, a hydrophone\'s for its key', () => {
+    const [group, heard] = nowLines([seen('b', 20, 'orca', {segment: 'a'}), seen('c', 3, 'orca', {segment: 'a'})], heardAt([1, 2, 3], {species: HW}), NAMES, NOW)
+      .sort((a, b) => a.segmentOrKey < b.segmentOrKey ? -1 : 1);
+    expect([group!.segmentOrKey, minutesAgo(group!.reportedToMs!), minutesAgo(group!.goneAtMs)]).toEqual(['a', 3, -72]);
+    expect([heard!.segmentOrKey, heard!.reportedToMs, minutesAgo(heard!.goneAtMs)]).toEqual([`hydrophone:lab:${HW}`, undefined, -59]);
+  });
+
+  test('a group the build has put in no segment stands for its oldest report, and one joined by a visitor\'s own sighting for its published segment', () => {
+    expect(nowLines([seen('own', 3, 'orca', {segment: undefined})], QUIET, NAMES, NOW)[0]!.segmentOrKey).toBe('own');
+    const [line] = nowLines([seen('mine', 30, 'orca', {segment: undefined}), seen('p', 20, 'orca', {segment: 'p'})], QUIET, NAMES, NOW);
+    expect(line!.segmentOrKey).toBe('p');
+  });
+
+  test('a shared line stands for whichever was reported later, and stays as long as either would', () => {
+    const near = (minutes: number) => seen('a', minutes, 'orca', {location: {lon: -123.19, lat: 48.55}});
+    const [seenLater] = nowLines([near(2)], heardAt([10, 20, 25]), NAMES, NOW);
+    expect([seenLater!.segmentOrKey, minutesAgo(seenLater!.reportedToMs!), minutesAgo(seenLater!.goneAtMs)]).toEqual(['a', 2, -73]);
+    const [heardLater] = nowLines([near(30)], heardAt([1, 2, 3]), NAMES, NOW);
+    expect([heardLater!.segmentOrKey, heardLater!.reportedToMs, minutesAgo(heardLater!.goneAtMs)]).toEqual([`hydrophone:lab:${KW}`, undefined, -59]);
+  });
+
+  test('lines are made for the clock\'s own day only', () => {
+    expect(linesToday('2026-12-22', [seen('a', 3)], QUIET, NAMES, NOW)).toHaveLength(1);
+    expect(linesToday('2026-12-21', [seen('a', 3)], QUIET, NAMES, NOW)).toHaveLength(0);
+  });
+});
+
 describe('<now-list>', () => {
   /** How many Orcasound says are listening at the hydrophone `lab`, or that it doesn't answer. */
   let listening: number | 'down';
@@ -206,9 +236,24 @@ describe('<now-list>', () => {
   beforeEach(() => { vi.useFakeTimers({now: NOW}); listening = 0; asked.mockClear(); vi.stubGlobal('fetch', asked); });
   afterEach(() => { document.body.replaceChildren(); vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
+  /** As the page does: the lines made at the clock's moment, again each minute and when the tab comes back. */
+  const pages: (() => void)[] = [];
+  const stops = new WeakMap<Element, () => void>();
+  afterEach(() => pages.splice(0).forEach(stop => stop()));
+  const give = (el: HTMLElementTagNameMap['now-list'], date: string, sightings: Occurrence[], day: StretchDay = QUIET) => {
+    const look = () => { Object.assign(el, {lines: linesToday(date, sightings, day, NAMES, Date.now()), nowMs: Date.now()}); };
+    look();
+    const timer = setInterval(look, 60_000);
+    document.addEventListener('visibilitychange', look);
+    const stop = () => { clearInterval(timer); document.removeEventListener('visibilitychange', look); };
+    pages.push(stop);
+    return stop;
+  };
+
   async function draw(date: string, sightings: Occurrence[], day: StretchDay = QUIET) {
     const el = document.createElement('now-list');
-    Object.assign(el, {date, sightings, day, names: NAMES});
+    const stop = give(el, date, sightings, day);
+    stops.set(el, stop);
     document.body.append(el);
     await el.updateComplete;
     return el;
@@ -237,7 +282,8 @@ describe('<now-list>', () => {
   test('a line that moves up keeps its own button', async () => {
     const el = await draw('2026-12-22', [seen('a', 3)], heardAt([4, 10, 20]));
     const lab = el.shadowRoot!.querySelectorAll('button')[1]!;
-    el.sightings = [seen('a', 9)];
+    stops.get(el)!();
+    give(el, '2026-12-22', [seen('a', 9)], heardAt([4, 10, 20]));
     await el.updateComplete;
     expect(el.shadowRoot!.querySelectorAll('button')[0]).toBe(lab);
   });
@@ -270,7 +316,8 @@ describe('<now-list>', () => {
     expect(asked).not.toHaveBeenCalled();
     quiet.remove();
     const el = await draw('2026-12-22', [], heardAt([1, 2, 3]));
-    el.sightings = [seen('b', 3)];
+    stops.get(el)!();
+    give(el, '2026-12-22', [seen('b', 3)], heardAt([1, 2, 3]));
     await settle(el);
     expect(asked).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(120_000);

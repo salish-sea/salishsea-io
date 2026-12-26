@@ -26,6 +26,8 @@ const stretchQuery = vi.hoisted(() => ({
   names: {} as Record<string, string>,
   namesError: null as unknown,
 }));
+/** What the forecasts file says, when a test doesn't serve the files itself, and how often it was asked for. */
+const forecastQuery = vi.hoisted(() => ({file: null as unknown, asked: 0}));
 /** The days whose files the page read ahead (salish-aa55), when a test doesn't serve the files itself. */
 const prefetched = vi.hoisted(() => [] as string[]);
 /** What the day in brief's month file says, when a test doesn't serve the files itself. */
@@ -77,6 +79,11 @@ vi.mock('./read-path.ts', async (importOriginal) => {
         return data;
       })();
     }) as typeof actual.findOccurrence,
+    fetchForecasts: (async () => {
+      if (occurrenceQuery.files) return actual.fetchForecasts();
+      forecastQuery.asked += 1;
+      return forecastQuery.file;
+    }) as typeof actual.fetchForecasts,
     fetchCalendarCounts: ((...args: Parameters<typeof actual.fetchCalendarCounts>) =>
       occurrenceQuery.files ? actual.fetchCalendarCounts(...args) : Promise.resolve(new Map())) as typeof actual.fetchCalendarCounts,
     watchManifest: ((...args: Parameters<typeof actual.watchManifest>) =>
@@ -178,6 +185,8 @@ beforeEach(() => {
   stretchQuery.names = {};
   stretchQuery.namesError = null;
   briefQuery.month = null;
+  forecastQuery.file = null;
+  forecastQuery.asked = 0;
   api.me = null;
   api.meError = null;
   api.own = [];
@@ -1254,6 +1263,51 @@ describe('the day in brief (decision 138)', () => {
     await el.updateComplete;
     await nowList.updateComplete;
     expect(nowList.hidden).toBe(true);
+  });
+
+  test("each minute the page remakes the \"Now\" lines, asks for the forecasts while visible and shades the map from the same lines", async () => {
+    vi.useFakeTimers({toFake: ['setInterval', 'clearInterval', 'Date'], now: new Date('2026-12-22T15:30:00-08:00')});
+    try {
+      const at = new Date(Date.now() - 14 * 60_000).toISOString();
+      const el = await mountWithSightings();
+      const setShade = vi.spyOn(el.shadowRoot!.querySelector('obs-map')!, 'setShade');
+      forecastQuery.file = {
+        version: 1, model: 'made up', grid: {bbox: [-124, 47, -122, 49], cell: [0.01, 0.01], cols: 200, rows: 200}, unit: 0.0001, full: 0.1, holds: 0.95,
+        horizons: [0, 90], forecasts: [{key: 'report:aaa', segment: 'aaa', at: Date.parse(at) / 1000,
+          moments: [{window: [100, 50, 1, 1], cells: [1000]}, {window: [100, 50, 1, 1], cells: [1000]}]}],
+      };
+      el.date = '2026-12-22';
+      await settle(el);
+      el.receiveOccurrences([orca('aaa', at)], '2026-12-22', el.region.slug);
+      await settle(el);
+      const nowList = el.shadowRoot!.querySelector('now-list')!;
+      expect(nowList.shadowRoot!.textContent).toContain('likely still there');
+      expect(setShade.mock.lastCall![0]).toMatchObject({width: 3});
+      const asked = forecastQuery.asked;
+      expect(asked).toBeGreaterThan(0);
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await settle(el);
+      await nowList.updateComplete;
+      expect(nowList.shadowRoot!.textContent).toContain('may still be there');
+      expect(forecastQuery.asked).toBe(asked + 1);
+
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(forecastQuery.asked).toBe(asked + 1);
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(forecastQuery.asked).toBe(asked + 2);
+      visibility.mockRestore();
+
+      // Past the time the line leaves the list, its shade has gone with it.
+      await vi.advanceTimersByTimeAsync(75 * 60_000);
+      await settle(el);
+      expect(nowList.hidden).toBe(true);
+      expect(setShade.mock.lastCall![0]).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a report outside the line, pressed on the map, widens the list to the day again in the same step", async () => {

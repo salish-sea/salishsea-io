@@ -8,6 +8,7 @@
  * (decision 146).
  */
 import { distanceKm } from './catalog.ts';
+import { observedDate } from './constants.ts';
 import { groupName } from './day-brief.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { atPlace } from './place.ts';
@@ -50,6 +51,19 @@ export type NowLine = {
   hydrophone: {slug: string, name: string} | null,
   /** What a press opens: the stretch's card, or the latest report's. */
   opens: {stretch: Stretch} | {report: Occurrence},
+  /**
+   * What the forecast it stands for is filed under in forecasts.json (`forecastsFor`): its
+   * group's segment, or its hydrophone's key. A group that shares a line with a hydrophone
+   * stands for whichever of the two was reported later (decision 149).
+   */
+  segmentOrKey: string,
+  /** When the line leaves the list, if nothing more is heard or seen, in epoch milliseconds. */
+  goneAtMs: number,
+  /**
+   * For a line that stands for its group's segment, when the newest of the reports the build
+   * forecasts from ended, in epoch milliseconds: a forecast made before then is out of date.
+   */
+  reportedToMs?: number,
 };
 
 const minutes = (fromMs: number, toMs: number) => Math.max(0, toMs - fromMs) / 60_000;
@@ -106,6 +120,7 @@ function heardLines(day: StretchDay, names: Names, nowMs: number): HeardLine[] {
           key: heardKey(h.id, species), title: name.charAt(0).toUpperCase() + name.slice(1), where: `at ${h.name}`, verb: 'heard', atMs,
           likely: age < lasts.likely, colour: speciesColour(names, species), unconfirmed: !run.some(([, , confirmed]) => confirmed),
           hydrophone: {slug: h.slug, name: h.name}, opens: {stretch: day.stretches[last[3]]!},
+          segmentOrKey: heardKey(h.id, species), goneAtMs: atMs + lasts.gone * 60_000,
         },
       }];
     });
@@ -132,6 +147,10 @@ function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<No
     const atMs = endMs(latest), age = minutes(atMs, nowMs);
     const {lon, lat} = latest.location;
     if (age >= lasts.gone || typeof lon !== 'number' || typeof lat !== 'number') return [];
+    // The segment as the build named it, which is its oldest published report's `segment`. A
+    // sighting of the visitor's own that the build has not published has none.
+    const segment = occurrences.find(o => o.segment !== undefined)?.segment ?? key;
+    const positions = reports.filter(o => o.location.lon != null && o.location.lat != null);
     return [{
       point: {lon, lat}, scientificName: latest.taxon.scientific_name,
       line: {
@@ -139,6 +158,7 @@ function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<No
         title: kind === 'orca' ? groupName(sorted).title : displayNameFor(latest.taxon), where: latest.place ? atPlace(latest.place, 'in') : null,
         verb: heard ? 'heard' as const : 'seen' as const, atMs, likely: age < lasts.likely,
         colour: GROUPS[kind].color, unconfirmed: isUnconfirmed(latest), hydrophone: null, opens: {report: latest},
+        segmentOrKey: segment, goneAtMs: atMs + lasts.gone * 60_000, reportedToMs: Math.max(...positions.map(endsAt)),
       },
     }];
   });
@@ -172,8 +192,19 @@ export function nowLines(sightings: readonly Occurrence[], day: StretchDay, name
     joined.set(near.line.key, {
       ...later, key: near.line.key, title: line.title, colour: line.colour, where: later.verb === 'seen' ? later.where : near.line.where,
       likely: line.likely || near.line.likely, hydrophone: near.line.hydrophone,
+      // The line stays while either of the two would.
+      goneAtMs: Math.max(line.goneAtMs, near.line.goneAtMs),
     });
   }
   lines.push(...heard.map(h => joined.get(h.line.key) ?? h.line));
   return lines.sort((a, b) => Number(b.likely) - Number(a.likely) || b.atMs - a.atMs || (a.key < b.key ? -1 : 1));
+}
+
+/**
+ * The list's lines for the day `date`, the day of the reports and detections given: those of
+ * `nowLines` on the day `nowMs` falls in, and none on any other. The page makes them once and
+ * gives the same ones to the list and to the map, which shades what they stand for.
+ */
+export function linesToday(date: string, sightings: readonly Occurrence[], day: StretchDay, names: Names, nowMs: number): NowLine[] {
+  return date === observedDate(new Date(nowMs).toISOString()).toString() ? nowLines(sightings, day, names, nowMs) : [];
 }

@@ -369,6 +369,8 @@ export function baseStyle(): StyleSpecification {
     ...style,
     sources: {
       ...style.sources,
+      // An image with no address: obs-map.ts gives it pixels. The corners are replaced with them.
+      [SHADE_SOURCE]: {type: 'image' as const, coordinates: [[-123, 49], [-122, 49], [-122, 48], [-123, 48]]},
       ...Object.fromEntries(SOURCES.map(id => [id, {
         type: 'geojson' as const,
         data: {type: 'FeatureCollection' as const, features: []},
@@ -378,8 +380,31 @@ export function baseStyle(): StyleSpecification {
         ...(id === 'viewpoints' ? {attribution: 'Sighting Viewpoints by Thorsten Lisker and Alisa Lemire Brooks of Orca Network.'} : {}),
       }])),
     },
-    layers: [...style.layers, ...LAYERS],
+    layers: [...belowLand(style.layers, SHADE_LAYER_SPEC), ...LAYERS],
   };
+}
+
+/** The source and the layer of the shade on the water where whales likely are (decision 148). */
+export const SHADE_SOURCE = 'forecast-shade';
+export const SHADE_LAYER = 'forecast-shade';
+
+/**
+ * Hidden until it has a picture (obs-map.ts): a shown image source with none never counts as
+ * loaded, so the map would never say it had loaded.
+ */
+const SHADE_LAYER_SPEC: LayerSpecification = {
+  id: SHADE_LAYER, type: 'raster', source: SHADE_SOURCE, layout: {visibility: 'none'},
+  paint: {'raster-resampling': 'linear', 'raster-fade-duration': 0},
+};
+
+/**
+ * `layers` with `layer` just below the basemap's land, `earth`, which it draws at every zoom: over
+ * the water and its depths, and under the coast, the isobaths and all of our own layers.
+ */
+function belowLand(layers: LayerSpecification[], layer: LayerSpecification): LayerSpecification[] {
+  const land = layers.findIndex(l => l.id === 'earth');
+  if (land < 0) throw new Error("The basemap has no 'earth' layer to draw the shade below");
+  return layers.toSpliced(land, 0, layer);
 }
 
 const LAYERS: LayerSpecification[] = [
