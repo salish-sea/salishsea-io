@@ -207,18 +207,20 @@ test('mergeKeptSends merges again what is still kept, and passes over the rest',
 });
 
 /**
- * No route returns what members wrote and nothing published takes it (117). A list of routes
- * to try would miss the next one, so this looks for the tables' names instead.
+ * Only curators are shown what members wrote and nothing published takes it (117, 120). A
+ * list of routes to try would miss the next one, so this looks for the tables' names
+ * instead, and for callers of the one function that gives their text back.
  */
-test('only the merge names the tables that hold what members wrote', () => {
+test('only the merge names the tables that hold what members wrote, and only the API reads them back', () => {
     const root = path.join(import.meta.dirname, '..');
     const allowed = ['api/facebook-merge.ts', 'api/facebook-merge.test.ts', 'api/store/migrations/006-facebook-posts.sql',
         'api/store/migrations/007-facebook-exact-times.sql'];
-    const naming = ['api', 'fly', 'infra', 'scripts', 'src', 'stelis'].flatMap(dir =>
+    const files = ['api', 'fly', 'infra', 'scripts', 'src', 'stelis'].flatMap(dir =>
         readdirSync(path.join(root, dir), {recursive: true, withFileTypes: true})
             .filter(f => f.isFile() && /\.(ts|mjs|js|sql|rkt|sh)$/.test(f.name))
             .map(f => path.relative(root, path.join(f.parentPath, f.name)))
-            .filter(f => !/(^|\/)(node_modules|cdk\.out|dist)\//.test(f)))
-        .filter(f => /facebook_(posts|lines|comments|comment_texts)\b/.test(readFileSync(path.join(root, f), 'utf8')));
-    expect(naming.sort()).toEqual(allowed.sort());
+            .filter(f => !/(^|\/)(node_modules|cdk\.out|dist)\//.test(f)));
+    const containing = (pattern: RegExp) => files.filter(f => pattern.test(readFileSync(path.join(root, f), 'utf8'))).sort();
+    expect(containing(/facebook_(posts|lines|comments|comment_texts)\b/)).toEqual(allowed.sort());
+    expect(containing(/\bpostsSeenOn\b/)).toEqual(['api/facebook-merge.ts', 'api/server.ts']);
 });

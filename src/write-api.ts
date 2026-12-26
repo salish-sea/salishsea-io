@@ -13,7 +13,7 @@ import type { Occurrence, UpsertObservationArgs } from './types.ts';
 export type Me = {
   user_id: string,
   contributor: {id: number, name: string, picture: string | null, editor: boolean, orcid: string | null,
-    terms_version: number | null, facebook_sender: boolean},
+    terms_version: number | null, facebook_sender: boolean, curator: boolean},
 };
 
 import type { OwnSighting } from './own-occurrence.ts';

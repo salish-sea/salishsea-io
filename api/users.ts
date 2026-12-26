@@ -21,7 +21,9 @@ export type Me = {
     contributor: {id: number, name: string, picture: string | null, editor: boolean, orcid: string | null,
         terms_version: number | null,
         /** May send posts from Facebook (decision 117). */
-        facebook_sender: boolean},
+        facebook_sender: boolean,
+        /** May read what was sent from Facebook, members' comments included (decision 120). */
+        curator: boolean},
 };
 
 /** A user's session epoch, or null if the user is gone. */
@@ -38,16 +40,17 @@ export function signOut(store: DatabaseSync, userId: string): void {
 /** The user and contributor a session names, or null if the user is gone. */
 export function me(store: DatabaseSync, userId: string): Me | null {
     const row = store.prepare(`
-        SELECT u.id AS user_id, c.id, c.name, c.picture, c.editor, c.orcid, c.facebook_sender,
+        SELECT u.id AS user_id, c.id, c.name, c.picture, c.editor, c.orcid, c.facebook_sender, c.curator,
                (SELECT max(version) FROM terms_agreements t WHERE t.contributor_id = c.id) AS terms_version
         FROM users u JOIN contributors c ON c.id = u.contributor_id WHERE u.id = ?`).get(userId) as
         {user_id: string, id: number, name: string, picture: string | null, editor: number, orcid: string | null,
-         facebook_sender: number, terms_version: number | null} | undefined;
+         facebook_sender: number, curator: number, terms_version: number | null} | undefined;
     if (!row) return null;
     return {
         user_id: row.user_id,
         contributor: {id: row.id, name: row.name, picture: row.picture, editor: row.editor === 1, orcid: row.orcid,
-            terms_version: row.terms_version, facebook_sender: row.facebook_sender === 1},
+            terms_version: row.terms_version, facebook_sender: row.facebook_sender === 1,
+            curator: row.curator === 1},
     };
 }
 

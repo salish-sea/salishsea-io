@@ -1,7 +1,8 @@
 -- What the posts sent from Facebook say, merged over every send of the same post (decision
 -- 117, bd salish-i1a.3.5). The store keeps every comment, including those that report
--- nothing, so long as none is visible to any user or published: no route of the write API
--- returns these tables, and the build's snapshot doesn't take them. Only
+-- nothing, so long as none is published, or visible to anyone but a curator, before it is
+-- approved: of the write API's routes only GET /api/review/posts returns what these tables
+-- hold, to curators (008), and the build's snapshot doesn't take them. Only
 -- api/facebook-merge.ts reads or writes them, which facebook-merge.test.ts checks.
 --
 -- A time here is when a send took the post from Facebook, ISO 8601, UTC, always with six
