@@ -81,7 +81,7 @@ function hydrophoneGroups(days: readonly CurrentDay[], nowMs: number): Group[] {
     }
     return [...last].map(([key, {at, species, hydrophone}]) => ({
         earlier: [{
-            id: key, location: hydrophone.location, accuracy: hydrophone.hearing_range_m,
+            id: key, location: hydrophone.location, accuracy: hydrophone.hearing_range_m, area_m: hydrophone.hearing_range_m,
             observed_at_ms: at * 1000, observed_until: null,
         } as unknown as Occurrence],
         heard: {key, species},
