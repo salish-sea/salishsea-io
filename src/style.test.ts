@@ -4,7 +4,7 @@ import basemapStyle from './basemap-style.json' with { type: 'json' };
 import { setCatalogCodes } from './individual-links.ts';
 import { PLACE_LISTS } from './places.ts';
 import { IMAGE_TILES, IMAGE_TILES_MAX_ZOOM } from './profile-map.ts';
-import { BASEMAP_VERSION, basemapColour, baseStyle, occurrenceProperties, REFERENCE_LAYER_IDS, SOURCES, uncertaintyRadius } from './style.ts';
+import { BASEMAP_VERSION, basemapColour, baseStyle, occurrenceProperties, REFERENCE_LAYER_IDS, SHADE_LAYER, SHADE_SOURCE, SOURCES, uncertaintyRadius } from './style.ts';
 import { GROUPS } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 
@@ -185,12 +185,22 @@ describe('uncertaintyRadius', () => {
 describe('baseStyle', () => {
   const style = baseStyle();
 
+  // All but the shade, which lies under the basemap's flats and land (the next test).
   it('draws the basemap first and our layers on top of it', () => {
     const ours = style.layers.findIndex(layer => 'source' in layer && (SOURCES as readonly string[]).includes(layer.source));
-    const basemapLayers = style.layers.filter(layer => 'source' in layer && !(SOURCES as readonly string[]).includes(layer.source));
+    const basemapLayers = style.layers.filter(layer => 'source' in layer && !(SOURCES as readonly string[]).includes(layer.source) && layer.id !== SHADE_LAYER);
     expect(ours).toBeGreaterThan(0);
     expect(basemapLayers.length).toBeGreaterThan(0);
     expect(style.layers.indexOf(basemapLayers.at(-1)!)).toBeLessThan(ours);
+  });
+
+  it('draws the shade over the water and its depths, just below the flats and the land, from an image with no address', () => {
+    const ids = style.layers.map(layer => layer.id);
+    expect(ids[ids.indexOf(SHADE_LAYER) + 1]).toBe('drying');
+    expect(ids.indexOf(SHADE_LAYER)).toBeGreaterThan(ids.indexOf('depth_bands'));
+    expect(ids.indexOf('earth')).toBeGreaterThan(ids.indexOf(SHADE_LAYER));
+    expect(ids.indexOf('isobaths_z10')).toBeGreaterThan(ids.indexOf(SHADE_LAYER));
+    expect(style.sources[SHADE_SOURCE]).not.toHaveProperty('url');
   });
 
   it('fetches nothing from any host but tiles.salishsea.io, which index.html allows', () => {

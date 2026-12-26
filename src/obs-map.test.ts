@@ -46,14 +46,17 @@ const {FakeMap, maps} = vi.hoisted(() => {
     }
     getSource(id: string) {
       const style = this.style;
-      return style ? {setData: (data: unknown) => style.set(id, data)} : undefined;
+      // `updateImage` is an image source's, which keeps the picture it was last given.
+      return style ? {setData: (data: unknown) => style.set(id, data), updateImage: (image: unknown) => style.set(id, image)} : undefined;
     }
     getCanvasContainer() { return this.#container; }
     addControl() {}
     addImage() {}
     setMissingStyleImageResolver() {}
     getLayer() { return {}; }
-    setLayoutProperty() {}
+    /** Each layer's visibility, as last set. */
+    visibility = new Map<string, unknown>();
+    setLayoutProperty(layer: string, _property: string, value: unknown) { this.visibility.set(layer, value); }
     setFeatureState() {}
     /** Where the map was asked to bring into view, if anywhere. */
     viewed: [number, number][] = [];
@@ -76,7 +79,8 @@ vi.mock('maplibre-gl', async (importOriginal) => ({
 import { markFor, ObsMap, subjectFeatures } from './obs-map.ts';
 import { KIND_COLOR } from './profile-map.ts';
 import type { ReferenceLayer } from './reference-layers.ts';
-import { MASK_MAX_ZOOM } from './style.ts';
+import { MASK_MAX_ZOOM, SHADE_LAYER, SHADE_SOURCE } from './style.ts';
+import type { ShadePicture } from './shade.ts';
 import { mapZoom } from './map-view.ts';
 import type { Occurrence } from './types.ts';
 
@@ -212,6 +216,57 @@ describe('ObsMap', () => {
     expect(map.style.get('occurrences')).toEqual({type: 'FeatureCollection', features: []});
     expect(map.style.get('travel-now')).toEqual({type: 'FeatureCollection', features: []});
     el.remove();
+  });
+});
+
+describe('the shade on the water (decision 148)', () => {
+  const picture: ShadePicture = {
+    coordinates: [[-123.2, 48.3], [-123.1, 48.3], [-123.1, 48.2], [-123.2, 48.2]],
+    width: 1, height: 1, pixels: new Uint8ClampedArray([176, 0, 0, 140]),
+  };
+  // jsdom has no ImageData.
+  class FakeImageData {
+    data: Uint8ClampedArray; width: number; height: number;
+    constructor(data: Uint8ClampedArray, width: number, height: number) {
+      this.data = data; this.width = width; this.height = height;
+    }
+  }
+  const given = {image: new FakeImageData(picture.pixels, 1, 1), coordinates: picture.coordinates};
+
+  async function mounted() {
+    vi.stubGlobal('ImageData', FakeImageData);
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    return {el, map: maps.at(-1)!};
+  }
+
+  it('gives the map the picture, at once or when the map has loaded, and hides the layer without one', async () => {
+    const {el, map} = await mounted();
+    el.setShade(picture);
+    expect(map.style!.has(SHADE_SOURCE)).toBe(false);
+    map.fire('load');
+    expect(map.style!.get(SHADE_SOURCE)).toEqual(given);
+    expect(map.visibility.get(SHADE_LAYER)).toBe('visible');
+    el.setShade(null);
+    expect(map.visibility.get(SHADE_LAYER)).toBe('none');
+    el.remove();
+    vi.unstubAllGlobals();
+  });
+
+  it('gives the picture again after a lost WebGL context, the newest one', async () => {
+    const {el, map} = await mounted();
+    map.fire('load');
+    el.setShade(picture);
+    map.style = null;
+    map.fire('webglcontextlost');
+    expect(() => el.setShade(picture)).not.toThrow();
+    map.fire('webglcontextrestored');
+    map.style = new Map();
+    map.fire('style.load');
+    expect(map.style.get(SHADE_SOURCE)).toEqual(given);
+    el.remove();
+    vi.unstubAllGlobals();
   });
 });
 

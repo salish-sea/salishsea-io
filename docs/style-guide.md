@@ -200,6 +200,16 @@ On the current day a list headed "Now" stands above the day in brief ([`src/now-
 - **"Heard 5 min ago" is not a time of day,** so it is in Work Sans at caption, muted, as on a hydrophone's label (rule 6), not in mono.
 - **It takes no room when nothing is happening, and it doesn't move** (rule 13): lines come, change and go with the clock, which is nothing the visitor pressed.
 
+## The shade on the water ([decision 148](decisions/148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md))
+
+On today's map, the water is shaded where each group in the "Now" list may be, from the forecasts file ([`src/shade.ts`](../src/shade.ts)). For now the "now" and "in 30min" rings are drawn as well.
+
+- **Red on the water, and only the water.** It is a data colour. The shade lies over the depth bands and under the basemap's tidal flats and land, so the coast stays crisp whatever the size of the forecast's cells, the flats keep their own colour (red over their tan made a rust-coloured rim round every shore), and the isobaths, tracks and labels stay readable above it.
+- **Stronger where the chance per square kilometre is higher,** not by which share of the chance a place falls in, so that a group reported some time ago is paler than one just reported. Where two shades overlap the stronger is drawn, not their sum, because two lines are often the same animals.
+- **It fades to nothing at its edge,** with no line around it, and the map smooths between the cells: a line would claim a boundary the forecast doesn't have.
+- **It shows the list's groups and goes as they go,** weakening over a line's last minutes, so that the map and the list can't disagree and nothing blinks out. A link to a past moment has none, because the file says where groups may be now.
+- **The colour, the greatest opacity (0.55), the curve (the square root of the value over the file's "full") and the ten-minute fade are first values,** waiting on pictures of real days. They are named constants in [`src/shade.ts`](../src/shade.ts).
+
 ## The day in brief ([decision 138](decisions/138-the-sidebar-opens-with-the-day-in-brief.md))
 
 The day's sidebar opens with a few lines that say what happened, above the cards ([`src/day-brief-element.ts`](../src/day-brief-element.ts)). Nothing in it is a new kind of type or colour: a line is set as a card's heading is, and the rest as running text.

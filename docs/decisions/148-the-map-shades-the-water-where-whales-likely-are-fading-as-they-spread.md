@@ -1,6 +1,6 @@
 # 148 — The map shades the water where whales likely are, fading as the chance spreads out
 
-**Status:** accepted · **Decided:** 2026-12-24, by Peter, from a mockup on the real map · **Work:** bd `salish-zwdo` (the design pass), the forecast in `salish-2adm` · **Builds on:** [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, which left the shading open), [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast it draws) · **Replaces, once built:** the "now" and "in 30min" rings of [077](077-a-ring-shows-where-the-animal-may-have-been.md) and [126](126-a-bout-is-an-area-the-animals-were-in-not-a-point-a-tracks-line-runs-to.md)
+**Status:** accepted, amended 2026-12-26 (the shade as first built; see "Amended" below) · **Decided:** 2026-12-24, by Peter, from a mockup on the real map · **Work:** bd `salish-zwdo` (the design pass), the forecast in `salish-2adm` · **Builds on:** [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, which left the shading open), [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast it draws) · **Replaces, once built:** the "now" and "in 30min" rings of [077](077-a-ring-shows-where-the-animal-may-have-been.md) and [126](126-a-bout-is-an-area-the-animals-were-in-not-a-point-a-tracks-line-runs-to.md)
 
 ## Context
 
@@ -27,6 +27,24 @@ A mockup on 22 December's real reports drew the water shaded in two ways:
 
 **Where two shades overlap, the stronger is drawn, not their sum.** Two lines that overlap are often the same animals reported twice, such as a group heard at both Andrews Bay and Orcasound Lab, and a sum would count them twice. The two branches of a track that splits are each shaded by their own latest report, so a branch not reported for an hour isn't kept strong by a fresh one.
 
+## Amended (2026-12-26): the shade as first built, with the rings kept for now
+
+The shade is built (bd `salish-zwdo.1`) in two changes. The first adds it and keeps the rings; the second removes the rings, once the shade has been looked at against production's real forecasts and a failed forecasts task raises an alert (bd `salish-2adm.10`), because after that a failed task leaves nothing on the map. Four of the items left open under "Not decided" are settled by the first change, and one is settled only for now.
+
+- **A link to a past moment has no shade.** The forecasts file says where groups may be now ([149](149-the-forecast-is-a-file-of-its-own-holding-chance-per-square-kilometre-at-set-times-after-the-last-report.md)).
+- **A group is shaded for as long as the "Now" list names it, and its shade weakens to nothing over the line's last ten minutes.** The list drops a line 15 to 75 minutes after its last report and the forecast runs to 90, so without that the shade would blink out at whatever strength it had. Where a group's line is shared with a hydrophone's detections, the forecast drawn is that of whichever was reported later, as 149 says.
+- **A hydrophone's detections are shaded,** from the forecast 149 makes for each hydrophone and species.
+- **A sighting the build has not yet published gets no shade, and a group it joins loses its shade until the forecasts catch up,** a few minutes at most. ~~The plan keeps a circle for it.~~ A forecast made before that sighting would be drawn around the group's earlier position, away from the new dot, and a circle kept for this one case would be a second way of saying where a group may be that nothing scores. While the rings stay, a track's ring is still drawn.
+- **For now: the colour, the greatest strength, the curve and the ten minutes are the first values tried, not yet agreed by Peter.** The colour is the mockup's red at an opacity of at most 0.55; a cell's strength is the square root of its chance per square kilometre over the value the file names as full (0.13). In straight proportion the shade was much fainter than the mockup. They are named constants in `src/shade.ts`.
+
+How it is drawn, which the decision left to the building:
+
+- **The browser makes one picture of all the groups, a pixel for each cell of the forecast's grid, and the map draws it below the basemap's tidal flats and land.** Below the flats, because red over their tan made a rust-coloured rim round every shore.
+- **The picture's rows are spaced by the map's projection, not by latitude,** since the map stretches a picture evenly between its corners; over two degrees of latitude the difference is about a kilometre.
+- **The lines the list shows and the lines the map shades are the same, made once a minute,** so the two cannot disagree for the length of a timer.
+
+What the first pictures of real days showed, for Peter to judge ([the style guide's section](../style-guide.md#the-shade-on-the-water-decision-148)): a fresh group reads clearly as red; a group reported half an hour or more ago, and a hydrophone's wide shade, are a pale mauve-grey over deep water that is hard to read as red; at the scale of the whole Salish Sea the shade is barely visible.
+
 ## Rejected
 
 - **Outlines at fixed shares (50, 80 and 90 in 100).** They are busier, most of all where two hydrophones' ranges overlap, and a line labelled nine in ten claims more than the forecasts measured: the mockup's own model, whose line was meant to hold the next report nine times in ten, held it 78% of the time.
@@ -41,5 +59,5 @@ A mockup on 22 December's real reports drew the water shaded in two ways:
 
 ## Consequences
 
-- When the shading is built, the rings' code in `imputedPositions` (`src/segments.ts`) and their labels ("now at 6.8km/h", "in 30min") go, and the style guide gets a section for the shade.
+- **Amended 2026-12-26: the rings go in a second change, after the shade** (above). When the shading is built, the rings' code in `imputedPositions` (`src/segments.ts`) and their labels ("now at 6.8km/h", "in 30min") go, and the style guide gets a section for the shade.
 - The mockup's scripts are on the local branch `shade-mockup`, in `prototype/`; its model (a bell over distance by water, whose nine-in-ten radius is the report's own radius plus swimming speed times the time since) is one of those 147's scoring measures.

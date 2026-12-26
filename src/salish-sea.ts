@@ -19,7 +19,7 @@ import { SEGMENT_CARD_MIN } from './segment-summary.ts';
 import './segment-summary.ts';
 import { LAYERS_PARAM, layersParam, parseLayersParam, type ReferenceLayer } from "./reference-layers.ts";
 import type { CloneSightingEvent, EditSightingEvent } from "./obs-summary.ts";
-import { fetchBriefMonth, fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, findOccurrence, NO_STRETCHES, NotBuiltYet, prefetchDay, watchManifest } from "./read-path.ts";
+import { fetchBriefMonth, fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, fetchForecasts, findOccurrence, NO_STRETCHES, NotBuiltYet, prefetchDay, watchManifest } from "./read-path.ts";
 import { insertStretches, stretchesWithin, type Names } from './stretches.ts';
 import './stretch-card.ts';
 import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, signedInDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
@@ -45,6 +45,10 @@ import './site-search.ts';
 import './subject-view.ts';
 import './day-brief-element.ts';
 import './now-list-element.ts';
+import { linked, now } from './clock.ts';
+import { linesToday, type NowLine } from './now-list.ts';
+import { shadePicture } from './shade.ts';
+import type { ForecastFile } from './forecast.ts';
 import { dayBrief, lineFor, type BriefLine, type DayBrief } from './day-brief.ts';
 import type { OccurrenceTarget, SubjectView } from './subject-view.ts';
 import { parseSubject, readableSubject, sameSubject, SUBJECT_PARAM, subjectParam, type Subject } from './subject.ts';
@@ -157,6 +161,11 @@ const initialParams = parseUrlParams(new URLSearchParams(document.location.searc
 const addressHadDate = new URLSearchParams(document.location.search).get('d') === initialParams.date;
 const rawRegionParam = new URLSearchParams(document.location.search).get('r');
 const hadMapPosition = ['x', 'y', 'z'].every(k => new URLSearchParams(document.location.search).has(k));
+
+/** What the "Now" list's lines, and so the map's shade, are made from: a change in any of these remakes them. */
+const LINES_FROM = ['sightings', 'stretchDay', 'stretchNames', 'minutes'];
+/** Whether an update changes any of these properties, the private ones included. */
+const changedAny = (changed: PropertyValues, names: readonly string[]) => names.some(name => (changed as Map<PropertyKey, unknown>).has(name));
 
 @customElement('salish-sea')
 export default class SalishSea extends LitElement {
@@ -381,6 +390,15 @@ export default class SalishSea extends LitElement {
     return key ? this.stretchDay.stretches.find(s => s.hydrophone === key.hydrophone && s.species === key.species && s.started_at === key.started_at) ?? null : null;
   }
 
+  /** Counts the looks at the clock ({@link #look}): a "Now" line's words and its going away are its doing. */
+  @state() private minutes = 0;
+  /** The last forecasts file read (decision 149); null for none. */
+  @state() private forecasts: ForecastFile | null = null;
+  /** The "Now" list's lines, made once for the list and the map (now-list.ts), and the moment they were made at. */
+  #nowLines: NowLine[] = [];
+  #linesAtMs = 0;
+  #minute: ReturnType<typeof setInterval> | undefined;
+
   private mapRef = createRef<ObsMap>();
   private panelRef = createRef<ObsPanel>();
   private errorToastRef = createRef<ErrorToast>();
@@ -545,8 +563,28 @@ export default class SalishSea extends LitElement {
     }
   }
 
+  /** Each minute, and when the tab comes back: the lines are made again, and the forecasts asked for. */
+  #look = () => {
+    this.minutes += 1;
+    this.#askForecasts();
+  };
+
+  /**
+   * Asks for the forecasts file while the page shows today's reports in a visible tab, so not for a
+   * past day or a link to a past moment. It is asked on a tick of its own, because the manifest
+   * does not wait for it (decision 149).
+   */
+  #askForecasts() {
+    if (linked !== null || document.visibilityState !== 'visible' || this.#sightingsFor?.date !== observationToday().toString()) return;
+    void fetchForecasts().then(file => { this.forecasts = file; });
+  }
+
   protected willUpdate(changed: PropertyValues): void {
     super.willUpdate(changed);
+    if (changedAny(changed, LINES_FROM)) {
+      this.#linesAtMs = now();
+      this.#nowLines = linesToday(this.#sightingsFor?.date ?? '', this.sightings, this.stretchDay, this.stretchNames, this.#linesAtMs);
+    }
     // The list's items before a line of the brief opens or closes: those still there after it don't move.
     this.#listBefore = changed.has('briefKey') ? new Set(this.panelRef.value?.children ?? []) : null;
     // Another subject's sightings, or none: the last one's go before its view sends these.
@@ -573,6 +611,9 @@ export default class SalishSea extends LitElement {
       setQueryParams({}, {remove: [BRIEF_PARAM], replace: true});
     }
     this.#slideSidebar(changed);
+    // While a subject is open the map shows its sightings in place of the day's (decision 096).
+    if (changedAny(changed, ['forecasts', 'subject', ...LINES_FROM]))
+      this.mapRef.value?.setShade(this.subject ? null : shadePicture(this.forecasts, this.#nowLines, this.#linesAtMs, linked !== null));
     if (!changed.has('subject')) return;
     this.#drawMap();
     if (this.subject && this.#focusView) {
@@ -922,6 +963,8 @@ export default class SalishSea extends LitElement {
     // was signed in before, as every later load would.
     const returning = this.hasUpdated;
     window.addEventListener('popstate', this.#handlePopState);
+    this.#minute = setInterval(this.#look, 60_000);
+    document.addEventListener('visibilitychange', this.#look);
     // The write API's session is a cookie it set (decision 065): ask who it names.
     // Here and not in the constructor: a copy of this element that is never
     // attached to the page (a cloned DOM) never renders its map, and the refetch
@@ -964,6 +1007,8 @@ export default class SalishSea extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener('popstate', this.#handlePopState);
+    clearInterval(this.#minute);
+    document.removeEventListener('visibilitychange', this.#look);
     if (this.#mapMoveDebounceTimer) {
       clearTimeout(this.#mapMoveDebounceTimer);
     }
@@ -993,7 +1038,7 @@ export default class SalishSea extends LitElement {
       <main @open-subject=${this.#openSubject} @close-subject=${this.#closeSubject} @go-to-occurrence=${this.#goToOccurrence} @subject-sightings=${this.#onSubjectSightings}>
         <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedMark=${this.focusedMark} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
         <obs-panel ${ref(this.panelRef)} @focus-stretch=${this.#onFocusStretch} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
-          <now-list date=${selected ? '' : this.#sightingsFor?.date ?? ''} .sightings=${this.sightings} .day=${this.stretchDay} .names=${this.stretchNames}></now-list>
+          <now-list .lines=${selected ? [] : this.#nowLines} .nowMs=${this.#linesAtMs}></now-list>
           <day-brief .brief=${brief} .selected=${selected}></day-brief>
           ${repeat(selected
               ? dayList(this.sightings.filter(s => selected.ids.includes(s.id)))
@@ -1157,6 +1202,7 @@ export default class SalishSea extends LitElement {
     }
     // While a subject is open the map shows its sightings; the day's wait for it to close.
     if (!this.subject) this.mapRef.value?.setOccurrences(merged);
+    if (newList) this.#askForecasts();
   }
 
   /** The day in brief for the list on screen, worked out again only when what it reads has changed. */
