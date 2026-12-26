@@ -19,8 +19,13 @@ export type Report = Occurrence;
 /** A next report from the same source this close in time and place to the one before is that sighting posted twice. */
 const REPEAT_MS = 2 * 60 * 1000;
 const REPEAT_M = 300;
-/** The fewest earlier reports a case has. */
-const FEWEST_EARLIER = 3;
+/**
+ * How many earlier reports a case is made from, as the scores are told apart: the settings, the
+ * measured distances and the model kept for three or more were all chosen on those cases alone.
+ */
+export const COUNTS = ['one', 'two', 'three or more'] as const;
+export type Count = typeof COUNTS[number];
+export const countOf = ({earlier}: Pick<Head, 'earlier'>): Count => COUNTS[Math.min(earlier.length, COUNTS.length) - 1]!;
 /** The end of the horizons scored, in hours, which is that of the last band the forecast is measured in: itself not scored. */
 export const MOST_HORIZON_H = 2;
 
@@ -44,29 +49,34 @@ export type Case = Head & {
 /** Why cases are left out. */
 export type Dropped = {repeat: number, outsideMask: number, lastOnLand: number, nextOnLand: number, tooLate: number};
 export const noneDropped = (): Dropped => ({repeat: 0, outsideMask: 0, lastOnLand: 0, nextOnLand: 0, tooLate: 0});
+export type DroppedByCount = Record<Count, Dropped>;
+export const noneDroppedByCount = (): DroppedByCount => ({one: noneDropped(), two: noneDropped(), 'three or more': noneDropped()});
 
 /** Whether two reports come from the same provider and collection. */
 export const sameSource = (a: Report, b: Report) => a.provider_slug === b.provider_slug && (a.collection ?? '') === (b.collection ?? '');
 
-const isRepeat = (before: Report, next: Report) =>
+export const isRepeat = (before: Report, next: Report) =>
     sameSource(before, next) && Math.abs(next.observed_at_ms - before.observed_at_ms) <= REPEAT_MS &&
     metresBetween(coordOf(before), coordOf(next)) <= REPEAT_M;
 
 /**
- * The cases of one group's reports, oldest first: each n from three up, then report n + 1. One
- * already in `seen`, as the cases two chains of a forked track share are, is skipped.
+ * The cases of one group's reports, oldest first: each n from `fewest` up, then report n + 1.
+ * One already in `seen`, as the cases two chains of a forked track share are, is skipped. Only a
+ * next report that repeats the last is left out; a repeat among the earlier reports is counted
+ * with them, as the build counts it.
  */
-function casesOf(grid: WaterGrid, track: string, reports: Report[], dropped: Dropped, seen: Set<string>, notEndOf?: (last: Report) => ReadonlySet<string>): Case[] {
+function casesOf(grid: WaterGrid, track: string, reports: Report[], fewest: number, droppedFrom: (earlier: Report[]) => Dropped, seen: Set<string>, notEndOf?: (last: Report) => ReadonlySet<string>): Case[] {
     const first = reports[0]!;
     const speedKmph = first.vitality === 'dead' ? undefined : travelSpeedFor(first.taxon.scientific_name);
     if (!speedKmph) return [];
     const species = first.taxon.scientific_name!.split(' ').slice(0, 2).join(' ');
     const cases: Case[] = [];
-    for (let n = FEWEST_EARLIER; n < reports.length; n++) {
+    for (let n = fewest; n < reports.length; n++) {
         const earlier = reports.slice(0, n), last = earlier[n - 1]!, next = reports[n]!;
         const key = reports.slice(0, n + 1).map(r => r.id).join(' ');
         if (seen.has(key)) continue;
         seen.add(key);
+        const dropped = droppedFrom(earlier);
         const horizonH = (next.observed_at_ms - Math.max(...earlier.map(endsAt))) / 3_600_000;
         if (isRepeat(last, next)) { dropped.repeat++; continue; }
         if (horizonH >= MOST_HORIZON_H) { dropped.tooLate++; continue; }
@@ -98,10 +108,10 @@ function notEndAsOf(segments: readonly Segment[], segment: Segment, last: Report
 }
 
 /**
- * The cases of one published day file. A forked track is taken one chain at a time, and the
- * cases its chains share, from before the fork, are counted once.
+ * The cases of one published day file, from one earlier report up. A forked track is taken one
+ * chain at a time, and the cases its chains share, from before the fork, are counted once.
  */
-export function publishedCases(grid: WaterGrid, date: string, file: Record<string, unknown>[], dropped: Dropped): Case[] {
+export function publishedCases(grid: WaterGrid, date: string, file: Record<string, unknown>[], dropped: DroppedByCount): Case[] {
     const reports = file.map(occurrence).filter(r => r.location?.lon != null && r.location.lat != null);
     const cases: Case[] = [];
     const segments = daySegments(reports);
@@ -110,7 +120,7 @@ export function publishedCases(grid: WaterGrid, date: string, file: Record<strin
         const track = `${date} ${segment.occurrences[0]!.segment ?? segment.occurrences[0]!.id}`;
         const seen = new Set<string>();
         for (const chain of chainsOf(segment))
-            cases.push(...casesOf(grid, track, chain.reports, dropped, seen, last => notEndAsOf(segments, segment, last)));
+            cases.push(...casesOf(grid, track, chain.reports, 1, earlier => dropped[countOf({earlier})], seen, last => notEndAsOf(segments, segment, last)));
     }
     return cases;
 }
@@ -118,7 +128,8 @@ export function publishedCases(grid: WaterGrid, date: string, file: Record<strin
 const oldestFirst = (a: Report, b: Report) => a.observed_at_ms - b.observed_at_ms || (a.id < b.id ? -1 : 1);
 
 /**
- * The cases of one hand-labelled day. A party's reports are those with its label. A label with a
+ * The cases of one hand-labelled day, from three earlier reports up: the labelled days are too few
+ * to say anything of each count apart. A party's reports are those with its label. A label with a
  * slash names a part of a party (the labelled days' README), whose history begins with the whole
  * party's reports from before the part's first. Cases of one party, parts and all, are of one track.
  */
@@ -137,6 +148,6 @@ export function partyCases(grid: WaterGrid, date: string, rows: (Labelled & Reco
     return [...labelled].flatMap(([label, own]) => {
         const party = partyOf(label), reports = own.toSorted(oldestFirst);
         const before = label === party ? [] : (labelled.get(party) ?? []).filter(r => oldestFirst(r, reports[0]!) < 0).toSorted(oldestFirst);
-        return casesOf(grid, `${date} ${party}`, [...before, ...reports], dropped, seen);
+        return casesOf(grid, `${date} ${party}`, [...before, ...reports], 3, () => dropped, seen);
     });
 }

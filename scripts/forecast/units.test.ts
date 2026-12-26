@@ -7,10 +7,11 @@ import path from 'node:path';
 
 import { WaterGrid } from '../../src/sea-distance.ts';
 import { encodePng } from '../read-path/water-mask.ts';
-import { noneDropped, publishedCases } from './cases.ts';
+import { countOf, noneDroppedByCount, publishedCases } from './cases.ts';
 import { wholeWaterGrid } from './fetch.ts';
 import { bandName, bandOf, quantile, tableOf } from './measured.ts';
 import { MODELS, SHARES } from './models.ts';
+import { replayShares } from './shares.ts';
 import { areaOf, difference, inHeadline, summarise, type Scored } from './score.ts';
 import { breakdowns } from './tables.ts';
 
@@ -32,23 +33,71 @@ describe('publishedCases', () => {
 
     test('counts once the cases two chains of a forked track share', () => {
         const file = [report('a', 0), report('b', 10, 'a'), report('c', 20, 'b'), report('d', 30, 'c'), report('e', 40, 'd'), report('f', 41, 'd')];
-        expect(names(publishedCases(sea, '2026-01-01', file, noneDropped()))).toEqual(['abc>d', 'abcd>e', 'abcd>f']);
+        expect(names(publishedCases(sea, '2026-01-01', file, noneDroppedByCount()))).toEqual(['a>b', 'ab>c', 'abc>d', 'abcd>e', 'abcd>f']);
     });
 
     test('drops a next report posted twice, and measures the horizon from the latest end', () => {
         const long = report('b', 10, 'a', {observed_until: report('x', 35).observed_at});
         const file = [report('a', 0), long, report('c', 20, 'b'), report('d', 50, 'c'), report('e', 51, 'd', {location: report('d', 50).location})];
-        const dropped = noneDropped();
+        const dropped = noneDroppedByCount();
         const cases = publishedCases(sea, '2026-01-01', file, dropped);
-        expect(names(cases)).toEqual(['abc>d']);
-        expect(cases[0]!.horizonH).toBeCloseTo(15 / 60);
-        expect(dropped.repeat).toBe(1);
+        expect(names(cases)).toEqual(['a>b', 'ab>c', 'abc>d']);
+        expect(cases.at(-1)!.horizonH).toBeCloseTo(15 / 60);
+        expect(dropped['three or more'].repeat).toBe(1);
     });
 
     test('a bout heard before a fork that comes later may still end the chain', () => {
         const bout = report('b', 10, 'a', {provider_slug: 'orcasound', area_m: 6000, accuracy: 6000});
         const file = [report('a', 0), bout, report('c', 11, 'b'), report('d', 30, 'c'), report('e', 40, 'd'), report('f', 41, 'd')];
-        for (const c of publishedCases(sea, '2026-01-01', file, noneDropped())) expect([...c.notEnd!]).toEqual([]);
+        for (const c of publishedCases(sea, '2026-01-01', file, noneDroppedByCount())) expect([...c.notEnd!]).toEqual([]);
+    });
+});
+
+describe('cases from one and two earlier reports', () => {
+    const names = (cases: ReturnType<typeof publishedCases>) => cases.map(c => `${c.earlier.map(r => r.id).join('')}>${c.next.id} ${countOf(c)}`).sort();
+
+    test('a group with one report makes a case from its second', () => {
+        expect(names(publishedCases(sea, '2026-01-01', [report('a', 0), report('b', 10, 'a')], noneDroppedByCount()))).toEqual(['a>b one']);
+        expect(publishedCases(sea, '2026-01-01', [report('a', 0)], noneDroppedByCount())).toEqual([]);
+    });
+
+    test('a second report that repeats the first is no case, and counts among the earlier ones after it', () => {
+        const file = [report('a', 0), report('b', 1, 'a', {location: report('a', 0).location}), report('c', 20, 'b')];
+        const dropped = noneDroppedByCount();
+        expect(names(publishedCases(sea, '2026-01-01', file, dropped))).toEqual(['ab>c two']);
+        expect([dropped.one.repeat, dropped.two.repeat]).toEqual([1, 0]);
+    });
+
+    test('at a fork each branch counts its own reports, and the shared case is counted once', () => {
+        const file = [report('a', 0), report('b', 10, 'a'), report('c', 20, 'a'), report('d', 30, 'c'), report('e', 40, 'd')];
+        expect(names(publishedCases(sea, '2026-01-01', file, noneDroppedByCount()))).toEqual(
+            ['a>b one', 'a>c one', 'ac>d two', 'acd>e three or more']);
+    });
+});
+
+describe('the shares of published forecasts', () => {
+    // Noon Pacific is 20:00 UTC, which `report` counts from. The last report ends at 12:10, so
+    // the file holds its group until 13:40.
+    const day = (date: string) => date === '2026-01-01' ? [report('a', 0), report('b', 10, 'a')] : null;
+
+    test('a group counts at every fifth minute from its report until 90 minutes after its last', () => {
+        const {groups, total, unmeasured} = replayShares(sea, '2026-01-01', '2026-01-01', day);
+        // 12:00 and 12:05 with one report; 12:10 to 13:40 with two.
+        expect(groups).toEqual({one: 2, two: 19, 'three or more': 0});
+        expect([total, unmeasured]).toEqual([21, 0]);
+    });
+
+    test("yesterday's groups are in the file until 01:00", () => {
+        // 23:30 on the 1st is 07:30 UTC on the 2nd.
+        const late = (date: string) => date === '2026-01-01' ? [report('a', 11 * 60 + 30)] : null;
+        expect(replayShares(sea, '2026-01-02', '2026-01-02', late).groups.one).toBe(12);
+    });
+
+    test('a seal is in no forecast, and a whale of unknown speed is in one', () => {
+        const of = (scientific_name: string) => () => [report('a', 0, undefined, {taxon: {species_id: 1, scientific_name}})];
+        expect(replayShares(sea, '2026-01-01', '2026-01-01', of('Phoca vitulina')).total).toBe(0);
+        const fin = replayShares(sea, '2026-01-01', '2026-01-01', of('Balaenoptera physalus'));
+        expect([fin.total, fin.unmeasured]).toEqual([19, 19]);
     });
 });
 

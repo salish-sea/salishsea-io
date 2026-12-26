@@ -75,19 +75,32 @@ export function bestThatHolds<S>(trials: readonly Trial<S>[]): Trial<S> & {met: 
     return {...trials.reduce((a, b) => off(b) < off(a) || (off(b) === off(a) && b.score > a.score) ? b : a), met: false};
 }
 
+const filterTrialsOf = (grid: WaterGrid, tuned: Tuned, cases: readonly Case[]) =>
+    trialsFor(grid, cases, WIDENS.flatMap(widen => FILTER_GRID.map(s => ({...s, widen}))), tuned, s => filterModel(() => s));
+
+/**
+ * The filter tuned to hold for the cases of one count of earlier reports, chosen by the same rule
+ * from the same grid as the published one.
+ */
+export function tuneFilterHeld(grid: WaterGrid, tuned: Tuned, cases: readonly Case[]) {
+    const trials = filterTrialsOf(grid, tuned, cases);
+    return {trials, chosen: bestThatHolds(trials)};
+}
+
+function trialsFor<S>(grid: WaterGrid, cases: readonly Case[], settings: readonly S[], tuned: Tuned, plan: (s: S) => Model['plan']): Trial<S>[] {
+    const models = settings.map((s, i) => ({name: `${i}`, label: '', plan: plan(s)}));
+    return trialsOf(grid, tuned, cases, models).map((trial, i) => ({settings: settings[i]!, ...trial}));
+}
+
 export function tune(grid: WaterGrid, distances: Pick<Tuned, 'distances' | 'otherSource'>, cases: readonly Case[]) {
     const first = {filter: FILTER_GRID[0]!, spread: SPREAD_GRID[0]!};
     const unset: Tuned = {...distances, ...first, noDrift: first.spread, filterHeld: first.filter, spreadHeld: first.spread};
-    const trials = <S>(settings: readonly S[], tuned: Tuned, plan: (s: S) => Model['plan']): Trial<S>[] => {
-        const models = settings.map((s, i) => ({name: `${i}`, label: '', plan: plan(s)}));
-        return trialsOf(grid, tuned, cases, models).map((trial, i) => ({settings: settings[i]!, ...trial}));
-    };
-    const widened = trials(WIDENS.flatMap(widen => FILTER_GRID.map(s => ({...s, widen}))), unset, s => filterModel(() => s));
+    const widened = filterTrialsOf(grid, unset, cases);
     const filterTrials = widened.filter(t => t.settings.widen === 1);
     // The drift is the velocity the filter estimates with its own chosen settings.
     const {wander, persistMin} = best(filterTrials).settings;
     const filter = {wander, persistMin};
-    const spreadTrials = trials(SPREAD_GRID, {...unset, filter}, s => spreadModel(() => s));
+    const spreadTrials = trialsFor(grid, cases, SPREAD_GRID, {...unset, filter}, s => spreadModel(() => s));
     const drifting = spreadTrials.filter(t => t.settings.trust > 0);
     const filterHeld = bestThatHolds(widened), spreadHeld = bestThatHolds(drifting);
     const tuned: Tuned = {
