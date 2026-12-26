@@ -12,7 +12,9 @@ import { countOf, noneDroppedByCount, publishedCases } from './cases.ts';
 import { wholeWaterGrid } from './fetch.ts';
 import { bandName, bandOf, neverShrinking, pooledUpward, QUANTILES, quantile, tableOf } from './measured.ts';
 import { MODELS, SHARES } from './models.ts';
-import { caseAsBuilt, scoreRule } from './rule.ts';
+import { stepsOfDay } from './replay-steps.ts';
+import { caseAsBuilt, ruleSection, scoreRule, type RuleScored } from './rule.ts';
+import { HORIZON_SETS } from './fixed.ts';
 import { replayShares } from './shares.ts';
 import { areaOf, difference, inHeadline, summarise, type Scored } from './score.ts';
 import { breakdowns } from './tables.ts';
@@ -110,6 +112,33 @@ describe('a case scored by the rule', () => {
         const {scored, head} = scoredFrom(report('a', 0), report('b', 10, 'a', {relays: 'somewhere'}), report('c', 30, 'b'));
         expect(head.earlier.map(r => r.id)).toEqual(['a']);
         expect(scored.count).toBe('one');
+    });
+});
+
+test('the comparison with the distances from a point leaves out the cases that end in an area', () => {
+    const made = {score: -2, held: {50: true, 80: true, 90: true, 95: true}, waterKm2: 1, noWater: 0, fromCentreM: 0, floored: false, missed: false};
+    const caseOf = (count: RuleScored['count'], area: boolean, i: number): RuleScored => ({
+        track: `${i}`, horizonH: 0.6, count, area, measured: !area && count !== 'three or more',
+        models: new Proxy({}, {get: () => made}),
+        sizes: HORIZON_SETS.map(() => ({bytes: 1, zstdBytes: 1})), peaks: [0, 0, 0], pointPeaks: [0, 0, 0],
+    });
+    const section = ruleSection([
+        caseOf('one', false, 0), caseOf('one', true, 1), caseOf('two', false, 2), caseOf('two', true, 3), caseOf('two', true, 4),
+        caseOf('three or more', false, 5),
+    ], [1], 0);
+    const compared = section.split('### About the last report')[1]!.split('###')[0]!;
+    for (const count of ['one', 'two'])
+        expect(compared).toMatch(new RegExp(`\\| ${count} \\| from a point \\| 1 \\|`));
+});
+
+describe('the steps a replayed day has', () => {
+    test.each([
+        ['2026-03-08', 276, '2026-03-08T08:00:00.000Z'],
+        ['2026-11-01', 300, '2026-11-01T07:00:00.000Z'],
+        ['2026-12-12', 288, '2026-12-12T08:00:00.000Z'],
+    ])('%s has %i, the first at Pacific midnight', (date, count, midnight) => {
+        const steps = stepsOfDay(date);
+        expect([steps.length, new Date(steps[0]!).toISOString()]).toEqual([count, midnight]);
     });
 });
 

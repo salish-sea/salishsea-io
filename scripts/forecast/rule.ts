@@ -159,8 +159,9 @@ export function ruleSection(cases: readonly RuleScored[], times: number[], leftO
     ]));
     const against = table(['reports', 'the rule less the filter alone, in score (95%)'],
         splits.map(([label, some]) => [label, interval(difference(some, RULE, FILTER))]));
-    // Against the measured distances from a point, for the counts they make forecasts of.
-    const fromPoint = splits.filter(([label]) => label === 'one' || label === 'two');
+    // Against the measured distances from a point, over the cases they make: not those that end in an area.
+    const fromPoint = splits.filter(([label]) => label === 'one' || label === 'two')
+        .map(([label, some]): [string, readonly RuleScored[]] => [label, some.filter(c => c.measured)]);
     const holds = (some: readonly RuleScored[], key: string) => summarise(some, key).held[90]!;
     const floorRows = table(['reports', 'measured distances', 'cases', 'score', 'held 90', 'water km²'], fromPoint.flatMap(([label, some]) =>
         ([['even about the report', RULE], ['from a point', FROM_POINT]] as const).map(([name, key]) => {
@@ -245,7 +246,7 @@ Over every case, the rule's nine-in-ten water held the next report ${percent(hel
 
 ### About the last report
 
-The measured distances spread evenly about the last report, as published, beside the same read from a point, over the cases of one and of two reports:
+The measured distances spread evenly about the last report, as published, beside the same read from a point, over the cases of one and of two reports that they make:
 
 ${floorRows}
 
