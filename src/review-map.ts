@@ -11,7 +11,7 @@ import type { PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { addProtocol, AttributionControl, GPUInitializationError, LngLatBounds, Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl';
-import type { GeoJSONSource } from 'maplibre-gl';
+import type { ExpressionSpecification, GeoJSONSource } from 'maplibre-gl';
 import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
 import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
@@ -22,7 +22,7 @@ import { BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle } from './style.ts';
 setWorkerUrl(maplibreWorker);
 addProtocol('pmtiles', new Protocol().tile);
 
-const SOURCES = ['review-area', 'review-route', 'review-hover', 'review-lines', 'review-points'] as const;
+const SOURCES = ['review-area', 'review-route', 'review-lines', 'review-points'] as const;
 type Drawn = Feature<Point | LineString | Polygon>;
 const collection = (features: Drawn[]): FeatureCollection => ({type: 'FeatureCollection', features});
 
@@ -65,7 +65,6 @@ export class ReviewMap extends LitElement {
 
   @property({attribute: false}) day: ReviewDay | null = null;
   @property({attribute: false}) selected: string | null = null;
-  @property({attribute: false}) hover: string | null = null;
   @state() private cannotDraw = false;
 
   private container = createRef<HTMLDivElement>();
@@ -123,17 +122,18 @@ export class ReviewMap extends LitElement {
     this.loaded = false;
   }
 
-  // The layers' colours are data colours: a group's, a speed's, and the white, black and amber
-  // that mark which report is selected or measured from.
+  // The layers' colours are data colours: a group's, a speed's, and the white and black that
+  // mark which report is selected.
   private addLayers(map: MapLibreMap) {
     for (const id of SOURCES) map.addSource(id, {type: 'geojson', data: collection([])});
     map.addLayer({id: 'review-area', type: 'fill', source: 'review-area', paint: {'fill-color': ['get', 'colour'], 'fill-opacity': 0.12}});
     map.addLayer({id: 'review-area-line', type: 'line', source: 'review-area', paint: {'line-color': ['get', 'colour'], 'line-width': 1.5, 'line-dasharray': [3, 2]}});
     map.addLayer({id: 'review-route', type: 'line', source: 'review-route', paint: {'line-color': ['get', 'colour'], 'line-width': 4, 'line-opacity': 0.5}});
-    map.addLayer({id: 'review-hover', type: 'line', source: 'review-hover', filter: ['==', ['geometry-type'], 'LineString'], layout: {'line-cap': 'round'}, paint: {'line-color': ['get', 'colour'], 'line-width': 10, 'line-opacity': 0.4}});
-    map.addLayer({id: 'review-hover-point', type: 'circle', source: 'review-hover', filter: ['==', ['geometry-type'], 'Point'], paint: {'circle-radius': 12, 'circle-color': '#e3a21a', 'circle-opacity': 0.6}});
-    map.addLayer({id: 'review-lines', type: 'line', source: 'review-lines', filter: ['!', ['get', 'beyond']], paint: {'line-color': ['get', 'colour'], 'line-width': 3}});
-    map.addLayer({id: 'review-lines-beyond', type: 'line', source: 'review-lines', filter: ['get', 'beyond'], paint: {'line-color': ['get', 'colour'], 'line-width': 3, 'line-dasharray': [2, 1.5]}});
+    // The line into the selected report, the one its "since the one before" measures, is thicker.
+    const width: ExpressionSpecification = ['case', ['get', 'selected'], 7, 3];
+    const order: ExpressionSpecification = ['case', ['get', 'selected'], 1, 0];
+    map.addLayer({id: 'review-lines', type: 'line', source: 'review-lines', filter: ['!', ['get', 'beyond']], layout: {'line-sort-key': order}, paint: {'line-color': ['get', 'colour'], 'line-width': width}});
+    map.addLayer({id: 'review-lines-beyond', type: 'line', source: 'review-lines', filter: ['get', 'beyond'], layout: {'line-sort-key': order}, paint: {'line-color': ['get', 'colour'], 'line-width': width, 'line-dasharray': [2, 1.5]}});
     map.addLayer({
       id: 'review-points', type: 'circle', source: 'review-points',
       paint: {
@@ -147,20 +147,13 @@ export class ReviewMap extends LitElement {
       const id = e.features?.[0]?.properties['id'];
       if (typeof id === 'string') this.emit('review-select', id);
     });
-    map.on('mousemove', 'review-points', e => {
-      map.getCanvas().style.cursor = 'pointer';
-      const id = e.features?.[0]?.properties['id'];
-      this.emit('review-hover', typeof id === 'string' ? id : null);
-    });
-    map.on('mouseleave', 'review-points', () => {
-      map.getCanvas().style.cursor = '';
-      this.emit('review-hover', null);
-    });
+    map.on('mouseenter', 'review-points', () => { map.getCanvas().style.cursor = 'pointer'; });
+    map.on('mouseleave', 'review-points', () => { map.getCanvas().style.cursor = ''; });
     this.loaded = true;
     this.draw();
   }
 
-  private emit(name: 'review-select' | 'review-hover', detail: string | null) {
+  private emit(name: 'review-select', detail: string) {
     this.dispatchEvent(new CustomEvent(name, {detail, bubbles: true, composed: true}));
   }
 
@@ -169,7 +162,7 @@ export class ReviewMap extends LitElement {
     if (before && before.date !== this.day?.date) this.pendingFit = null;
     // A selection that arrives with a new reading of the day came from the page's address,
     // not from a press on the report, and doesn't move the map.
-    if (this.loaded && ['day', 'selected', 'hover'].some(p => changed.has(p))) this.draw(changed.has('selected') && !changed.has('day'));
+    if (this.loaded && ['day', 'selected'].some(p => changed.has(p))) this.draw(changed.has('selected') && !changed.has('day'));
   }
 
   /** Shows these rows' points, as after a press on a group's heading. */
@@ -205,7 +198,7 @@ export class ReviewMap extends LitElement {
     })));
     put('review-lines', [...day.hops].map(([id, hop]) => lineString(
       [point(rows.get(hop.from)!.row), point(rows.get(id)!.row)],
-      {colour: hop.step === null ? OTHER_COLOUR : SPEED_STEPS[hop.step].colour, beyond: hop.step === 3})));
+      {colour: hop.step === null ? OTHER_COLOUR : SPEED_STEPS[hop.step].colour, beyond: hop.step === 3, selected: id === this.selected})));
 
     const chosen = this.selected ? rows.get(this.selected) : undefined;
     const place = chosen?.row.place;
@@ -213,15 +206,6 @@ export class ReviewMap extends LitElement {
       ? [{...circle([place.lon, place.lat], place.radiusKm, {units: 'kilometers', steps: 64}), properties: {colour: chosen.colour}}] : []);
     const route = place?.line ?? chosen?.row.others.find(o => o.line)?.line;
     put('review-route', chosen && route ? [lineString(route, {colour: chosen.colour})] : []);
-
-    // The hop the hovered report's distance was measured over, or else the selected one's.
-    const at = this.hover ?? this.selected;
-    const hop = at ? day.hops.get(at) : undefined;
-    const before = hop && rows.get(hop.from);
-    put('review-hover', at && before ? [
-      {type: 'Feature', geometry: {type: 'Point', coordinates: point(before.row)}, properties: {}},
-      lineString([point(before.row), point(rows.get(at)!.row)], {colour: before.colour}),
-    ] : []);
 
     for (const marker of this.markers) marker.remove();
     this.markers = (chosen?.row.others ?? []).map((other, i) => {
@@ -232,7 +216,7 @@ export class ReviewMap extends LitElement {
       return new Marker({element}).setLngLat([other.lon, other.lat]).addTo(map);
     });
 
-    // The day is fitted once, so a refresh or a hover never moves the map under the curator.
+    // The day is fitted once, so a refresh never moves the map under the curator.
     if (this.fitted !== day.date) {
       const all = [...rows.values()].map(v => v.row);
       if (all.some(r => r.place)) {
