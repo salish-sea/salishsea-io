@@ -7,15 +7,17 @@
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 const TITLE = new RegExp(String.raw`\b(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+(${MONTHS.join('|')})\s+(\d{1,2})(?:st|nd|rd|th)?\b\s*[-–—~:]*\s*(.*)$`, 'i');
 
+/** What a day post's title says. */
+export type PostTitle = {date: string, kind: string | null, group: string | null, region: string | null};
+
 /**
  * The date and subject of a day post from its first line, or null if it is not a day post.
  * `sentAt` (epoch seconds) supplies the year, which titles leave out.
- * @returns {{date: string, kind: string|null, group: string|null, region: string|null} | null}
  */
-export function parseTitle(line, sentAt) {
+export function parseTitle(line: string | undefined, sentAt: number): PostTitle | null {
   const m = TITLE.exec(line ?? '');
   if (!m) return null;
-  const month = MONTHS.indexOf(m[1].toLowerCase());
+  const month = MONTHS.indexOf(m[1]!.toLowerCase());
   const sent = new Date(sentAt * 1000);
   // A title from late December sent in early January belongs to the year before.
   const year = sent.getUTCFullYear() - (month === 11 && sent.getUTCMonth() === 0 ? 1 : 0);
@@ -23,7 +25,7 @@ export function parseTitle(line, sentAt) {
   // "November 32nd" is a typo, not a date: such a post has no title we can read.
   if (new Date(Date.UTC(year, month, day)).getUTCDate() !== day) return null;
   const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-  const rest = m[3];
+  const rest = m[3]!;
   const kind = /baleen/i.test(rest) ? 'baleen whales'
     : /southern resident|srkw/i.test(rest) ? 'Southern Resident orcas'
     : /bigg'?s|transient/i.test(rest) ? "Bigg's orcas"
