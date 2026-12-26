@@ -59,27 +59,45 @@ The 308 of them whose next report is from another source than the last:
 
 ## The rule as published
 
-The build picks a group's model by how many reports its forecast is made from: the measured distances by water read from groups of that number for one or two, and the filter, tuned to hold, for three or more. A report that only repeats a hydrophone is not one of them. Here that rule makes the forecast of each of the scoring year's headline cases of every number of reports, on the grid the file holds, from the reports the build would use, and the filter alone is set beside it. 9 cases are left out: the build would use none of their earlier reports, or the next report comes 90 minutes or more after the ones it would use, past what the file shades.
+The build picks a group's model by the reports its forecast is made from: the measured distances by water read from groups of that number where there are one or two and the last is not an area, and otherwise the filter, tuned to hold. The measured distances claim nothing finer than the last report's own radius, or 1,500 m where that is more: what they put within it by water is spread evenly over that water. A report that only repeats a hydrophone is not one of them. Of the cases below with one or two reports, 15 end in an area and so are forecast by the filter. Here that rule makes the forecast of each of the scoring year's headline cases of every number of reports, on the grid the file holds, from the reports the build would use, and the filter alone is set beside it. 9 cases are left out: the build would use none of their earlier reports, or the next report comes 90 minutes or more after the ones it would use, past what the file shades.
 
 | reports | forecast | cases | score | held 50 | held 80 | held 90 | held 95 | water km² |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: |
-| any number | the rule as published | 3283 | -2.158 | 55.8% | 79.4% | 86.4% | 91.0% | 46.2 |
+| any number | the rule as published | 3283 | -2.162 | 56.3% | 79.6% | 86.5% | 91.0% | 46.2 |
 | any number | the filter alone | 3283 | -2.188 | 56.4% | 77.5% | 84.5% | 89.0% | 40.8 |
-| one | the rule as published | 652 | -2.545 | 54.4% | 80.4% | 87.4% | 93.4% | 101 |
+| one | the rule as published | 652 | -2.559 | 56.1% | 81.1% | 87.6% | 93.4% | 103 |
 | one | the filter alone | 652 | -2.685 | 53.2% | 73.8% | 81.3% | 86.2% | 72.5 |
-| two | the rule as published | 451 | -2.428 | 45.9% | 78.9% | 86.9% | 91.1% | 63.6 |
+| two | the rule as published | 451 | -2.439 | 46.6% | 79.2% | 87.1% | 91.4% | 65.2 |
 | two | the filter alone | 451 | -2.442 | 52.1% | 74.1% | 81.8% | 86.9% | 51.5 |
 | three or more | the rule as published | 2180 | -1.986 | 58.3% | 79.3% | 86.1% | 90.2% | 33.0 |
 | three or more | the filter alone | 2180 | -1.986 | 58.3% | 79.3% | 86.1% | 90.2% | 33.0 |
 
 | reports | the rule less the filter alone, in score (95%) |
 | --- | --: |
-| any number | +0.030 (+0.016 to +0.045) |
-| one | +0.140 (+0.090 to +0.201) |
-| two | +0.014 (-0.054 to +0.082) |
+| any number | +0.025 (+0.012 to +0.040) |
+| one | +0.126 (+0.078 to +0.189) |
+| two | +0.003 (-0.068 to +0.070) |
 | three or more | 0.000 (0.000 to 0.000) |
 
-Over every case, the rule's nine-in-ten water held the next report 86.4% of the time, between 85 and 95.
+Over every case, the rule's nine-in-ten water held the next report 86.5% of the time, between 85 and 95.
+
+### About the last report
+
+The measured distances spread evenly about the last report, as published, beside the same read from a point, over the cases of one and of two reports:
+
+| reports | measured distances | cases | score | held 90 | water km² |
+| --- | --: | --: | --: | --: | --: |
+| one | even about the report | 652 | -2.559 | 87.6% | 103 |
+| one | from a point | 652 | -2.548 | 87.6% | 101 |
+| two | even about the report | 451 | -2.439 | 87.1% | 65.2 |
+| two | from a point | 451 | -2.429 | 86.9% | 63.6 |
+
+| reports | even about the report less from a point, in score (95%) |
+| --- | --: |
+| one | -0.012 (-0.020 to -0.005) |
+| two | -0.010 (-0.021 to +0.000) |
+
+**For one, it scores lower than from a point by more than chance.**
 
 ### Blending between horizons, by the rule
 
@@ -87,41 +105,43 @@ The exact forecast blended between set times less the exact forecast at the time
 
 | horizons (minutes) | all | 10-20 min | 20-30 min | 30-45 min | 45-60 min | 60-90 min |
 | --- | --: | --: | --: | --: | --: | --: |
-| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.005 (+0.001 to +0.008) | +0.001 (-0.003 to +0.005) | +0.004 (-0.001 to +0.010) | +0.012 (+0.005 to +0.019) | +0.004 (-0.003 to +0.011) | +0.006 (+0.000 to +0.013) |
-| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.005 (+0.003 to +0.007) | +0.002 (+0.000 to +0.003) | +0.003 (+0.001 to +0.006) | +0.012 (+0.005 to +0.019) | +0.004 (-0.003 to +0.011) | +0.006 (+0.000 to +0.013) |
-| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.003 (+0.002 to +0.005) | +0.002 (+0.000 to +0.003) | +0.003 (+0.001 to +0.006) | +0.008 (+0.003 to +0.013) | +0.002 (-0.001 to +0.006) | +0.000 (-0.003 to +0.003) |
-| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.003) | +0.002 (+0.000 to +0.003) | +0.003 (+0.001 to +0.006) | +0.002 (+0.000 to +0.004) | +0.001 (-0.001 to +0.003) | +0.001 (-0.000 to +0.002) |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.005 (+0.002 to +0.008) | +0.001 (-0.003 to +0.005) | +0.004 (-0.001 to +0.009) | +0.013 (+0.007 to +0.020) | +0.004 (-0.003 to +0.011) | +0.006 (+0.000 to +0.013) |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.005 (+0.003 to +0.007) | +0.002 (+0.000 to +0.003) | +0.003 (+0.001 to +0.006) | +0.013 (+0.007 to +0.020) | +0.004 (-0.003 to +0.011) | +0.006 (+0.000 to +0.013) |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.003 (+0.002 to +0.005) | +0.002 (+0.000 to +0.003) | +0.003 (+0.001 to +0.006) | +0.009 (+0.004 to +0.014) | +0.002 (-0.001 to +0.006) | +0.000 (-0.003 to +0.003) |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.003) | +0.002 (+0.000 to +0.003) | +0.003 (+0.001 to +0.006) | +0.002 (+0.001 to +0.004) | +0.001 (-0.001 to +0.003) | +0.001 (-0.000 to +0.002) |
 
 **At the build's 8 horizons blending costs 0.01 or more either way in: 30-45 min.**
 
-The same over the 1103 cases of one and two reports alone, which the measured distances make:
+The same over the 1088 cases that the measured distances make:
 
 | horizons (minutes) | all | 10-20 min | 20-30 min | 30-45 min | 45-60 min | 60-90 min |
 | --- | --: | --: | --: | --: | --: | --: |
-| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.007 (+0.002 to +0.014) | +0.001 (-0.005 to +0.008) | +0.001 (-0.013 to +0.017) | +0.020 (+0.005 to +0.037) | +0.003 (-0.011 to +0.016) | +0.009 (-0.001 to +0.021) |
-| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.008 (+0.003 to +0.014) | -0.000 (-0.002 to +0.002) | +0.007 (+0.001 to +0.015) | +0.020 (+0.005 to +0.037) | +0.003 (-0.011 to +0.016) | +0.009 (-0.001 to +0.021) |
-| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.004 (+0.001 to +0.008) | -0.000 (-0.002 to +0.002) | +0.007 (+0.001 to +0.015) | +0.014 (+0.002 to +0.027) | +0.002 (-0.005 to +0.010) | -0.002 (-0.008 to +0.004) |
-| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.000 to +0.005) | -0.000 (-0.002 to +0.002) | +0.007 (+0.001 to +0.015) | +0.003 (-0.002 to +0.007) | +0.001 (-0.003 to +0.005) | +0.001 (-0.001 to +0.003) |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.008 (+0.002 to +0.014) | +0.002 (-0.004 to +0.009) | +0.001 (-0.012 to +0.018) | +0.024 (+0.010 to +0.041) | +0.002 (-0.013 to +0.017) | +0.009 (-0.003 to +0.020) |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.009 (+0.003 to +0.014) | +0.000 (-0.001 to +0.002) | +0.006 (+0.001 to +0.015) | +0.024 (+0.010 to +0.041) | +0.002 (-0.013 to +0.017) | +0.009 (-0.003 to +0.020) |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.005 (+0.001 to +0.009) | +0.000 (-0.001 to +0.002) | +0.006 (+0.001 to +0.015) | +0.017 (+0.005 to +0.028) | +0.002 (-0.006 to +0.009) | -0.002 (-0.008 to +0.004) |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.003 (+0.001 to +0.005) | +0.000 (-0.001 to +0.002) | +0.006 (+0.001 to +0.015) | +0.004 (+0.000 to +0.008) | +0.001 (-0.004 to +0.005) | +0.001 (-0.001 to +0.003) |
 
 **At the build's 8 horizons blending costs 0.01 or more either way in: 30-45 min.**
+
+At 30 to 45 minutes the blend scores higher than the forecast made at the exact time, by 0.013 over all 656 cases there, and higher by 0.024 over the 249 the measured distances make. A higher score means the blend gave the next report more chance than the forecast at its time did. The measured distances are read in straight lines between the middles of the bands of horizon, so how fast they grow changes at 37.5 minutes, between the file's moments at 30 and 45: with a moment at 37.5 as well, the blend over those 249 cases is 0.003 higher than the forecast at the exact time.
 
 ### The rule's file as read back
 
 | horizons (minutes) | score | against the exact forecast (95%) | the same, scaled to sum to one | next report given no chance |
 | --- | --: | --: | --: | --: |
-| the exact forecast | -2.158 |  |  | 0.0% |
-| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.238 | -0.080 (-0.091 to -0.068) | -0.031 (-0.042 to -0.018) | 2.0% |
-| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.242 | -0.084 (-0.096 to -0.071) | -0.035 (-0.048 to -0.022) | 2.3% |
-| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.247 | -0.089 (-0.102 to -0.075) | -0.040 (-0.054 to -0.026) | 2.5% |
-| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.252 | -0.094 (-0.108 to -0.079) | -0.045 (-0.059 to -0.030) | 2.7% |
+| the exact forecast | -2.162 |  |  | 0.0% |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.241 | -0.079 (-0.090 to -0.067) | -0.030 (-0.041 to -0.018) | 2.0% |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.246 | -0.083 (-0.095 to -0.071) | -0.035 (-0.047 to -0.021) | 2.3% |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.251 | -0.089 (-0.101 to -0.075) | -0.040 (-0.053 to -0.026) | 2.6% |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.256 | -0.093 (-0.108 to -0.079) | -0.045 (-0.059 to -0.030) | 2.7% |
 
 At the build's 8 horizons, by number of reports:
 
 | reports | exact: score | file: score | exact: held 90 | next report given no chance by the file |
 | --- | --: | --: | --: | --: |
-| any number | -2.158 | -2.238 | 86.4% | 2.0% |
-| one | -2.545 | -2.631 | 87.4% | 1.4% |
-| two | -2.428 | -2.507 | 86.9% | 1.8% |
+| any number | -2.162 | -2.241 | 86.5% | 2.0% |
+| one | -2.559 | -2.641 | 87.6% | 1.2% |
+| two | -2.439 | -2.516 | 87.1% | 1.8% |
 | three or more | -1.986 | -2.065 | 86.1% | 2.3% |
 
 ### The size and cost of one group's forecast, by the rule
@@ -130,12 +150,21 @@ The group's entry in the file at the build's 8 horizons.
 
 | reports | raw KB, median | raw KB, 95th | zstd KB, median | zstd KB, 95th |
 | --- | --: | --: | --: | --: |
-| any number | 25.2 | 44.2 | 5.8 | 7.9 |
-| one | 32.4 | 52.3 | 6.4 | 8.5 |
-| two | 31.6 | 44.2 | 5.9 | 7.4 |
+| any number | 25.2 | 45.3 | 5.8 | 7.7 |
+| one | 32.7 | 52.7 | 6.1 | 8.4 |
+| two | 31.7 | 45.0 | 5.7 | 7.2 |
 | three or more | 23.4 | 32.8 | 5.8 | 7.2 |
 
-Making one group's forecast (`makeForecast` and writing the file) took 176 ms at the median and 456 ms at the 95th percentile on a desktop computer.
+Making one group's forecast (`makeForecast` and writing the file) took 179 ms at the median and 506 ms at the 95th percentile on a desktop computer.
+
+### The densest water of a forecast
+
+The greatest value the file holds for a forecast, in chance per square kilometre of water, at three times after the last report. The map draws 0.13 at full strength.
+
+| forecast | cases | 0 min: median | 0 min: 95th | 30 min: median | 30 min: 95th | 60 min: median | 60 min: 95th |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| measured distances, one report | 638 | 0.085 | 0.146 | 0.031 | 0.065 | 0.016 | 0.047 |
+| filter, three or more reports | 2180 | 0.268 | 0.467 | 0.039 | 0.098 | 0.015 | 0.041 |
 
 ## By how many reports came before
 
@@ -549,7 +578,7 @@ The bell curve's "held 90" is measured on its own nine-in-ten water over the cel
 
 ## On the grid the forecasts file holds
 
-The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the filter, which the build publishes for three or more reports, is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. 2185 headline cases of the scoring year.
+The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the filter, which the build publishes for three or more reports and for a last report that is an area, is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. 2185 headline cases of the scoring year.
 
 | model | grid | score | held 50 | held 80 | held 90 | held 95 | water km² |
 | --- | --: | --: | --: | --: | --: | --: | --: |
@@ -604,9 +633,9 @@ The group's entry in the file, over the same cases.
 | 13 | 34.2 | 47.8 | 8.5 | 10.7 |
 | 19 | 59.4 | 83.9 | 13.9 | 17.6 |
 
-Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons; for these cases, of three or more reports, that is the filter) took 145 ms at the median and 364 ms at the 95th percentile on a desktop computer.
+Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons; for these cases, of three or more reports, that is the filter) took 146 ms at the median and 365 ms at the 95th percentile on a desktop computer.
 
-The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was 297 MB, of which 194 MB was there once the mask was loaded.
+The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was 300 MB, of which 208 MB was there once the mask was loaded.
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 
