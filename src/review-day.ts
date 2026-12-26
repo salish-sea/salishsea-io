@@ -227,8 +227,10 @@ const animalName = (names: Names, entity: string | null) => {
 export function readOf(report: Report, title: PostTitle | null, names: Names): string[] {
   const own = report.reading.claims.filter(c => c.presence !== 'absent');
   const identifiers = reportIdentifiers(report);
-  const animals = own.length ? identifiers
-    : report.borrowed ? identifiers.map(i => `${i} (from the ${report.borrowed!.from})`)
+  // A code is the report's own, borrowed, or one the observer added in a reply.
+  const from = (i: string) => own.some(c => i === c.code || i === `${c.code}?`) ? i
+    : `${i} (from ${report.borrowed?.labels.includes(i) ? `the ${report.borrowed.from}` : 'a reply'})`;
+  const animals = identifiers.length ? identifiers.map(from)
     : report.reading.taxa.map(t => animalName(names, t.taxon)).filter((n): n is string => !!n);
   const fallback = animals.length ? animals
     : [animalName(names, reportEntity(report, title))].flatMap(n => n ? [`${n} (from the title)`] : []);
@@ -283,10 +285,16 @@ function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, na
   };
 }
 
-/** A published report's text without the markup Maplify and iNaturalist send, its blocks kept apart. */
-const plain = (body: string | null) => (body ?? '')
-  .replace(/<\/?(?:br|p|div|li|ul|ol|h[1-6]|tr|td|blockquote)\b[^>]*>/gi, ' ')
-  .replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+/**
+ * A published report's text without the markup Maplify and iNaturalist send, its blocks kept
+ * apart and its character references read. DOMParser's document runs and loads nothing.
+ */
+function plain(body: string | null): string {
+  const spaced = (body ?? '').replace(/<\/?(?:br|p|div|li|ul|ol|h[1-6]|tr|td|blockquote)\b[^>]*>/gi, ' $&');
+  const document = new DOMParser().parseFromString(spaced, 'text/html');
+  for (const element of document.querySelectorAll('script, style')) element.remove();
+  return (document.body.textContent ?? '').replace(/\s+/g, ' ').trim();
+}
 
 function otherRow(o: Occurrence, near: Near): ReviewRow {
   const {lon, lat} = o.location ?? {lon: null, lat: null};
@@ -365,7 +373,8 @@ export function entitiesOf(reads: readonly ReadPost[]): string[] {
  * the copy seen later is kept. In the order first seen.
  */
 export function mergePosts(...answers: (readonly SeenPost[])[]): SeenPost[] {
-  const seen = (p: SeenPost) => [p.lastSeenAt, p.linesSeenAt, p.commentsSeenAt].toSorted().at(-1)!;
+  // Either of the last two is null until a send had every line, or every comment, to see.
+  const seen = (p: SeenPost) => [p.lastSeenAt, p.linesSeenAt, p.commentsSeenAt].filter(t => t !== null).toSorted().at(-1)!;
   const byId = new Map<string, SeenPost>();
   for (const post of answers.flat()) {
     const had = byId.get(post.postId);

@@ -50,18 +50,21 @@ const TITLE_ENTITIES: Record<string, string> = {
   humpbacks: HUMPBACK, 'gray whales': GRAY, orcas: KILLER_WHALE,
 };
 
-/** The animals a report names, or else borrows: what the join compares ecotypes by. */
-export function reportIdentifiers(report: Pick<Report, 'reading' | 'borrowed'>): string[] {
+/**
+ * The animals a report names, or else borrows, and then any others its observer added in a reply
+ * ("Ks too"): what the join compares ecotypes by.
+ */
+export function reportIdentifiers(report: Pick<Report, 'reading' | 'borrowed' | 'thread'>): string[] {
   const own = report.reading.claims.filter(c => c.presence !== 'absent')
     .map(c => c.certainty === 'certain' ? c.code : `${c.code}?`);
-  return own.length ? own : report.borrowed?.labels ?? [];
+  return [...new Set([...(own.length ? own : report.borrowed?.labels ?? []), ...report.thread?.animals ?? []])];
 }
 
 /**
  * The register entity a report is of: an ecotype its codes or names say, else the species it
  * names, else what its post's title names. Null when nothing says.
  */
-export function reportEntity(report: Pick<Report, 'reading' | 'borrowed'>, title: PostTitle | null): string | null {
+export function reportEntity(report: Pick<Report, 'reading' | 'borrowed' | 'thread'>, title: PostTitle | null): string | null {
   const named = reportIdentifiers(report).map(entityOfName).find(e => e !== null) ?? null;
   const taxon = report.reading.taxa[0]?.taxon ?? null;
   // "orcas" with "T137s" is Bigg's; "humpback" with a code of another kind keeps what was said.

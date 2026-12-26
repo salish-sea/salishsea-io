@@ -1,12 +1,28 @@
 /** The pure parts of the review page's table (review-table.ts): times, the track line and the highlighted text. */
 
-import { inObservationZone } from './constants.ts';
+import { inObservationZone, observedClock, observedClockRange, observedZoneName } from './constants.ts';
 import type { Hop, Mark, ReviewRow } from './review-day.ts';
 
-const clock = (at: number) => inObservationZone(new Date(at * 1000).toISOString()).toPlainTime().toString({smallestUnit: 'minute'});
+const iso = (at: number) => new Date(at * 1000).toISOString();
+const clock = (at: number) => inObservationZone(iso(at)).toPlainTime().toString({smallestUnit: 'minute'});
 
-/** "10:05", or "10:00–10:20", on Washington's clock, which the column's heading names. */
-export const clockText = (at: number, until: number | null) => until === null ? clock(at) : `${clock(at)}–${clock(until)}`;
+/**
+ * The name of Washington's clock that all these times are on, or null when the clock changes
+ * among them, so each must name its own (decision 127).
+ */
+export function sharedZone(times: readonly number[]): 'PST' | 'PDT' | null {
+  const zones = new Set(times.map(at => observedZoneName(iso(at))));
+  return zones.size === 1 ? [...zones][0]! : null;
+}
+
+/**
+ * "10:05", or "10:00–10:20", on Washington's clock, which the column's heading names; with
+ * `named`, the clock is named here instead.
+ */
+export function clockText(at: number, until: number | null, named = false): string {
+  if (named) return until === null ? observedClock(iso(at)) : observedClockRange(iso(at), iso(until));
+  return until === null ? clock(at) : `${clock(at)}–${clock(until)}`;
+}
 
 /** A reply under a report, cut to a line or two. */
 export const excerpt = (text: string) => text.length > 140 ? `${text.slice(0, 139)}…` : text;

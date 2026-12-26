@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, expect, test } from 'vitest';
 
 import { reportsOf, standingTextsOf, type ReportTime } from './facebook-reports.ts';
@@ -7,7 +8,7 @@ import { at, BIGGS, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_
 import type { SeenPost } from './facebook-merged-post.ts';
 import type { Occurrence } from './types.ts';
 import { chosenPlace, reportEntity, reportToOccurrence } from './review-occurrence.ts';
-import { clockText, excerpt, marked, trackLines } from './review-text.ts';
+import { clockText, excerpt, marked, sharedZone, trackLines } from './review-text.ts';
 
 const place = (name: string, kind: string, lon: number, lat: number): FinderPlace => ({name, kind, lon, lat, zoom: 11, otherNames: []});
 const places = [
@@ -59,9 +60,9 @@ describe('a report as an occurrence', () => {
 
   test('names an entity from what the report or its title says', () => {
     const reading = {claims: [], taxa: []} as unknown as Parameters<typeof reportEntity>[0]['reading'];
-    expect(reportEntity({reading, borrowed: {labels: ['J pod'], from: 'post'}}, null)).toBe('SSA:0000010');
-    expect(reportEntity({reading, borrowed: null}, {date: FIXTURE_DAY, kind: 'humpbacks', group: null, region: null})).toBe('SSA:0000901');
-    expect(reportEntity({reading, borrowed: null}, null)).toBeNull();
+    expect(reportEntity({reading, borrowed: {labels: ['J pod'], from: 'post'}, thread: null}, null)).toBe('SSA:0000010');
+    expect(reportEntity({reading, borrowed: null, thread: null}, {date: FIXTURE_DAY, kind: 'humpbacks', group: null, region: null})).toBe('SSA:0000901');
+    expect(reportEntity({reading, borrowed: null, thread: null}, null)).toBeNull();
   });
 });
 
@@ -171,6 +172,22 @@ describe('published tracks under posts', () => {
     expect(groupOf(alone, 'maplify:1')).toBe('track:maplify:1');
   });
 
+  test('a published report’s character references are read, and its markup is not run', () => {
+    const built = build([], [{...maplify('maplify:1', '10:00', -122.368, 48.056),
+      body: 'Whales &amp; seals &#8211; <script>alert(1)</script><img src=x onerror=alert(1)>&lt;b&gt;'}]);
+    expect(built.groups[0]!.rows[0]!.text).toBe('Whales & seals – <b>');
+  });
+
+  test('animals the observer adds in a reply are carried with the report’s own', () => {
+    const added = post('a', [line('Thursday, November 12th - ORCAS (Port Susan)', 0)], [
+      comment('1', 'Wren Example', '10:00', '10:00 J pod off Camano Head'),
+      comment('2', 'Wren Example', '10:05', 'K pod too', {replyTo: '1'}),
+    ]);
+    const row = build([added]).groups[0]!.rows.find(r => r.id === 'facebook:1')!;
+    expect(row.occurrence!.identifiers).toHaveLength(2);
+    expect(row.read.join(' ')).toContain('(from a reply)');
+  });
+
   test('a published report’s paragraphs stay apart', () => {
     const built = build([], [{...maplify('maplify:1', '10:00', -122.368, 48.056), body: '<p>Orcas off Clinton</p><p>Heading <b>south</b></p>'}]);
     expect(built.groups[0]!.rows[0]!.text).toBe('Orcas off Clinton Heading south');
@@ -183,6 +200,13 @@ describe('the API’s two answers', () => {
     const newer = {...first, commentsSeenAt: at('17:00'), comments: []};
     expect(mergePosts([first, second], [newer])).toEqual([newer, second]);
     expect(mergePosts([newer], [first])).toEqual([newer]);
+  });
+
+  test('a null time of lines or comments seen doesn’t outrank a later copy', () => {
+    const [first] = FIXTURE_POSTS as [SeenPost];
+    const older = {...first, lastSeenAt: at('09:00'), linesSeenAt: null, commentsSeenAt: null};
+    const newer = {...first, lastSeenAt: at('17:00')};
+    expect(mergePosts([newer], [older])).toEqual([newer]);
   });
 
   test('give the entities whose names the day needs', () => {
@@ -233,6 +257,14 @@ describe('speeds, times and text', () => {
     expect(postLabel(null)).toBe('Post with no dated title');
     expect(excerpt('a'.repeat(200))).toHaveLength(140);
     expect(marked('off Hat Island now', [{start: 4, end: 14, animals: true, role: ''}]).map(p => p.text)).toEqual(['off ', 'Hat Island', ' now']);
+  });
+
+  test('times on a day the clock changes each name their clock', () => {
+    const before = Date.parse('2026-11-01T08:30:00Z') / 1000, after = Date.parse('2026-11-01T09:30:00Z') / 1000;
+    expect(sharedZone([before])).toBe('PDT');
+    expect(sharedZone([before, after])).toBeNull();
+    expect(clockText(before, null, true)).toBe('01:30 PDT');
+    expect(clockText(before, after, true)).toBe('01:30 PDT–01:30 PST');
   });
 
   test('the track line runs down a group and past a report with no place', () => {

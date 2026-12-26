@@ -8,7 +8,7 @@ import { customElement, property } from 'lit/decorators.js';
 
 import { observedZoneName } from './constants.ts';
 import { hopText, SPEED_STEPS, type Hop, type Mark, type ReviewDay, type ReviewGroup, type ReviewRow } from './review-day.ts';
-import { clockText, excerpt, marked, onTrack, trackLines, type TrackCell } from './review-text.ts';
+import { clockText, excerpt, marked, onTrack, sharedZone, trackLines, type TrackCell } from './review-text.ts';
 
 const SPEED_WORDS = ['', 'up to twice their usual speed', 'up to three times their usual speed', 'beyond what the join rule allows'];
 
@@ -87,6 +87,9 @@ export class ReviewTable extends LitElement {
   @property({attribute: false}) selected: string | null = null;
   @property({attribute: false}) hover: string | null = null;
 
+  /** The clock changes among the day's times, so each names its own. */
+  private namedTimes = false;
+
   /** Scrolls a report's row into view, below the two headings that stay at the top. */
   reveal(id: string) {
     const row = [...this.renderRoot.querySelectorAll<HTMLTableRowElement>('tr.row')].find(r => r.dataset['id'] === id);
@@ -102,13 +105,15 @@ export class ReviewTable extends LitElement {
   override render() {
     const day = this.day;
     if (!day) return nothing;
-    const zone = observedZoneName(`${day.date}T20:00:00Z`);
     const at = this.hover ?? this.selected;
     const prior = at ? day.hops.get(at)?.from : undefined;
     const times = new Map(day.groups.flatMap(g => g.rows.map(r => [r.id, r.at] as const)));
+    const all = day.groups.flatMap(g => g.rows.flatMap(r => r.at === null ? [] : r.until === null ? [r.at] : [r.at, r.until]));
+    const zone = all.length ? sharedZone(all) : observedZoneName(`${day.date}T20:00:00Z`);
+    this.namedTimes = zone === null;
     return html`<table @mouseleave=${() => this.emit('review-hover', null)}>
       <thead><tr>
-        <th aria-label="Track"></th><th>Time (${zone})</th><th>From</th><th>Report</th><th>Read as</th><th>Place</th><th>Since the one before</th>
+        <th aria-label="Track"></th><th>${zone ? `Time (${zone})` : 'Time'}</th><th>From</th><th>Report</th><th>Read as</th><th>Place</th><th>Since the one before</th>
       </tr></thead>
       ${day.groups.map(group => this.renderGroup(group, day.hops, prior, times))}
     </table>`;
@@ -146,7 +151,7 @@ export class ReviewTable extends LitElement {
         @mouseenter=${() => this.emit('review-hover', row.id)}>
       <td class="track">${line('up', cell.up)}${line('down', cell.down)}${onTrack(row)
         ? html`<span class="node" style="border-color:${group.colour};background:${row.facebook ? group.colour : 'var(--color-surface)'}"></span>` : nothing}</td>
-      <td><span class="time">${row.at === null ? 'no time' : `${row.timeFrom === "Facebook's rough time" ? '~' : ''}${clockText(row.at, row.until)}`}</span>
+      <td><span class="time">${row.at === null ? 'no time' : `${row.timeFrom === "Facebook's rough time" ? '~' : ''}${clockText(row.at, row.until, this.namedTimes)}`}</span>
         ${row.timeFrom ? html`<span class="sub">${row.timeFrom}</span>` : nothing}</td>
       <td class="from">${row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span></td>
       <td class="report">${this.renderText(row.text, row.marks)}
@@ -180,7 +185,7 @@ export class ReviewTable extends LitElement {
     const from = times.get(hop.from);
     const step = hop.step;
     return html`<span class=${step === 3 ? 'far' : ''}>${step ? html`<span class="swatch" style="background:${SPEED_STEPS[step].colour}"></span>` : nothing}${hopText(hop)}</span>
-      <span class="sub">${from === null || from === undefined ? nothing : html`from <span class="time">${clockText(from, null)}</span>, `}in a straight line</span>
+      <span class="sub">${from === null || from === undefined ? nothing : html`from <span class="time">${clockText(from, null, this.namedTimes)}</span>, `}in a straight line</span>
       ${hop.approximate ? html`<span class="sub">time not known exactly</span>` : nothing}
       ${step ? html`<span class="sub">${SPEED_WORDS[step]}</span>` : nothing}`;
   }
