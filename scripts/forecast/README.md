@@ -1,8 +1,10 @@
 # Forecast scoring
 
-Scores candidate forecasts of where a group of whales will be, so that a change to a forecast is judged by one number named beforehand (bd `salish-2adm`, step 0; decision 147 says why the forecast is scored this way and what the scores cannot say). Nothing here changes what the site or the build publishes.
+Scores candidate forecasts of where a group of whales will be, so that a change to a forecast is judged by one number named beforehand (bd `salish-2adm`, step 0; decision 147 says why the forecast is scored this way and what the scores cannot say). Running it also writes what the build forecasts with, into `src/`.
 
-The published model is not here. It is in `src/`, where the build runs it and this scoring imports it: [`forecast-model.ts`](../../src/forecast-model.ts) (the model and the fixed grid it is published on), [`forecast-filter.ts`](../../src/forecast-filter.ts) (the filter, which was `filter.ts` here) and [`forecast-head.ts`](../../src/forecast-head.ts) (what a forecast is made from). [`forecast.ts`](../../src/forecast.ts) writes and reads the forecasts file, and is the only one of them for the browser. Its settings are the ones [`tune.ts`](tune.ts) chooses for the filter tuned to hold, in `tuned.json`.
+The published model is not here. It is in `src/`, where the build runs it and this scoring imports it: [`forecast-model.ts`](../../src/forecast-model.ts) (which model a group gets, and the fixed grid it is published on), [`forecast-measured.ts`](../../src/forecast-measured.ts) (the measured distances), [`forecast-filter.ts`](../../src/forecast-filter.ts) (the filter, which was `filter.ts` here) and [`forecast-head.ts`](../../src/forecast-head.ts) (what a forecast is made from). [`forecast.ts`](../../src/forecast.ts) writes and reads the forecasts file, and is the only one of them for the browser.
+
+**The rule published** goes by how many reports a forecast is made from, leaving out those that only repeat a hydrophone: the measured distances by water read from groups of that number for one or two, and the filter, tuned to hold, for three or more. A hydrophone's forecast is made as that of a group with one report. [`tune.ts`](tune.ts) writes both parts where the build reads them, `src/forecast-settings.json` and `src/forecast-distances.json`, and the rest of what it chooses into `tuned.json`. [`rule.ts`](rule.ts) scores the rule as a whole, over the cases of every number of reports.
 
 ## What is scored
 
@@ -14,7 +16,7 @@ The measured distances and the settings are chosen on one year and every model i
 
 ## One and two earlier reports
 
-The site forecasts every group, and most have only one or two reports, so those are scored too, each count apart from three or more ([`cases.ts`](cases.ts)). The settings, the measured distances and the models kept for three or more were chosen on those cases alone, and every other table is still of them. For one and for two earlier reports the filter has settings of its own, chosen on the tuning year's cases of that count by the rule for tuned to hold, and a table of measured distances read from them ([`short.ts`](short.ts)). Nothing publishes either. [`shares.ts`](shares.ts) replays the day files to say how many of the forecasts in the published file are of each count.
+The site forecasts every group, and most have only one or two reports, so those are scored too, each count apart from three or more ([`cases.ts`](cases.ts)). The settings, the measured distances and the models kept for three or more were chosen on those cases alone, and every other table is still of them. For one and for two earlier reports the filter has settings of its own, chosen on the tuning year's cases of that count by the rule for tuned to hold, and a table of measured distances read from them ([`short.ts`](short.ts)). The build publishes the distances and not those settings. [`shares.ts`](shares.ts) replays the day files to say how many of the forecasts in the published file are of each count.
 
 ## The models that use heading
 
@@ -28,7 +30,7 @@ The one without drift is the same with no velocity trusted, its rate of spreadin
 
 ## The grid the file holds
 
-The published model is scored a second time on the fixed grid the forecasts file holds (decision 149), beside the finer measured distances as a second witness ([`fixed.ts`](fixed.ts)). There the model is worked out on the water mask's own cells and summed into the grid's, and a cell's chance is taken to lie evenly over its water. The same script scores two things the file adds: blending between the set times it holds, and the whole file written and read back as the browser reads it, which is a cut and rounded picture of the model. It also measures the size of a group's forecast and the time and memory to make one ([`memory.ts`](memory.ts)).
+The filter is scored a second time on the fixed grid the forecasts file holds (decision 149), beside the finer measured distances as a second witness ([`fixed.ts`](fixed.ts)). There each model is worked out on the water mask's own cells and summed into the grid's, and a cell's chance is taken to lie evenly over its water. The same script, and `rule.ts` for the rule, score two things the file adds: blending between the set times it holds, and the whole file written and read back as the browser reads it, which is a cut and rounded picture of the model. It also measures the size of a group's forecast and the time and memory to make one ([`memory.ts`](memory.ts)).
 
 ## A channel the mask closes
 
@@ -40,4 +42,4 @@ The water mask has about 1.1 km of land across the Swinomish Channel near its no
 node scripts/forecast/run.ts
 ```
 
-It fetches the day files and the basemap's water mask once, into `node_modules/.cache/forecast/`, chooses the settings ([`tune.ts`](tune.ts)), and writes [the tables](../../docs/research/forecast-scores.md) and `tuned.json`. It takes about forty minutes on a desktop computer. The years are at the head of [`run.ts`](run.ts). [`score.test.ts`](score.test.ts) records the figures on the labelled days without the network, so run the script first when a change should move the measured distances or the settings.
+It fetches the day files and the basemap's water mask once, into `node_modules/.cache/forecast/`, chooses the settings and measures the distances ([`tune.ts`](tune.ts)), and writes [the tables](../../docs/research/forecast-scores.md), `tuned.json` and the two files in `src/` that the build reads. It takes about an hour on a desktop computer. The years are at the head of [`run.ts`](run.ts). [`score.test.ts`](score.test.ts) records the figures on the labelled days without the network, so run the script first when a change should move the measured distances or the settings.

@@ -90,7 +90,7 @@ function counts(years: readonly Year[]): string {
 export function sharesSentence(shares: Shares): string {
     const share = shareOf(shares);
     const whole = (x: number) => `${Math.round(x * 100)}%`;
-    return `Of the forecasts of reported whales the site would have published in the scoring year, ${whole(share.one)} were made from one earlier report, ${whole(share.two)} from two and ${whole(share['three or more'])} from three or more ([how that is counted](#how-many-reports-a-published-forecast-is-made-from)). The section [by how many reports came before](#by-how-many-reports-came-before) scores each apart; every other section is of cases with three or more.`;
+    return `Of the forecasts of reported whales the site would have published in the scoring year, ${whole(share.one)} were made from one earlier report, ${whole(share.two)} from two and ${whole(share['three or more'])} from three or more ([how that is counted](#how-many-reports-a-published-forecast-is-made-from)). [The rule as published](#the-rule-as-published) scores what the build does with each, and the section [by how many reports came before](#by-how-many-reports-came-before) scores each apart; every other section is of cases with three or more.`;
 }
 
 function sharesTable(years: readonly {name: string, shares: Shares}[]): string {
@@ -194,7 +194,7 @@ ${againstMeasured(three, MODELS)}
 
 ### The measured distances by count
 
-The distance by water, in km, that held the next report 50, 90 and 95 times in 100, read from the tuning year's cases of each count, every species together. The other sections' measured distances are those of three or more, and those are what the measured distances in the tables above are too, save the row that says otherwise.
+The distance by water, in km, that held the next report 50, 90 and 95 times in 100, read from the tuning year's cases of each count, every species together. The build publishes those of one and of two. The sections of cases with three or more use those of three or more, and those are what the measured distances in the tables above are too, save the row that says otherwise.
 
 ${distancesByCount({one: tuning.one.own, two: tuning.two.own, 'three or more': distances})}
 
