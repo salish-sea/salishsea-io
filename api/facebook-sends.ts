@@ -36,8 +36,17 @@ const gunzip = promisify(gunzipCallback);
 /** The groups whose posts we read: the Orca Network Community Group, with Orca Network's agreement (117). */
 export const READ_GROUPS: ReadonlySet<string> = new Set(['564701038927716']);
 
-/** The largest request: the biggest post sent to the demo was 701 KB, which took 113 ms to read on Maderas. */
+/**
+ * The largest request body, as it arrives. The window sends the post gzipped, as the
+ * bookmarklet packed it; a plain JSON body, from a window opened before that, has the same
+ * limit.
+ */
 export const MAX_SEND_BYTES = 2 * 1024 * 1024;
+/**
+ * The largest a gzipped body may be once unzipped, so that a small body can't fill memory.
+ * A long post's HTML is several times its gzipped size, and one was refused at 2 MB.
+ */
+export const MAX_UNZIPPED_SEND_BYTES = 16 * 1024 * 1024;
 
 const DAY_MS = 86_400_000;
 export const KEEP_READ_MS = 7 * DAY_MS;

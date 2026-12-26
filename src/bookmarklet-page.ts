@@ -11,7 +11,7 @@
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 
-import { bookmarkletFor, carriesPost, OLDEST_GOOD_BUTTON, postIn, type TakenPost } from './bookmarklet.ts';
+import { bookmarkletFor, carriesPost, OLDEST_GOOD_BUTTON, postIn } from './bookmarklet.ts';
 import { drawGoogleButton } from './google-signin.ts';
 import { linkStyles } from './icons.ts';
 import { renderSiteNav, siteNavStyles } from './site-nav.ts';
@@ -148,7 +148,7 @@ export class BookmarkletPage extends LitElement {
 
   /** Whether this is the window the bookmarklet opened. */
   readonly #isWindow = carriesPost(location.hash);
-  #post: TakenPost | null = null;
+  #post: Uint8Array<ArrayBuffer> | null = null;
   /** The post came from a button that should be replaced. */
   #oldButton = false;
   /** Where Google draws its button: in the page rather than this component's shadow root, where Google's styles don't reach. */
@@ -167,8 +167,8 @@ export class BookmarkletPage extends LitElement {
     // Out of the address, and so of the browser's history, before anything can go wrong.
     history.replaceState(null, '', location.pathname);
     try {
-      const {version, ...post} = await postIn(hash);
-      this.#post = post;
+      const {version, zipped} = await postIn(hash);
+      this.#post = zipped;
       this.#oldButton = version < OLDEST_GOOD_BUTTON;
     } catch {
       this.outcome = {is: 'refused', why: `the post didn't arrive whole. Go back to it, and click ${NAME} again`};
