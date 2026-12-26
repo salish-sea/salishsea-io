@@ -3,8 +3,10 @@
  * 117, bd salish-i1a.3.5): 006-facebook-posts.sql has the tables and what each column means,
  * and 007 adds whether a comment's time is exact.
  *
- * Nothing here is visible to any user or published, so this module gives its callers counts
- * and never text. facebook-merge.test.ts checks that no other code names the tables.
+ * What members wrote is published only once a curator approves it, and until then only
+ * curators may see it. So the one function here that gives text back, postsSeenOn, is for
+ * GET /api/review/posts, which answers curators alone; a send is told only counts.
+ * facebook-merge.test.ts checks that no other code names the tables or calls it.
  *
  * The result doesn't depend on the order sends are merged in, nor change when one is merged
  * twice, because each column is the least or the greatest of what the sends gave it, or
@@ -20,23 +22,15 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 
+import { Temporal } from 'temporal-polyfill/implementation';
+
+import { OBSERVATION_TIME_ZONE } from '../src/constants.ts';
+import type { Seen, SeenComment, SeenLine, SeenPost } from '../src/facebook-merged-post.ts';
 import type { FacebookPost } from './facebook-post.ts';
 import { isoMicros } from './sightings.ts';
 
-type Seen = {firstSeenAt: string, lastSeenAt: string};
-
-export type SeenLine = Seen & {text: string, nth: number, position: number};
-export type SeenComment = Seen & {
-    id: string, replyTo: string | null, replyToName: string, author: string, position: number,
-    postedAt: string, exact: boolean, ago: string, media: string[],
-    texts: (Seen & {text: string, cutShort: boolean})[],
-};
-/** A post as one send, or several, saw it. Every time is isoMicros's, whose text sorts by time. */
-export type SeenPost = Seen & {
-    postId: string, groupId: string, media: string[],
-    linesSeenAt: string | null, commentsSeenAt: string | null,
-    lines: SeenLine[], comments: SeenComment[],
-};
+// The shape is the site's, which reads reports from it (src/facebook-reports.ts).
+export type { SeenComment, SeenLine, SeenPost };
 
 /** What a send added, for its sender. */
 export type Added = {new_lines: number, new_comments: number, changed_comments: number};
@@ -44,7 +38,7 @@ export type Added = {new_lines: number, new_comments: number, changed_comments: 
 /** What one send saw, at the moment the bookmarklet took the post. */
 export function seenOnce(read: FacebookPost, address: {group: string, post: string}, takenAt: Date): SeenPost {
     const at = isoMicros(takenAt);
-    const seen = {firstSeenAt: at, lastSeenAt: at};
+    const seen: Seen = {firstSeenAt: at, lastSeenAt: at};
     // Which text a "See more" cuts short isn't known, so all of this send's may be.
     const cutShort = read.cutShort > 0;
     const count = new Map<string, number>();
@@ -123,4 +117,50 @@ export function mergePost(store: DatabaseSync, post: SeenPost): Added {
         for (const t of c.texts) putText.run(c.id, t.text, t.cutShort ? 1 : 0, t.firstSeenAt, t.lastSeenAt);
     }
     return added;
+}
+
+/**
+ * The posts with a line, a comment or a comment's wording first seen on `day`, a Pacific
+ * date: an observer who edits an earlier report into a later one has a new report, and an
+ * edit replaces an approved report (decision 152). Each post comes whole, with what was first seen on
+ * other days too, and with lines and comments that have since gone from it: compare their
+ * lastSeenAt with the post's linesSeenAt and commentsSeenAt to tell.
+ *
+ * Posts are in the order first seen, lines and comments in position order, and a comment's
+ * wordings in an order that puts the current one last: the one seen last, but one that may
+ * have been cut short only if there is no whole one.
+ */
+export function postsSeenOn(store: DatabaseSync, day: Temporal.PlainDate): SeenPost[] {
+    const midnight = (date: Temporal.PlainDate) =>
+        isoMicros(new Date(date.toZonedDateTime(OBSERVATION_TIME_ZONE).epochMilliseconds));
+    const posts = store.prepare(`SELECT * FROM facebook_posts WHERE post_id IN (
+            SELECT post_id FROM facebook_lines WHERE first_seen_at >= :from AND first_seen_at < :to
+            UNION SELECT post_id FROM facebook_comments WHERE first_seen_at >= :from AND first_seen_at < :to
+            UNION SELECT c.post_id FROM facebook_comment_texts t JOIN facebook_comments c USING (comment_id)
+                WHERE t.first_seen_at >= :from AND t.first_seen_at < :to)
+        ORDER BY first_seen_at, post_id`)
+        .all({from: midnight(day), to: midnight(day.add({days: 1}))}) as Record<string, string | null>[];
+
+    const lines = store.prepare('SELECT * FROM facebook_lines WHERE post_id = ? ORDER BY position, first_seen_at, text, nth');
+    const comments = store.prepare('SELECT * FROM facebook_comments WHERE post_id = ? ORDER BY position, first_seen_at, comment_id');
+    const texts = store.prepare('SELECT * FROM facebook_comment_texts WHERE comment_id = ? ORDER BY cut_short DESC, last_seen_at, text');
+    const seen = (row: Record<string, unknown>): Seen =>
+        ({firstSeenAt: row['first_seen_at'] as string, lastSeenAt: row['last_seen_at'] as string});
+
+    return posts.map(p => ({
+        ...seen(p), postId: p['post_id']!, groupId: p['group_id']!, media: JSON.parse(p['media']!) as string[],
+        linesSeenAt: p['lines_seen_at']!, commentsSeenAt: p['comments_seen_at']!,
+        lines: lines.all(p['post_id']!).map(l => ({
+            ...seen(l), text: l['text'] as string, nth: l['nth'] as number, position: l['position'] as number,
+        })),
+        comments: comments.all(p['post_id']!).map(c => ({
+            ...seen(c), id: c['comment_id'] as string, replyTo: c['reply_to'] as string | null,
+            replyToName: c['reply_to_name'] as string, author: c['author'] as string, position: c['position'] as number,
+            postedAt: c['posted_at'] as string, exact: c['exact'] === 1, ago: c['ago'] as string,
+            media: JSON.parse(c['media'] as string) as string[],
+            texts: texts.all(c['comment_id'] as string).map(t => ({
+                ...seen(t), text: t['text'] as string, cutShort: t['cut_short'] === 1,
+            })),
+        })),
+    }));
 }

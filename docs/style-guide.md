@@ -207,3 +207,17 @@ The day's sidebar opens with a few lines that say what happened, above the cards
 - **A line is one button, set as a card's heading** ([`src/obs-summary.ts`](../src/obs-summary.ts)): the dot in its taxon's colour, outlined where the newest report is unconfirmed ([decision 080](decisions/080-a-sighting-is-unconfirmed-until-someone-else-agrees.md)); the name in Regular at `--fs-body2` (rule 4); its place in the secondary grey; and the time of its newest report in mono at `--fs-mono`, muted (rule 6), on the name's first line. A reason ("the first in 54 days") sits under the name in Regular at caption (rule 5), in the secondary grey. A line is 44px tall or more (rule 12), with a rule between lines as between cards.
 - **The animals counted in a sentence are links in running text**: underlined, in the interface's teal (rule 8), in the secondary grey sentence at `--fs-body2` Light. Each is a target the height of the line it sits on, which is what running text allows.
 - **A line pressed narrows the list below it**, and the brief shows only the way back and the line's name. "‹ Back to the day" is set as a subject's way back is: teal, at `--fs-body2`, 44px tall. The line's name is at `--fs-body1`, as the brief's heading. Pressing a line moves focus to the way back, and going back moves it to the line again, since each press replaces the button pressed.
+
+## A curator's working table and map ([decision 152](decisions/152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md))
+
+The review of a day ([`src/review-page.ts`](../src/review-page.ts), [`src/review-table.ts`](../src/review-table.ts), [`src/review-map.ts`](../src/review-map.ts)) is a tool for comparing many records at once, used on a computer. The general rules it follows where the rest of the site's pages don't go:
+
+- **A page for comparing records fills the window, and only its records scroll.** The column headings and each group's heading stay at the top while their rows pass, and the map stays beside them (62% and 38% of the width; below 60rem, one above the other), because a curator reads a report against the map and against the reports round it. The site's other pages are a column to read down.
+- **Where records are compared field by field, they are a table,** as Orca Network's staff keep a day's reports in a spreadsheet, at a list's size (rule 4). A field's own note (where a time came from, what kind of place) goes under it at `--fs-caption` in Regular (rule 5).
+- **A value measured from another record shows which one.** Pointing at a report, or selecting it, tints the report it was measured from in the warning's tint, rings its node, and thickens the line between them on the map.
+- **A colour that tells groups or speeds apart is never the only sign.** A group has a heading and its own stretch of the track line; a speed beyond what the join rule allows is dashed, red and said in words. Both sets are data colours (rule 9) and share no hue, so a line's colour is never read as a group's: speeds run from blue through amber and orange to a dashed red and are only ever lines; groups are green, purple, pink, brown and olive.
+- **Nothing moves under the curator** (rule 13): new reports wait behind a bar until pressed, the map jumps rather than flies, is fitted to the day once, and after that moves only when another report is selected.
+
+![The review of an invented day](images/review-day.png)
+
+![A report selected: its area, the other place read, and the report it was measured from](images/review-selected.png)

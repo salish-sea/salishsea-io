@@ -16,7 +16,7 @@ await import('./bookmarklet-page.ts');
 const {OLDEST_GOOD_BUTTON} = await import('./bookmarklet.ts');
 
 const person = (facebook_sender: boolean) => ({user_id: 'u', contributor: {id: 7, name: 'Pat Example', picture: null, editor: false,
-  orcid: null, terms_version: null, facebook_sender}});
+  orcid: null, terms_version: null, facebook_sender, curator: false}});
 const SENT = {send_id: 1, post_id: '9', lines: 6, comments: 16, collapsed: 0, sort: 'All comments', new_lines: 2, new_comments: 5, changed_comments: 1};
 
 type Answer = [number, unknown] | 'no answer';

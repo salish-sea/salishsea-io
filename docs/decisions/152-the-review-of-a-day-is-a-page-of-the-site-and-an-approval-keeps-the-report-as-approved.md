@@ -1,0 +1,59 @@
+# 152 — The review of a day is a page of the site, and an approval keeps the report as the curator approved it
+
+**Status:** accepted · **Decided:** 2026-12-25, by Peter, after the prototype of the review (bd `salish-i1a.3.17.1`) and a review of the plan · **Work:** bd `salish-i1a.3.17` and its children, `salish-i1a.3.30` · **Builds on:** [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (curators review a day's reports, and Facebook's wait for them), [130](130-the-demo-grows-into-the-place-orca-networks-staff-record-sightings.md) (the demo grows into the staff's tool), [150](150-a-report-the-staff-enter-is-approved-by-entering-it.md) (a report the staff enter is approved by entering it), [062](062-segment-edits-are-claims-about-sightings.md) (edits to tracks are claims about pairs of reports)
+
+## Context
+
+A throwaway prototype of the review of a day settled how it looks and works: a table like the staff's spreadsheet beside a map, the distance and time from each report to the one before, a reason for every moved point, and corrections of a report's place, time, animals and group. Its notes on bd `salish-i1a.3.17.1` record each of Peter's answers. Peter accepted it on 2026-12-25 and asked for the real thing.
+
+The prototype read one past day from a file made by hand. The real one reads live posts from the store of Facebook posts, which keeps every comment and lets no one see them (decision 117), and it keeps what curators decide.
+
+## Decision
+
+**The review is a page of the site, `/review`, for curators only.** A curator is a contributor with the `curator` flag. The flag lets its holder read every stored comment, so it is granted by hand, as permission to send posts is under decision 117. The first curators are Peter and Scott; Serena of Orca Network after them.
+
+**The browser reads the posts.** The API gives curators a day's posts as the store merged them, and the page reads them into reports with the site's shared code (the reader of sighting text, the place finder, and the demo's reading of posts, moved into `src/`). The page measures distance by sea as the build does.
+
+**A Facebook report's group is its post.** Orca Network keeps one post for each group of animals. The other sources' reports join a group by the rule that joins reports into tracks, run in the page. Moving a report to another group is kept as a claim that two reports are, or are not, the same animals (decision 062), not as a group's membership.
+
+**An approval keeps the report as the curator approved it:** the words read, the time, the place itself, the area, the animals, the credit, and the version of the reader that read it. What the build later publishes is that record; it never reads a member's comment. If a later reading of the same report differs (the reader changed, or the post's title gave it new animals), the report returns to waiting, marked as changed since it was approved.
+
+**When an observer edits an approved comment, the new wording replaces the report.** It returns to waiting with the new wording.
+
+**Each report keeps one current state, with a version, and every change is kept beside it.** A change names the version it was made on and is refused if another curator changed the report first, so no one approves a place they didn't see. An approval also names the wording it approved, and it is refused if the store has since received a newer wording of that comment, so no one approves words they didn't see. The API refuses an approval without a place, a time, or a reason for a moved point, as the page does. The history of changes, with what the reader said each time, is the labelled data of [decision 124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (bd `salish-quqf.3`).
+
+**Each report gets an id of our own when it is first decided.** The post's lines are known by their text, which Orca Network's staff edit during the day, so Facebook's keys can't carry a decision.
+
+**Reports the staff add have a table of their own,** with the phone number or email in a column the build never reads.
+
+**Corrected animals are kept with the review's decisions for now.** When publishing starts, an approved report's animals are written to `identifications` as validated, so that table stays the one record of which animals a report names.
+
+**Nothing publishes yet,** including reports the staff add. Publishing waits for the policy on republishing the group's comments (bd `salish-i1a.3.9`) and for a way not to show a sighting twice when Orca Network also places it on the Cascadia Web Map (bd `salish-i1a.3.7`). Until then the staff still place each report on the Cascadia Web Map, so the review is for Peter and Scott.
+
+**Other sources' reports are shown for context only** in the first release; curators can't withhold them.
+
+## Order of work
+
+1. The demo's reading of posts moves into the shared code (`salish-i1a.3.30`).
+2. The curator flag, and a route giving curators a day's posts (`salish-i1a.3.17.2`).
+3. A read-only page on live days, to try the grouping and the reading (`salish-i1a.3.17.3`).
+4. Not showing the same sighting twice (`salish-i1a.3.7`).
+5. The store of decisions and of reports the staff add, and the full page.
+6. Distance by sea in the page.
+7. Publishing.
+
+## Open
+
+**How a reworded line of the post keeps its decision.** A line is known by its text, so a line Orca Network's staff reword looks like a new line. It should return the report it carried to waiting, with the new wording, not leave the approval behind and start a second report. How the page tells a reworded line from a new one is settled with the store of decisions (step 5).
+
+## Not now
+
+Who added a report deciding which collection it publishes under is undecided; it waits for publishing. Live presence of other curators (`salish-i1a.3.26`), must-link and cannot-link actions (`salish-2rki.13`), and anonymous reports come later.
+
+## Rejected
+
+**Publishing from the reader's output with the curators' changes applied on top.** Most reports are approved unchanged, so the build would have to read members' comments again, and a change to the reader or to the comment would change a published sighting that no curator saw.
+
+**Keeping only a log of changes, with a report's state as the latest change of each kind.** Two curators working at once could then approve a place one of them never saw.
+
+**Storing reports the staff add as native sightings.** A sighting needs a place, and a phoned-in report may not have one yet.
