@@ -1,0 +1,43 @@
+# 153 — A contributor's page says which animals they reported and shows their photos, never which days, and stays private until they publish it; a collection has a page of its own
+
+**Status:** accepted, with questions open (below) · **Decided:** 2026-12-26, by Peter · **Work:** bd `salish-i1a.4` · **Builds on:** [014](014-trust-and-curation-model.md) (a curator judges how far to trust a person), [057](057-profile-pages-are-prerendered.md) (profile pages are prerendered), [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (who a curator is)
+
+## Context
+
+bd `salish-i1a.4` (Peter with Scott, 2026-10-22) asks for a page where a contributor sees what they contributed and how it was used, for people and for organisations such as Orca Network, as "two kinds of contributor, one page shape". Its sketch listed counts, a span of dates, a small map, the animals named, how many sightings were confirmed, and where the data went.
+
+Designing it on 2026-12-25 and 26, Peter said that the line between quantifying a person's contributions and surveilling them is subtle. Each sighting is already on the map with its contributor's name, its day and its place. What a page adds is the gathering: every sighting by one person in one place is a record of where that person was and when. Many regular observers watch from home.
+
+## Decision
+
+**There are two kinds of page.** A **contributor page** is about a person. A **collection page** is about a collection, the channel reports came through: Orca Network, Cascadia Research Collective, an app. "Contributor" keeps its meaning in [CONTEXT.md](../../CONTEXT.md), the person who observed, and is not widened to cover organisations.
+
+**Neither page shows anything at the resolution of a day.** No dates of sightings, no calendar of active days, no list of recent sightings.
+
+**A page says which animals were reported, broadly:** which species, and which individuals and groups (matrilines, pods, populations) the reports named, each linked to its profile page.
+
+**A page shows the photos contributed.**
+
+**"What became of it" is left out for now:** how many sightings someone else confirmed, how many were joined into a group's track, that they are in the data download, and who the data is served to.
+
+**A contributor page is private until its contributor makes it public,** except that curators can always see it. Peter gave no reason for the exception in the conversation; it agrees with decision 014, under which judging how far to trust a person is the curator's work.
+
+**The collection page comes first,** starting with Orca Network's. It is public.
+
+## Rejected
+
+- **One page shape called a contributor page for people and organisations alike** (the October sketch). A collection is not an observer, and the two differ in who may see the page and in what is safe to show.
+- **A strip of active days and a list of recent sightings** (proposed 2026-12-25). Both are a log of a person's days.
+- **Public by default.** A person who logged a sighting did not ask for a page about themselves.
+
+## Open
+
+These follow from the decision and are not yet answered.
+
+1. **The finest grain of time.** Proposed: the year (a count for each year), and the months of the year summed over all years, which says a season without dating anything.
+2. **Place on a contributor page.** Proposed: counts by water region and no map of points, because the animals a person reports cluster off the shore where that person watches. A collection page may keep a map, since it gathers many people's reports.
+3. **Whether a photo links to its sighting,** which has a day and a place. Proposed: not from a contributor page; a photo's caption gives the animal, the year, the credit and the licence.
+4. **Whether curators see anything about a person who has no account here:** a Maplify witness, an iNaturalist observer, a Facebook group member whose comment someone else sent. Proposed: no page of any kind exists for them, for curators either; what a curator needs to judge a report belongs to the review of a day ([152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md)) and is a decision of its own.
+5. **Photos on a collection page.** Orca Network's photos reach us through Maplify with no licence and no credit of their own ([rights policy](../rights-policy.md), 1.4); the map's cards show them by linking to Maplify's copy. Whether a page that gathers them does the same is undecided.
+6. **Addresses.** Proposed: `/collections/<slug>`, the slug from `data/reference/collections.tsv`, and `/contributors/<id>/<slug>`.
+7. **How a private page is served.** Its figures come from the build, which writes only public files. Proposed: the build writes each contributor's figures where Caddy does not serve them, the write API gives them to the contributor and to curators, and a page made public is prerendered like the other profile pages.
