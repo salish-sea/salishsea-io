@@ -17,10 +17,10 @@ import { zstdCompressSync } from 'node:zlib';
 import { DuckDBInstance } from '@duckdb/node-api';
 
 import { CACHE, datesBetween, fetchDays, wholeWaterGrid } from './fetch.ts';
+import { STEP_MIN, stepsOfDay } from './replay-steps.ts';
 
 const SITE = 'https://salishsea.io/read-path';
 const REPLAY = path.join(CACHE, 'replay');
-const STEP_MIN = 5;
 
 const args = process.argv.slice(2);
 const hydrophones = !args.includes('--without-hydrophones');
@@ -40,13 +40,6 @@ async function cached(name: string): Promise<string | null> {
     mkdirSync(path.dirname(file), {recursive: true});
     writeFileSync(file, await response.text());
     return file;
-}
-
-/** The milliseconds of Pacific midnight at the start of a date. */
-function midnight(date: string): number {
-    const noon = new Date(`${date}T20:00:00Z`);
-    const hour = Number(new Intl.DateTimeFormat('en-US', {timeZone: 'America/Los_Angeles', hour: '2-digit', hourCycle: 'h23'}).format(noon));
-    return Date.parse(`${date}T00:00:00Z`) + (20 - hour) * 3_600_000;
 }
 
 const before = (date: string) => datesBetween(new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10), date)[0]!;
@@ -86,8 +79,8 @@ try {
     for (const date of dates) {
         const counts: number[] = [], raw: number[] = [], packed: number[] = [], seconds: number[] = [], peakMb: number[] = [];
         let fetched = 0, last = '';
-        for (let step = 0; step < 24 * 60 / STEP_MIN; step++) {
-            const now = new Date(midnight(date) + step * STEP_MIN * 60_000).toISOString();
+        for (const [step, at] of stepsOfDay(date).entries()) {
+            const now = new Date(at).toISOString();
             // Until 01:00 the build reads yesterday's groups too.
             const days = step * STEP_MIN < 60 ? [before(date), date] : [date];
             const clock = await DuckDBInstance.create(':memory:');
