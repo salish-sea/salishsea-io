@@ -1,6 +1,6 @@
 # 152 — The review of a day is a page of the site, and an approval keeps the report as the curator approved it
 
-**Status:** accepted · **Decided:** 2026-12-25, by Peter, after the prototype of the review (bd `salish-i1a.3.17.1`) and a review of the plan · **Work:** bd `salish-i1a.3.17` and its children, `salish-i1a.3.30` · **Builds on:** [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (curators review a day's reports, and Facebook's wait for them), [130](130-the-demo-grows-into-the-place-orca-networks-staff-record-sightings.md) (the demo grows into the staff's tool), [150](150-a-report-the-staff-enter-is-approved-by-entering-it.md) (a report the staff enter is approved by entering it), [062](062-segments-are-derived-and-edits-are-pairwise-claims.md) (edits to tracks are claims about pairs of reports)
+**Status:** accepted · **Decided:** 2026-12-25, by Peter, after the prototype of the review (bd `salish-i1a.3.17.1`) and a review of the plan · **Work:** bd `salish-i1a.3.17` and its children, `salish-i1a.3.30` · **Builds on:** [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (curators review a day's reports, and Facebook's wait for them), [130](130-the-demo-grows-into-the-place-orca-networks-staff-record-sightings.md) (the demo grows into the staff's tool), [150](150-a-report-the-staff-enter-is-approved-by-entering-it.md) (a report the staff enter is approved by entering it), [062](062-segment-edits-are-claims-about-sightings.md) (edits to tracks are claims about pairs of reports)
 
 ## Context
 
@@ -20,7 +20,7 @@ The prototype read one past day from a file made by hand. The real one reads liv
 
 **When an observer edits an approved comment, the new wording replaces the report.** It returns to waiting with the new wording.
 
-**Each report keeps one current state, with a version, and every change is kept beside it.** A change names the version it was made on and is refused if another curator changed the report first, so no one approves a place they didn't see. The API refuses an approval without a place, a time, or a reason for a moved point, as the page does. The history of changes, with what the reader said each time, is the labelled data of decision 124 (bd `salish-quqf.3`).
+**Each report keeps one current state, with a version, and every change is kept beside it.** A change names the version it was made on and is refused if another curator changed the report first, so no one approves a place they didn't see. The API refuses an approval without a place, a time, or a reason for a moved point, as the page does. The history of changes, with what the reader said each time, is the labelled data of [decision 124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (bd `salish-quqf.3`).
 
 **Each report gets an id of our own when it is first decided.** The post's lines are known by their text, which Orca Network's staff edit during the day, so Facebook's keys can't carry a decision.
 
