@@ -22,11 +22,13 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 **Everything on it says something about the contributor, not merely about the animals.** A count for each year says how much a person reported and when they began. The months of the year summed over all years say when gray whales come, which is about the whales.
 
-**It shows the photos the person contributed.**
+**It shows the photos the person contributed,** and a photo may link to its sighting. That link leads to a day and a place, which Peter is not worried about: it is one sighting, already public, that a visitor chose to open.
 
 **"What became of it" is left out for now:** how many sightings someone else confirmed, how many were joined into a group's track, that they are in the data download, and who the data is served to.
 
 **It is private until its contributor makes it public,** except that curators can always see it. Peter gave no reason for the exception in the conversation; it agrees with decision 014, under which judging how far to trust a person is the curator's work.
+
+**A person with no account here has no page, for curators either:** a Maplify witness, an iNaturalist observer, a Facebook group member whose comment someone else sent. What curators see about such a person is what the curation interface shows them, the review of a day ([152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md)).
 
 ### An organisation page
 
@@ -41,6 +43,8 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 **It credits the people who report through the organisation most often, by name:** those credited on 100 reports or more, in alphabetical order, with no counts and no positions, and then one sentence counting everyone else. A member of the organisation's staff in the list carries a small mark, with a key that says what it means; the page does not list the organisation's staff or board, which is for its own site. Peter suggested a leaderboard; a ranking built from the names as they stand would be led by Orca Network's own Whale Sighting Network coordinators, who are sometimes credited for relaying a report and not for seeing the animals. Measured on 2026-12-26 from the data download: 14,283 of Orca Network's 18,238 reports carry a name, about 3,100 names in all, of which about 2,100 appear once, 194 ten times or more and 21 a hundred times or more, staff and organisations included. Names that are organisations (Washington State Ferries, the Orca Behavior Institute) are left out, and spellings that are plainly one person are merged by hand until bd `salish-8fm` gives a better way.
 
 **It shows the organisation's logo.**
+
+**Orca Network's page does not wait for Orca Network's agreement,** to list the names or to show the logo. The names are already public on each sighting.
 
 **Orca Network's page comes first.**
 
@@ -59,10 +63,8 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 These follow from the decision and are not yet answered.
 
-1. **Whether the people named agree to be.** The list gathers, in public, people who never signed in here, while a contributor's own page stays private until they publish it, and they are Orca Network's community. Undecided: whether a real page waits for Orca Network's agreement, and whether a person can ask to be left off. The same goes for the logo, which is Orca Network's mark.
+1. **Whether a person can ask to be left off an organisation's page.** The list gathers, in public, people who never signed in here, while a contributor's own page stays private until they publish it.
 2. **Place on a contributor page.** Proposed: counts by water region and no map of points, because the animals a person reports cluster off the shore where that person watches.
-3. **Whether a photo links to its sighting,** which has a day and a place. Proposed: not from a contributor page; a photo's caption gives the animal, the year, the credit and the licence.
-4. **Whether curators see anything about a person who has no account here:** a Maplify witness, an iNaturalist observer, a Facebook group member whose comment someone else sent. Proposed: no page of any kind exists for them, for curators either; what a curator needs to judge a report belongs to the review of a day ([152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md)) and is a decision of its own.
-5. **Where an organisation's news comes from, when it has some.** Proposed: the checked-in list of [decision 137](137-further-reading-is-a-checked-in-list-of-cards-keyed-by-register-entity.md), with an item able to name an organisation as well as an animal, each with a summary in our words. A feed read by the build would keep itself current, but of the organisations in `data/reference/organizations.tsv`, only Orcasound's and MBARI's feeds had items from 2026.
-6. **Addresses.** Proposed: `/organizations/<slug>` and `/contributors/<id>/<slug>`.
-7. **How a private page is served.** Its figures come from the build, which writes only public files. Proposed: the build writes each contributor's figures where Caddy does not serve them, the write API gives them to the contributor and to curators, and a page made public is prerendered like the other profile pages.
+3. **Where an organisation's news comes from, when it has some.** Proposed: the checked-in list of [decision 137](137-further-reading-is-a-checked-in-list-of-cards-keyed-by-register-entity.md), with an item able to name an organisation as well as an animal, each with a summary in our words. A feed read by the build would keep itself current, but of the organisations in `data/reference/organizations.tsv`, only Orcasound's and MBARI's feeds had items from 2026.
+4. **Addresses.** Proposed: `/organizations/<slug>` and `/contributors/<id>/<slug>`.
+5. **How a private page is served.** Its figures come from the build, which writes only public files. Proposed: the build writes each contributor's figures where Caddy does not serve them, the write API gives them to the contributor and to curators, and a page made public is prerendered like the other profile pages.
