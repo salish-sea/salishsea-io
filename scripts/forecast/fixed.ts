@@ -177,7 +177,8 @@ export function scoreFixed(grid: WaterGrid, tuned: Tuned, c: Case, sets = HORIZO
     // One search serves every horizon and both models, and reaches as far as any asks of it.
     const measuredM = measuredReachM(c, c.next.observed_at_ms, tuned.distances);
     const scoring = scoringOf(grid, c, Math.max(withinReachM(c, end + (horizonsOf(sets).at(-1) ?? 0) * 60_000), measuredM));
-    const fine = measuredCells(grid, c, c.next.observed_at_ms, tuned.distances, scoring.field);
+    // From a point, as the same distances are scored on the other grid: the two differ only in grid.
+    const fine = measuredCells(grid, c, c.next.observed_at_ms, tuned.distances, scoring.field, 0);
     const {exact, bySet, sizes, peaks} = horizonsScored(grid, c, scoring, (at, field) => forecastCells(grid, c, at, settings, field), sets);
     const models: Record<string, ModelScore> = {
         [FIXED]: exact,

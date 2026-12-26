@@ -14,7 +14,8 @@
 import { endsAt, isArea } from './segments.ts';
 import { nearestWaterCell, SNAP_RADIUS_M, waterDistanceField, type LonLat, type WaterGrid } from './sea-distance.ts';
 import { predicted, type FilterSettings } from './forecast-filter.ts';
-import { METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR, radiusOf, type Head } from './forecast-head.ts';
+import { METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR, NO_ACCURACY_M, radiusOf, type Head } from './forecast-head.ts';
+import type { Occurrence } from './types.ts';
 import { writeForecasts, writeMoment, type CellChance, type Forecast, type ForecastGrid } from './forecast.ts';
 import { measuredShells, QUANTILES, shellChances, type WaterDistanceTable } from './forecast-measured.ts';
 import publishedDistances from './forecast-distances.json' with {type: 'json'};
@@ -206,18 +207,40 @@ export function measuredReachM(head: Head, atMs: number, table: WaterDistanceTab
 }
 
 /**
+ * The radius within which the measured distances say nothing of where a group is, about a report:
+ * the report's own radius (`radiusOf`), and no less than the radius a report that states none is
+ * read as. A table's first distance can be 0 m, next reports placed at the same named spot as the
+ * last, which would put a tenth of the chance in one cell.
+ */
+export const flatRadiusM = (report: Occurrence): number => Math.max(radiusOf(report), NO_ACCURACY_M);
+
+/**
  * The chance in each grid cell by the measured distances at `atMs`: each share even over the
  * water, by area, within its distance by water of the last report, and what is left as far as the
- * group could be. Its centre is the last report, whose radius widens only that farthest distance.
+ * group could be. The chance this puts within `flatM` of the report by water is then spread evenly
+ * over that water, so that a forecast claims nothing finer than the report does; beyond it nothing
+ * changes. Its centre is the last report.
  */
-export function measuredCells(grid: WaterGrid, head: Head, atMs: number, table: WaterDistanceTable, field?: Field): {centre: LonLat, cells: CellChance[]} {
+export function measuredCells(
+    grid: WaterGrid, head: Head, atMs: number, table: WaterDistanceTable, field?: Field,
+    flatM = flatRadiusM(head.earlier[head.earlier.length - 1]!),
+): {centre: LonLat, cells: CellChance[]} {
     const {shells, outerM} = shellsAt(head, atMs, table);
     const radiusM = Math.max(outerM, ...shells.map(s => s.radiusM));
     const search = field ?? searchFrom(grid, head, radiusM);
     const {w, metres} = search;
     const areas = Float64Array.from({length: search.h}, (_, r) => maskCellKm2(grid, search.r0 + r));
-    const {chance} = shellChances(metres, k => metres[k]! <= radiusM,
-        [...shells, {radiusM, upTo: 1}], k => areas[Math.floor(k / w)]!);
+    const areaOf = (k: number) => areas[Math.floor(k / w)]!;
+    const {chance, nearest} = shellChances(metres, k => metres[k]! <= radiusM, [...shells, {radiusM, upTo: 1}], areaOf);
+    const flat: number[] = [];
+    let within = 0, withinKm2 = 0;
+    metres.forEach((m, k) => {
+        if (k !== nearest && !(m <= Math.min(flatM, radiusM))) return;
+        flat.push(k);
+        within += chance[k]!;
+        withinKm2 += areaOf(k);
+    });
+    for (const k of flat) chance[k] = within * areaOf(k) / withinKm2;
     const indices: number[] = [];
     chance.forEach((p, k) => { if (p > 0) indices.push(k); });
     return {centre: head.lastPoint, cells: toGridCells(grid, search, indices, indices.map(k => chance[k]!))};

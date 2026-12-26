@@ -171,6 +171,61 @@ describe('the model the number of reports picks', () => {
         expect(within(3.5)).toBeGreaterThan(0.9);
     });
 
+    describe('about the last report', () => {
+        /** Every share's distance at every horizon: nothing at all for a tenth, then 500 m, on to 6 km and 9 km. */
+        const row = [0, 500, 800, 1100, 1500, 2000, 2500, 3200, 4500, 6000, 9000];
+        const fine: WaterDistanceTable = {all: {cases: Array<number>(7).fill(100), water: Array.from({length: 7}, () => row)}};
+        const reportOf = (accuracy: number): Head => {
+            const head = group(1);
+            return {...head, earlier: [{...head.earlier[0]!, accuracy}]};
+        };
+        const kx = 111.32 * Math.cos(48.2 * Math.PI / 180);
+        /** The cells as densities, with each cell's distance from the report in km; open water, so the way by water is near the straight one. */
+        function densities(head: Head, flatM?: number) {
+            const {bbox, cell} = forecastGridOf(water);
+            return measuredCells(water, head, atMs, fine, undefined, flatM).cells.map(c => ({
+                ...c, perKm2: c.chance / c.waterKm2,
+                km: Math.hypot((bbox[0] + (c.col + 0.5) * cell[0] - head.lastPoint[0]) * kx,
+                    (bbox[3] - (c.row + 0.5) * cell[1] - head.lastPoint[1]) * 110.574),
+            }));
+        }
+        /** A grid cell's half diagonal and a little more. */
+        const MARGIN_KM = 0.6;
+        /** The way by water, over the mask's cells and their diagonals, is up to about this much longer than the straight one. */
+        const DETOUR = 1.09;
+        const even = (cells: ReturnType<typeof densities>, km: number) => {
+            const inside = cells.filter(c => c.km <= km / DETOUR - MARGIN_KM);
+            const all = inside.map(c => c.perKm2);
+            expect(inside.length).toBeGreaterThan(3);
+            expect(Math.max(...all) / Math.min(...all)).toBeCloseTo(1, 9);
+            expect(Math.max(...cells.filter(c => c.km <= km / DETOUR).map(c => c.perKm2))).toBeCloseTo(all[0]!, 9);
+        };
+
+        test('is even within 1,500 m where the report says it is finer, however near the table puts the next', () => {
+            even(densities(reportOf(200)), 1.5);
+            // From a point, the first cell takes a tenth of the chance.
+            const point = densities(reportOf(200), 0);
+            expect(Math.max(...point.map(c => c.perKm2))).toBeGreaterThan(2 * Math.max(...densities(reportOf(200)).map(c => c.perKm2)));
+        });
+
+        test('is even within the report’s own radius, past the table’s last distance too', () => {
+            even(densities(reportOf(5000)), 5);
+            even(densities(reportOf(17_000)), 17);
+        });
+
+        test('holds what the table puts there, and beyond it is as from a point', () => {
+            const flat = densities(reportOf(5000)), point = densities(reportOf(5000), 0);
+            const sum = (cells: typeof flat) => cells.reduce((total, c) => total + c.chance, 0);
+            expect(sum(flat)).toBeCloseTo(1, 10);
+            // The cells the edge of the radius crosses hold some of each.
+            const beyond = (cells: typeof flat) => cells.filter(c => c.km > 5 + MARGIN_KM);
+            expect(beyond(flat).length).toBeGreaterThan(3);
+            expect(beyond(flat).map(c => [c.col, c.row, c.chance])).toEqual(beyond(point).map(c => [c.col, c.row, c.chance]));
+            const near = (cells: typeof flat) => cells.filter(c => c.km <= 5 + MARGIN_KM);
+            expect(sum(near(flat))).toBeCloseTo(sum(near(point)), 10);
+        });
+    });
+
     test('the measured distances put nothing on land', () => {
         const coast = shore();
         const head = headAt(coast, [-122.93, 48.05]);
