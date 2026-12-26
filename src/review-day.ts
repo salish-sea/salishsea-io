@@ -123,11 +123,12 @@ export const SPEED_STEPS = [
 
 /**
  * Which of `SPEED_STEPS` a hop is, after the join rule's allowance for where each report was placed:
- * the last for any hop farther or longer than the rule joins, however slow.
+ * the last for any hop farther or longer than the rule joins, however slow. `slackKm` of the
+ * distance is forgiven besides, as `fit` forgives it (`pairScore`'s).
  */
-export function speedStep(km: number, minutes: number, usualKmh: number): 0 | 1 | 2 | 3 {
-  if (km * 1000 > HOP_LIMIT_M || minutes > HOP_LIMIT_HOURS * 60) return 3;
-  const beyond = km - HOP_ALLOWANCE_M / 1000;
+export function speedStep(km: number, minutes: number, usualKmh: number, slackKm = 0): 0 | 1 | 2 | 3 {
+  if ((km - slackKm) * 1000 > HOP_LIMIT_M || minutes > HOP_LIMIT_HOURS * 60) return 3;
+  const beyond = km - slackKm - HOP_ALLOWANCE_M / 1000;
   const ratio = minutes > 0 ? Math.max(0, beyond) / (minutes / 60) / usualKmh : (beyond > 0 ? Infinity : 0);
   return ratio <= 1 ? 0 : ratio <= 2 ? 1 : ratio <= 3 ? 2 : 3;
 }
@@ -344,11 +345,14 @@ function hopsOf(rows: readonly ReviewRow[], hops: Map<string, Hop>): void {
     const usual = travelSpeedFor(row.occurrence?.taxon.scientific_name ?? null)
       ?? travelSpeedFor(before.occurrence?.taxon.scientific_name ?? null);
     const approximate = before.approximate || row.approximate;
+    // Between a Facebook report and a published one, as when the track was fitted to the post:
+    // the Facebook report is placed only as closely as its place's radius.
+    const slack = before.facebook === row.facebook ? 0 : (before.facebook ? before : row).place!.radiusKm ?? 0;
     hops.set(row.id, {
       from: before.id,
       km: Math.round(metres * 10) / 10,
       minutes: Math.round(minutes),
-      step: usual && !approximate ? speedStep(metres, minutes, usual) : null,
+      step: usual && !approximate ? speedStep(metres, minutes, usual, slack) : null,
       approximate,
     });
   }

@@ -111,7 +111,7 @@ export class ReviewTable extends LitElement {
     const all = day.groups.flatMap(g => g.rows.flatMap(r => r.at === null ? [] : r.until === null ? [r.at] : [r.at, r.until]));
     const zone = all.length ? sharedZone(all) : observedZoneName(`${day.date}T20:00:00Z`);
     this.namedTimes = zone === null;
-    return html`<table @mouseleave=${() => this.emit('review-hover', null)}>
+    return html`<table>
       <thead><tr>
         <th aria-label="Track"></th><th>${zone ? `Time (${zone})` : 'Time'}</th><th>From</th><th>Report</th><th>Read as</th><th>Place</th><th>Since the one before</th>
       </tr></thead>
@@ -148,7 +148,8 @@ export class ReviewTable extends LitElement {
     return html`<tr class="row ${selected ? 'selected' : ''} ${row.id === prior ? 'prior' : ''}" data-id=${row.id} tabindex="0" aria-selected=${selected}
         @click=${toggle}
         @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') toggle(); }}
-        @mouseenter=${() => this.emit('review-hover', row.id)}>
+        @mouseenter=${() => this.emit('review-hover', row.id)}
+        @mouseleave=${() => this.emit('review-hover', null)}>
       <td class="track">${line('up', cell.up)}${line('down', cell.down)}${onTrack(row)
         ? html`<span class="node" style="border-color:${group.colour};background:${row.facebook ? group.colour : 'var(--color-surface)'}"></span>` : nothing}</td>
       <td><span class="time">${row.at === null ? 'no time' : `${row.timeFrom === "Facebook's rough time" ? '~' : ''}${clockText(row.at, row.until, this.namedTimes)}`}</span>

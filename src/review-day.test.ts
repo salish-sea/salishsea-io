@@ -146,6 +146,8 @@ describe('published tracks under posts', () => {
   test('the same sighting entered at the same minute joins, within the place’s radius', () => {
     const built = build([orcas('a', ['1', '10:00 orcas off Camano Head'])], [maplify('maplify:1', '10:00', -122.368, 48.092)]);
     expect(groupOf(built, 'maplify:1')).toBe('post:a');
+    // and the hop is coloured with the same allowance, not as past what the join allows
+    expect([...built.hops.values()].map(h => h.step)).toEqual([0]);
   });
 
   test('a track that fits no post is its own group, named by its source and animals', () => {
@@ -225,6 +227,7 @@ describe('speeds, times and text', () => {
   test('a hop past the join rule’s distance or time is the last step, however slow', () => {
     expect(speedStep(25, 360, 6)).toBe(3);
     expect(speedStep(5, 13 * 60, 6)).toBe(3);
+    expect([speedStep(4, 0, 6), speedStep(4, 0, 6, 3.7), speedStep(24, 120, 6, 3.7), speedStep(23, 120, 6, 3.7)]).toEqual([3, 0, 3, 1]);
   });
 
   test('no group colour is a speed colour', () => {

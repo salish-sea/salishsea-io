@@ -73,6 +73,8 @@ export class ReviewMap extends LitElement {
   private loaded = false;
   private markers: Marker[] = [];
   private fitted: string | null = null;
+  /** A group asked to be shown before the map had loaded: it takes the place of the day's first fit. */
+  private pendingFit: readonly ReviewRow[] | null = null;
 
   override render() {
     return html`
@@ -163,11 +165,14 @@ export class ReviewMap extends LitElement {
   }
 
   override updated(changed: PropertyValues) {
+    const before = changed.get('day') as ReviewDay | null | undefined;
+    if (before && before.date !== this.day?.date) this.pendingFit = null;
     if (this.loaded && ['day', 'selected', 'hover'].some(p => changed.has(p))) this.draw(changed.has('selected'));
   }
 
   /** Shows these rows' points, as after a press on a group's heading. */
   fit(rows: readonly ReviewRow[]) {
+    if (!this.loaded) this.pendingFit = rows;
     const points = rows.flatMap(r => r.place ? [[r.place.lon, r.place.lat] as [number, number]] : []);
     if (!this.map || !points.length) return;
     const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0]!, points[0]!));
@@ -230,7 +235,8 @@ export class ReviewMap extends LitElement {
       const all = [...rows.values()].map(v => v.row);
       if (all.some(r => r.place)) {
         this.fitted = day.date;
-        this.fit(all);
+        this.fit(this.pendingFit ?? all);
+        this.pendingFit = null;
       }
     } else if (chose && place && !map.getBounds().contains([place.lon, place.lat])) map.jumpTo({center: [place.lon, place.lat]});
   }

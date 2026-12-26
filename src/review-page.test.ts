@@ -194,6 +194,16 @@ describe('the review page', () => {
     await vi.waitFor(() => expect(reload).toHaveBeenCalled());
   });
 
+  test('the hover ends when the pointer leaves a report’s row', async () => {
+    const page = await shown();
+    const inner = page.shadowRoot!.querySelector('review-table')!;
+    const row = table(page).querySelector('tr.row')!;
+    row.dispatchEvent(new MouseEvent('mouseenter'));
+    await vi.waitFor(() => expect(inner.hover).toBe(row.getAttribute('data-id')));
+    row.dispatchEvent(new MouseEvent('mouseleave'));
+    await vi.waitFor(() => expect(inner.hover).toBeNull());
+  });
+
   test('records no search typed on it', async () => {
     await open();
     asked = [];
