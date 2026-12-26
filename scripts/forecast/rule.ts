@@ -136,7 +136,7 @@ export function ruleSection(cases: readonly RuleScored[], times: number[], leftO
 
     return `## The rule as published
 
-The build picks a group's model by how many reports its forecast is made from: the measured distances by water read from groups of that number for one or two, and the filter, tuned to hold, for three or more. A report that only repeats a hydrophone is not one of them. Here that rule makes the forecast of each of the scoring year's headline cases of every number of reports, on the grid the file holds, from the reports the build would use, and the filter alone is set beside it. ${leftOut === 0 ? 'The build would forecast every one of them.' : `${leftOut} cases are left out, where none of the earlier reports is one the build would use, or where without those it would not use the next report comes 90 minutes or more after the rest, past what the file shades.`}
+The build picks a group's model by how many reports its forecast is made from: the measured distances by water read from groups of that number for one or two, and the filter, tuned to hold, for three or more. A report that only repeats a hydrophone is not one of them. Here that rule makes the forecast of each of the scoring year's headline cases of every number of reports, on the grid the file holds, from the reports the build would use, and the filter alone is set beside it. ${leftOut === 0 ? 'The build would forecast every one of them.' : `${leftOut} cases are left out: the build would use none of their earlier reports, or the next report comes 90 minutes or more after the ones it would use, past what the file shades.`}
 
 ${rows}
 

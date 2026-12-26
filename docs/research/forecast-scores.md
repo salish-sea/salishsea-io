@@ -6,7 +6,7 @@
 
 The score is the natural logarithm of the chance a forecast gave to the water within the next report's radius (its accuracy, or 1,500 m, and at most 20 km), after one part in a hundred of the forecast is made even over the water within reach. Higher is better. "Held 90" is how often the water said to hold the group 90 times in 100 held the next report's point; a ring states only its inside. "Water km²" is the median water in the nine-in-ten area, or in the ring. "No water" is the mean share of the chance on land or otherwise on no water. "No chance" counts cases where even the mixed forecast gave the next report nothing, scored as one cell of the even part.
 
-Of the forecasts of reported whales the site would have published in the scoring year, 47% were made from one earlier report, 18% from two and 35% from three or more ([how that is counted](#how-many-reports-a-published-forecast-is-made-from)). The section [by how many reports came before](#by-how-many-reports-came-before) scores each apart; every other section is of cases with three or more.
+Of the forecasts of reported whales the site would have published in the scoring year, 47% were made from one earlier report, 18% from two and 35% from three or more ([how that is counted](#how-many-reports-a-published-forecast-is-made-from)). [The rule as published](#the-rule-as-published) scores what the build does with each, and the section [by how many reports came before](#by-how-many-reports-came-before) scores each apart; every other section is of cases with three or more.
 
 ## Cases
 
@@ -56,6 +56,86 @@ The 308 of them whose next report is from another source than the last:
 | Spread over water cells, no drift | Measured distances, from other-source reports | -0.131 (-0.226 to -0.044) | 73.4% | no |
 | Filter, tuned to hold | Measured distances, from other-source reports | +0.181 (+0.093 to +0.258) | 83.8% | no |
 | Spread with drift, tuned to hold | Measured distances, from other-source reports | +0.027 (-0.085 to +0.127) | 76.3% | no |
+
+## The rule as published
+
+The build picks a group's model by how many reports its forecast is made from: the measured distances by water read from groups of that number for one or two, and the filter, tuned to hold, for three or more. A report that only repeats a hydrophone is not one of them. Here that rule makes the forecast of each of the scoring year's headline cases of every number of reports, on the grid the file holds, from the reports the build would use, and the filter alone is set beside it. 9 cases are left out: the build would use none of their earlier reports, or the next report comes 90 minutes or more after the ones it would use, past what the file shades.
+
+| reports | forecast | cases | score | held 50 | held 80 | held 90 | held 95 | water km² |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: |
+| any number | the rule as published | 3283 | -2.158 | 55.8% | 79.4% | 86.4% | 91.0% | 46.2 |
+| any number | the filter alone | 3283 | -2.188 | 56.4% | 77.5% | 84.5% | 89.0% | 40.8 |
+| one | the rule as published | 652 | -2.545 | 54.4% | 80.4% | 87.4% | 93.4% | 101 |
+| one | the filter alone | 652 | -2.685 | 53.2% | 73.8% | 81.3% | 86.2% | 72.5 |
+| two | the rule as published | 451 | -2.428 | 45.9% | 78.9% | 86.9% | 91.1% | 63.6 |
+| two | the filter alone | 451 | -2.442 | 52.1% | 74.1% | 81.8% | 86.9% | 51.5 |
+| three or more | the rule as published | 2180 | -1.986 | 58.3% | 79.3% | 86.1% | 90.2% | 33.0 |
+| three or more | the filter alone | 2180 | -1.986 | 58.3% | 79.3% | 86.1% | 90.2% | 33.0 |
+
+| reports | the rule less the filter alone, in score (95%) |
+| --- | --: |
+| any number | +0.030 (+0.016 to +0.045) |
+| one | +0.140 (+0.090 to +0.201) |
+| two | +0.014 (-0.054 to +0.082) |
+| three or more | 0.000 (0.000 to 0.000) |
+
+Over every case, the rule's nine-in-ten water held the next report 86.4% of the time, between 85 and 95.
+
+### Blending between horizons, by the rule
+
+The exact forecast blended between set times less the exact forecast at the time itself, over every case:
+
+| horizons (minutes) | all | 10-20 min | 20-30 min | 30-45 min | 45-60 min | 60-90 min |
+| --- | --: | --: | --: | --: | --: | --: |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.005 (+0.001 to +0.008) | +0.001 (-0.003 to +0.005) | +0.004 (-0.001 to +0.010) | +0.012 (+0.005 to +0.019) | +0.004 (-0.003 to +0.011) | +0.006 (+0.000 to +0.013) |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.005 (+0.003 to +0.007) | +0.002 (+0.000 to +0.003) | +0.003 (+0.001 to +0.006) | +0.012 (+0.005 to +0.019) | +0.004 (-0.003 to +0.011) | +0.006 (+0.000 to +0.013) |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.003 (+0.002 to +0.005) | +0.002 (+0.000 to +0.003) | +0.003 (+0.001 to +0.006) | +0.008 (+0.003 to +0.013) | +0.002 (-0.001 to +0.006) | +0.000 (-0.003 to +0.003) |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.003) | +0.002 (+0.000 to +0.003) | +0.003 (+0.001 to +0.006) | +0.002 (+0.000 to +0.004) | +0.001 (-0.001 to +0.003) | +0.001 (-0.000 to +0.002) |
+
+**At the build's 8 horizons blending costs 0.01 or more either way in: 30-45 min.**
+
+The same over the 1103 cases of one and two reports alone, which the measured distances make:
+
+| horizons (minutes) | all | 10-20 min | 20-30 min | 30-45 min | 45-60 min | 60-90 min |
+| --- | --: | --: | --: | --: | --: | --: |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.007 (+0.002 to +0.014) | +0.001 (-0.005 to +0.008) | +0.001 (-0.013 to +0.017) | +0.020 (+0.005 to +0.037) | +0.003 (-0.011 to +0.016) | +0.009 (-0.001 to +0.021) |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.008 (+0.003 to +0.014) | -0.000 (-0.002 to +0.002) | +0.007 (+0.001 to +0.015) | +0.020 (+0.005 to +0.037) | +0.003 (-0.011 to +0.016) | +0.009 (-0.001 to +0.021) |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.004 (+0.001 to +0.008) | -0.000 (-0.002 to +0.002) | +0.007 (+0.001 to +0.015) | +0.014 (+0.002 to +0.027) | +0.002 (-0.005 to +0.010) | -0.002 (-0.008 to +0.004) |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.000 to +0.005) | -0.000 (-0.002 to +0.002) | +0.007 (+0.001 to +0.015) | +0.003 (-0.002 to +0.007) | +0.001 (-0.003 to +0.005) | +0.001 (-0.001 to +0.003) |
+
+**At the build's 8 horizons blending costs 0.01 or more either way in: 30-45 min.**
+
+### The rule's file as read back
+
+| horizons (minutes) | score | against the exact forecast (95%) | the same, scaled to sum to one | next report given no chance |
+| --- | --: | --: | --: | --: |
+| the exact forecast | -2.158 |  |  | 0.0% |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.238 | -0.080 (-0.091 to -0.068) | -0.031 (-0.042 to -0.018) | 2.0% |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.242 | -0.084 (-0.096 to -0.071) | -0.035 (-0.048 to -0.022) | 2.3% |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.247 | -0.089 (-0.102 to -0.075) | -0.040 (-0.054 to -0.026) | 2.5% |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.252 | -0.094 (-0.108 to -0.079) | -0.045 (-0.059 to -0.030) | 2.7% |
+
+At the build's 8 horizons, by number of reports:
+
+| reports | exact: score | file: score | exact: held 90 | next report given no chance by the file |
+| --- | --: | --: | --: | --: |
+| any number | -2.158 | -2.238 | 86.4% | 2.0% |
+| one | -2.545 | -2.631 | 87.4% | 1.4% |
+| two | -2.428 | -2.507 | 86.9% | 1.8% |
+| three or more | -1.986 | -2.065 | 86.1% | 2.3% |
+
+### The size and cost of one group's forecast, by the rule
+
+The group's entry in the file at the build's 8 horizons.
+
+| reports | raw KB, median | raw KB, 95th | zstd KB, median | zstd KB, 95th |
+| --- | --: | --: | --: | --: |
+| any number | 25.2 | 44.2 | 5.8 | 7.9 |
+| one | 32.4 | 52.3 | 6.4 | 8.5 |
+| two | 31.6 | 44.2 | 5.9 | 7.4 |
+| three or more | 23.4 | 32.8 | 5.8 | 7.2 |
+
+Making one group's forecast (`makeForecast` and writing the file) took 176 ms at the median and 456 ms at the 95th percentile on a desktop computer.
 
 ## By how many reports came before
 
@@ -281,7 +361,7 @@ These are the cases of every other section, with their figures in [the scoring y
 
 ### The measured distances by count
 
-The distance by water, in km, that held the next report 50, 90 and 95 times in 100, read from the tuning year's cases of each count, every species together. The other sections' measured distances are those of three or more, and those are what the measured distances in the tables above are too, save the row that says otherwise.
+The distance by water, in km, that held the next report 50, 90 and 95 times in 100, read from the tuning year's cases of each count, every species together. The build publishes those of one and of two. The sections of cases with three or more use those of three or more, and those are what the measured distances in the tables above are too, save the row that says otherwise.
 
 | horizon | one: cases | one: 50% | one: 90% | one: 95% | two: cases | two: 50% | two: 90% | two: 95% | three or more: cases | three or more: 50% | three or more: 90% | three or more: 95% |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
@@ -469,7 +549,7 @@ The bell curve's "held 90" is measured on its own nine-in-ten water over the cel
 
 ## On the grid the forecasts file holds
 
-The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the published model is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. 2185 headline cases of the scoring year.
+The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the filter, which the build publishes for three or more reports, is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. 2185 headline cases of the scoring year.
 
 | model | grid | score | held 50 | held 80 | held 90 | held 95 | water km² |
 | --- | --: | --: | --: | --: | --: | --: | --: |
@@ -484,7 +564,7 @@ The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a
 | Measured distances: the file's grid less the other | -0.000 (-0.004 to +0.003) |
 | On the file's grid, the filter less the measured distances | +0.143 (+0.105 to +0.172) |
 
-On the file's grid the plan's rule **still keeps** the published model: its nine-in-ten water held the next report 86.0% of the time, between 85 and 95, and it scores +0.143 (+0.105 to +0.172) against the measured distances, finer shape, on the same grid (which hold 89.5%).
+On the file's grid the plan's rule **still keeps** the filter: its nine-in-ten water held the next report 86.0% of the time, between 85 and 95, and it scores +0.143 (+0.105 to +0.172) against the measured distances, finer shape, on the same grid (which hold 89.5%).
 
 ### Blending between horizons
 
@@ -524,9 +604,9 @@ The group's entry in the file, over the same cases.
 | 13 | 34.2 | 47.8 | 8.5 | 10.7 |
 | 19 | 59.4 | 83.9 | 13.9 | 17.6 |
 
-Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons) took 144 ms at the median and 363 ms at the 95th percentile on a desktop computer.
+Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons; for these cases, of three or more reports, that is the filter) took 145 ms at the median and 364 ms at the 95th percentile on a desktop computer.
 
-The case that reaches farthest, made the same way in a process of its own: its peak size was 270 MB, of which 170 MB was there once the mask was loaded.
+The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was 297 MB, of which 194 MB was there once the mask was loaded.
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 
