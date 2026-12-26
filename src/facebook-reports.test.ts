@@ -164,6 +164,10 @@ describe('reportsOf, threads', () => {
         expect(of(got, '40').folded.map((f) => f.key)).toEqual(['42']);
         expect(of(got, '40').time).toEqual({at: epoch('11:05'), until: null, from: 'reply', clock: '11:05', exact: true});
         expect(of(got, '43').places.map((p) => p.name)).toEqual(['Clinton']);
+        expect(of(got, '43').reading.direction).toBe('south');
+        // the later sighting gives the first report neither its place nor its heading
+        expect(of(got, '40').thread).toMatchObject({direction: null, places: []});
+        expect(of(got, '40').thread!.from).toEqual(['42']);
     });
 
     test('a reply that is a report of its own keeps its time to itself', () => {
@@ -206,6 +210,16 @@ describe('reportsOf, times', () => {
         expect(time('2:05 passing Mukilteo southbound', {ago: '2 hours ago', postedAt: posted(12, '14:10')})).toMatchObject({at: at(12, '14:05')});
         // by a sender's clock a little slow
         expect(time('2:15 off Mukilteo', {exact: true, postedAt: posted(12, '14:10')})).toMatchObject({at: at(12, '14:15')});
+    });
+
+    test("a line's clock is on the title's day, and not after the line was first seen", () => {
+        const line2 = (text: string, firstSeenAt: string) => reportsOf({...post, comments: [],
+            lines: [post.lines[0]!, {...line(text, 1), firstSeenAt}]}, find).reports[0]!.time;
+        expect(line2('2:05 - Orcas off Kayak Point', posted(12, '14:20'))).toMatchObject({at: at(12, '14:05'), clock: '14:05'});
+        expect(line2('6:30 - Orcas off Kayak Point', posted(12, '09:00'))).toMatchObject({at: at(12, '06:30')});
+        // first seen late, or the next day
+        expect(line2('10:30 - Orcas off Kayak Point', posted(12, '23:00'))).toMatchObject({at: at(12, '10:30')});
+        expect(line2('10:30 - Orcas off Kayak Point', posted(13, '15:00'))).toMatchObject({at: at(12, '10:30')});
     });
 
     test('a clock time may be on a later day than the title names', () => {

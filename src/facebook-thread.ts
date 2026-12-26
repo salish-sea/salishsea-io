@@ -64,8 +64,8 @@ export function answersIn<P extends {name: string}>(rows: readonly Row<P>[], kin
 /**
  * For one post's rows, what each report comment gains from its thread, by the comment's key.
  * A field is given only when the comment doesn't say it itself; places are the ones the
- * comment doesn't name. A time comes only from a reply that answers a question (answersIn),
- * or from a question confirmed with "yes". `kinds` is classifyPost's; `reports` the keys of the rows that are
+ * comment doesn't name. A reply gives something if it answers a question (answersIn) or is
+ * no report of its own ("yes."), and a "yes" gives what the question proposed. `kinds` is classifyPost's; `reports` the keys of the rows that are
  * reports.
  */
 export function threadFor<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>): Map<string, ThreadGain<P>> {
@@ -83,16 +83,16 @@ export function threadFor<P extends {name: string}>(rows: readonly Row<P>[], kin
     const namesOwn = namesAny(c);
     const take = (src: Row<P>, via: Row<P>) => {
       let gave = false;
-      // A reply that is a report of its own was seen at its own time, not at this one's.
-      const separate = reports.has(src.key) && !answers.has(src.key);
-      if (!c.clock && !got.clock && src.clock && src !== c && !separate) { got.clock = src.clock; got.clockFrom = src.key; gave = true; }
+      if (!c.clock && !got.clock && src.clock && src !== c) { got.clock = src.clock; got.clockFrom = src.key; gave = true; }
       if (!c.reading.direction && !got.direction && src.reading.direction) { got.direction = src.reading.direction; gave = true; }
       for (const p of src.places) if (!seen.has(p.name)) { seen.add(p.name); got.places.push(p); gave = true; }
       if (!namesOwn) for (const n of ownNames(src)) if (!got.animals.includes(n.label)) { got.animals.push(n.label); gave = true; }
       if (gave && !got.from.includes(via.key)) got.from.push(via.key);
     };
     thread.forEach((r, i) => {
-      if (r.author !== c.author) return;
+      // A reply that is a report of its own has its own places, heading and time, and gives
+      // this one nothing: only an answer to a question is part of the report (answersIn).
+      if (r.author !== c.author || (reports.has(r.key) && !answers.has(r.key))) return;
       const k = kinds.get(r.key)!;
       // The reply's own words first, if it reports: "12:20 no sign of them" gives no time to
       // the sighting. A question it confirms fills only what they leave out, even when the

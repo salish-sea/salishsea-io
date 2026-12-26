@@ -141,7 +141,9 @@ function inOrder(comments: readonly SeenComment[]): SeenComment[] {
 }
 
 /** A row with what reading a post needs beyond the rules' own. */
-type PostRow = Row<Found> & {read: string, offset: number, cutShort: boolean, full: Reading, comment: SeenComment | null};
+type PostRow = Row<Found> & {read: string, offset: number, cutShort: boolean, full: Reading, comment: SeenComment | null,
+    /** For a line, when it was first seen (epoch seconds): it was written by then. */
+    writtenBy?: number};
 
 /**
  * The post's title, the day it is about, its reports, and the lines and comments that are
@@ -169,8 +171,8 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
     // Lines at one position are an old wording and its rewording; the one seen last comes first.
     const lines = [...post.lines]
         .sort((a, b) => a.position - b.position || b.lastSeenAt.localeCompare(a.lastSeenAt) || a.text.localeCompare(b.text))
-        .map((l, i) => row({key: `${post.postId}:${l.nth}:${l.text}`, kind: 'line', text: l.text, author: null, commentId: null,
-            replyTo: null, gone: isGone(l.lastSeenAt, post.linesSeenAt), seq: i}, false, null));
+        .map((l, i): PostRow => ({...row({key: `${post.postId}:${l.nth}:${l.text}`, kind: 'line', text: l.text, author: null, commentId: null,
+            replyTo: null, gone: isGone(l.lastSeenAt, post.linesSeenAt), seq: i}, false, null), writtenBy: epoch(l.firstSeenAt)}));
     const comments = inOrder(post.comments)
         .map((c, i) => {
             const wording = currentWording(c);
@@ -205,7 +207,7 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
         const clocked = (from: ReportTime['from'], when: When): ReportTime =>
             ({...when, from, clock: clockOf(when), exact: true});
         const own = readClock(r.read);
-        if (own) return clocked('text', r.comment ? beforePosting(own, r.comment, date) : onDay(date, own));
+        if (own) return clocked('text', r.comment ? beforePosting(own, r.comment, date) : onTheTitleDay(own, r.writtenBy!, date));
         const source = byKey.get(threads.get(r.key)?.clockFrom ?? '') as PostRow | undefined;
         const theirs = source && readClock(source.read);
         if (theirs) return clocked('reply', nearReport(theirs, r.comment!, source.comment!, date));
@@ -292,6 +294,18 @@ function beforePosting(read: ClockRead, comment: SeenComment, date: string): Whe
     const onTheDay = () => moments(read, [date]).filter(w => w.at <= bound).sort((a, b) => Math.abs(a.at - midday) - Math.abs(b.at - midday))[0];
     return (coarse(comment) ? onTheDay() : undefined)
         ?? latestBy(bound, moments(read, daysAround(posted, -1, 0)))
+        ?? onDay(date, read);
+}
+
+/**
+ * The time a line of the post means: on the post's own day, the latest moment that matches
+ * the clock and is not after the line was first seen, which may be long after it was written.
+ * So with no half of the day given, a time in the night is not taken: of "10:30" seen late
+ * in the evening, the morning is meant.
+ */
+function onTheTitleDay(read: ClockRead, writtenBy: number, date: string): When {
+    const daytime = (w: When) => { const hour = zoned(w.at).hour; return hour >= 6 && hour < 21; };
+    return latestBy(writtenBy + CLOCK_ALLOWANCE, moments(read, [date]).filter(w => !read.eitherHalf || daytime(w)))
         ?? onDay(date, read);
 }
 
