@@ -1,11 +1,13 @@
 /**
- * The published forecast model and the grid it is published on (decisions 147, 149): the filter
- * (forecast-filter.ts) moved ahead along the group's heading and cut to the water it could reach.
- * The build runs these functions and scripts/forecast/ scores them; the browser imports neither
- * this module nor the water mask, and reads the build's file with forecast.ts.
+ * The published forecast model and the grid it is published on (decisions 147, 149). Which model
+ * makes a group's forecast goes by how many reports it has: the measured distances by water
+ * (forecast-measured.ts) for one or two, and for three or more the filter (forecast-filter.ts)
+ * moved ahead along the group's heading and cut to the water it could reach. The build runs these
+ * functions and scripts/forecast/ scores them; the browser imports neither this module nor the
+ * water mask, and reads the build's file with forecast.ts.
  *
- * The model is worked out on the water mask's own cells and summed into the grid's cells, each a
- * block of BLOCK by BLOCK of them (about 450 m), so that the chance lies only on water the mask
+ * Either model is worked out on the water mask's own cells and summed into the grid's cells, each
+ * a block of BLOCK by BLOCK of them (about 450 m), so that the chance lies only on water the mask
  * has and a pass narrower than a cell still has cells.
  */
 import { endsAt } from './segments.ts';
@@ -13,6 +15,8 @@ import { nearestWaterCell, SNAP_RADIUS_M, waterDistanceField, type LonLat, type 
 import { predicted, type FilterSettings } from './forecast-filter.ts';
 import { METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR, radiusOf, type Head } from './forecast-head.ts';
 import { writeForecasts, writeMoment, type CellChance, type Forecast, type ForecastGrid } from './forecast.ts';
+import { measuredShells, QUANTILES, shellChances, type WaterDistanceTable } from './forecast-measured.ts';
+import publishedDistances from './forecast-distances.json' with {type: 'json'};
 import publishedSettings from './forecast-settings.json' with {type: 'json'};
 
 /**
@@ -21,8 +25,25 @@ import publishedSettings from './forecast-settings.json' with {type: 'json'};
  */
 export const PUBLISHED_SETTINGS: FilterSettings = publishedSettings;
 
+/** What the published model is made of, both parts chosen by the scoring and written by it. */
+export type PublishedModel = {
+    /** The filter's settings, for a group of three or more reports. */
+    settings: FilterSettings,
+    /** The measured distances read from groups of one report and of two. */
+    distances: {one: WaterDistanceTable, two: WaterDistanceTable},
+};
+
+export const PUBLISHED: PublishedModel = {settings: PUBLISHED_SETTINGS, distances: publishedDistances};
+
+/**
+ * The measured distances that make this group's forecast, or none where the filter makes it. The
+ * reports counted are those the forecast is made from, so not those that only repeat a hydrophone.
+ */
+export const measuredTableFor = ({earlier}: Pick<Head, 'earlier'>, {distances}: PublishedModel = PUBLISHED): WaterDistanceTable | undefined =>
+    earlier.length === 1 ? distances.one : earlier.length === 2 ? distances.two : undefined;
+
 /** What the file calls the model, for people; no code reads it. */
-export const MODEL_NAME = 'filter-tuned-to-hold';
+export const MODEL_NAME = 'measured-distances-for-one-or-two-reports-filter-for-more';
 
 /** The chance per square kilometre the map draws at full strength, which the file carries. */
 export const FULL_STRENGTH_PER_KM2 = 0.13;
@@ -168,14 +189,56 @@ export function forecastCells(grid: WaterGrid, head: Head, atMs: number, setting
     return {centre, cells: toGridCells(grid, search, indices, chance)};
 }
 
+/** The measured distances that shape a group's forecast at a time, and how far the rest is spread. */
+const shellsAt = (head: Head, atMs: number, table: WaterDistanceTable) =>
+    measuredShells((table[head.species] ?? table['all']!).water, QUANTILES, (atMs - latestEndOf(head)) / 3_600_000, withinReachM(head, atMs));
+
+/** How far by water the measured distances' forecast goes at a time. */
+export function measuredReachM(head: Head, atMs: number, table: WaterDistanceTable): number {
+    const {shells, outerM} = shellsAt(head, atMs, table);
+    return Math.max(outerM, ...shells.map(s => s.radiusM));
+}
+
+/**
+ * The chance in each grid cell by the measured distances at `atMs`: each share even over the
+ * water, by area, within its distance by water of the last report, and what is left as far as the
+ * group could be. Its centre is the last report. The last report's radius widens only that
+ * farthest distance, a bout's hearing range among them.
+ */
+export function measuredCells(grid: WaterGrid, head: Head, atMs: number, table: WaterDistanceTable, field?: Field): {centre: LonLat, cells: CellChance[]} {
+    const {shells, outerM} = shellsAt(head, atMs, table);
+    const radiusM = Math.max(outerM, ...shells.map(s => s.radiusM));
+    const search = field ?? searchFrom(grid, head, radiusM);
+    const {w, metres} = search;
+    const areas = Float64Array.from({length: search.h}, (_, r) => maskCellKm2(grid, search.r0 + r));
+    const {chance} = shellChances(metres, k => metres[k]! <= radiusM,
+        [...shells, {radiusM, upTo: 1}], k => areas[Math.floor(k / w)]!);
+    const indices: number[] = [];
+    chance.forEach((p, k) => { if (p > 0) indices.push(k); });
+    return {centre: head.lastPoint, cells: toGridCells(grid, search, indices, indices.map(k => chance[k]!))};
+}
+
+/** How far a search from the last report must go for `publishedCells` at a time. */
+export function publishedReachM(head: Head, atMs: number, model: PublishedModel = PUBLISHED): number {
+    const table = measuredTableFor(head, model);
+    return table ? measuredReachM(head, atMs, table) : withinReachM(head, atMs);
+}
+
+/** The chance in each grid cell at `atMs` by whichever model the number of the group's reports picks. */
+export function publishedCells(grid: WaterGrid, head: Head, atMs: number, model: PublishedModel = PUBLISHED, field?: Field): {centre: LonLat, cells: CellChance[]} {
+    const table = measuredTableFor(head, model);
+    return table ? measuredCells(grid, head, atMs, table, field) : forecastCells(grid, head, atMs, model.settings, field);
+}
+
 /**
  * A group's forecast as the file holds it: one search by water, and the model at each horizon
  * after the latest end of its reports. The build and the scoring both call this.
  */
-export function makeForecast(grid: WaterGrid, head: Head, settings = PUBLISHED_SETTINGS, horizons = FILE_HORIZONS_MIN): Forecast {
+export function makeForecast(grid: WaterGrid, head: Head, model: PublishedModel = PUBLISHED, horizons = FILE_HORIZONS_MIN): Forecast {
     const end = latestEndOf(head), last = head.earlier[head.earlier.length - 1]!;
-    const field = searchFrom(grid, head, withinReachM(head, end + horizons[horizons.length - 1]! * 60_000));
-    const moments = horizons.map(h => writeMoment(forecastCells(grid, head, end + h * 60_000, settings, field).cells));
+    const times = horizons.map(h => end + h * 60_000);
+    const field = searchFrom(grid, head, Math.max(...times.map(at => publishedReachM(head, at, model))));
+    const moments = times.map(at => writeMoment(publishedCells(grid, head, at, model, field).cells));
     // `at` is when the reports ended, as they say: a bout still going at the build's clock ends
     // a little after it, and is not cut to it, which would write the clock into the file.
     return {key: `report:${last.id}`, segment: last.segment ?? last.id, at: end / 1000, moments};

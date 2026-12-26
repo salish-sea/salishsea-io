@@ -4,8 +4,13 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { loadWaterGrid } from '../scripts/read-path/water-mask.ts';
-import { forecastCells, forecastGridOf, forecastsFileText, makeForecast, searchFrom, toWater, waterKm2Of, withinReachM, BLOCK } from './forecast-model.ts';
+import {
+    forecastCells, forecastGridOf, forecastsFileText, makeForecast, measuredCells, publishedCells, searchFrom, toWater, waterKm2Of, withinReachM,
+    BLOCK, PUBLISHED,
+} from './forecast-model.ts';
 import type { Head } from './forecast-head.ts';
+import { writeMoment } from './forecast.ts';
+import { QUANTILES, type WaterDistanceTable } from './forecast-measured.ts';
 import { WaterGrid, waterDistanceField, type LonLat } from './sea-distance.ts';
 import type { Occurrence } from './types.ts';
 
@@ -20,7 +25,7 @@ function shore(): WaterGrid {
 }
 
 const report = ([lon, lat]: LonLat) => ({id: 'a', observed_at_ms: 0, accuracy: 1500, location: {lon, lat}}) as unknown as Occurrence;
-const headAt = (grid: WaterGrid, at: LonLat): Head => ({earlier: [report(at)], speedKmph: 6.8, lastPoint: toWater(grid, at)!});
+const headAt = (grid: WaterGrid, at: LonLat): Head => ({earlier: [report(at)], species: 'Orcinus orca', speedKmph: 6.8, lastPoint: toWater(grid, at)!});
 
 test('the fixed grid makes one cell of every block of five by five mask cells', () => {
     // 102 by 103 mask cells: the last block east and south reaches past the mask.
@@ -74,7 +79,7 @@ describe('the model on open water', () => {
     // Three reports going north, ten minutes and about a kilometre apart.
     const going: Head = {
         earlier: [218, 209, 200].map((row, i) => ({...report(centreOf(200, row)), id: `${i}`, observed_at_ms: i * 600_000, accuracy: 200})),
-        speedKmph: 6.8, lastPoint: centreOf(200, 200),
+        species: 'Orcinus orca', speedKmph: 6.8, lastPoint: centreOf(200, 200),
     };
 
     test('centres its bell where the filter predicts, ahead of the last report', () => {
@@ -111,8 +116,69 @@ describe('the model on open water', () => {
     });
 
     test('makes the same bytes from the same inputs', () => {
-        const written = () => forecastsFileText(water, [makeForecast(water, going, settings, [0, 30])], [0, 30]);
+        const written = () => forecastsFileText(water, [makeForecast(water, going, {...PUBLISHED, settings}, [0, 30])], [0, 30]);
         expect(written()).toBe(written());
+    });
+});
+
+describe('the model the number of reports picks', () => {
+    const water = sea();
+    const centreOf = (col: number, row: number): LonLat => [water.lonOf(col), water.latOf(row)];
+    /** A group of so many reports going north, the last at cell (200, 200). */
+    const group = (reports: number): Head => ({
+        earlier: Array.from({length: reports}, (_, i) => ({
+            ...report(centreOf(200, 200 + 9 * (reports - 1 - i))), id: `${i}`, observed_at_ms: i * 600_000, accuracy: 200,
+        })),
+        species: 'Orcinus orca', speedKmph: 6.8, lastPoint: centreOf(200, 200),
+    });
+    /** Every band's distances, the same: half the chance within 1.5 km, nine tenths within 3 km. */
+    const table = (scale: number): WaterDistanceTable => {
+        const row = QUANTILES.map(q => scale * (q <= 0.5 ? 3000 * q : q <= 0.9 ? 3750 * q - 375 : 3000 + (q - 0.9) * 30_000));
+        return {all: {cases: Array<number>(7).fill(100), water: Array.from({length: 7}, () => row)}};
+    };
+    const model = {settings, distances: {one: table(1), two: table(2)}};
+    const atMs = 30 * 60_000;
+
+    test.each([[1, 'one'], [2, 'two']] as const)('%i reports are forecast by the measured distances of %s', (reports, count) => {
+        const head = group(reports);
+        expect(publishedCells(water, head, atMs, model)).toEqual(measuredCells(water, head, atMs, model.distances[count]));
+    });
+
+    test('three reports are forecast by the filter', () => {
+        const head = group(3);
+        expect(publishedCells(water, head, atMs, model)).toEqual(forecastCells(water, head, atMs, settings));
+    });
+
+    test('a forecast as the file holds it is made the same way', () => {
+        const head = group(1), end = 0;
+        const [moment] = makeForecast(water, head, model, [30]).moments;
+        expect(moment).toEqual(writeMoment(measuredCells(water, head, end + atMs, model.distances.one).cells));
+    });
+
+    test('the measured distances put each share of the chance within its distance, around the last report', () => {
+        const head = group(1);
+        const {centre, cells} = measuredCells(water, head, atMs, model.distances.one);
+        expect(centre).toEqual(head.lastPoint);
+        expect(cells.reduce((sum, c) => sum + c.chance, 0)).toBeCloseTo(1, 10);
+        const {bbox, cell} = forecastGridOf(water);
+        const kmAway = (c: {col: number, row: number}) => Math.hypot(
+            (bbox[0] + (c.col + 0.5) * cell[0] - centre[0]) * 111.32 * Math.cos(centre[1] * Math.PI / 180),
+            (bbox[3] - (c.row + 0.5) * cell[1] - centre[1]) * 110.574);
+        // To within the half kilometre a cell is wide.
+        const within = (km: number) => cells.reduce((sum, c) => sum + (kmAway(c) <= km ? c.chance : 0), 0);
+        expect(within(1)).toBeLessThan(0.5);
+        expect(within(2)).toBeGreaterThan(0.5);
+        expect(within(3.5)).toBeGreaterThan(0.9);
+    });
+
+    test('the measured distances put nothing on land', () => {
+        const coast = shore();
+        const head = headAt(coast, [-122.93, 48.05]);
+        const {cells} = measuredCells(coast, head, atMs, model.distances.one);
+        expect(cells.reduce((sum, c) => sum + c.chance, 0)).toBeCloseTo(1, 10);
+        expect(cells.every(c => c.waterKm2 > 0)).toBe(true);
+        // Land lies west of mask column 53 (grid column 10), but for column 2, which no water reaches.
+        expect(cells.every(c => c.col >= 10)).toBe(true);
     });
 });
 

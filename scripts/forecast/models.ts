@@ -11,10 +11,11 @@ import { ringAgeHours, ringAnchor, ringRadiusKm, isArea, endsAt, type RingAnchor
 import type { LonLat } from '../../src/sea-distance.ts';
 import { filtered, NINE_IN_TEN, predicted, type FilterSettings } from '../../src/forecast-filter.ts';
 import { coordOf, radiusOf } from '../../src/forecast-head.ts';
+import { measuredShells, shellChances, type Shell as MeasuredShell } from '../../src/forecast-measured.ts';
 import { bellChances, bellDeviationM, LEAST_DEVIATION_M, reachAfterM } from '../../src/forecast-model.ts';
 import { metresBetween, type Case } from './cases.ts';
 import { CELL_KM2, CELL_M, cellAt, lineDistances, pointOf, type Cells, type WaterDistances } from './grid.ts';
-import { COARSE, distancesAt, QUANTILES, type DistanceTable } from './measured.ts';
+import { COARSE, QUANTILES, type DistanceTable } from './measured.ts';
 import { spread, type Spreading } from './spread.ts';
 
 /** The shares a forecast says which water holds the group, in percent; a ring has only its inside. */
@@ -75,39 +76,11 @@ export type Tuned = {
 
 export type Model = {name: string, label: string, plan: (c: Case, tuned: Tuned) => Planned};
 
-/**
- * Cumulative shares of the chance within growing distances: `[50, 1200, 0.5]` says half the
- * chance is within 1,200 m, and that is the water said to hold the group 50 times in 100.
- * A level of null is not reported.
- */
-export type Shell = {level: Level | null, radiusM: number, upTo: number};
+/** A distance that shapes a forecast, and the level it is reported as; null where it is not. */
+export type Shell = MeasuredShell & {level: Level | null};
 
 /** The chance that is left after the outermost distance is spread as far as this, by water or in a line. */
 type Within = {centre: LonLat, metric: 'water' | 'line', shells: Shell[], outerM?: number};
-
-/**
- * The chance on each open cell: each shell's share even over the cells in it, by area. Also
- * gives the open cell nearest the centre, which is inside even a distance smaller than a cell.
- */
-export function shellChances(metres: ArrayLike<number>, open: (k: number) => boolean, all: readonly Shell[], areaOf: (k: number) => number = () => 1) {
-    let nearest = -1;
-    for (let k = 0; k < metres.length; k++) if (open(k) && (nearest < 0 || metres[k]! < metres[nearest]!)) nearest = k;
-    const shellOf = new Int8Array(metres.length).fill(-1);
-    const area = all.map(() => 0);
-    for (let k = 0; k < metres.length; k++) {
-        if (!open(k)) continue;
-        const i = k === nearest ? 0 : all.findIndex(s => metres[k]! <= s.radiusM);
-        if (i < 0) continue;
-        shellOf[k] = i;
-        area[i]! += areaOf(k);
-    }
-    // A shell no cell's centre falls in gives its share to the one inside it.
-    const share = all.map((s, i) => s.upTo - (i > 0 ? all[i - 1]!.upTo : 0));
-    for (let i = share.length - 1; i > 0; i--) if (area[i] === 0) { share[i - 1]! += share[i]!; share[i] = 0; }
-    const chance = new Float64Array(metres.length);
-    for (let k = 0; k < metres.length; k++) if (shellOf[k]! >= 0) chance[k] = share[shellOf[k]!]! * areaOf(k) / area[shellOf[k]!]!;
-    return {chance, nearest};
-}
 
 export function fromDistances({centre, metric, shells, outerM}: Within): Planned {
     const radiusM = Math.max(...shells.map(s => s.radiusM), outerM ?? 0);
@@ -229,20 +202,15 @@ export const withinReachM = (c: Case): number => reachAfterM(c, c.horizonH);
  */
 function measured(metric: 'water' | 'line', shares: readonly number[], from: 'distances' | 'otherSource' = 'distances'): Model['plan'] {
     return (c, tuned) => {
-        const {shells, outerM} = measuredShells(c, tuned[from], metric, shares);
+        const {shells, outerM} = caseShells(c, tuned[from], metric, shares);
         return fromDistances({centre: c.lastPoint, metric, shells, outerM});
     };
 }
 
 /** The measured distances that shape a case's forecast, and how far the chance beyond them is spread. */
-export function measuredShells(c: Case, table: DistanceTable, metric: 'water' | 'line', shares: readonly number[]) {
-    const distances = distancesAt(table, metric, c.species, c.horizonH);
-    const shells: Shell[] = shares.map(upTo => ({
-        level: SHARES.find(level => level === Math.round(upTo * 100)) ?? null,
-        radiusM: distances[QUANTILES.indexOf(upTo as typeof QUANTILES[number])]!,
-        upTo,
-    }));
-    return {shells, outerM: Math.max(withinReachM(c), distances[distances.length - 1]!)};
+export function caseShells(c: Case, table: DistanceTable, metric: 'water' | 'line', shares: readonly number[]) {
+    const {shells, outerM} = measuredShells((table[c.species] ?? table['all']!)[metric], shares, c.horizonH, withinReachM(c));
+    return {shells: shells.map(s => ({...s, level: SHARES.find(level => level === Math.round(s.upTo * 100)) ?? null})), outerM};
 }
 
 /** Each case's cells within reach, which every model that asks shares. */
