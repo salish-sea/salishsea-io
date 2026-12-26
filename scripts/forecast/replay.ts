@@ -16,6 +16,7 @@ import path from 'node:path';
 import { zstdCompressSync } from 'node:zlib';
 import { DuckDBInstance } from '@duckdb/node-api';
 
+import { sqlString } from '../read-path/duckdb-budget.ts';
 import { CACHE, datesBetween, fetchDays, wholeWaterGrid } from './fetch.ts';
 import { STEP_MIN, stepsOfDay } from './replay-steps.ts';
 
@@ -67,7 +68,7 @@ try {
 
     const db = await DuckDBInstance.create(':memory:');
     const conn = await db.connect();
-    await conn.run(`ATTACH '${snapshot}' AS store`);
+    await conn.run(`ATTACH ${sqlString(snapshot)} AS store`);
     await conn.run('CREATE SCHEMA store.snapshot');
     await conn.run('CREATE TABLE store.snapshot.animal_names (doc VARCHAR)');
     const docs = JSON.parse(readFileSync(names, 'utf8')) as Record<string, unknown>;
@@ -85,7 +86,7 @@ try {
             const days = step * STEP_MIN < 60 ? [before(date), date] : [date];
             const clock = await DuckDBInstance.create(':memory:');
             const to = await clock.connect();
-            await to.run(`ATTACH '${snapshot}' AS store`);
+            await to.run(`ATTACH ${sqlString(snapshot)} AS store`);
             await to.run(`CREATE OR REPLACE TABLE store.snapshot.day_clock AS SELECT day, TIMESTAMPTZ '${now}' AS now
                 FROM (VALUES ${days.map(d => `('${d}')`).join(', ')}) AS d(day)`);
             to.closeSync();
