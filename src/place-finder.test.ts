@@ -192,12 +192,12 @@ describe('finding places in sighting text', () => {
  * they likely placed the point near it, and these shares overstate how close a destination is.
  */
 const STAFF_TODAY = {
-    placed: 1835,
+    placed: 1840,
     farOver20Km: 102,
     byKind: [
         {kind: 'water', reports: 578, medianKm: 0.3, within1: 0.62, within5: 0.89},
         {kind: 'island', reports: 412, medianKm: 1.3, within1: 0.4, within5: 0.91},
-        {kind: 'point', reports: 355, medianKm: 1.9, within1: 0.24, within5: 0.82},
+        {kind: 'point', reports: 360, medianKm: 1.9, within1: 0.25, within5: 0.82},
         {kind: 'community', reports: 126, medianKm: 2.2, within1: 0.25, within5: 0.81},
         {kind: 'town', reports: 105, medianKm: 2.5, within1: 0.21, within5: 0.79},
         {kind: 'park', reports: 70, medianKm: 1.6, within1: 0.31, within5: 0.86},
@@ -210,9 +210,9 @@ const STAFF_TODAY = {
         {kind: 'neighbourhood', reports: 2, medianKm: 1.6, within1: 0.5, within5: 1},
     ],
     byRole: [
-        {role: 'animals', reports: 997, medianKm: 1, within2_5: 0.78, within5: 0.89},
-        {role: 'destination', reports: 473, medianKm: 2, within2_5: 0.59, within5: 0.82},
-        {role: 'offset', reports: 137, medianKm: 1.6, within2_5: 0.66, within5: 0.86},
+        {role: 'animals', reports: 998, medianKm: 1, within2_5: 0.78, within5: 0.89},
+        {role: 'destination', reports: 474, medianKm: 2, within2_5: 0.59, within5: 0.82},
+        {role: 'offset', reports: 140, medianKm: 1.6, within2_5: 0.67, within5: 0.86},
         {role: 'origin', reports: 88, medianKm: 0.9, within2_5: 0.72, within5: 0.82},
         {role: 'observer', reports: 79, medianKm: 3.2, within2_5: 0.38, within5: 0.73},
         {role: 'extent', reports: 61, medianKm: 2.6, within2_5: 0.46, within5: 0.77},
@@ -236,7 +236,7 @@ const STAFF_TODAY = {
 const MARGINS_TODAY = [
     {kind: 'water', chosenOn: 200, marginKm: 4.5, testedOn: 115, within: 0.88, within2_5: 0.81, over20: 10},
     {kind: 'island', chosenOn: 194, marginKm: 4, testedOn: 87, within: 0.91, within2_5: 0.85, over20: 1},
-    {kind: 'point', chosenOn: 108, marginKm: 105.5, testedOn: 60, within: 0.97, within2_5: 0.83, over20: 4},
+    {kind: 'point', chosenOn: 109, marginKm: 105.5, testedOn: 60, within: 0.97, within2_5: 0.83, over20: 4},
     {kind: 'town', chosenOn: 37, marginKm: 5.5, testedOn: 18, within: 0.94, within2_5: 0.56, over20: 0},
     {kind: 'community', chosenOn: 38, marginKm: 5, testedOn: 17, within: 1, within2_5: 0.65, over20: 0},
     {kind: 'park', chosenOn: 20, marginKm: 2, testedOn: 13, within: 0.38, within2_5: 0.77, over20: 0},
@@ -263,8 +263,8 @@ describe('placing Orca Network reports', () => {
 /**
  * The finder against the places a person read in the 200 drawn Orca Network reports, by Maplify
  * id, scored as the gold set's labels are above. 41 reports hold 49 labels: 19 position phrases
- * and 30 named places, of which it finds 18 as a listed place, 6 only as a name it can't place
- * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 6. Its two finds that no
+ * and 30 named places, of which it finds 20 as a listed place, 4 only as a name it can't place
+ * (Agate Pass and Tillicum Beach among them) and misses 6. Its two finds that no
  * label names are Smith Island for "[Marla Smith]", a credit in square brackets, which are not
  * taken as credits because staff put places in them, and Camano Island, its reading of "Camano
  * state park", which it misses.
@@ -273,10 +273,12 @@ const DRAWN_TODAY = {
     listed: [
         '151034: Narrows bridge',
         '152176: West Point',
+        '153798: Duwamish Head',
         '157534: eastern side of Holmes Harbor',
         '179925: possession sound',
         '181531: Mukilteo Lighthouse',
         '181531: Everett',
+        '185533: Duwamish Head',
         '187894: Upright Channel',
         '195184: Lions Park',
         '204136: Clinton',
@@ -291,9 +293,7 @@ const DRAWN_TODAY = {
         '263726: Golden Gardens',
     ],
     unknown: [
-        '153798: Duwamish Head',
         '179903: Tillicum Beach',
-        '185533: Duwamish Head',
         '224132: Agate Pass',
         '239672: Sunset Bay hydrophone',
         '254615: Moran Beach County Park',
