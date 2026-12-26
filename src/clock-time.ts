@@ -8,6 +8,9 @@ const MERIDIEM = String.raw`([ap])\.?m\.?(?![a-z])(?:\s*[\[(]\s*([ap])\.?m\.?\s*
 // Words after a number that say it counts or measures something, so it is not a time:
 // "300 yards", "100 orcas", "500 m".
 const NOT_A_TIME_AFTER = /^(?:yards?|yds?|feet|foot|ft|meters?|metres?|m|miles?|mi|nm|km|kilomet(?:er|re)s?|degrees?|deg|orcas?|whales?|humpbacks?|grays?|greys?|animals?|individuals?|dolphins?|porpoises?|seals?|sea lions?|boats?|vessels?|people|plus|or|to|and|of|times?|x)\b/i;
+// Words after four digits that make them a distance: "1600 yards". Fewer than NOT_A_TIME_AFTER,
+// since a report does start "1150 and heading north".
+const DISTANCE_AFTER = /^(?:yards?|yds?|feet|foot|ft|meters?|metres?|m|miles?|mi|nm|km|kilomet(?:er|re)s?)\b/i;
 /**
  * One end of a range, its groups named with a prefix: "06:36", "14:16:30", four digits
  * ("0636"), or an hour that a meridiem follows ("11am"); each may take a meridiem and its
@@ -39,7 +42,8 @@ function firstTime(text: string): End | null {
     // "11:35", "12:55 pm", "14:16:30" (seconds are dropped)
     [new RegExp(String.raw`(?<![\d:])([01]?\d|2[0-3])[:.]([0-5]\d)(?::[0-5]\d)?(?![\d:])(?:\s*${MERIDIEM})?`, 'i'), (m) => m],
     // four digits starting the text: "1145Exiting Port Susan"
-    [new RegExp(String.raw`^\W*([01]\d|2[0-3])([0-5]\d)(?!\d)(?:\s*${MERIDIEM})?`, 'i'), (m) => m],
+    [new RegExp(String.raw`^\W*([01]\d|2[0-3])([0-5]\d)(?!\d)(?:\s*${MERIDIEM})?`, 'i'),
+      (m, text) => (m[3] || !DISTANCE_AFTER.test(text.slice(m.index + m[0]!.length).trimStart())) ? m : null],
     // three digits starting the text, followed by a word that does not make them a count or a
     // distance: "945 Viewing from…", "920 more closer"; not "300 yards", "100 orcas"
     [new RegExp(String.raw`^\W*([1-9])([0-5]\d)(?!\d)(?:\s*${MERIDIEM}|(?=\s+([\p{L}]+)))`, 'iu'),

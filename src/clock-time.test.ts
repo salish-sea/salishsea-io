@@ -4,6 +4,11 @@ import { describe, expect, test } from 'vitest';
 import { clockTime } from './clock-time.ts';
 
 describe('clockTime', () => {
+    test('four digits before a unit of distance are not a time', () => {
+        expect(clockTime('1600 yards off Camano Head')).toBe(null);
+        expect(clockTime('1150 and heading north')).toBe('11:50');
+    });
+
     test('clock times', () => {
       expect(clockTime('11:35 OBI/CWR has eyes on them')).toBe('11:35');
       expect(clockTime('1145Exiting Port Susan')).toBe('11:45');

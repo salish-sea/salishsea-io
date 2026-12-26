@@ -10,8 +10,8 @@ import type { Row } from './facebook-rows.ts';
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const CAPITALISED = String.raw`\p{Lu}[\p{L}\p{M}'’.-]*`;
-// Two to four capitalised words: a person's full name.
-const FULL_NAME = new RegExp(String.raw`(?<![\p{L}])${CAPITALISED}(?:[ \t]+${CAPITALISED}){1,3}`, 'gu');
+// A run of capitalised words, which may hold full names.
+const CAPITALISED_RUN = new RegExp(String.raw`(?<![\p{L}])${CAPITALISED}(?:[ \t]+${CAPITALISED})+`, 'gu');
 // A word that makes a capitalised run a place, a group or a day, not a person.
 const NOT_A_PERSON = /\b(?:beach|point|pt|bay|park|head|harbou?r|island|spit|reef|lighthouse|pass|passage|narrows|cove|inlet|landing|marina|pier|dock|creek|river|lagoon|ferry|terminal|sound|channel|strait|lake|network|institute|center|centre|whale|whales|orca|orcas|sunday|monday|tuesday|wednesday|thursday|friday|saturday)\b/i;
 // Words that start or join such a run without being a name.
@@ -24,11 +24,15 @@ export function namedIn(rows: readonly Row[], kinds: ReadonlyMap<string, RowKind
     const kind = kinds.get(r.key);
     if (kind !== 'thanks' && kind !== 'credit') continue;
     const text = r.text.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ');
-    for (const m of text.matchAll(FULL_NAME)) {
-      const words = m[0].split(/[ \t]+/);
-      while (words.length && NOT_A_NAME.has(words[0]!.toLowerCase())) words.shift();
-      const name = words.join(' ').replace(/\.+$/, '');
-      if (words.length >= 2 && !NOT_A_PERSON.test(name)) names.add(name);
+    for (const [run] of text.matchAll(CAPITALISED_RUN)) {
+      // A word that is no name ends one: "Thanks Wren Clinton And Sam Sample" is two people.
+      let words: string[] = [];
+      for (const word of [...run.split(/[ \t]+/), null]) {
+        if (word !== null && !NOT_A_NAME.has(word.toLowerCase())) { words.push(word); continue; }
+        const name = words.join(' ').replace(/\.+$/, '');
+        if (words.length >= 2 && words.length <= 4 && !NOT_A_PERSON.test(name)) names.add(name);
+        words = [];
+      }
     }
     // A credit line can be a first name alone ("Patrick [PSWW chat]").
     const alone = text.trim().replace(/^[-–—~\s]+/, '');
@@ -90,6 +94,6 @@ export function maskNames(text: string, names: readonly string[]): string {
     }
   }
   let out = text;
-  for (const [a, b] of hidden) out = out.slice(0, a) + out.slice(a, b).replace(/\p{L}/gu, 'x') + out.slice(b);
+  for (const [a, b] of hidden) out = out.slice(0, a) + out.slice(a, b).replace(/\p{L}/gu, (letter) => 'x'.repeat(letter.length)) + out.slice(b);
   return out;
 }

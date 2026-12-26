@@ -1,7 +1,8 @@
 /** reportsOf on a made-up post: the names, the text and the places' positions are all invented. */
 
 import { describe, expect, test } from 'vitest';
-import { maskNames } from './facebook-names.ts';
+import { maskNames, namedIn } from './facebook-names.ts';
+import type { Row } from './facebook-rows.ts';
 import type { SeenComment, SeenLine, SeenPost } from './facebook-merged-post.ts';
 import { currentWording, reportsOf, standingTextsOf } from './facebook-reports.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
@@ -72,6 +73,14 @@ describe('reportsOf', () => {
         expect(byKey.get('7')!.time).toEqual({at: Date.parse('2026-11-12T19:30:00Z') / 1000, until: null, from: 'posted', clock: null, exact: true});
     });
 
+    test('a comment posted after midnight keeps the day it was posted', () => {
+        const late = reportsOf({...post, comments: [
+            comment('20', 'Dana Freeland', 'Still off Camano Head', {exact: true, postedAt: '2026-11-13T08:05:00.000000Z'}),
+            reply('21', '20', 'Orca Network', 'thanks! time, 00:05'),
+        ]}, find);
+        expect(late.reports.find((r) => r.key === '20')!.time!.at).toBe(Date.parse('2026-11-13T00:05:00-08:00') / 1000);
+    });
+
     test('places keep their roles, spans and namesakes; animals are borrowed from the post', () => {
         const one = byKey.get('1')!;
         expect(one.places).toHaveLength(1);
@@ -116,7 +125,19 @@ describe('reportsOf', () => {
     });
 });
 
+describe('namedIn', () => {
+    test('a thanks to two people names both', () => {
+        const row = {key: 'a', text: 'Huge Thanks To Wren Clinton And Sam Sample'} as Row;
+        expect(namedIn([row], new Map([['a', 'thanks']]))).toEqual(['Wren Clinton', 'Sam Sample']);
+    });
+});
+
 describe('maskNames', () => {
+    test('a letter of two code units keeps its width', () => {
+        const text = '\u{20BB7}\u7530 \u592A\u90CE: off Clinton';
+        expect(maskNames(text, ['\u{20BB7}\u7530 \u592A\u90CE'])).toHaveLength(text.length);
+    });
+
     test('keeps every offset, hiding full names anywhere and single names only where they are a person', () => {
         const names = ['Dana Freeland', 'April Point'];
         expect(maskNames('April Point, off Freeland', names)).toBe('xxxxx xxxxx, off Freeland');

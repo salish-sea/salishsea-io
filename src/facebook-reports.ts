@@ -176,7 +176,12 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
         const fromReply = threads.get(r.key)?.clock ?? null;
         const fromStaff = r.commentId ? staffTimes.get(r.commentId) ?? null : null;
         const clock = r.clock ?? fromReply ?? fromStaff;
-        if (clock) return {...onDay(title!.date, clock), from: r.clock ? 'text' : fromReply ? 'reply' : 'posted', clock, exact: true};
+        if (clock) {
+            const from = r.clock ? 'text' : fromReply ? 'reply' : 'posted';
+            // When a comment was posted may be another day than the sightings the post is for.
+            const near = from === 'posted' && r.comment!.exact ? epoch(r.comment!.postedAt) : null;
+            return {...(near === null ? onDay(title!.date, clock) : nearest(near, clock)), from, clock, exact: true};
+        }
         return r.comment ? {at: epoch(r.comment.postedAt), until: null, from: 'posted', clock: null, exact: r.comment.exact} : null;
     };
 
@@ -199,6 +204,13 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
             };
         }),
     };
+}
+
+/** A clock time on whichever day puts it nearest to a moment. */
+function nearest(moment: number, clock: string): {at: number, until: number | null} {
+    const day = Temporal.Instant.fromEpochMilliseconds(moment * 1000).toZonedDateTimeISO(OBSERVATION_TIME_ZONE).toPlainDate();
+    return [-1, 0, 1].map(days => onDay(day.add({days}).toString(), clock))
+        .reduce((best, t) => Math.abs(t.at - moment) < Math.abs(best.at - moment) ? t : best);
 }
 
 /** A clock time, or a range of them, on a day in the Salish Sea's time zone, as epoch seconds. */
