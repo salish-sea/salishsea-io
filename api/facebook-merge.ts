@@ -131,8 +131,9 @@ export function mergePost(store: DatabaseSync, post: SeenPost): Added {
 }
 
 /**
- * The posts with a line or a comment first seen on `day`, a Pacific date. A new wording of
- * a comment already seen doesn't count. Each post comes whole, with what was first seen on
+ * The posts with a line, a comment or a comment's wording first seen on `day`, a Pacific
+ * date: an observer who edits an earlier report into a later one has a new report, and an
+ * edit replaces an approved report (decision 152). Each post comes whole, with what was first seen on
  * other days too, and with lines and comments that have since gone from it: compare their
  * lastSeenAt with the post's linesSeenAt and commentsSeenAt to tell.
  *
@@ -145,7 +146,9 @@ export function postsSeenOn(store: DatabaseSync, day: Temporal.PlainDate): SeenP
         isoMicros(new Date(date.toZonedDateTime(OBSERVATION_TIME_ZONE).epochMilliseconds));
     const posts = store.prepare(`SELECT * FROM facebook_posts WHERE post_id IN (
             SELECT post_id FROM facebook_lines WHERE first_seen_at >= :from AND first_seen_at < :to
-            UNION SELECT post_id FROM facebook_comments WHERE first_seen_at >= :from AND first_seen_at < :to)
+            UNION SELECT post_id FROM facebook_comments WHERE first_seen_at >= :from AND first_seen_at < :to
+            UNION SELECT c.post_id FROM facebook_comment_texts t JOIN facebook_comments c USING (comment_id)
+                WHERE t.first_seen_at >= :from AND t.first_seen_at < :to)
         ORDER BY first_seen_at, post_id`)
         .all({from: midnight(day), to: midnight(day.add({days: 1}))}) as Record<string, string | null>[];
 

@@ -111,10 +111,12 @@ describe('GET /api/review/posts', () => {
         expect([await ids('2026-06-01'), await ids('2026-06-02')]).toEqual([['june'], ['july']]);
     });
 
-    test('a post comes whole on each day something of it was first seen, and not for a new wording', async () => {
+    test('a post comes whole on each day something of it was first seen, a new wording included', async () => {
         mergePost(store, sent('1', '2026-11-16T20:00:00Z', ['10:30 Orcas'], [comment('101', 'first')]));
-        mergePost(store, sent('1', '2026-11-17T20:00:00Z', ['10:30 Orcas'], [comment('101', 'second')]));
+        mergePost(store, sent('1', '2026-11-17T20:00:00Z', ['10:30 Orcas'], [comment('101', 'first')]));
         expect(await ids('2026-11-17')).toEqual([]);
+        mergePost(store, sent('1', '2026-11-17T21:00:00Z', ['10:30 Orcas'], [comment('101', 'second')]));
+        expect(await ids('2026-11-17')).toEqual(['1']);
         mergePost(store, sent('1', '2026-11-18T20:00:00Z', ['10:30 Orcas'], [comment('101', 'second'), comment('102', 'new')]));
         for (const day of ['2026-11-16', '2026-11-18']) {
             const [post] = (await review(day)).posts;
