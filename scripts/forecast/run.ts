@@ -125,7 +125,7 @@ const wide = (cases: readonly Case[]) => cases.filter(c =>
     [c.earlier[c.earlier.length - 1]!, c.next].some(r => (r.accuracy ?? 0) > MOST_ACCURACY_M)).length;
 
 const counts = (name: string, dates: readonly [string, string], {cases, dropped, missing}: ReturnType<typeof casesIn>) =>
-    `| ${name} | ${dates.join(' to ')} | ${missing.join(', ') || 'none'} | ${cases.length} | ${dropped.repeat} | ${dropped.tooLate} | ${dropped.outsideMask} | ${dropped.lastOnLand} | ${dropped.nextOnLand} | ${wide(cases)} |`;
+    `| ${name} | ${dates.join(' to ')} | ${missing.join(', ') || 'none'} | ${cases.length} | ${dropped.nextRelayed} | ${dropped.repeat} | ${dropped.tooLate} | ${dropped.outsideMask} | ${dropped.lastOnLand} | ${dropped.nextOnLand} | ${wide(cases)} |`;
 const beyondSearch = pairs.filter(p => p.water >= SEARCH_M).length;
 
 const score3 = (x: number) => x.toFixed(3);
@@ -145,12 +145,12 @@ ${sharesSentence(shares[1]!.shares)}
 
 ## Cases
 
-| year | dates | days not read | cases | dropped as repeats | dropped, more than 120 min | outside the water mask | last report on land | next report on land | kept, with a radius read as 20 km |
-|---|---|---|--:|--:|--:|--:|--:|--:|--:|
+| year | dates | days not read | cases | next report relayed | dropped as repeats | dropped, more than 120 min | outside the water mask | last report on land | next report on land | kept, with a radius read as 20 km |
+|---|---|---|--:|--:|--:|--:|--:|--:|--:|--:|
 ${counts('tuning', TUNING, tuning)}
 ${counts('scoring', SCORING, scoring)}
 
-A band of horizons, the headline's 10 to 90 minutes among them, runs from its lower edge up to, but not including, its upper edge; cases 120 minutes on or later are dropped. ${headline.length} cases of the scoring year are the headline. ${scored.filter(s => s.horizonH < 0).length} of its cases have a next report that starts before the latest end of the earlier ones (a bout still being heard); they are in the 0-10 band. In the tuning year, ${beyondSearch} next reports had no route within ${SEARCH_M / 1000} km and are read as that far.
+A band of horizons, the headline's 10 to 90 minutes among them, runs from its lower edge up to, but not including, its upper edge; cases 120 minutes on or later are dropped. A relayed report, one that only repeats what a hydrophone heard, is at a place someone guessed (decision 128): it is not among a case's earlier reports, and a case whose next report is one is dropped. ${headline.length} cases of the scoring year are the headline. ${scored.filter(s => s.horizonH < 0).length} of its cases have a next report that starts before the latest end of the earlier ones (a bout still being heard); they are in the 0-10 band. In the tuning year, ${beyondSearch} next reports had no route within ${SEARCH_M / 1000} km and are read as that far.
 
 ## Kept or not
 
@@ -190,7 +190,7 @@ ${onFileGrid}
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 
-The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. A part of a party (a label with a slash) takes the whole party's earlier reports as its history. **These are not an independent check:** ${inScoringYear} of the ${labelled.days} days lie inside the scoring year, so they score the same reports again under another grouping; eight days were chosen because the join rule went wrong on them; and the labels are an unreviewed draft. ${labelled.days} days, ${labelled.scored.filter(inHeadline).length} headline cases of ${labelled.scored.length}; ${labelled.dropped.repeat} dropped as repeats. ${inTuningYear} of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.
+The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. A part of a party (a label with a slash) takes the whole party's earlier reports as its history. **These are not an independent check:** ${inScoringYear} of the ${labelled.days} days lie inside the scoring year, so they score the same reports again under another grouping; eight days were chosen because the join rule went wrong on them; and the labels are an unreviewed draft. ${labelled.days} days, ${labelled.scored.filter(inHeadline).length} headline cases of ${labelled.scored.length}; ${labelled.dropped.repeat} dropped as repeats and ${labelled.dropped.nextRelayed} for a relayed next report. ${inTuningYear} of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.
 
 ${overall(labelled.scored.filter(inHeadline))}
 

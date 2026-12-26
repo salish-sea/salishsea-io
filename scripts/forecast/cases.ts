@@ -7,7 +7,7 @@ import { distance } from '@turf/distance';
 
 import { travelSpeedFor } from '../../src/constants.ts';
 import { relaysHydrophone } from '../../src/relayed.ts';
-import { areaRadiusM, chainsOf, dayLinks, daySegments, endsAt, type Segment } from '../../src/segments.ts';
+import { areaRadiusM, chainsOf, dayLinks, daySegments, endsAt, isRelayed, type Segment } from '../../src/segments.ts';
 import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
 import { coordOf, isPosition, speciesOf, type Head } from '../../src/forecast-head.ts';
 import { toWater } from '../../src/forecast-model.ts';
@@ -45,8 +45,8 @@ export type Case = Head & {
 };
 
 /** Why cases are left out. */
-export type Dropped = {repeat: number, outsideMask: number, lastOnLand: number, nextOnLand: number, tooLate: number};
-export const noneDropped = (): Dropped => ({repeat: 0, outsideMask: 0, lastOnLand: 0, nextOnLand: 0, tooLate: 0});
+export type Dropped = {nextRelayed: number, repeat: number, outsideMask: number, lastOnLand: number, nextOnLand: number, tooLate: number};
+export const noneDropped = (): Dropped => ({nextRelayed: 0, repeat: 0, outsideMask: 0, lastOnLand: 0, nextOnLand: 0, tooLate: 0});
 export type DroppedByCount = Record<Count, Dropped>;
 export const noneDroppedByCount = (): DroppedByCount => ({one: noneDropped(), two: noneDropped(), 'three or more': noneDropped()});
 
@@ -63,9 +63,10 @@ export const isRepeat = (before: Report, next: Report) =>
  * positions (`isPosition`, the build's own test), where there are at least `fewest` of them. So a
  * relayed report, which is at a place someone guessed (decision 128), is not among the earlier
  * reports, is not the report a forecast is made from, and does not count towards how many there
- * are. One already in `seen`, as the cases two chains of a forked track share are, is skipped.
- * Only a next report that repeats the last is left out; a repeat among the earlier reports is
- * counted with them, as the build counts it.
+ * are. Nor is it scored against as a next report, since it does not say where the animals were.
+ * One already in `seen`, as the cases two chains of a forked track share are, is skipped. A next
+ * report that repeats the last is left out too; a repeat among the earlier reports is counted with
+ * them, as the build counts it.
  */
 function casesOf(grid: WaterGrid, track: string, reports: Report[], fewest: number, droppedFrom: (earlier: Report[]) => Dropped, seen: Set<string>, notEndOf?: (last: Report) => ReadonlySet<string>): Case[] {
     const cases: Case[] = [];
@@ -81,6 +82,7 @@ function casesOf(grid: WaterGrid, track: string, reports: Report[], fewest: numb
         const last = earlier[earlier.length - 1]!;
         const dropped = droppedFrom(earlier);
         const horizonH = (next.observed_at_ms - Math.max(...earlier.map(endsAt))) / 3_600_000;
+        if (isRelayed(next)) { dropped.nextRelayed++; continue; }
         if (isRepeat(last, next)) { dropped.repeat++; continue; }
         if (horizonH >= MOST_HORIZON_H) { dropped.tooLate++; continue; }
         if (!grid.contains(...coordOf(last)) || !grid.contains(...coordOf(next))) { dropped.outsideMask++; continue; }

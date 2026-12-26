@@ -93,10 +93,16 @@ describe('relayed reports, which are not positions', () => {
     test('are left out of the earlier reports, and the next report follows the one before them', () => {
         const file = [report('a', 0), report('b', 10, 'a', relayed), report('c', 30, 'b'), report('d', 40, 'c')];
         const cases = casesOfFile(file);
-        expect(names(cases).filter(n => !n.includes('>b'))).toEqual(['a>c one', 'ac>d two']);
+        expect(names(cases)).toEqual(['a>c one', 'ac>d two']);
         expect(cases.find(c => c.next.id === 'c')!.horizonH).toBeCloseTo(30 / 60);
         // The build forecasts from the same reports: at its end, and as the day stood before each next report.
         expect([heads(file.slice(0, 2)), heads(file.slice(0, 3)), heads(file)]).toEqual([['a'], ['ac'], ['acd']]);
+    });
+
+    test('are no next report, and are counted', () => {
+        const dropped = noneDroppedByCount();
+        expect(names(casesOfFile([report('a', 0), report('b', 10, 'a', relayed)], dropped))).toEqual([]);
+        expect(dropped.one.nextRelayed).toBe(1);
     });
 
     test('make no case where there is no position before the next report', () => {
@@ -105,7 +111,7 @@ describe('relayed reports, which are not positions', () => {
 
     test('at a fork, branches that differ only in them make a case once', () => {
         const file = [report('a', 0), report('r', 10, 'a', relayed), report('b', 20, 'r'), report('c', 25, 'a')];
-        expect(names(casesOfFile(file)).filter(n => !n.includes('>r'))).toEqual(['a>b one', 'a>c one']);
+        expect(names(casesOfFile(file))).toEqual(['a>b one', 'a>c one']);
     });
 });
 

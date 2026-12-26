@@ -81,9 +81,9 @@ export type Year = {name: string, cases: ByCount, dropped: DroppedByCount};
 
 /** The cases each count has in each year. */
 function counts(years: readonly Year[]): string {
-    return table(['earlier reports', 'year', 'cases', 'of them 10 to 90 minutes', 'dropped as repeats', 'dropped, more than 120 min', 'outside the water mask', 'last report on land', 'next report on land'],
+    return table(['earlier reports', 'year', 'cases', 'of them 10 to 90 minutes', 'next report relayed', 'dropped as repeats', 'dropped, more than 120 min', 'outside the water mask', 'last report on land', 'next report on land'],
         COUNTS.flatMap(count => years.map(({name, cases, dropped: {[count]: d}}) =>
-            [count, name, `${cases[count].length}`, `${cases[count].filter(inHeadline).length}`, `${d.repeat}`, `${d.tooLate}`, `${d.outsideMask}`, `${d.lastOnLand}`, `${d.nextOnLand}`])));
+            [count, name, `${cases[count].length}`, `${cases[count].filter(inHeadline).length}`, `${d.nextRelayed}`, `${d.repeat}`, `${d.tooLate}`, `${d.outsideMask}`, `${d.lastOnLand}`, `${d.nextOnLand}`])));
 }
 
 /** What the doc's opening says of the shares. */
@@ -170,7 +170,7 @@ export function shortSection(results: ShortResults): string {
     const three = scored['three or more'].filter(inHeadline);
     return `## By how many reports came before
 
-Cases are made from one and from two earlier reports by the same rules as from three or more: a next report that repeats the last is left out, and one 120 minutes on or later is dropped. A repeat among the earlier reports counts with them, as the build counts it: ${repeatedPairs} of the scoring year's ${scored.two.length} cases of two have a second report that repeats the first.
+Cases are made from one and from two earlier reports by the same rules as from three or more: a next report that is relayed or that repeats the last is left out, and one 120 minutes on or later is dropped. A repeat among the earlier reports counts with them, as the build counts it: ${repeatedPairs} of the scoring year's ${scored.two.length} cases of two have a second report that repeats the first.
 
 ${counts(years)}
 
