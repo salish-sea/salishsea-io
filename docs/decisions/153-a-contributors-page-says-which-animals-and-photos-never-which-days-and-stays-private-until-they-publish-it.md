@@ -24,6 +24,8 @@ Designing it on 2026-12-25 and 26, Peter said that the line between quantifying 
 
 **A contributor page is private until its contributor makes it public,** except that curators can always see it. Peter gave no reason for the exception in the conversation; it agrees with decision 014, under which judging how far to trust a person is the curator's work.
 
+**A collection page opens by saying whose records these are:** who saw the animals, who recorded the reports, and how the reports reached us. Peter, on the first mockup of Orca Network's page: it was not clear whether the figures were of records produced by Orca Network, by its members or by the public. For Orca Network the answer is that members of the public report in its Facebook group or by text, phone or email, and its staff check each report and place it on the Cascadia Web Map, which we read.
+
 **The collection page comes first,** starting with Orca Network's. It is public.
 
 ## Rejected
