@@ -1,6 +1,6 @@
 # 153 — A contributor's page says which animals they reported and shows their photos, never which days, and stays private until they publish it; an organisation has a page of another kind
 
-**Status:** accepted, with questions open (below) · **Decided:** 2026-12-26, by Peter · **Work:** bd `salish-i1a.4` · **Builds on:** [014](014-trust-and-curation-model.md) (a curator judges how far to trust a person), [057](057-profile-pages-are-prerendered.md) (profile pages are prerendered), [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (who a curator is)
+**Status:** accepted, with one question open (below) · **Decided:** 2026-12-26, by Peter · **Work:** bd `salish-i1a.4` · **Builds on:** [014](014-trust-and-curation-model.md) (a curator judges how far to trust a person), [057](057-profile-pages-are-prerendered.md) (profile pages are prerendered), [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (who a curator is)
 
 ## Context
 
@@ -14,7 +14,7 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 **There are two kinds of page.** A **contributor page** is about a person. An **organisation page** is about an organisation that backs a collection: Orca Network, Cascadia Research Collective. "Contributor" keeps its meaning in [CONTEXT.md](../../CONTEXT.md), the person who observed, and is not widened to cover organisations. A collection with no organisation behind it (a Facebook group, an app) gets no page for now.
 
-**A person can ask not to be credited anywhere on the site,** on these pages or on a sighting. Nothing does this yet (bd `salish-lg8f`).
+**A person can ask not to be credited anywhere on the site,** on these pages, on a sighting, or in the data download, whose `recordedBy` column carries the same names. Copies of the download that someone already holds can't be changed. Nothing does this yet (bd `salish-lg8f`).
 
 **The addresses are `/contributors/<id>/<slug>` and `/organizations/<slug>`.** An organisation has no slug of its own yet in `data/reference/organizations.tsv`; its collection's, `orca-network`, is the form meant.
 
@@ -33,6 +33,8 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 **"What became of it" is left out for now:** how many sightings someone else confirmed, how many were joined into a group's track, that they are in the data download, and who the data is served to.
 
 **It is private until its contributor makes it public,** except that curators can always see it. Peter gave no reason for the exception in the conversation; it agrees with decision 014, under which judging how far to trust a person is the curator's work.
+
+**While it is private it is not a file the build publishes.** The build writes each contributor's figures where Caddy does not serve them, and the write API gives them to the contributor and to curators. A page made public is prerendered like the other profile pages ([057](057-profile-pages-are-prerendered.md)).
 
 **A person with no account here has no page, for curators either:** a Maplify witness, an iNaturalist observer, a Facebook group member whose comment someone else sent. What curators see about such a person is what the curation interface shows them, the review of a day ([152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md)).
 
@@ -67,8 +69,4 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 ## Open
 
-These follow from the decision and are not yet answered.
-
-1. **Whether a request not to be credited also covers the data download,** whose `recordedBy` column carries the same names. Peter's words were "anywhere on the site".
-2. **Where an organisation's news comes from, when it has some.** Proposed: the checked-in list of [decision 137](137-further-reading-is-a-checked-in-list-of-cards-keyed-by-register-entity.md), with an item able to name an organisation as well as an animal, each with a summary in our words. A feed read by the build would keep itself current, but of the organisations in `data/reference/organizations.tsv`, only Orcasound's and MBARI's feeds had items from 2026.
-3. **How a contributor's page is served while it is private.** Its figures come from the build, which writes only public files. Proposed: the build writes each contributor's figures where Caddy does not serve them, the write API gives them to the contributor and to curators, and a page made public is prerendered like the other profile pages.
+**Where an organisation's news comes from, when it has some.** Peter doesn't know yet. One way: the checked-in list of [decision 137](137-further-reading-is-a-checked-in-list-of-cards-keyed-by-register-entity.md), with an item able to name an organisation as well as an animal, each with a summary in our words. A feed read by the build would keep itself current, but of the organisations in `data/reference/organizations.tsv`, only Orcasound's and MBARI's feeds had items from 2026.
