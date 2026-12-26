@@ -71,7 +71,9 @@ let leftOut = 0;
 /** Scores a headline case by the rule; `fixed` is its scores on the grid already made. */
 function addRuled(c: Case, fixed?: Parameters<typeof scoreRule>[3]) {
     const built = caseAsBuilt(grid, c);
-    if (!built) { leftOut++; return; }
+    // Without the reports that are not positions the next one can fall past the horizons scored,
+    // where the file shades nothing.
+    if (!built || !inHeadline(built)) { leftOut++; return; }
     // Scores already made are of the case as it stands.
     ruled.push(scoreRule(grid, model, built, built === c ? fixed : undefined));
     const began = performance.now();
