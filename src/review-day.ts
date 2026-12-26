@@ -480,5 +480,18 @@ export function buildReviewDay({date, reads, others, places, names}: {
   return {date, groups: all, hops};
 }
 
+/**
+ * The name a report has in the page's address. A published report's id and a comment's are their
+ * source's own numbers, but a line's id is made from its text, which the address must not carry
+ * (nor the server logs that record addresses), so a line goes by a hash of its id (32-bit
+ * FNV-1a). The hash stays the same however the post's other lines change.
+ */
+export function addressId(row: ReviewRow): string {
+  if (row.facebookReport?.report.row !== 'line') return row.id;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < row.id.length; i++) hash = Math.imul(hash ^ row.id.charCodeAt(i), 0x01000193);
+  return `facebook:line:${(hash >>> 0).toString(16).padStart(8, '0')}`;
+}
+
 /** Every row's id in the order the table lists them. */
 export const rowIds = (day: ReviewDay): string[] => day.groups.flatMap(g => g.rows.map(r => r.id));
