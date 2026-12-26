@@ -336,6 +336,18 @@ describe('the file', () => {
         expect(await readFile(file, 'utf8')).toBe(text);
     });
 
+    test('says on every run when it finished, whether or not the file changed, and not when it fails', async () => {
+        const marker = async () => JSON.parse(await readFile(path.join(exportDir, 'forecasts-built.json'), 'utf8'));
+        await clock(NOW);
+        await writeForecastsFile(snapshot, exportDir, mask, new Date('2026-12-22T01:00:00Z'));
+        expect(await marker()).toEqual({built_at: '2026-12-22T01:00:00.000Z'});
+        expect((await writeForecastsFile(snapshot, exportDir, mask, new Date('2026-12-22T01:05:00Z'))).written).toBe(false);
+        expect(await marker()).toEqual({built_at: '2026-12-22T01:05:00.000Z'});
+        const noMask = {...mask, png: path.join(dir, 'no-such.png')};
+        await expect(writeForecastsFile(snapshot, exportDir, noMask, new Date('2026-12-22T01:10:00Z'))).rejects.toThrow();
+        expect(await marker()).toEqual({built_at: '2026-12-22T01:05:00.000Z'});
+    });
+
     test("with nothing recent enough, is an empty list on the mask's grid, and the mask's picture is not read", async () => {
         const empty = path.join(dir, 'empty');
         await mkdir(empty);
@@ -345,5 +357,6 @@ describe('the file', () => {
         const file = parseForecasts(JSON.parse(await readFile(path.join(empty, 'forecasts.json'), 'utf8')))!;
         expect(file.forecasts).toEqual([]);
         expect(file.grid).toEqual(forecastGridOf(grid));
+        expect(JSON.parse(await readFile(path.join(empty, 'forecasts-built.json'), 'utf8')).built_at).toBeTruthy();
     });
 });

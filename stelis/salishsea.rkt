@@ -72,7 +72,7 @@
 ;;
 ;;   Where each group may be (decision 149), from the current days' files:
 ;;   days/, stretches/, snapshot.day_clock, the species' names and the water mask
-;;   ──▶ forecasts ▶ forecasts.json (which the manifest does not wait for)
+;;   ──▶ forecasts ▶ forecasts.json, forecasts-built.json (which the manifest does not wait for)
 ;;
 ;; salishsea.io itself reads these files (salish-xv35.16). Postgres stopped ingesting
 ;; all three sources (salish-xv35.9: iNaturalist and Orcasound on 2026-10-04, Maplify
@@ -451,6 +451,11 @@
    ;; rewritten only when its forecasts differ. The build's moment chooses the groups it
    ;; holds and is not written in it.
    (make-artifact 'forecasts.json 'file)
+   ;; When the forecasts task last finished: forecasts.json can stay unchanged for hours, so
+   ;; its age says nothing. The stretches' and the brief's markers are built.json inside their
+   ;; directories; this artifact is a single file, so its marker is a second file beside it.
+   ;; Declared so that every file the task writes is an output of it. No task reads it.
+   (make-artifact 'forecasts-built.json 'file)
    ;; The Darwin Core archive GBIF crawls (salish-xv35.9): the zip, its GeoParquet
    ;; sidecar and their checksums, at /dwca/ as the nightly workflow published them.
    (make-artifact 'dwca 'dir)
@@ -677,11 +682,12 @@
    ;; species' names give a hydrophone's species its travel speed. Not a manifest
    ;; input: a shade is less important than a report, so a failure here must not hold the
    ;; map's files back, and the browser asks for the file each minute rather than after a
-   ;; new manifest.
+   ;; new manifest. It writes forecasts-built.json last on every run, so that a failure
+   ;; that stops the file being made shows in the marker's age.
    (make-task 'forecasts 'transform
               #:inputs (list 'days 'stretches 'snapshot.day_clock (snapshot-relation "animal_names")
                              'water-mask.png 'water-mask.json)
-              #:outputs '(forecasts.json)
+              #:outputs '(forecasts.json forecasts-built.json)
               #:invoke (node-script/code "scripts/read-path/forecasts.ts"
                                  '()
                                  (list SNAPSHOT-DB
@@ -1064,6 +1070,7 @@
     [(brief) (build-path export-dir "brief")]
     [(manifest.json) (build-path export-dir "manifest.json")]
     [(forecasts.json) (build-path export-dir "forecasts.json")]
+    [(forecasts-built.json) (build-path export-dir "forecasts-built.json")]
     [(calendar) (build-path export-dir "calendar")]
     [(ids) (build-path export-dir "ids")]
     [(aliases) (build-path export-dir "aliases")]
