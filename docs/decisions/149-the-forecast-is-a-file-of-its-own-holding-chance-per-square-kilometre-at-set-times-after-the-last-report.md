@@ -1,6 +1,6 @@
 # 149 — The forecast is a file of its own, holding the chance per square kilometre at set times after a group's last report
 
-**Status:** accepted, amended 2026-12-25 (which groups the file holds; see "Amended" below) · **Decided:** 2026-12-24, by Peter (a file of its own, lightly held; a forecast for each branch), the rest designed from those and reviewed · **Work:** bd `salish-2adm.3` (the full design and what is measured before it merges), under the plan in `salish-2adm` · **Builds on:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast and its scoring) · **Relates:** [148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md) (how the map draws it), [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, whose groups are the ones shaded)
+**Status:** accepted, amended twice on 2026-12-25 (which groups the file holds, and which model makes a forecast; see the two "Amended" sections below) · **Decided:** 2026-12-24, by Peter (a file of its own, lightly held; a forecast for each branch), the rest designed from those and reviewed · **Work:** bd `salish-2adm.3` (the full design and what is measured before it merges), under the plan in `salish-2adm` · **Builds on:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast and its scoring) · **Relates:** [148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md) (how the map draws it), [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, whose groups are the ones shaded)
 
 ## Context
 
@@ -33,14 +33,14 @@ That left where the forecast is worked out and in what form the browser gets it.
 
 **90 minutes is the longest a forecast runs.** The "Now" list drops a group at 75 minutes or sooner, the groups it names are the groups shaded, and the scoring covers horizons to two hours.
 
-**The model the build runs is the function the scoring scores.** It moves from `scripts/forecast/` into `src/`, and the scoring imports it from there. Which model is published first is chosen by the plan's rule from the scores, and a better one later replaces the function without changing the file's shape or the browser.
+**The model the build runs is the function the scoring scores.** It moves from `scripts/forecast/` into `src/`, and the scoring imports it from there. **Which model makes a forecast goes by how many reports the group has** (amended 2026-12-25, [below](#amended-2026-12-25-which-model-makes-a-forecast-goes-by-the-number-of-reports)): distances measured from past reports for one or two, the filter that follows a heading for three or more. ~~Which model is published first is chosen by the plan's rule from the scores, and a better one later replaces the function without changing the file's shape or the browser.~~ That sentence read as if one model served every group; the scores of groups with one and two reports showed it does not. A better model still replaces the function without changing the file's shape or the browser.
 
 **The manifest does not wait for the forecasts.** The build already keeps the hydrophones' stretches out of what the manifest waits for, so that their failure can't hold back the map's reports; a shade is less important than a report. The browser asks for the file each minute, on the poll that checks the manifest. After a new report the shade can be a minute or so behind the dot, drawn from the track's previous report.
 
 ## What the file is not
 
 - **It is not the scored model exactly.** It is the model cut at 95 in 100, rounded and blended between the set times. In a first trial the file read back scored 0.115 below the exact model and gave the next report no chance in 4.4% of cases, nearly all from the cut. The scores get a row for the file as the browser reads it, so the cost stays in view.
-- **Most of what it holds is of a kind the scores do not yet cover** (found 2026-12-25, in review of the task that writes it). The scoring makes a case only when a group has at least three earlier reports. Replaying 2026 at five-minute steps, 65% of the groups the file would hold had fewer than three reports and 48% had one. With one report the filter has no heading and is a bell around the report that widens with time; whether its width is right is not measured. Scoring groups with one and two reports is bd `salish-2adm.9`, and the shading should not ship before it.
+- **Groups with one and two reports are now scored, and are forecast by a model of their own** ([below](#amended-2026-12-25-which-model-makes-a-forecast-goes-by-the-number-of-reports)). ~~Most of what it holds is of a kind the scores do not yet cover (found 2026-12-25, in review of the task that writes it). The scoring makes a case only when a group has at least three earlier reports. Replaying 2026 at five-minute steps, 65% of the groups the file would hold had fewer than three reports and 48% had one. With one report the filter has no heading and is a bell around the report that widens with time; whether its width is right is not measured. Scoring groups with one and two reports is bd `salish-2adm.9`, and the shading should not ship before it.~~ That was true for one day: the scoring was widened (`salish-2adm.9`) and found the filter claims too much for those groups. A group reported once and never again within two hours is still not scored by anything, because there is no next report to check against.
 - **A hydrophone's forecast is not scored against a track's next report,** because detections are on no track, and a bout that ends a track is 5 of the 2,185 cases scored. It will be scored against the next sighting of the species within 20 km, which counts only where people were watching.
 - **It says nothing about a past moment.** The file holds a forecast for each group's latest report, so a link to an earlier time of day gets no shade.
 - **It does not combine groups.** Two branches of one track are two subgroups, each with a whole chance. Where shades overlap the map draws the stronger, not the sum ([148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md)).
@@ -89,6 +89,39 @@ Replayed at five-minute steps through four busy days:
 | 5 September 2026 | 8 and 2 | 60 KB and 13 KB | 3.4 s and 0.9 s | 1.3 MB |
 
 The replays used each day's file as it stood at the day's end, so reports that arrived late or were edited are not simulated. The task's peak memory was 367 MB, on a desktop computer.
+
+## Amended (2026-12-25): which model makes a forecast goes by the number of reports
+
+The scoring first covered only groups with three or more reports. Widened to groups with one and two ([scores](../research/forecast-scores.md#by-how-many-reports-came-before)), it found that the filter, which every forecast was made by, claims more than it holds for them: the water it said would hold the group nine times in ten held the next report 81 to 82 times in 100. Distances by water measured from groups with that many reports held it 86 to 88 times, and scored higher. Replaying the scoring year, 47% of the forecasts the file would hold were made from one report and 18% from two.
+
+**So a forecast is made by the measured distances where the group has one or two reports, and by the filter where it has three or more** (bd `salish-2adm.11`). Reports that only repeat a hydrophone are not counted, as the build already leaves them out. This is the plan's rule applied to each number of reports apart: a model is kept if it scores higher than the best kept by more than chance and its nine-in-ten water holds the next report 85 to 95 times in 100.
+
+Over all 3,283 cases of the scoring year, 10 to 90 minutes after the last report, on the file's grid:
+
+| Reports | The rule: score, nine-in-ten held, that water | The filter alone |
+|---|--:|--:|
+| Any number (3,283) | −2.162, 86.5%, 46 km² | −2.188, 84.5%, 41 km² |
+| One (652) | −2.559, 87.6%, 103 km² | −2.685, 81.3%, 73 km² |
+| Two (451) | −2.439, 87.1%, 65 km² | −2.442, 81.8%, 52 km² |
+| Three or more (2,180) | −1.986, 86.1%, 33 km² | the same |
+
+Two things about it are not what the rule alone would give.
+
+- **A group whose last report is an area keeps the filter, and so does every hydrophone's forecast.** The measured distances were read from sightings placed at a point. Given a hydrophone with a 5 km hearing range they put nine tenths of the chance within 3.4 km at the moment of detection, tighter than the hearing range itself. Nothing has been measured for areas (15 of the cases above end in one), so they stay as they were, and the forecasts of hydrophones and bouts are the same cell for cell as before this amendment. Scoring them is still bd `salish-2adm.7`.
+- **The measured distances claim nothing finer than the last report's own radius, and no finer than 1,500 m,** the radius a report that states none is read as. What the table puts within that radius is spread evenly over the water there. **This costs a little score, by more than chance, and is kept all the same**: against the same distances read from a point it scores 0.012 lower for one report (95% interval 0.005 to 0.020) and 0.010 lower for two (0.000 to 0.021), and holds the same. It is a departure from the plan's rule, made for two reasons that the score does not weigh.
+  - Read from a point, the distances drew a group reported once, minutes ago, as a dot: up to 0.76 chance per km² in the one cell at the report, where the filter's densest cell is about 0.27. The model the scores say is less sure looked the surest thing on the map. The dot comes from the tables: of killer whales' next reports within the first band of time, one in ten sits at exactly the last report's coordinates. That is two reports placed at one named spot, and what the score rewards there is guessing where a report will be placed, not where the whales are.
+  - Read from a point, a report stating an accuracy of 17 km was drawn peaking at its centre.
+
+**What was measured for it,** as for the filter before:
+
+- **The file as read back** scores −2.241 over the same cases, 0.079 below the model itself; 2.0% of cases get no chance.
+- **Blending between the set times** scores higher than the model made at the exact time: by 0.013 at 30 to 45 minutes over all cases there, and by 0.024 over those the measured distances make. The measured distances change in steps where one band of time gives way to the next, and the blend smooths the step. The list of times stays.
+- **The densest water of a new forecast is paler.** At the moment of the last report the densest cell of a one-report group is 0.085 chance per km² at the median (0.146 at the 95th percentile), where a group of three or more is 0.268 (0.467). The file's `full` stays 0.13, so a group reported once is rarely drawn at full strength. At 30 and 60 minutes the two are about alike (0.031 and 0.016 against 0.039 and 0.015).
+- **Size and time are as before.** Replayed at five-minute steps: on 27 September 2026 the compressed file was 72 KB at most and 9.5 KB at the median, and the task took 4.8 s at most and 0.7 s at the median; on 12 December, 55 KB and 16 KB, 3.1 s and 0.9 s. Peak memory 375 MB.
+
+**The file's shape does not change,** and nothing the browser calls. `model` now names the rule (`measured-distances-for-one-or-two-sightings-else-filter`), not one model.
+
+**What is given up.** The forecast of a group reported once is wide: its nine-in-ten water is about 100 km², three times that of a group with three or more reports. That is what the reports support. And the two models meet at a seam: a group's third report changes its forecast from distances that ignore heading to a filter that follows one, and the shade may visibly narrow and lean when it arrives.
 
 ## As built (2026-12-25)
 
