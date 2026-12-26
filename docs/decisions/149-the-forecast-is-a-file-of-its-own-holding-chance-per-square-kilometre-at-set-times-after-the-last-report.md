@@ -1,6 +1,6 @@
 # 149 — The forecast is a file of its own, holding the chance per square kilometre at set times after a group's last report
 
-**Status:** accepted, amended twice on 2026-12-25 (which groups the file holds, and which model makes a forecast; see the two "Amended" sections below) · **Decided:** 2026-12-24, by Peter (a file of its own, lightly held; a forecast for each branch), the rest designed from those and reviewed · **Work:** bd `salish-2adm.3` (the full design and what is measured before it merges), under the plan in `salish-2adm` · **Builds on:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast and its scoring) · **Relates:** [148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md) (how the map draws it), [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, whose groups are the ones shaded)
+**Status:** accepted, amended twice on 2026-12-25 (which groups the file holds, and which model makes a forecast) and once on 2026-12-26 (the task says when it last ran); see the three "Amended" sections below · **Decided:** 2026-12-24, by Peter (a file of its own, lightly held; a forecast for each branch), the rest designed from those and reviewed · **Work:** bd `salish-2adm.3` (the full design and what is measured before it merges), under the plan in `salish-2adm` · **Builds on:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast and its scoring) · **Relates:** [148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md) (how the map draws it), [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, whose groups are the ones shaded)
 
 ## Context
 
@@ -142,3 +142,8 @@ Three things about the measured distances are not what the plan's rule alone wou
 - **A hydrophone's forecast does not start as even chance over the hearing range.** It is made as a track's is, from a bout at the hydrophone with the hearing range as its radius, so under the filter published it is a bell curve around the hydrophone.
 - **A species with no measured travel speed,** such as a fin whale or a report of only a whale, is forecast at the killer whale's, the fastest there is.
 - **The manifest does not depend on the forecasts but does come after them in time,** because Stelis runs one task at a time ([runbook](../runbook/read-path-build.md)). If the task fails, the manifest is still written.
+
+## Amended (2026-12-26): the task says when it last ran
+
+The manifest does not wait for the forecasts, so a task that failed on every build would leave the site publishing as usual with no forecasts (bd `salish-2adm.10`). `forecasts.json` can't show it, since it is left unchanged while its groups are the same. So the task also writes `/read-path/forecasts-built.json`, last and on every run that succeeds, as the stretches' task ([125](125-a-hydrophones-day-is-one-mark-and-each-stretch-of-its-detections-is-a-card.md)) and the day in brief's ([138](138-the-sidebar-opens-with-the-day-in-brief.md)) write their `built.json`.
+

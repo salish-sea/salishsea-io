@@ -397,6 +397,12 @@
 (check-equal? ((project-path salishsea-project) 'forecasts.json (string->path "/x"))
               (string->path "/x/forecasts.json")
               "the forecasts are a file at the top of the export")
+(check-eq? (producer-of salishsea-graph 'forecasts-built.json) 'forecasts)
+(check-equal? ((project-path salishsea-project) 'forecasts-built.json (string->path "/x"))
+              (string->path "/x/forecasts-built.json")
+              "the marker the heartbeat reads sits beside the forecasts")
+(for ([(name t) (in-hash (graph-tasks salishsea-graph))])
+  (check-false (memq 'forecasts-built.json (task-inputs t)) (format "~a does not read the marker" name)))
 
 ;; The day in brief (salishsea decision 138): what each report names and the gaps per
 ;; region, read from the occurrences, the two link tables, the register's ranks and

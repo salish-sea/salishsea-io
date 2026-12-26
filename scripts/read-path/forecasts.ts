@@ -19,6 +19,10 @@
  * reports stay the same the file's bytes do too, and it is not rewritten. The species' names and
  * the water mask's picture are read only where there is a group to forecast; the mask's JSON
  * gives the file its grid either way.
+ *
+ * Then, last and on every run, it writes $EXPORT_DIR/forecasts-built.json, saying when the run
+ * finished. forecasts.json can stay unchanged for hours, and the manifest does not wait for this
+ * task, so that marker is what shows that the task has stopped succeeding.
  */
 import { readFile } from 'node:fs/promises';
 import * as path from 'node:path';
@@ -32,9 +36,16 @@ import { daySegments } from '../../src/segments.ts';
 import type { Occurrence, StretchDay } from '../../src/types.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { loadWaterGrid } from './water-mask.ts';
-import { writeFileIfChanged } from './write-changed.ts';
+import { writeFileIfChanged, writeMarker } from './write-changed.ts';
 
 export const FORECASTS_FILE = 'forecasts.json';
+
+/**
+ * The marker written on every run. The stretches' and the brief's are `built.json` inside their
+ * own directories; the forecasts are one file at the top of the export, so theirs sits beside it.
+ * Nothing in the build reads it.
+ */
+export const FORECASTS_BUILT_FILE = 'forecasts-built.json';
 
 /** One current day's files, as the build wrote them. */
 export type CurrentDay = {reports: Record<string, unknown>[], stretches: StretchDay};
@@ -132,7 +143,7 @@ async function readDayFile<T>(file: string, none: T): Promise<T> {
 export type MaskFiles = {png: string, json: string};
 
 export async function writeForecastsFile(
-    snapshot: string, exportDir: string, mask: MaskFiles,
+    snapshot: string, exportDir: string, mask: MaskFiles, now?: Date,
 ): Promise<{forecasts: number, hydrophones: number, days: string[], written: boolean}> {
     const clock = await withSnapshot(snapshot, {memory: '64MB'}, async conn =>
         (await conn.runAndReadAll('SELECT day, epoch_ms(now) FROM store.snapshot.day_clock ORDER BY day')).getRows() as [string, bigint][]);
@@ -154,6 +165,8 @@ export async function writeForecastsFile(
         grid = {spec: JSON.parse(await readFile(mask.json, 'utf8'))};
     }
     const written = await writeFileIfChanged(path.join(exportDir, FORECASTS_FILE), forecastsFileText(grid, forecasts));
+    // Last, so that a run which fails leaves the marker as old as the last run that finished.
+    await writeMarker(path.join(exportDir, FORECASTS_BUILT_FILE), now ?? new Date());
     return {forecasts: forecasts.length, hydrophones: forecasts.filter(f => f.segment === undefined).length, days: current, written};
 }
 

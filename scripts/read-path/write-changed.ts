@@ -1,15 +1,22 @@
 /**
  * Writing read-path files that are computed whole each run but rewritten only where they differ:
  * one file (the forecasts, decision 149), or a directory (the stretches, decision 125; the day
- * in brief, decision 138), and the marker whose age tells the heartbeat (scripts/ingest/heartbeat.ts) when the task last ran.
+ * in brief, decision 138), and the marker each of those tasks writes so that the heartbeat
+ * (scripts/ingest/heartbeat.ts) can tell when the task last ran.
  * A module of its own so a task that uses it doesn't take another task's code as its own.
  */
 import * as path from 'node:path';
 import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { recoverDir } from './replace-dir.ts';
 
-/** The file `writeChanged` always writes: the heartbeat reads its age. */
+/** The marker `writeMarked` writes in its directory on every run: the heartbeat reads its age. */
 export const BUILT_FILE = 'built.json';
+
+/** Write a marker saying a task finished at `now`, beside itself and renamed into place. */
+export async function writeMarker(file: string, now: Date): Promise<void> {
+    await writeFile(`${file}.partial`, JSON.stringify({built_at: now.toISOString()}));
+    await rename(`${file}.partial`, file);
+}
 
 /**
  * Write one file only where its bytes differ, beside itself and renamed into place, so a reader
@@ -59,8 +66,6 @@ export async function writeMarked(
     dir: string, files: ReadonlyMap<string, string>, now: Date,
 ): Promise<{written: number, removed: number}> {
     const {written, removed} = await writeChanged(dir, files, new Set([BUILT_FILE]));
-    const built = path.join(dir, BUILT_FILE);
-    await writeFile(`${built}.partial`, JSON.stringify({built_at: now.toISOString()}));
-    await rename(`${built}.partial`, built);
+    await writeMarker(path.join(dir, BUILT_FILE), now);
     return {written: written + 1, removed};
 }
