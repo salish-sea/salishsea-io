@@ -9,17 +9,17 @@
 import { zstdCompressSync } from 'node:zlib';
 
 import {
-    BLOCK, forecastCells, forecastsFileText, latestEndOf, maskCellKm2, searchFrom, toGridCells, waterKm2Of, withinReachM, type Field,
+    BLOCK, forecastCells, forecastsFileText, latestEndOf, maskCellKm2, measuredCells, measuredReachM, searchFrom, waterKm2Of, withinReachM, type Field,
 } from '../../src/forecast-model.ts';
 import { radiusOf, METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR } from '../../src/forecast-head.ts';
 import {
-    blend, forecastAt, parseForecasts, shadeOf, valueAt, writeMoment,
+    blend, forecastAt, parseForecasts, shadeOf, UNIT, valueAt, writeMoment,
     type CellChance, type Moment, type Shade,
 } from '../../src/forecast.ts';
 import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
 import { metresBetween, type Case } from './cases.ts';
-import { minutesOf, QUANTILES } from './measured.ts';
-import { measuredShells, shellChances, SHARES, type Tuned } from './models.ts';
+import { minutesOf } from './measured.ts';
+import { SHARES, type Tuned } from './models.ts';
 import { EVEN, type ModelScore } from './score.ts';
 
 const every = (step: number) => Array.from({length: 90 / step + 1}, (_, i) => i * step);
@@ -40,7 +40,10 @@ export const scaledKey = (set: number) => `scaled${set}`;
 
 /** The size of one group's forecast in the file at a set of horizons. */
 export type Size = {bytes: number, zstdBytes: number};
-export type FixedScores = {models: Record<string, ModelScore>, sizes: Size[]};
+/** The times after the last report at which a forecast's densest water is recorded, in minutes. */
+export const PEAK_MIN = [0, 30, 60] as const;
+/** `peaks` has, for each of PEAK_MIN among the horizons scored, the greatest value the file holds then, per km². */
+export type FixedScores = {models: Record<string, ModelScore>, sizes: Size[], peaks: number[]};
 
 const perKm2 = (cells: readonly CellChance[]) => shadeOf(cells.map(c => ({col: c.col, row: c.row, perKm2: c.chance / c.waterKm2})));
 
@@ -71,18 +74,6 @@ function nearNext(grid: WaterGrid, c: Case, field: Field, reachM: number) {
 export const evenShare = (cells: readonly {km2: number, reached: boolean}[], reachKm2: number): number =>
     cells.reduce((sum, c) => sum + (c.reached ? c.km2 : 0), 0) / reachKm2;
 
-/** The finer measured distances' chance on the mask's cells, summed into the grid's. */
-function measuredCells(grid: WaterGrid, tuned: Tuned, c: Case, field: Field): CellChance[] {
-    const {shells, outerM} = measuredShells(c, tuned.distances, 'water', QUANTILES);
-    const radiusM = Math.max(...shells.map(s => s.radiusM), outerM);
-    const areas = Float64Array.from({length: field.h}, (_, r) => maskCellKm2(grid, field.r0 + r));
-    const {chance} = shellChances(field.metres, k => field.metres[k]! <= radiusM,
-        [...shells, {level: null, radiusM, upTo: 1}], k => areas[Math.floor(k / field.w)]!);
-    const indices: number[] = [];
-    chance.forEach((p, k) => { if (p > 0) indices.push(k); });
-    return toGridCells(grid, field, indices, indices.map(k => chance[k]!));
-}
-
 /** The densest cells holding each share of the chance, and whether the next report's cell is among them. */
 function heldBy(cells: readonly CellChance[], holding: readonly [number, number]) {
     const densest = cells.map(c => ({...c, perKm2: c.chance / c.waterKm2})).sort((a, b) => b.perKm2 - a.perKm2);
@@ -106,16 +97,16 @@ function scaledToOne(grid: WaterGrid, {window, perKm2: values}: Shade): Shade {
     return {window, perKm2: values.map(v => v / total)};
 }
 
-/** Scores a case with the horizon sets given; with none, the exact model and the measured distances alone. */
-export function scoreFixed(grid: WaterGrid, tuned: Tuned, c: Case, sets = HORIZON_SETS): FixedScores {
-    const horizons = [...new Set(sets.flat())].sort((a, b) => a - b);
-    const settings = tuned.filterHeld;
-    const end = latestEndOf(c), at = c.next.observed_at_ms, minutes = minutesOf(c.horizonH);
-    const last = c.earlier[c.earlier.length - 1]!;
-    // One search serves every horizon, and reaches as far as the last of them.
-    const reachM = withinReachM(c, at);
-    const measuredM = Math.max(...measuredShells(c, tuned.distances, 'water', QUANTILES).shells.map(s => s.radiusM));
-    const field = searchFrom(grid, c, Math.max(withinReachM(c, end + (horizons.at(-1) ?? 0) * 60_000), reachM, measuredM));
+/** The chance in each grid cell at a time, by one model, from a search that went far enough. */
+export type CellsAt = (atMs: number, field: Field) => {centre: LonLat, cells: CellChance[]};
+
+/**
+ * What scoring a case on the file's grid takes, whatever the model: one search by water, as far
+ * as the case's reach and `farM`, and the score of a shade against the next report.
+ */
+export function scoringOf(grid: WaterGrid, c: Case, farM: number) {
+    const reachM = withinReachM(c, c.next.observed_at_ms);
+    const field = searchFrom(grid, c, Math.max(reachM, farM));
 
     let reachKm2 = 0;
     const rowKm2 = Float64Array.from({length: field.h}, (_, r) => maskCellKm2(grid, field.r0 + r));
@@ -137,36 +128,66 @@ export function scoreFixed(grid: WaterGrid, tuned: Tuned, c: Case, sets = HORIZO
             held, waterKm2, noWater: 0, fromCentreM: metresBetween(centre, c.nextPoint), floored: !(p1 > 0), missed: !(p > 0),
         };
     };
+    return {field, score};
+}
 
-    const exact = forecastCells(grid, c, at, settings, field);
-    const fine = measuredCells(grid, tuned, c, field);
-    const models: Record<string, ModelScore> = {
-        [FIXED]: score(perKm2(exact.cells), exact.centre, exact.cells),
-        [FIXED_FINE]: score(perKm2(fine), c.lastPoint, fine),
-    };
+/** The times after the last report that any of these sets of horizons holds. */
+const horizonsOf = (sets: readonly (readonly number[])[]) => [...new Set(sets.flat())].sort((a, b) => a - b);
+
+/** A model's scores at a case's time: exact, and for each set of horizons blended, written and read back, and scaled. */
+export function horizonsScored(grid: WaterGrid, c: Case, {field, score}: ReturnType<typeof scoringOf>, cellsAt: CellsAt, sets: readonly (readonly number[])[]) {
+    const end = latestEndOf(c), at = c.next.observed_at_ms, minutes = minutesOf(c.horizonH);
+    const last = c.earlier[c.earlier.length - 1]!;
+    const exactCells = cellsAt(at, field);
+    const exact = score(perKm2(exactCells.cells), exactCells.centre, exactCells.cells);
 
     const atHorizon = new Map<number, {shade: Shade, moment: Moment}>();
-    for (const h of horizons) {
-        const {cells} = forecastCells(grid, c, end + h * 60_000, settings, field);
+    for (const h of horizonsOf(sets)) {
+        const {cells} = cellsAt(end + h * 60_000, field);
         atHorizon.set(h, {shade: perKm2(cells), moment: writeMoment(cells)});
     }
 
     const sizes: Size[] = [];
-    sets.forEach((set, n) => {
+    const bySet = sets.map(set => {
         const after = Math.max(1, set.findIndex(h => h >= minutes));
         const from = set[after - 1]!, to = set[after]!;
         const w = Math.min(1, Math.max(0, (minutes - from) / (to - from)));
-        models[blendKey(n)] = score(blend(atHorizon.get(from)!.shade, atHorizon.get(to)!.shade, w), exact.centre);
+        const blended = score(blend(atHorizon.get(from)!.shade, atHorizon.get(to)!.shade, w), exactCells.centre);
 
         const text = forecastsFileText(grid, [
             {key: `report:${last.id}`, segment: last.segment ?? last.id, at: end / 1000, moments: set.map(h => atHorizon.get(h)!.moment)},
         ], set);
         const file = parseForecasts(JSON.parse(text))!;
         const back = forecastAt(file, file.forecasts[0]!, at)!;
-        models[fileKey(n)] = score(back, exact.centre);
-        models[scaledKey(n)] = score(scaledToOne(grid, back), exact.centre);
         const forecast = JSON.stringify(file.forecasts[0]);
         sizes.push({bytes: Buffer.byteLength(forecast), zstdBytes: zstdCompressSync(forecast).length});
+        return {blend: blended, file: score(back, exactCells.centre), scaled: score(scaledToOne(grid, back), exactCells.centre)};
     });
-    return {models, sizes};
+    const peaks = PEAK_MIN.flatMap(h => {
+        const moment = atHorizon.get(h)?.moment;
+        return moment ? [moment.cells.reduce((most, n) => Math.max(most, n), 0) * UNIT] : [];
+    });
+    return {exact, bySet, sizes, peaks};
+}
+
+/** Scores a case with the horizon sets given; with none, the filter and the measured distances alone. */
+export function scoreFixed(grid: WaterGrid, tuned: Tuned, c: Case, sets = HORIZON_SETS): FixedScores {
+    const settings = tuned.filterHeld;
+    const end = latestEndOf(c);
+    // One search serves every horizon and both models, and reaches as far as any asks of it.
+    const measuredM = measuredReachM(c, c.next.observed_at_ms, tuned.distances);
+    const scoring = scoringOf(grid, c, Math.max(withinReachM(c, end + (horizonsOf(sets).at(-1) ?? 0) * 60_000), measuredM));
+    // From a point, as the same distances are scored on the other grid: the two differ only in grid.
+    const fine = measuredCells(grid, c, c.next.observed_at_ms, tuned.distances, scoring.field, 0);
+    const {exact, bySet, sizes, peaks} = horizonsScored(grid, c, scoring, (at, field) => forecastCells(grid, c, at, settings, field), sets);
+    const models: Record<string, ModelScore> = {
+        [FIXED]: exact,
+        [FIXED_FINE]: scoring.score(perKm2(fine.cells), c.lastPoint, fine.cells),
+    };
+    bySet.forEach((s, n) => {
+        models[blendKey(n)] = s.blend;
+        models[fileKey(n)] = s.file;
+        models[scaledKey(n)] = s.scaled;
+    });
+    return {models, sizes, peaks};
 }

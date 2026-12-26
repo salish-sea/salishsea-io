@@ -7,10 +7,14 @@ import path from 'node:path';
 
 import { WaterGrid } from '../../src/sea-distance.ts';
 import { encodePng } from '../read-path/water-mask.ts';
+import { PUBLISHED } from '../../src/forecast-model.ts';
 import { countOf, noneDroppedByCount, publishedCases } from './cases.ts';
 import { wholeWaterGrid } from './fetch.ts';
-import { bandName, bandOf, quantile, tableOf } from './measured.ts';
+import { bandName, bandOf, neverShrinking, pooledUpward, QUANTILES, quantile, tableOf } from './measured.ts';
 import { MODELS, SHARES } from './models.ts';
+import { stepsOfDay } from './replay-steps.ts';
+import { caseAsBuilt, ruleSection, scoreRule, type RuleScored } from './rule.ts';
+import { HORIZON_SETS } from './fixed.ts';
 import { replayShares } from './shares.ts';
 import { areaOf, difference, inHeadline, summarise, type Scored } from './score.ts';
 import { breakdowns } from './tables.ts';
@@ -72,6 +76,87 @@ describe('cases from one and two earlier reports', () => {
         const file = [report('a', 0), report('b', 10, 'a'), report('c', 20, 'a'), report('d', 30, 'c'), report('e', 40, 'd')];
         expect(names(publishedCases(sea, '2026-01-01', file, noneDroppedByCount()))).toEqual(
             ['a>b one', 'a>c one', 'ac>d two', 'acd>e three or more']);
+    });
+});
+
+describe('a case as the build would make its forecast', () => {
+    const relayed = {relays: 'somewhere'};
+    const caseOf = (...file: ReturnType<typeof report>[]) => publishedCases(sea, '2026-01-01', file, noneDroppedByCount()).at(-1)!;
+
+    test('leaves out an earlier report that only repeats a hydrophone, and counts the rest', () => {
+        const c = caseOf(report('a', 0), report('b', 10, 'a'), report('c', 20, 'b', relayed), report('d', 30, 'c'));
+        const built = caseAsBuilt(sea, c)!;
+        expect([countOf(c), countOf(built)]).toEqual(['three or more', 'two']);
+        expect(built.earlier.map(r => r.id)).toEqual(['a', 'b']);
+        expect(built.horizonH).toBeCloseTo(20 / 60);
+    });
+
+    test('is the case itself where nothing is left out, and none where everything is', () => {
+        const c = caseOf(report('a', 0), report('b', 10, 'a'));
+        expect(caseAsBuilt(sea, c)).toBe(c);
+        expect(caseAsBuilt(sea, caseOf(report('a', 0, undefined, relayed), report('b', 10, 'a')))).toBeNull();
+    });
+});
+
+describe('a case scored by the rule', () => {
+    const scoredFrom = (...file: ReturnType<typeof report>[]) =>
+        scoreRule(sea, PUBLISHED, publishedCases(sea, '2026-01-01', file, noneDroppedByCount()).at(-1)!, undefined, undefined, [[0, 30, 90]])!;
+
+    test('is made by the measured distances for one report, and set beside the filter', () => {
+        const {scored} = scoredFrom(report('a', 0), report('b', 30, 'a'));
+        expect([scored.count, scored.measured]).toEqual(['one', true]);
+        expect(scored.models['rule']!.score).not.toBeCloseTo(scored.models['filterAlone']!.score, 3);
+    });
+
+    test('is made from the reports the build would use', () => {
+        const {scored, head} = scoredFrom(report('a', 0), report('b', 10, 'a', {relays: 'somewhere'}), report('c', 30, 'b'));
+        expect(head.earlier.map(r => r.id)).toEqual(['a']);
+        expect(scored.count).toBe('one');
+    });
+});
+
+test('the comparison with the distances from a point leaves out the cases that end in an area', () => {
+    const made = {score: -2, held: {50: true, 80: true, 90: true, 95: true}, waterKm2: 1, noWater: 0, fromCentreM: 0, floored: false, missed: false};
+    const caseOf = (count: RuleScored['count'], area: boolean, i: number): RuleScored => ({
+        track: `${i}`, horizonH: 0.6, count, area, measured: !area && count !== 'three or more',
+        models: new Proxy({}, {get: () => made}),
+        sizes: HORIZON_SETS.map(() => ({bytes: 1, zstdBytes: 1})), peaks: [0, 0, 0], pointPeaks: [0, 0, 0],
+    });
+    const section = ruleSection([
+        caseOf('one', false, 0), caseOf('one', true, 1), caseOf('two', false, 2), caseOf('two', true, 3), caseOf('two', true, 4),
+        caseOf('three or more', false, 5),
+    ], [1], 0);
+    const compared = section.split('### About the last report')[1]!.split('###')[0]!;
+    for (const count of ['one', 'two'])
+        expect(compared).toMatch(new RegExp(`\\| ${count} \\| from a point \\| 1 \\|`));
+});
+
+describe('the steps a replayed day has', () => {
+    test.each([
+        ['2026-03-08', 276, '2026-03-08T08:00:00.000Z'],
+        ['2026-11-01', 300, '2026-11-01T07:00:00.000Z'],
+        ['2026-12-12', 288, '2026-12-12T08:00:00.000Z'],
+    ])('%s has %i, the first at Pacific midnight', (date, count, midnight) => {
+        const steps = stepsOfDay(date);
+        expect([steps.length, new Date(steps[0]!).toISOString()]).toEqual([count, midnight]);
+    });
+});
+
+describe('distances that never shrink with the horizon', () => {
+    test('a run that falls takes its weighted mean, which keeps the mean of the whole', () => {
+        const values = [1, 5, 3, 9], weights = [1, 3, 1, 1];
+        const pooled = pooledUpward(values, weights);
+        expect(pooled).toEqual([1, 4.5, 4.5, 9]);
+        const mean = (of: number[]) => of.reduce((sum, v, i) => sum + v * weights[i]!, 0);
+        expect(mean(pooled)).toBeCloseTo(mean(values));
+        expect(pooledUpward([6, 4, 2], [1, 1, 1])).toEqual([4, 4, 4]);
+    });
+
+    test('a table is pooled share by share over its bands, each weighed by its cases', () => {
+        const row = (metres: number) => QUANTILES.map(() => metres);
+        const table = neverShrinking({all: {cases: [1, 3], water: [row(900), row(500)], line: [row(100), row(200)]}});
+        expect(table['all']!.water).toEqual([row(600), row(600)]);
+        expect(table['all']!.line).toEqual([row(100), row(200)]);
     });
 });
 

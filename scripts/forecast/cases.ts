@@ -9,7 +9,7 @@ import { travelSpeedFor } from '../../src/constants.ts';
 import { relaysHydrophone } from '../../src/relayed.ts';
 import { areaRadiusM, chainsOf, dayLinks, daySegments, endsAt, type Segment } from '../../src/segments.ts';
 import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
-import { coordOf, type Head } from '../../src/forecast-head.ts';
+import { coordOf, speciesOf, type Head } from '../../src/forecast-head.ts';
 import { toWater } from '../../src/forecast-model.ts';
 import type { Occurrence } from '../../src/types.ts';
 import { partyOf, type Labelled } from '../gold/tracks.ts';
@@ -35,8 +35,6 @@ export const metresBetween = (a: LonLat, b: LonLat): number => distance(a, b, {u
 export type Case = Head & {
     /** The track the case is of, which the intervals redraw as a whole. */
     track: string,
-    /** The species whose travel speed the track has, as `Genus species`. */
-    species: string,
     /** The areas on the earlier reports' chain that may not end it, as of the last of them (`chainsOf`). */
     notEnd?: ReadonlySet<string>,
     next: Report,
@@ -69,7 +67,7 @@ function casesOf(grid: WaterGrid, track: string, reports: Report[], fewest: numb
     const first = reports[0]!;
     const speedKmph = first.vitality === 'dead' ? undefined : travelSpeedFor(first.taxon.scientific_name);
     if (!speedKmph) return [];
-    const species = first.taxon.scientific_name!.split(' ').slice(0, 2).join(' ');
+    const species = speciesOf(first.taxon.scientific_name);
     const cases: Case[] = [];
     for (let n = fewest; n < reports.length; n++) {
         const earlier = reports.slice(0, n), last = earlier[n - 1]!, next = reports[n]!;

@@ -6,7 +6,7 @@
 
 The score is the natural logarithm of the chance a forecast gave to the water within the next report's radius (its accuracy, or 1,500 m, and at most 20 km), after one part in a hundred of the forecast is made even over the water within reach. Higher is better. "Held 90" is how often the water said to hold the group 90 times in 100 held the next report's point; a ring states only its inside. "Water km²" is the median water in the nine-in-ten area, or in the ring. "No water" is the mean share of the chance on land or otherwise on no water. "No chance" counts cases where even the mixed forecast gave the next report nothing, scored as one cell of the even part.
 
-Of the forecasts of reported whales the site would have published in the scoring year, 47% were made from one earlier report, 18% from two and 35% from three or more ([how that is counted](#how-many-reports-a-published-forecast-is-made-from)). The section [by how many reports came before](#by-how-many-reports-came-before) scores each apart; every other section is of cases with three or more.
+Of the forecasts of reported whales the site would have published in the scoring year, 47% were made from one earlier report, 18% from two and 35% from three or more ([how that is counted](#how-many-reports-a-published-forecast-is-made-from)). [The rule as published](#the-rule-as-published) scores what the build does with each, and the section [by how many reports came before](#by-how-many-reports-came-before) scores each apart; every other section is of cases with three or more.
 
 ## Cases
 
@@ -57,6 +57,134 @@ The 308 of them whose next report is from another source than the last:
 | Filter, tuned to hold | Measured distances, from other-source reports | +0.181 (+0.093 to +0.258) | 83.8% | no |
 | Spread with drift, tuned to hold | Measured distances, from other-source reports | +0.027 (-0.085 to +0.127) | 76.3% | no |
 
+## The rule as published
+
+The build picks a group's model by the reports its forecast is made from: the measured distances by water read from groups of that number where there are one or two and the last is not an area, and otherwise the filter, tuned to hold. The measured distances claim nothing finer than the last report's own radius, or 1,500 m where that is more: what they put within it by water is spread evenly over that water. A report that only repeats a hydrophone is not one of them. Of the cases below with one or two reports, 15 end in an area and so are forecast by the filter. Here that rule makes the forecast of each of the scoring year's headline cases of every number of reports, on the grid the file holds, from the reports the build would use, and the filter alone is set beside it. 9 cases are left out: the build would use none of their earlier reports, or the next report comes 90 minutes or more after the ones it would use, past what the file shades.
+
+| reports | forecast | cases | score | held 50 | held 80 | held 90 | held 95 | water km² |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: |
+| any number | the rule as published | 3283 | -2.161 | 56.0% | 79.5% | 86.5% | 90.9% | 46.0 |
+| any number | the filter alone | 3283 | -2.188 | 56.4% | 77.5% | 84.5% | 89.0% | 40.8 |
+| one | the rule as published | 652 | -2.555 | 54.6% | 80.8% | 87.6% | 93.7% | 104 |
+| one | the filter alone | 652 | -2.685 | 53.2% | 73.8% | 81.3% | 86.2% | 72.5 |
+| two | the rule as published | 451 | -2.436 | 46.8% | 78.7% | 87.1% | 89.8% | 64.1 |
+| two | the filter alone | 451 | -2.442 | 52.1% | 74.1% | 81.8% | 86.9% | 51.5 |
+| three or more | the rule as published | 2180 | -1.986 | 58.3% | 79.3% | 86.1% | 90.2% | 33.0 |
+| three or more | the filter alone | 2180 | -1.986 | 58.3% | 79.3% | 86.1% | 90.2% | 33.0 |
+
+| reports | the rule less the filter alone, in score (95%) |
+| --- | --: |
+| any number | +0.027 (+0.013 to +0.041) |
+| one | +0.130 (+0.084 to +0.193) |
+| two | +0.006 (-0.065 to +0.075) |
+| three or more | 0.000 (0.000 to 0.000) |
+
+Over every case, the rule's nine-in-ten water held the next report 86.5% of the time, between 85 and 95.
+
+### About the last report
+
+The measured distances spread evenly about the last report, as published, beside the same read from a point, over the cases of one and of two reports that they make:
+
+| reports | measured distances | cases | score | held 90 | water km² |
+| --- | --: | --: | --: | --: | --: |
+| one | even about the report | 638 | -2.560 | 87.8% | 103 |
+| one | from a point | 638 | -2.548 | 87.8% | 99.9 |
+| two | even about the report | 450 | -2.438 | 87.1% | 64.0 |
+| two | from a point | 450 | -2.430 | 86.9% | 62.8 |
+
+| reports | even about the report less from a point, in score (95%) |
+| --- | --: |
+| one | -0.012 (-0.020 to -0.004) |
+| two | -0.008 (-0.019 to +0.003) |
+
+**For one, it scores lower than from a point by more than chance.**
+
+### What the choice for one and for two rests on
+
+Of the cases the measured distances make, how many had the next report inside the nine-in-ten water of each:
+
+| reports | cases | inside both | inside the measured distances’ only | inside the filter’s only | inside neither |
+| --- | --: | --: | --: | --: | --: |
+| one | 638 | 508 | 52 | 11 | 67 |
+| two | 450 | 359 | 33 | 9 | 49 |
+
+The cases of exactly three reports, which the filter makes, beside measured distances read from the tuning year's groups of three reports as those of one and of two are:
+
+| forecast | cases | score | held 90 | water km² |
+| --- | --: | --: | --: | --: |
+| the filter, as published | 333 | -2.179 | 84.1% | 43.2 |
+| measured distances from groups of three reports | 333 | -2.268 | 88.0% | 65.4 |
+
+The measured distances less the filter, in score (95%): -0.089 (-0.160 to -0.012).
+
+### Blending between horizons, by the rule
+
+The exact forecast blended between set times less the exact forecast at the time itself, over every case:
+
+| horizons (minutes) | all | 10-20 min | 20-30 min | 30-45 min | 45-60 min | 60-90 min |
+| --- | --: | --: | --: | --: | --: | --: |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.005 (+0.002 to +0.009) | +0.001 (-0.003 to +0.005) | +0.004 (+0.001 to +0.008) | +0.013 (+0.005 to +0.020) | +0.005 (-0.001 to +0.011) | +0.008 (+0.001 to +0.019) |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.005 (+0.003 to +0.007) | +0.002 (+0.000 to +0.003) | +0.002 (+0.001 to +0.004) | +0.013 (+0.005 to +0.020) | +0.005 (-0.001 to +0.011) | +0.008 (+0.001 to +0.019) |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.003 (+0.002 to +0.005) | +0.002 (+0.000 to +0.003) | +0.002 (+0.001 to +0.004) | +0.009 (+0.004 to +0.014) | +0.001 (-0.002 to +0.005) | +0.001 (-0.002 to +0.004) |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.002) | +0.002 (+0.000 to +0.003) | +0.002 (+0.001 to +0.004) | +0.002 (+0.000 to +0.004) | +0.001 (-0.001 to +0.002) | +0.001 (-0.000 to +0.002) |
+
+**At the build's 8 horizons blending costs 0.01 or more either way in: 30-45 min.**
+
+The same over the 1088 cases that the measured distances make:
+
+| horizons (minutes) | all | 10-20 min | 20-30 min | 30-45 min | 45-60 min | 60-90 min |
+| --- | --: | --: | --: | --: | --: | --: |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.009 (+0.003 to +0.015) | +0.002 (-0.004 to +0.009) | +0.002 (-0.009 to +0.014) | +0.022 (+0.007 to +0.041) | +0.004 (-0.007 to +0.015) | +0.013 (-0.001 to +0.033) |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.009 (+0.004 to +0.015) | -0.000 (-0.002 to +0.001) | +0.005 (+0.001 to +0.010) | +0.022 (+0.007 to +0.041) | +0.004 (-0.007 to +0.015) | +0.013 (-0.001 to +0.033) |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.004 (+0.000 to +0.008) | -0.000 (-0.002 to +0.001) | +0.005 (+0.001 to +0.010) | +0.016 (+0.003 to +0.031) | -0.000 (-0.006 to +0.006) | -0.001 (-0.006 to +0.004) |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.003) | -0.000 (-0.002 to +0.001) | +0.005 (+0.001 to +0.010) | +0.003 (-0.001 to +0.007) | +0.001 (-0.002 to +0.004) | +0.001 (-0.001 to +0.004) |
+
+**At the build's 8 horizons blending costs 0.01 or more either way in: 30-45 min, 60-90 min.**
+
+At 30 to 45 minutes the blend scores higher by 0.013 than the forecast made at the exact time over all 656 cases there, and higher by 0.022 over the 249 the measured distances make. A higher score means the blend gave the next report more chance than the forecast at its time did.
+
+### The rule's file as read back
+
+| horizons (minutes) | score | against the exact forecast (95%) | the same, scaled to sum to one | next report given no chance |
+| --- | --: | --: | --: | --: |
+| the exact forecast | -2.161 |  |  | 0.0% |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.240 | -0.079 (-0.090 to -0.068) | -0.030 (-0.042 to -0.019) | 1.9% |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.245 | -0.084 (-0.096 to -0.072) | -0.036 (-0.047 to -0.023) | 2.2% |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.251 | -0.090 (-0.102 to -0.077) | -0.041 (-0.054 to -0.028) | 2.6% |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.257 | -0.096 (-0.109 to -0.081) | -0.047 (-0.061 to -0.032) | 2.7% |
+
+At the build's 8 horizons, by number of reports:
+
+| reports | exact: score | file: score | exact: held 90 | next report given no chance by the file |
+| --- | --: | --: | --: | --: |
+| any number | -2.161 | -2.240 | 86.5% | 1.9% |
+| one | -2.555 | -2.632 | 87.6% | 0.8% |
+| two | -2.436 | -2.523 | 87.1% | 2.0% |
+| three or more | -1.986 | -2.065 | 86.1% | 2.3% |
+
+### The size and cost of one group's forecast, by the rule
+
+The group's entry in the file at the build's 8 horizons.
+
+| reports | raw KB, median | raw KB, 95th | zstd KB, median | zstd KB, 95th |
+| --- | --: | --: | --: | --: |
+| any number | 25.2 | 44.9 | 5.8 | 7.6 |
+| one | 32.8 | 54.4 | 6.0 | 8.1 |
+| two | 31.2 | 44.0 | 5.6 | 7.1 |
+| three or more | 23.4 | 32.8 | 5.8 | 7.2 |
+
+Making one group's forecast (`makeForecast` and writing the file) took 178 ms at the median and 497 ms at the 95th percentile on a desktop computer.
+
+### The densest water of a forecast
+
+The greatest value the file holds for a forecast, in chance per square kilometre of water, at three times after the last report. The map draws 0.13 at full strength.
+
+| forecast | cases | 0 min: median | 0 min: 95th | 30 min: median | 30 min: 95th | 60 min: median | 60 min: 95th |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| measured distances, one report | 638 | 0.099 | 0.162 | 0.031 | 0.066 | 0.016 | 0.051 |
+| filter, three or more reports | 2180 | 0.268 | 0.467 | 0.039 | 0.098 | 0.015 | 0.041 |
+| measured distances from a point, one report | 638 | 0.953 | 1.173 | 0.042 | 0.130 | 0.017 | 0.117 |
+
 ## By how many reports came before
 
 Cases are made from one and from two earlier reports by the same rules as from three or more: a next report that repeats the last is left out, and one 120 minutes on or later is dropped. A repeat among the earlier reports counts with them, as the build counts it: 24 of the scoring year's 641 cases of two have a second report that repeats the first.
@@ -74,8 +202,8 @@ The plan's rule, applied to each count apart (the tables of each are below), end
 
 | earlier reports | the model the rule keeps | score | nine-in-ten holds |
 | --- | --: | --: | --: |
-| one | Measured distances from cases of one earlier report, finer shape | -2.545 | 88.1% |
-| two | Measured distances from cases of two earlier reports, finer shape | -2.427 | 86.1% |
+| one | Measured distances from cases of one earlier report, finer shape | -2.539 | 88.1% |
+| two | Measured distances from cases of two earlier reports, finer shape | -2.425 | 86.1% |
 | three or more | Filter, tuned to hold | -1.986 | 85.8% |
 
 ### How many reports a published forecast is made from
@@ -109,7 +237,7 @@ All 655 headline cases of the scoring year:
 | Spread over water cells, no drift | -2.807 | +0.882 (+0.773 to +0.999) | 43% | 59% | 68% | 75% |  | 50.0 | 0% | 3.2 | 0 |
 | Filter, tuned to hold | -2.682 | +1.008 (+0.878 to +1.146) | 54% | 74% | 82% | 86% |  | 72.5 | 0% | 2.9 | 0 |
 | Spread with drift, tuned to hold | -2.807 | +0.882 (+0.773 to +0.999) | 43% | 59% | 68% | 75% |  | 50.0 | 0% | 3.2 | 0 |
-| Measured distances from cases of one earlier report, finer shape | -2.545 | +1.144 (+1.006 to +1.298) | 55% | 82% | 88% | 94% |  | 101 | 0% | 2.9 | 0 |
+| Measured distances from cases of one earlier report, finer shape | -2.539 | +1.151 (+1.008 to +1.302) | 56% | 82% | 88% | 95% |  | 101 | 0% | 2.9 | 0 |
 | Filter, tuned to hold on cases of one earlier report | -2.676 | +1.013 (+0.875 to +1.159) | 60% | 80% | 87% | 90% |  | 97.5 | 0% | 2.9 | 0 |
 
 | difference in score | by (95%) | nine-in-ten of the first holds |
@@ -127,11 +255,11 @@ All 655 headline cases of the scoring year:
 | Spread over water cells, no drift less Measured distances, finer shape | -0.268 (-0.322 to -0.211) | 67.6% |
 | Filter, tuned to hold less Measured distances, finer shape | -0.143 (-0.184 to -0.099) | 81.5% |
 | Spread with drift, tuned to hold less Measured distances, finer shape | -0.268 (-0.322 to -0.211) | 67.6% |
-| Measured distances from cases of one earlier report, finer shape less Measured distances, finer shape | -0.006 (-0.039 to +0.028) | 88.1% |
+| Measured distances from cases of one earlier report, finer shape less Measured distances, finer shape | +0.000 (-0.032 to +0.035) | 88.1% |
 | Filter, tuned to hold on cases of one earlier report less Measured distances, finer shape | -0.137 (-0.182 to -0.092) | 86.6% |
 | Filter, tuned to hold on cases of one earlier report less Filter, tuned to hold | +0.006 (-0.019 to +0.034) | 86.6% |
-| Filter, tuned to hold on cases of one earlier report less Measured distances from cases of one earlier report, finer shape | -0.131 (-0.168 to -0.089) | 86.6% |
-| Filter, tuned to hold less Measured distances from cases of one earlier report, finer shape | -0.137 (-0.190 to -0.083) | 81.5% |
+| Filter, tuned to hold on cases of one earlier report less Measured distances from cases of one earlier report, finer shape | -0.137 (-0.175 to -0.096) | 86.6% |
+| Filter, tuned to hold less Measured distances from cases of one earlier report, finer shape | -0.143 (-0.196 to -0.090) | 81.5% |
 
 The plan's rule, on all of them:
 
@@ -150,8 +278,8 @@ The plan's rule, on all of them:
 | Spread over water cells, no drift | Measured distances, from other-source reports | -0.172 (-0.243 to -0.098) | 67.6% | no |
 | Filter, tuned to hold | Measured distances, from other-source reports | -0.046 (-0.095 to -0.005) | 81.5% | no |
 | Spread with drift, tuned to hold | Measured distances, from other-source reports | -0.172 (-0.243 to -0.098) | 67.6% | no |
-| Measured distances from cases of one earlier report, finer shape | Measured distances, from other-source reports | +0.090 (+0.061 to +0.121) | 88.1% | yes |
-| Filter, tuned to hold on cases of one earlier report | Measured distances from cases of one earlier report, finer shape | -0.131 (-0.168 to -0.089) | 86.6% | no |
+| Measured distances from cases of one earlier report, finer shape | Measured distances, from other-source reports | +0.096 (+0.067 to +0.128) | 88.1% | yes |
+| Filter, tuned to hold on cases of one earlier report | Measured distances from cases of one earlier report, finer shape | -0.137 (-0.175 to -0.096) | 86.6% | no |
 
 And on the 120 of them whose next report is from another source than the last:
 
@@ -170,7 +298,7 @@ And on the 120 of them whose next report is from another source than the last:
 | Spread over water cells, no drift | The map's ring | +0.814 (+0.523 to +1.077) | 61.7% | no |
 | Filter, tuned to hold | The map's ring | +1.139 (+0.815 to +1.459) | 80.0% | no |
 | Spread with drift, tuned to hold | The map's ring | +0.814 (+0.523 to +1.077) | 61.7% | no |
-| Measured distances from cases of one earlier report, finer shape | The map's ring | +1.170 (+0.826 to +1.533) | 83.3% | no |
+| Measured distances from cases of one earlier report, finer shape | The map's ring | +1.179 (+0.840 to +1.536) | 83.3% | no |
 | Filter, tuned to hold on cases of one earlier report | The map's ring | +1.149 (+0.791 to +1.488) | 87.5% | yes |
 
 ### From two earlier reports
@@ -195,7 +323,7 @@ All 452 headline cases of the scoring year:
 | Spread over water cells, no drift | -2.642 | +0.926 (+0.758 to +1.082) | 39% | 62% | 71% | 79% |  | 44.9 | 0% | 3.2 | 0 |
 | Filter, tuned to hold | -2.437 | +1.131 (+0.955 to +1.303) | 51% | 74% | 81% | 87% |  | 51.8 | 0% | 2.7 | 0 |
 | Spread with drift, tuned to hold | -2.619 | +0.949 (+0.761 to +1.130) | 43% | 65% | 71% | 79% |  | 43.9 | 0% | 2.9 | 0 |
-| Measured distances from cases of two earlier reports, finer shape | -2.427 | +1.142 (+0.966 to +1.317) | 48% | 81% | 86% | 90% |  | 64.6 | 0% | 2.9 | 0 |
+| Measured distances from cases of two earlier reports, finer shape | -2.425 | +1.144 (+0.970 to +1.315) | 47% | 82% | 86% | 88% |  | 64.5 | 0% | 2.9 | 0 |
 | Filter, tuned to hold on cases of two earlier reports | -2.476 | +1.092 (+0.920 to +1.274) | 53% | 76% | 83% | 90% |  | 59.5 | 0% | 2.6 | 0 |
 
 | difference in score | by (95%) | nine-in-ten of the first holds |
@@ -213,11 +341,11 @@ All 452 headline cases of the scoring year:
 | Spread over water cells, no drift less Measured distances, finer shape | -0.231 (-0.299 to -0.158) | 71.2% |
 | Filter, tuned to hold less Measured distances, finer shape | -0.026 (-0.094 to +0.044) | 81.2% |
 | Spread with drift, tuned to hold less Measured distances, finer shape | -0.208 (-0.295 to -0.102) | 71.5% |
-| Measured distances from cases of two earlier reports, finer shape less Measured distances, finer shape | -0.015 (-0.053 to +0.022) | 86.1% |
+| Measured distances from cases of two earlier reports, finer shape less Measured distances, finer shape | -0.014 (-0.049 to +0.021) | 86.1% |
 | Filter, tuned to hold on cases of two earlier reports less Measured distances, finer shape | -0.065 (-0.129 to -0.004) | 83.4% |
 | Filter, tuned to hold on cases of two earlier reports less Filter, tuned to hold | -0.039 (-0.067 to -0.009) | 83.4% |
-| Filter, tuned to hold on cases of two earlier reports less Measured distances from cases of two earlier reports, finer shape | -0.049 (-0.113 to +0.014) | 83.4% |
-| Filter, tuned to hold less Measured distances from cases of two earlier reports, finer shape | -0.010 (-0.080 to +0.060) | 81.2% |
+| Filter, tuned to hold on cases of two earlier reports less Measured distances from cases of two earlier reports, finer shape | -0.051 (-0.112 to +0.009) | 83.4% |
+| Filter, tuned to hold less Measured distances from cases of two earlier reports, finer shape | -0.012 (-0.076 to +0.056) | 81.2% |
 
 The plan's rule, on all of them:
 
@@ -236,8 +364,8 @@ The plan's rule, on all of them:
 | Spread over water cells, no drift | Measured distances, from other-source reports | -0.141 (-0.225 to -0.042) | 71.2% | no |
 | Filter, tuned to hold | Measured distances, from other-source reports | +0.064 (-0.007 to +0.138) | 81.2% | no |
 | Spread with drift, tuned to hold | Measured distances, from other-source reports | -0.118 (-0.232 to +0.007) | 71.5% | no |
-| Measured distances from cases of two earlier reports, finer shape | Measured distances, from other-source reports | +0.075 (+0.031 to +0.122) | 86.1% | yes |
-| Filter, tuned to hold on cases of two earlier reports | Measured distances from cases of two earlier reports, finer shape | -0.049 (-0.113 to +0.014) | 83.4% | no |
+| Measured distances from cases of two earlier reports, finer shape | Measured distances, from other-source reports | +0.077 (+0.035 to +0.119) | 86.1% | yes |
+| Filter, tuned to hold on cases of two earlier reports | Measured distances from cases of two earlier reports, finer shape | -0.051 (-0.112 to +0.009) | 83.4% | no |
 
 And on the 76 of them whose next report is from another source than the last:
 
@@ -256,7 +384,7 @@ And on the 76 of them whose next report is from another source than the last:
 | Spread over water cells, no drift | Measured distances, by water | -0.270 (-0.449 to -0.102) | 61.8% | no |
 | Filter, tuned to hold | Measured distances, by water | +0.033 (-0.109 to +0.175) | 84.2% | no |
 | Spread with drift, tuned to hold | Measured distances, by water | -0.184 (-0.458 to +0.065) | 63.2% | no |
-| Measured distances from cases of two earlier reports, finer shape | Measured distances, by water | -0.042 (-0.132 to +0.048) | 86.8% | no |
+| Measured distances from cases of two earlier reports, finer shape | Measured distances, by water | -0.014 (-0.089 to +0.066) | 86.8% | no |
 | Filter, tuned to hold on cases of two earlier reports | Measured distances, by water | -0.022 (-0.162 to +0.114) | 85.5% | no |
 
 ### From three or more earlier reports
@@ -281,22 +409,22 @@ These are the cases of every other section, with their figures in [the scoring y
 
 ### The measured distances by count
 
-The distance by water, in km, that held the next report 50, 90 and 95 times in 100, read from the tuning year's cases of each count, every species together. The other sections' measured distances are those of three or more, and those are what the measured distances in the tables above are too, save the row that says otherwise.
+The distance by water, in km, that held the next report 50, 90 and 95 times in 100, read from the tuning year's cases of each count, every species together. Those of one and of two leave out the cases whose last report is an area, and no distance in them decreases from one band to the next; the count of cases is of those kept. The build publishes those of one and of two. The sections of cases with three or more use those of three or more, and those are what the measured distances in the tables above are too, save the row that says otherwise.
 
 | horizon | one: cases | one: 50% | one: 90% | one: 95% | two: cases | two: 50% | two: 90% | two: 95% | three or more: cases | three or more: 50% | three or more: 90% | three or more: 95% |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| 0-10 min | 124 | 1.2 | 3.2 | 3.8 | 68 | 1.0 | 2.8 | 3.6 | 419 | 1.4 | 3.2 | 3.8 |
-| 10-20 min | 117 | 1.8 | 4.8 | 6.2 | 109 | 1.8 | 4.4 | 5.6 | 682 | 1.8 | 4.0 | 4.8 |
-| 20-30 min | 99 | 2.7 | 6.2 | 8.0 | 83 | 2.2 | 4.7 | 4.9 | 544 | 2.3 | 5.1 | 5.9 |
+| 0-10 min | 111 | 1.1 | 3.1 | 3.8 | 64 | 1.0 | 2.8 | 3.0 | 419 | 1.4 | 3.2 | 3.8 |
+| 10-20 min | 117 | 1.8 | 4.8 | 6.2 | 108 | 1.7 | 4.3 | 5.2 | 682 | 1.8 | 4.0 | 4.8 |
+| 20-30 min | 99 | 2.7 | 6.2 | 8.0 | 83 | 2.2 | 4.7 | 5.2 | 544 | 2.3 | 5.1 | 5.9 |
 | 30-45 min | 135 | 3.7 | 8.7 | 11.5 | 106 | 3.3 | 6.7 | 7.8 | 423 | 3.3 | 6.2 | 7.7 |
-| 45-60 min | 112 | 4.6 | 10.6 | 13.5 | 72 | 3.4 | 10.0 | 11.0 | 211 | 4.0 | 8.2 | 10.5 |
-| 60-90 min | 156 | 5.8 | 13.3 | 15.0 | 75 | 5.0 | 13.4 | 16.8 | 216 | 4.6 | 10.6 | 12.4 |
-| 90-120 min | 81 | 8.6 | 16.3 | 17.6 | 55 | 8.1 | 16.1 | 17.7 | 107 | 7.5 | 14.3 | 16.2 |
+| 45-60 min | 112 | 4.6 | 10.6 | 13.5 | 71 | 3.8 | 10.0 | 11.0 | 211 | 4.0 | 8.2 | 10.5 |
+| 60-90 min | 155 | 5.9 | 13.3 | 15.0 | 75 | 5.0 | 13.4 | 16.6 | 216 | 4.6 | 10.6 | 12.4 |
+| 90-120 min | 81 | 8.6 | 16.3 | 17.6 | 54 | 7.7 | 16.1 | 16.6 | 107 | 7.5 | 14.3 | 16.2 |
 
 What that does to the comparison, on the scoring year's headline cases:
 
-- From one earlier report, the distances read from that count's cases score -0.006 (-0.039 to +0.028) against those of three or more, and their nine-in-ten water holds 88.1% (median 101 km²) where the others' holds 81.2% (63.8 km²).
-- From two earlier reports, the distances read from that count's cases score -0.015 (-0.053 to +0.022) against those of three or more, and their nine-in-ten water holds 86.1% (median 64.6 km²) where the others' holds 84.5% (54.9 km²).
+- From one earlier report, the distances read from that count's cases score +0.000 (-0.032 to +0.035) against those of three or more, and their nine-in-ten water holds 88.1% (median 101 km²) where the others' holds 81.2% (63.8 km²).
+- From two earlier reports, the distances read from that count's cases score -0.014 (-0.049 to +0.021) against those of three or more, and their nine-in-ten water holds 86.1% (median 64.5 km²) where the others' holds 84.5% (54.9 km²).
 
 ### The settings tried for one and for two
 
@@ -469,7 +597,7 @@ The bell curve's "held 90" is measured on its own nine-in-ten water over the cel
 
 ## On the grid the forecasts file holds
 
-The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the published model is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. 2185 headline cases of the scoring year.
+The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the filter, which the build publishes for three or more reports and for a last report that is an area, is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. 2185 headline cases of the scoring year.
 
 | model | grid | score | held 50 | held 80 | held 90 | held 95 | water km² |
 | --- | --: | --: | --: | --: | --: | --: | --: |
@@ -484,7 +612,7 @@ The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a
 | Measured distances: the file's grid less the other | -0.000 (-0.004 to +0.003) |
 | On the file's grid, the filter less the measured distances | +0.143 (+0.105 to +0.172) |
 
-On the file's grid the plan's rule **still keeps** the published model: its nine-in-ten water held the next report 86.0% of the time, between 85 and 95, and it scores +0.143 (+0.105 to +0.172) against the measured distances, finer shape, on the same grid (which hold 89.5%).
+On the file's grid the plan's rule **still keeps** the filter: its nine-in-ten water held the next report 86.0% of the time, between 85 and 95, and it scores +0.143 (+0.105 to +0.172) against the measured distances, finer shape, on the same grid (which hold 89.5%).
 
 ### Blending between horizons
 
@@ -524,9 +652,9 @@ The group's entry in the file, over the same cases.
 | 13 | 34.2 | 47.8 | 8.5 | 10.7 |
 | 19 | 59.4 | 83.9 | 13.9 | 17.6 |
 
-Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons) took 144 ms at the median and 363 ms at the 95th percentile on a desktop computer.
+Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons; for these cases, of three or more reports, that is the filter) took 145 ms at the median and 367 ms at the 95th percentile on a desktop computer.
 
-The case that reaches farthest, made the same way in a process of its own: its peak size was 270 MB, of which 170 MB was there once the mask was loaded.
+The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was 302 MB, of which 213 MB was there once the mask was loaded.
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 

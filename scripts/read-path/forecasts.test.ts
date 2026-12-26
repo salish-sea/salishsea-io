@@ -9,8 +9,11 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
-import { forecastGridOf, makeForecast, toWater } from '../../src/forecast-model.ts';
-import { forecastsFor, parseForecasts, type ForecastFile } from '../../src/forecast.ts';
+import {
+    forecastCells, forecastGridOf, makeForecast, measuredTableFor, publishedCells, toWater, PUBLISHED, PUBLISHED_SETTINGS,
+} from '../../src/forecast-model.ts';
+import type { Head } from '../../src/forecast-head.ts';
+import { forecastsFor, parseForecasts, writeMoment, type ForecastFile } from '../../src/forecast.ts';
 import { nowLines } from '../../src/now-list.ts';
 import { WaterGrid } from '../../src/sea-distance.ts';
 import type { AnimalName } from '../../src/catalog.ts';
@@ -92,7 +95,7 @@ const asOccurrence = (r: (typeof REPORTS)[number]) => ({...r, observed_at_ms: Da
 const made = (ids: string[], speedKmph = 6.8) => {
     const earlier = ids.map(id => asOccurrence(REPORTS.find(r => r.id === id)!));
     const {lon, lat} = earlier[earlier.length - 1]!.location;
-    return makeForecast(grid, {earlier, speedKmph, lastPoint: toWater(grid, [lon!, lat!])!});
+    return makeForecast(grid, {earlier, species: earlier[0]!.taxon.scientific_name!, speedKmph, lastPoint: toWater(grid, [lon!, lat!])!});
 };
 
 describe('the forecasts', () => {
@@ -120,6 +123,50 @@ describe('the forecasts', () => {
         expect(forecast('report:s3')).toEqual(made(['s1', 's3']));
     });
 
+    test('one or two reports are forecast by the measured distances, three by the filter, relayed reports not counted', () => {
+        const spread = (key: string) => publishedCells(grid, headOf(key), 0).cells;
+        const headOf = (key: string): Head => {
+            const ids = {'report:a3': ['a1', 'a2', 'a3'], 'report:s3': ['s1', 's3'], 'report:r1': ['r1']}[key]!;
+            const earlier = ids.map(id => asOccurrence(REPORTS.find(r => r.id === id)!));
+            const {lon, lat} = earlier[earlier.length - 1]!.location;
+            return {earlier, species: ORCA, speedKmph: 6.8, lastPoint: [lon!, lat!]};
+        };
+        // s1, s2 and s3 are three reports, one of them relayed: two are counted.
+        expect(measuredTableFor(headOf('report:s3'))).toBe(PUBLISHED.distances.two);
+        expect(forecast('report:s3')).toEqual(made(['s1', 's3']));
+        expect(measuredTableFor(headOf('report:r1'))).toBe(PUBLISHED.distances.one);
+        expect(measuredTableFor(headOf('report:a3'))).toBeUndefined();
+        for (const key of ['report:a3', 'report:s3', 'report:r1']) expect(spread(key).length).toBeGreaterThan(0);
+    });
+
+    test('a group’s species is its first report’s, which the scoring reads the measured distances by', () => {
+        const humpback = {taxon: {scientific_name: HUMPBACK, species_id: 1}};
+        const rows = [report('v1', 0, 'v1', [-122.95, 48.2]), report('v2', 10, 'v1', [-122.95, 48.21], {...follows('v1'), ...humpback})];
+        const [made] = forecastsAt([{reports: rows, stretches: NO_STRETCHES}], NOW);
+        const earlier = rows.map(asOccurrence);
+        const directly = (species: string) => makeForecast(grid, {earlier, species, speedKmph: 6.8, lastPoint: toWater(grid, [-122.95, 48.21])!});
+        expect(made).toEqual(directly(ORCA));
+        expect(made).not.toEqual(directly(HUMPBACK));
+    });
+
+    test("a hydrophone's forecast and a one-report bout's are the filter's, byte for byte, as before the measured distances", () => {
+        const bout = {
+            id: 'bout', observed_at_ms: at(12), observed_until: null, location: {lon: -122.9, lat: 48.2}, accuracy: 5000, area_m: 5000,
+        } as unknown as Occurrence;
+        const head: Head = {earlier: [bout], species: HUMPBACK, speedKmph: 5, lastPoint: [-122.9, 48.2]};
+        const filtered = [0, 10, 20, 30, 45, 60, 75, 90].map(minutes => writeMoment(forecastCells(grid, head, at(12 + minutes), PUBLISHED_SETTINGS).cells));
+        expect(measuredTableFor(head)).toBeUndefined();
+        for (const made of [forecast(`hydrophone:feed_a:${HW}`), makeForecast(grid, head)])
+            expect(JSON.stringify(made.moments)).toBe(JSON.stringify(filtered));
+    });
+
+    test('a group of two reports that ends in an area is forecast by the filter', () => {
+        const sighting = asOccurrence(REPORTS.find(r => r.id === 'a1')!);
+        const bout = {...asOccurrence(REPORTS.find(r => r.id === 'a2')!), area_m: 6000};
+        expect(measuredTableFor({earlier: [sighting, bout]})).toBeUndefined();
+        expect(measuredTableFor({earlier: [bout, sighting]})).toBe(PUBLISHED.distances.two);
+    });
+
     test('a whale with no measured speed is forecast at the fastest', () => {
         expect(forecast('report:fin')).toEqual(made(['fin'], 6.8));
     });
@@ -133,9 +180,9 @@ describe('the forecasts', () => {
 
     test("a hydrophone's is made at its species' speed, within its hearing range", () => {
         const bout = {
-            id: 'bout', observed_at_ms: at(12), observed_until: null, location: {lon: -122.9, lat: 48.2}, accuracy: 5000,
+            id: 'bout', observed_at_ms: at(12), observed_until: null, location: {lon: -122.9, lat: 48.2}, accuracy: 5000, area_m: 5000,
         } as unknown as Occurrence;
-        const {segment: _, ...expected} = makeForecast(grid, {earlier: [bout], speedKmph: 5, lastPoint: toWater(grid, [-122.9, 48.2])!});
+        const {segment: _, ...expected} = makeForecast(grid, {earlier: [bout], species: HUMPBACK, speedKmph: 5, lastPoint: toWater(grid, [-122.9, 48.2])!});
         expect(forecast(`hydrophone:feed_a:${HW}`)).toEqual({...expected, key: `hydrophone:feed_a:${HW}`});
     });
 

@@ -40,7 +40,7 @@ export function fixedSection(headline: readonly Scored[], fileSizes: readonly (r
     ]);
     const verdict = verdicts(headline, [FIXED_FINE, FIXED])[0]!;
     const honest = verdict.heldNine >= HONEST[0] && verdict.heldNine <= HONEST[1];
-    const kept = `On the file's grid the plan's rule **${verdict.kept ? 'still keeps' : 'no longer keeps'}** the published model: its nine-in-ten water held the next report ${oneDecimal(verdict.heldNine)} of the time, ${honest ? 'between' : 'outside'} 85 and 95, and it scores ${interval(verdict.difference)} against the measured distances, finer shape, on the same grid (which hold ${oneDecimal(summarise(headline, FIXED_FINE).held[90]!)}).`;
+    const kept = `On the file's grid the plan's rule **${verdict.kept ? 'still keeps' : 'no longer keeps'}** the filter: its nine-in-ten water held the next report ${oneDecimal(verdict.heldNine)} of the time, ${honest ? 'between' : 'outside'} 85 and 95, and it scores ${interval(verdict.difference)} against the measured distances, finer shape, on the same grid (which hold ${oneDecimal(summarise(headline, FIXED_FINE).held[90]!)}).`;
 
     const bands = BANDS_MIN.map((_, i) => i).filter(i => headline.some(c => bandOf(c.horizonH) === i));
     const blending = table(['horizons (minutes)', 'all', ...bands.map(bandName)], HORIZON_SETS.map((set, n) => [
@@ -77,7 +77,7 @@ export function fixedSection(headline: readonly Scored[], fileSizes: readonly (r
 
     return `## On the grid the forecasts file holds
 
-The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the published model is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. ${headline.length} headline cases of the scoring year.
+The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the filter, which the build publishes for three or more reports and for a last report that is an area, is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. ${headline.length} headline cases of the scoring year.
 
 ${grids}
 
@@ -107,7 +107,7 @@ The group's entry in the file, over the same cases.
 
 ${sizes}
 
-Making one group's forecast as the build will (\`makeForecast\` and writing the file, at ${FILE_HORIZONS_MIN.length} horizons) took ${medianMs} ms at the median and ${mostMs} ms at the 95th percentile on a desktop computer.
+Making one group's forecast as the build will (\`makeForecast\` and writing the file, at ${FILE_HORIZONS_MIN.length} horizons; for these cases, of three or more reports, that is the filter) took ${medianMs} ms at the median and ${mostMs} ms at the 95th percentile on a desktop computer.
 
-The case that reaches farthest, made the same way in a process of its own: its peak size was ${memory.peakMb} MB, of which ${memory.loadedMb} MB was there once the mask was loaded.`;
+The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was ${memory.peakMb} MB, of which ${memory.loadedMb} MB was there once the mask was loaded.`;
 }

@@ -3,47 +3,27 @@
  * more earlier reports: the day files replayed every five minutes through the build's rule for
  * which groups of reported whales the forecasts file holds (decision 149, as amended).
  *
- * The rule is `groupsAt`'s, in the build's forecasts task, with `headBranches` and `isListed`,
- * copied here because none of them was on main when this was written. Once they are, this should
- * call them. A hydrophone's forecasts are not counted: they are made from detections, which the
- * day files do not hold, and no case scores them.
+ * The rule is `groupsAt`'s, in the build's forecasts task, whose heads (`headBranches`) and
+ * reports (`isPosition`) are the build's own. A hydrophone's forecasts are not counted: they are
+ * made from detections, which the day files do not hold, and no case scores them.
  */
 import { travelSpeedFor } from '../../src/constants.ts';
-import { coordOf } from '../../src/forecast-head.ts';
+import { coordOf, headBranches } from '../../src/forecast-head.ts';
 import { FILE_HORIZONS_MIN, latestEndOf, toWater } from '../../src/forecast-model.ts';
 import type { WaterGrid } from '../../src/sea-distance.ts';
-import { chainsOf, daySegments, isRelayed, linksOf, type Segment } from '../../src/segments.ts';
-import { taxonGroup, type GroupKey } from '../../src/symbology.ts';
+import { daySegments } from '../../src/segments.ts';
 import type { Occurrence } from '../../src/types.ts';
+import { isPosition } from '../read-path/forecasts.ts';
 import { DAY_ZONE } from '../read-path/pacific-day.ts';
 import { countOf, COUNTS, type Count } from './cases.ts';
 
 const STEP_MS = 5 * 60_000;
-const WHALES: ReadonlySet<GroupKey> = new Set(['orca', 'baleen', 'toothed']);
-
-const isPosition = (o: Occurrence) => WHALES.has(taxonGroup(o.taxon.scientific_name)) && !isRelayed(o) &&
-    o.vitality !== 'dead' && o.location?.lon != null && o.location.lat != null;
-
-/** The reports of each head of a track, oldest first: a forked track has one for each branch. */
-function headBranches(segment: Segment): Occurrence[][] {
-    const {of} = linksOf(segment);
-    const branches = chainsOf(segment).map(chain => chain.reports.filter(isPosition)).filter(b => b.length > 0);
-    const passed = new Set(branches.flatMap(b => b.slice(0, -1).map(r => r.id)));
-    const members = new Set(segment.occurrences.map(r => r.id));
-    for (const report of segment.occurrences.filter(isPosition)) {
-        let met = of.get(report.id)?.meets;
-        while (met && members.has(met.id) && !isPosition(met)) met = of.get(met.id)?.follows;
-        if (met) passed.add(met.id);
-    }
-    const heads = new Map(branches.map(b => [b[b.length - 1]!.id, b]));
-    return [...heads].filter(([id]) => !passed.has(id)).map(([, branch]) => branch);
-}
 
 /** A group the file would hold while its latest report ended recently enough. */
 type Group = {count: Count, endMs: number, unmeasured: boolean};
 
 function groupsOf(grid: WaterGrid, reports: Occurrence[]): Group[] {
-    return daySegments(reports).flatMap(headBranches).flatMap((earlier): Group[] => {
+    return daySegments(reports).flatMap(segment => headBranches(segment, isPosition)).flatMap((earlier): Group[] => {
         const point = coordOf(earlier[earlier.length - 1]!);
         if (!grid.contains(...point) || !toWater(grid, point)) return [];
         return [{count: countOf({earlier}), endMs: latestEndOf({earlier}), unmeasured: !travelSpeedFor(earlier[0]!.taxon.scientific_name)}];

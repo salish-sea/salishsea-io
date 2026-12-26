@@ -20,6 +20,8 @@ export const coordOf = (report: Occurrence): LonLat => [report.location.lon, rep
 export type Head = {
     /** The group's reports so far, oldest first; the forecast is made from the last of them. */
     earlier: Occurrence[],
+    /** The species as `speciesOf` gives it, which the measured distances are read by. */
+    species: string,
     /** The species' travel speed (`travelSpeedFor`). */
     speedKmph: number,
     /** The last report's point, moved to the nearest water where on land (`toWater`). */
@@ -32,6 +34,9 @@ export type Head = {
  * the paler. No model was scored on such a species.
  */
 export const UNMEASURED_SPEED_KMPH = travelSpeedKmH['Orcinus orca']!;
+
+/** A scientific name's genus and species, without a subspecies; empty where there is none. */
+export const speciesOf = (scientificName: string | null): string => scientificName?.split(' ').slice(0, 2).join(' ') ?? '';
 
 export const forecastSpeedKmph = (scientificName: string | null): number =>
     travelSpeedFor(scientificName) ?? UNMEASURED_SPEED_KMPH;

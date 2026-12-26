@@ -23,7 +23,7 @@
 import { readFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { headBranches, forecastSpeedKmph } from '../../src/forecast-head.ts';
+import { headBranches, forecastSpeedKmph, speciesOf } from '../../src/forecast-head.ts';
 import { forecastsFileText, LAST_HORIZON_MIN, latestEndOf, makeForecast, toWater } from '../../src/forecast-model.ts';
 import type { Forecast } from '../../src/forecast.ts';
 import { detectionsBySpecies, heardKey, isListed } from '../../src/now-list.ts';
@@ -50,7 +50,8 @@ export type Group = {
     heard?: {key: string, species: string},
 };
 
-const isPosition = (o: Occurrence) => isListed(o) && o.location?.lon != null && o.location.lat != null;
+/** Whether a report is one a track's forecast is made from, and counted by. */
+export const isPosition = (o: Occurrence) => isListed(o) && o.location?.lon != null && o.location.lat != null;
 
 function trackGroups(rows: Record<string, unknown>[], nowMs: number): Group[] {
     const reports = rows.map(row => ({...row, observed_at_ms: Date.parse(row['observed_at'] as string)}) as unknown as Occurrence);
@@ -80,7 +81,7 @@ function hydrophoneGroups(days: readonly CurrentDay[], nowMs: number): Group[] {
     }
     return [...last].map(([key, {at, species, hydrophone}]) => ({
         earlier: [{
-            id: key, location: hydrophone.location, accuracy: hydrophone.hearing_range_m,
+            id: key, location: hydrophone.location, accuracy: hydrophone.hearing_range_m, area_m: hydrophone.hearing_range_m,
             observed_at_ms: at * 1000, observed_until: null,
         } as unknown as Occurrence],
         heard: {key, species},
@@ -101,8 +102,11 @@ function forecastOf(grid: WaterGrid, {earlier, heard}: Group, names: ScientificN
     const {lon, lat} = earlier[earlier.length - 1]!.location;
     const lastPoint: LonLat | null = grid.contains(lon!, lat!) ? toWater(grid, [lon!, lat!]) : null;
     if (!lastPoint) return [];
+    // A track's species is its first report's, as its travel speed is in the map's tracks and as the
+    // scoring's cases have it, so that the measured distances are read by the species they were
+    // read from. A later report may name the animals only loosely.
     const scientificName = heard ? names.get(heard.species) ?? null : earlier[0]!.taxon.scientific_name;
-    const forecast = makeForecast(grid, {earlier, speedKmph: forecastSpeedKmph(scientificName), lastPoint});
+    const forecast = makeForecast(grid, {earlier, species: speciesOf(scientificName), speedKmph: forecastSpeedKmph(scientificName), lastPoint});
     if (!heard) return [forecast];
     const {segment: _, ...rest} = forecast;
     return [{...rest, key: heard.key}];
