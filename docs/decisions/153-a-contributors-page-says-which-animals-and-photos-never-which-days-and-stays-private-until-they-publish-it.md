@@ -38,6 +38,10 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 **It shows the organisation's news or blog items, where it publishes any.** Orca Network's site has no posts and its feed is empty (checked 2026-12-26), so its page has no news; it links the organisation's own pages instead.
 
+**It credits the people who report through the organisation most often, by name:** those credited on 100 reports or more, in alphabetical order, with no counts and no positions, and then one sentence counting everyone else. A member of the organisation's staff in the list carries a small mark, with a key that says what it means; the page does not list the organisation's staff or board, which is for its own site. Peter suggested a leaderboard; a ranking built from the names as they stand would be led by Orca Network's own Whale Sighting Network coordinators, who are sometimes credited for relaying a report and not for seeing the animals. Measured on 2026-12-26 from the data download: 14,283 of Orca Network's 18,238 reports carry a name, about 3,100 names in all, of which about 2,100 appear once, 194 ten times or more and 21 a hundred times or more, staff and organisations included. Names that are organisations (Washington State Ferries, the Orca Behavior Institute) are left out, and spellings that are plainly one person are merged by hand until bd `salish-8fm` gives a better way.
+
+**It shows the organisation's logo.**
+
 **Orca Network's page comes first.**
 
 ## Rejected
@@ -47,13 +51,15 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 - **A strip of active days and a list of recent sightings** (proposed 2026-12-25). Both are a log of a person's days.
 - **The months of the year summed over all years** (the first mockup). They date nothing, but they describe the animals' seasons, not the contributor.
 - **A list of every pod, matriline and whale named, each with a count** (the first mockup). It answers a question nobody asks of a contributor.
+- **A ranked leaderboard,** and **a second band of the people credited on 10 to 99 reports** (the third mockup). The ranking is led by staff and reorders on a miscount; the second band was 159 names, more than half the page, most of them people who report a few times a year.
+- **A list of the organisation's staff and board.** That is for its own site.
 - **Public by default, for a person.** Someone who logged a sighting did not ask for a page about themselves.
 
 ## Open
 
 These follow from the decision and are not yet answered.
 
-1. **How an organisation's page shows its contributors.** Peter suggested a leaderboard of contributions. Measured on 2026-12-26 from the data download: 14,283 of Orca Network's 18,238 reports carry a name, 3,129 names in all, of which 2,080 appear once, 194 ten times or more and 21 a hundred times or more. Two of the four most frequent names are Orca Network's own Whale Sighting Network coordinators, who are sometimes credited for relaying a report and not for seeing the animals, and one of the ten most frequent is Washington State Ferries. Names spelled two ways are not merged (bd `salish-8fm`). A list of names also gathers, in public, people who never signed in here, while a contributor's own page stays private until they publish it. Under review as a mockup: names in bands (100 reports or more, 10 to 99) in alphabetical order with no counts or positions, and staff listed apart as staff.
+1. **Whether the people named agree to be.** The list gathers, in public, people who never signed in here, while a contributor's own page stays private until they publish it, and they are Orca Network's community. Undecided: whether a real page waits for Orca Network's agreement, and whether a person can ask to be left off. The same goes for the logo, which is Orca Network's mark.
 2. **Place on a contributor page.** Proposed: counts by water region and no map of points, because the animals a person reports cluster off the shore where that person watches.
 3. **Whether a photo links to its sighting,** which has a day and a place. Proposed: not from a contributor page; a photo's caption gives the animal, the year, the credit and the licence.
 4. **Whether curators see anything about a person who has no account here:** a Maplify witness, an iNaturalist observer, a Facebook group member whose comment someone else sent. Proposed: no page of any kind exists for them, for curators either; what a curator needs to judge a report belongs to the review of a day ([152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md)) and is a decision of its own.
