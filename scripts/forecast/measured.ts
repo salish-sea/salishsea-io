@@ -5,6 +5,7 @@
  */
 import { BANDS_MIN, distancesAt, QUANTILES, type WaterDistanceTable } from '../../src/forecast-measured.ts';
 import { SNAP_RADIUS_M, type WaterGrid } from '../../src/sea-distance.ts';
+import { isArea } from '../../src/segments.ts';
 import { metresBetween, sameSource, type Case } from './cases.ts';
 import { waterDistances } from './grid.ts';
 
@@ -82,6 +83,47 @@ export function tableOf(pairs: readonly Pair[], fewest = FEWEST_CASES): Distance
     }
     return table;
 }
+
+/**
+ * Values that never decrease, as near those given as their weights allow (pool adjacent
+ * violators): a run that falls is replaced by its weighted mean, until none does.
+ */
+export function pooledUpward(values: readonly number[], weights: readonly number[]): number[] {
+    const runs: {sum: number, weight: number, n: number}[] = [];
+    values.forEach((value, i) => {
+        let run = {sum: value * weights[i]!, weight: weights[i]!, n: 1};
+        while (runs.length && runs.at(-1)!.sum / runs.at(-1)!.weight > run.sum / run.weight) {
+            const before = runs.pop()!;
+            run = {sum: before.sum + run.sum, weight: before.weight + run.weight, n: before.n + run.n};
+        }
+        runs.push(run);
+    });
+    return runs.flatMap(({sum, weight, n}) => Array<number>(n).fill(sum / weight));
+}
+
+/**
+ * The table with no share's distance decreasing from one band of horizon to the next: a group is
+ * not nearer its last report for having had longer to travel, and where the tuning year's cases
+ * say so it is for there being few of them. Each band weighs as many cases as the species has
+ * there, and one with none, whose distances are every species', as one.
+ */
+export function neverShrinking(table: DistanceTable): DistanceTable {
+    return Object.fromEntries(Object.entries(table).map(([species, {cases, water, line}]) => {
+        const weights = cases.map(n => Math.max(n, 1));
+        const upward = (rows: number[][]) => {
+            const columns = QUANTILES.map((_, q) => pooledUpward(rows.map(row => row[q]!), weights));
+            return rows.map((_, band) => columns.map(column => Math.round(column[band]!)));
+        };
+        return [species, {cases, water: upward(water), line: upward(line)}];
+    }));
+}
+
+/**
+ * The table of the measured distances as the build would use one: from the cases whose last report
+ * is not an area, to which alone the build applies it, and never shrinking with the horizon.
+ */
+export const builtTableOf = (grid: WaterGrid, cases: readonly Case[]): DistanceTable =>
+    neverShrinking(tableOf(pairsOf(grid, cases.filter(c => !isArea(c.earlier[c.earlier.length - 1]!)))));
 
 /** A species' distances at a horizon, or every species' where the table has none of its own. */
 export const speciesDistancesAt = (table: DistanceTable, metric: Metric, species: string, horizonH: number): number[] =>
