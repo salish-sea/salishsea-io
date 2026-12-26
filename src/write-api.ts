@@ -30,7 +30,8 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(method: string, path: string, init: {json?: unknown, body?: Blob, contentType?: string} = {}): Promise<T> {
+async function call<T>(method: string, path: string,
+  init: {json?: unknown, body?: Blob, contentType?: string, contentEncoding?: string} = {}): Promise<T> {
   const headers: Record<string, string> = {};
   let body: BodyInit | undefined;
   if (init.json !== undefined) {
@@ -39,6 +40,7 @@ async function call<T>(method: string, path: string, init: {json?: unknown, body
   } else if (init.body) {
     headers['content-type'] = init.contentType ?? init.body.type;
     body = init.body;
+    if (init.contentEncoding) headers['content-encoding'] = init.contentEncoding;
   }
   const response = await fetch(path, {method, headers, body, credentials: 'same-origin'});
   const text = await response.text();
@@ -104,12 +106,14 @@ export type SentPost = {lines: number, comments: number, collapsed: number, sort
   new_lines: number, new_comments: number, changed_comments: number};
 
 /**
- * Send a post the bookmarklet took. A 422 means Facebook's page couldn't be read. The time
- * zone is this browser's, the one Facebook's page gives each comment's date and time in;
- * the window adds it, so that installed bookmarklets needn't.
+ * Send a post the bookmarklet took, as the gzipped JSON it packed: unzipped, a long post is
+ * several times larger. A 422 means Facebook's page couldn't be read. The time zone is this
+ * browser's, the one Facebook's page gives each comment's date and time in; the window adds
+ * it to the address, so that installed bookmarklets needn't send it.
  */
-export const sendFacebookPost = (post: {html: string, url: string, sent_at: string}) =>
-  call<SentPost>('POST', '/api/facebook-posts', {json: {...post, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone}});
+export const sendFacebookPost = (zipped: Uint8Array<ArrayBuffer>) =>
+  call<SentPost>('POST', `/api/facebook-posts?${new URLSearchParams({time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone})}`,
+    {body: new Blob([zipped]), contentType: 'application/json', contentEncoding: 'gzip'});
 
 /** The signed-in contributor's own sightings observed in [since, until). */
 export async function fetchOwnSightings(since: Date, until: Date): Promise<OwnSighting[]> {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** /bookmarklet: what each person sees, and what the window does with a post. */
 import { Blob as NodeBlob } from 'node:buffer';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
@@ -21,7 +21,7 @@ const SENT = {send_id: 1, post_id: '9', lines: 6, comments: 16, collapsed: 0, so
 
 type Answer = [number, unknown] | 'no answer';
 let answers: Record<string, Answer[]>;
-const calls: {route: string, body: unknown}[] = [];
+const calls: {route: string, body: unknown, encoding?: string, query?: string}[] = [];
 beforeEach(() => {
   answers = {};
   calls.length = 0;
@@ -30,8 +30,12 @@ beforeEach(() => {
   vi.stubGlobal('Blob', NodeBlob);
   vi.stubGlobal('matchMedia', () => ({matches: false}));
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
-    const route = `${init.method} ${path}`;
-    calls.push({route, body: init.body ? JSON.parse(init.body as string) : null});
+    const [pathname, query] = path.split('?');
+    const route = `${init.method} ${pathname}`;
+    // A post goes as the gzipped bytes it arrived as; everything else as JSON text.
+    const encoding = (init.headers as Record<string, string>)['content-encoding'];
+    const text = encoding === 'gzip' ? gunzipSync(await (init.body as Blob).arrayBuffer()).toString() : init.body as string | undefined;
+    calls.push({route, body: text ? JSON.parse(text) : null, ...(encoding && {encoding}), ...(query && {query})});
     const queue = answers[route];
     if (!queue?.length) throw new Error(`unexpected ${route}`);
     const answer = queue.length > 1 ? queue.shift()! : queue[0]!; // the last one stands
@@ -46,7 +50,7 @@ afterEach(() => {
 });
 
 const TAKEN = {html: '<div>🐋</div>', url: 'https://www.facebook.com/groups/1/posts/9/', sent_at: '2026-12-22T20:00:00.000Z'};
-const SENT_ON = {...TAKEN, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone};
+const ZONE = new URLSearchParams({time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone}).toString();
 const hashFrom = (v?: number) => `#post=${gzipSync(JSON.stringify({v, ...TAKEN})).toString('base64url')}`;
 const hash = hashFrom(OLDEST_GOOD_BUTTON);
 const mount = (fragment = '') => {
@@ -127,7 +131,7 @@ describe('the window the bookmarklet opens', () => {
     const {root, text, heading} = mount(hash);
     expect(location.hash).toBe('');
     await vi.waitFor(() => expect(heading()).toBe('Post sent'));
-    expect(posts()).toEqual([{route: 'POST /api/facebook-posts', body: SENT_ON}]);
+    expect(posts()).toEqual([{route: 'POST /api/facebook-posts', body: {v: OLDEST_GOOD_BUTTON, ...TAKEN}, encoding: 'gzip', query: ZONE}]);
     expect([...root.querySelectorAll('li')].map(li => li.textContent)).toEqual(['5 new comments', '1 edited comment', '2 new lines in the post']);
     expect(text()).toContain('The post has 16 comments and 6 lines.');
     expect(document.title).toBe('Post sent · SalishSea.io');
@@ -147,7 +151,7 @@ describe('the window the bookmarklet opens', () => {
         expect(page.root.querySelector('a[href="/bookmarklet"]') !== null).toBe(old);
       }
     }
-    expect(posts().every(p => JSON.stringify(p.body) === JSON.stringify(SENT_ON))).toBe(true); // the API takes no version
+    expect(posts().every(p => p.encoding === 'gzip' && p.query === ZONE)).toBe(true);
   });
 
   test('says when nothing was new, and when Facebook still hid some comments', async () => {
@@ -223,7 +227,8 @@ describe('the window the bookmarklet opens', () => {
       await vi.waitFor(() => expect(calls.length).toBeGreaterThan(before));
     }
     await vi.waitFor(() => expect(heading()).toBe('Post sent'));
-    expect(posts().map(p => p.body)).toEqual([SENT_ON, SENT_ON, SENT_ON]);
+    const sentAgain = {v: OLDEST_GOOD_BUTTON, ...TAKEN};
+    expect(posts().map(p => p.body)).toEqual([sentAgain, sentAgain, sentAgain]);
   });
 
   test('a post cut short on the way is not sent', async () => {

@@ -120,7 +120,8 @@ describe('InfraStack', () => {
           CookiesConfig: { CookieBehavior: 'all' },
           HeadersConfig: {
             HeaderBehavior: 'whitelist',
-            Headers: ['Origin', 'Content-Type', 'CloudFront-Viewer-Address'],
+            // Content-Encoding says a post sent from Facebook is gzipped (decision 117).
+            Headers: ['Origin', 'Content-Type', 'Content-Encoding', 'CloudFront-Viewer-Address'],
           },
         }),
       });
