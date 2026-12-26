@@ -224,12 +224,14 @@ The review of a day ([`src/review-page.ts`](../src/review-page.ts), [`src/review
 
 - **A page for comparing records fills the window, and only its records scroll.** The column headings and each group's heading stay at the top while their rows pass, and the map stays beside them (62% and 38% of the width; below 60rem, one above the other), because a curator reads a report against the map and against the reports round it. The site's other pages are a column to read down.
 - **Where records are compared field by field, they are a table,** as Orca Network's staff keep a day's reports in a spreadsheet, at a list's size (rule 4). A field's own note (where a time came from, what kind of place) goes under it at `--fs-caption` in Regular (rule 5).
-- **A value measured from another record shows which one.** Pointing at a report, or selecting it, tints the report it was measured from in the warning's tint, rings its node, and thickens the line between them on the map.
+- **One highlight: the selected record.** Its row is tinted, and the map marks its point and area and draws the line into it thicker, so the curator can see which line “Since the one before” measures. Pointing at a row only tints that row, as a table does, and marks nothing on the map. The earlier report is not marked as well: it is almost always the row below, which the track line and “from 11:50” already name, and a second tint left two rows looking chosen.
 - **A colour that tells groups or speeds apart is never the only sign.** A group has a heading and its own stretch of the track line; a speed beyond what the join rule allows is dashed, red and said in words. Both sets are data colours (rule 9) and share no hue, so a line's colour is never read as a group's: speeds run from blue through amber and orange to a dashed red and are only ever lines; groups are green, purple, pink, brown and olive.
 - **Nothing moves under the curator** (rule 13): new reports wait behind a bar until pressed, the map jumps rather than flies, is fitted to the day once, and after that moves only when another report is selected.
 - **The selected report is in the address** (`?d=` and `r=`), so a reload or a link opens the day on it, scrolled into view. The address is replaced rather than added to, so Back doesn't step through reports, and it carries no words a member wrote. A report that only a later reading brings is selected without scrolling or moving the map.
-- **The keys that work are listed beside the date,** under “Keys”, closed until pressed and laid over the table and map. A key is added to the list when it starts to work, not before.
+- **A tool explains itself in a guide beside the date,** “How this page works”: a popover, closed until pressed and laid over the table and map, so that nothing moves. It says in a few short sections what the page shows, how to read a row, what selecting does and which keys work, in the words of the person using it. Focus moves into it when it opens and back to its button when it closes; Esc, its Close button or a press outside closes it. Something is added to it when it starts to work, not before.
 
 ![The review of an invented day](images/review-day.png)
 
-![A report selected: its area, the other place read, and the report it was measured from](images/review-selected.png)
+![A report selected: its area, the other place read, and the line into it drawn thicker](images/review-selected.png)
+
+![The guide, open over the table and map](images/review-guide.png)

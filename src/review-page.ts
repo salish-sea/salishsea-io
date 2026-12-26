@@ -109,24 +109,44 @@ export class ReviewPage extends LitElement {
       min-height: 44px;
       padding: 0 8px;
     }
-    .keys { color: var(--color-text-secondary); font-size: var(--fs-caption); font-weight: 400; margin-bottom: 8px; position: relative; }
-    .keys summary { cursor: pointer; line-height: 44px; min-height: 44px; }
+    .guide { margin-bottom: 8px; position: relative; }
+    .guide button {
+      background: none;
+      border: 0;
+      color: var(--color-primary);
+      cursor: pointer;
+      font: inherit;
+      font-size: var(--fs-body2);
+      font-weight: 400;
+      min-height: 44px;
+      min-width: 44px;
+      padding: 0;
+    }
     /* Over the table and map, so that opening it moves neither. */
-    .keys dl {
+    .guide [role=dialog] {
       background: var(--color-surface);
       border: 1px solid var(--color-border);
-      border-radius: 4px;
-      display: grid;
-      gap: 4px 8px;
-      grid-template-columns: auto auto;
-      margin: 0;
-      padding: 8px;
+      border-radius: 8px;
+      box-shadow: var(--shadow-popover);
+      box-sizing: border-box;
+      font-size: var(--fs-body2);
+      left: 0;
+      max-height: calc(100dvh - 10rem);
+      overflow-y: auto;
+      padding: 8px 16px 16px;
       position: absolute;
-      white-space: nowrap;
-      z-index: 4;
+      top: 100%;
+      width: min(28rem, 100vw - 32px);
+      z-index: 10;
     }
-    .keys dt { font-family: var(--font-mono); }
-    .keys dd { margin: 0; }
+    .guide-head { align-items: center; display: flex; gap: 16px; justify-content: space-between; }
+    .guide h2 { font-size: var(--fs-body1); font-weight: 400; margin: 0; }
+    .guide h3 { font-size: var(--fs-body2); font-weight: 400; margin: 16px 0 4px; }
+    .guide p { margin: 0 0 8px; }
+    .guide dl { display: grid; gap: 4px 8px; grid-template-columns: auto 1fr; margin: 0 0 8px; }
+    .guide dt { font-weight: 400; }
+    .guide dd { margin: 0; }
+    .guide kbd { font-family: var(--font-mono); font-size: var(--fs-mono); }
     .counts { color: var(--color-text-secondary); font-size: var(--fs-body2); margin: 0; }
     .bar {
       background: var(--color-primary-tint);
@@ -148,6 +168,12 @@ export class ReviewPage extends LitElement {
     }
     main { box-sizing: border-box; margin: 0 auto; max-width: 42rem; padding: 16px; width: 100%; }
     main nav.site-nav { margin-bottom: 16px; }
+    /* On a narrow screen the button can sit anywhere in its row, so hang the guide from the header. */
+    @media (max-width: 60rem) {
+      header { position: relative; }
+      .guide { position: static; }
+      .guide [role=dialog] { left: 16px; }
+    }
   `];
 
   /** Undefined until the API says; null when signed out. */
@@ -158,7 +184,8 @@ export class ReviewPage extends LitElement {
   @state() private pending: ReviewDay | null = null;
   @state() private problem: string | null = null;
   @state() private selected: string | null = null;
-  @state() private hover: string | null = null;
+  /** Whether “How this page works” is open. */
+  @state() private guideOpen = false;
   /** The site has been deployed since the page loaded. */
   @state() private outdated = false;
   private loadedRelease = 'unknown';
@@ -168,6 +195,9 @@ export class ReviewPage extends LitElement {
   /** Its own method so a test can stand in for it. */
   reload = () => window.location.reload();
 
+  private guide = createRef<HTMLDivElement>();
+  private guideButton = createRef<HTMLButtonElement>();
+  private guidePanel = createRef<HTMLDivElement>();
   private table = createRef<HTMLElementTagNameMap['review-table']>();
   private map = createRef<HTMLElementTagNameMap['review-map']>();
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -180,6 +210,7 @@ export class ReviewPage extends LitElement {
     super.connectedCallback();
     window.addEventListener('popstate', this.onPopState);
     window.addEventListener('keydown', this.onKey);
+    document.addEventListener('click', this.onDocumentClick);
     document.addEventListener('visibilitychange', this.onVisible);
     this.timer = setInterval(() => this.poll(), POLL_MS);
     release().then(r => { this.loadedRelease = r; });
@@ -190,6 +221,7 @@ export class ReviewPage extends LitElement {
     super.disconnectedCallback();
     window.removeEventListener('popstate', this.onPopState);
     window.removeEventListener('keydown', this.onKey);
+    document.removeEventListener('click', this.onDocumentClick);
     document.removeEventListener('visibilitychange', this.onVisible);
     clearInterval(this.timer);
     clearTimeout(this.settling);
@@ -257,7 +289,8 @@ export class ReviewPage extends LitElement {
     this.date = date;
     this.wanted = reportOf(window.location.search);
     this.shown = this.pending = null;
-    this.selected = this.hover = null;
+    this.selected = null;
+    this.guideOpen = false;
     this.problem = null;
     if (this.me?.contributor.curator) this.load();
   }
@@ -336,9 +369,30 @@ export class ReviewPage extends LitElement {
     this.table.value?.reveal(id);
   }
 
-  /** j and k: the next and previous report in the table's order. */
+  private async openGuide() {
+    this.guideOpen = true;
+    await this.updateComplete;
+    this.guidePanel.value?.focus();
+  }
+
+  private closeGuide() {
+    this.guideOpen = false;
+    this.guideButton.value?.focus();
+  }
+
+  /** A click outside closes the guide; focus goes back to its button unless the click took it. */
+  private onDocumentClick = (event: MouseEvent) => {
+    if (!this.guideOpen || event.composedPath().includes(this.guide.value!)) return;
+    const taken = this.shadowRoot!.activeElement;
+    if (!taken || this.guide.value?.contains(taken)) this.closeGuide();
+    else this.guideOpen = false;
+  };
+
+  /** Esc closes the guide, or else clears the selection; j and k: the next and previous report. */
   private onKey = (event: KeyboardEvent) => {
-    if (event.ctrlKey || event.metaKey || event.altKey || !this.shown) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'Escape' && this.guideOpen) { this.closeGuide(); return; }
+    if (!this.shown) return;
     const typing = event.composedPath()[0];
     if (typing instanceof HTMLElement && typing.matches('input, textarea, select, [contenteditable]')) return;
     if (event.key === 'Escape') { this.select(null); return; }
@@ -360,7 +414,36 @@ export class ReviewPage extends LitElement {
       }
       // Without Google's script, which a fresh page of a signed-in curator never loads.
       this.reload();
-    }).catch(() => { this.problem = 'Google’s sign-in button couldn’t load. A content blocker may be stopping it.'; });
+    }).catch(() => { this.problem = 'Sign-in couldn’t load. An ad blocker may be blocking it.'; });
+  }
+
+  private renderGuide() {
+    return html`<div class="guide" ${ref(this.guide)}>
+      <button type="button" aria-haspopup="dialog" aria-expanded=${this.guideOpen} ${ref(this.guideButton)}
+          @click=${() => this.guideOpen ? this.closeGuide() : this.openGuide()}>How this page works</button>
+      ${this.guideOpen ? html`<div role="dialog" aria-labelledby="guide-title" tabindex="-1" ${ref(this.guidePanel)}>
+        <div class="guide-head">
+          <h2 id="guide-title">How this page works</h2>
+          <button type="button" @click=${this.closeGuide}>Close</button>
+        </div>
+        <p>A day’s reports from the Orca Network Facebook group, as the site reads them, grouped by post, beside the reports already published.</p>
+        <p>For now you can only read: nothing can be approved or corrected.</p>
+        <h3>Reading a row</h3>
+        <dl>
+          <dt>Time</dt><dd>and where it came from</dd>
+          <dt>From</dt><dd>the source, and who reported</dd>
+          <dt>Report</dt><dd>the text, places found underlined</dd>
+          <dt>Read as</dt><dd>what the site understood</dd>
+          <dt>Place</dt><dd>and its role, such as where the animals were</dd>
+          <dt>Since the one before</dt><dd>measured in a straight line; the map’s Key explains the colours</dd>
+        </dl>
+        <p>What a post leaves out is folded under it.</p>
+        <h3>Selecting a report</h3>
+        <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places, and thickens the line from the one before.</p>
+        <h3>Sharing and new reports</h3>
+        <p>The address names the day and selected report: reload it, or send it to another curator. New reports wait behind a “new reports” bar, so nothing moves while you read.</p>
+      </div>` : nothing}
+    </div>`;
   }
 
   private words(body: unknown) {
@@ -370,7 +453,7 @@ export class ReviewPage extends LitElement {
 
   override render() {
     if (this.me === undefined) return this.words(nothing);
-    if (this.me === null) return this.words(html`<p>This page is for curators, who check a day’s reports.</p><div ${ref(e => this.drawButton(e))}></div>`);
+    if (this.me === null) return this.words(html`<p>Sign in to see the day’s reports. They are for curators only.</p><div ${ref(e => this.drawButton(e))}></div>`);
     if (!this.me.contributor.curator) return this.words(html`<p>This page is for curators, and your account isn’t one.</p>`);
     const day = this.shown;
     const title = formatDate(Temporal.PlainDate.from(this.date), {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
@@ -383,14 +466,7 @@ export class ReviewPage extends LitElement {
         <h1>${title}</h1>
         <input type="date" aria-label="Day" .value=${this.date} min=${EARLIEST_OBSERVATION_DATE.toString()} max=${observationToday().toString()}
             @change=${this.onDateChange} @blur=${this.onDateDone} @keydown=${this.onDateDone}>
-        <details class="keys">
-          <summary>Keys</summary>
-          <dl>
-            <dt>j</dt><dd>next report</dd>
-            <dt>k</dt><dd>previous report</dd>
-            <dt>Esc</dt><dd>clear the selection</dd>
-          </dl>
-        </details>
+        ${this.renderGuide()}
         <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${rows.filter(r => !r.facebook).length} published${otherDay ? ` · ${otherDay} of another day` : ''}` : 'Reading…'}</p>
       </header>
       ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
@@ -400,10 +476,9 @@ export class ReviewPage extends LitElement {
       ${day && !rows.length ? html`<p class="none">No reports for this day.</p>` : nothing}
       <div class="split"
           @review-select=${(e: CustomEvent<string | null>) => this.select(e.detail)}
-          @review-hover=${(e: CustomEvent<string | null>) => { this.hover = e.detail; }}
           @review-fit=${(e: CustomEvent<string>) => this.map.value?.fit(day?.groups.find(g => g.id === e.detail)?.rows ?? [])}>
-        <review-table ${ref(this.table)} .day=${day} .selected=${this.selected} .hover=${this.hover}></review-table>
-        <review-map ${ref(this.map)} .day=${day} .selected=${this.selected} .hover=${this.hover}></review-map>
+        <review-table ${ref(this.table)} .day=${day} .selected=${this.selected}></review-table>
+        <review-map ${ref(this.map)} .day=${day} .selected=${this.selected}></review-map>
       </div>`;
   }
 }

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { resetRelease } from './release.ts';
 import { comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post } from './review-fixture.ts';
+import { drawGoogleButton } from './google-signin.ts';
 import { sendSearch } from './search-log.ts';
 
 vi.mock('./review-map.ts', () => ({}));
@@ -65,10 +66,10 @@ const text = (root: ShadowRoot | Element) => root.textContent!.replace(/\s+/g, '
 const table = (page: Element) => page.shadowRoot!.querySelector('review-table')!.shadowRoot!;
 
 describe('the review page', () => {
-  test('signed out: says whose it is and offers to sign in, and asks for no posts', async () => {
+  test('signed out: asks to sign in, and asks for no posts', async () => {
     me = null;
     const page = await open();
-    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('This page is for curators'));
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign in to see the day’s reports. They are for curators only.'));
     expect(page.shadowRoot!.querySelector('button')).not.toBeNull();
     expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
     expect(askedPosts()).toEqual([]);
@@ -207,10 +208,63 @@ describe('the review page', () => {
     reveal.mockRestore();
   });
 
-  test('lists the keys that work', async () => {
+  const guideButton = (page: Element) => page.shadowRoot!.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!;
+  const guide = (page: Element) => page.shadowRoot!.querySelector<HTMLElement>('[role="dialog"]');
+  const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+
+  test('the guide opens with focus, names the keys, and Esc closes it without clearing the selection', async () => {
     const page = await shown();
-    const keys = page.shadowRoot!.querySelector('details.keys')!;
-    expect([...keys.querySelectorAll('dt')].map(k => k.textContent)).toEqual(['j', 'k', 'Esc']);
+    rowOf(page, 'facebook:4').click();
+    guideButton(page).click();
+    const open = await vi.waitFor(() => {
+      expect(guide(page)).not.toBeNull();
+      expect(page.shadowRoot!.activeElement).toBe(guide(page));
+      return guide(page)!;
+    });
+    expect(page.shadowRoot!.getElementById(open.getAttribute('aria-labelledby')!)!.textContent).toBe('How this page works');
+    expect([...open.querySelectorAll('kbd')].map(k => k.textContent)).toEqual(['j', 'k', 'Esc']);
+    escape();
+    await vi.waitFor(() => expect(guide(page)).toBeNull());
+    expect(page.shadowRoot!.activeElement).toBe(guideButton(page));
+    expect(selectedRow(page)).toBe('facebook:4');
+  });
+
+  test.each(['its close button', 'a click outside'])('the guide closes on %s and returns focus', async how => {
+    const page = await shown();
+    guideButton(page).click();
+    await vi.waitFor(() => expect(page.shadowRoot!.activeElement).toBe(guide(page)));
+    guide(page)!.querySelector('p')!.click();
+    await page.updateComplete;
+    expect(guide(page)).not.toBeNull();
+    if (how === 'a click outside') {
+      (page.shadowRoot!.activeElement as HTMLElement).blur(); // as a browser does on a press elsewhere
+      document.body.click();
+    } else guide(page)!.querySelector('button')!.click();
+    await vi.waitFor(() => expect(guide(page)).toBeNull());
+    expect(page.shadowRoot!.activeElement).toBe(guideButton(page));
+  });
+
+  test('pointing at a report marks no other, and selecting marks only that one', async () => {
+    const page = await shown();
+    const marks = () => [...table(page).querySelectorAll('tr.row')].map(r => r.getAttribute('class')!.trim().replace(/\s+/g, ' '));
+    const measured = rowOf(page, 'facebook:4'); // measured from an earlier report
+    measured.dispatchEvent(new MouseEvent('mouseenter'));
+    await page.updateComplete;
+    expect(new Set(marks())).toEqual(new Set(['row']));
+    measured.click();
+    await vi.waitFor(() => expect(marks().filter(m => m !== 'row')).toEqual(['row selected']));
+    expect(selectedRow(page)).toBe('facebook:4');
+  });
+
+  test('says when sign-in can’t load', async () => {
+    me = null;
+    vi.mocked(drawGoogleButton).mockRejectedValue(new Error('blocked'));
+    const page = await open();
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign-in couldn’t load. An ad blocker may be blocking it.'));
+    vi.mocked(drawGoogleButton).mockReset().mockImplementation(async (parent, onCredential) => {
+      signInWith = onCredential;
+      parent.append(document.createElement('button'));
+    });
   });
 
   test('a day that fails to load says so without the answer’s words', async () => {
@@ -231,7 +285,7 @@ describe('the review page', () => {
     return page;
   };
 
-  test.each([[401, 'This page is for curators'], [403, 'your account isn’t one']])('a %i mid-session clears the day', async (code, says) => {
+  test.each([[401, 'Sign in to see the day’s reports'], [403, 'your account isn’t one']])('a %i mid-session clears the day', async (code, says) => {
     const page = await shown();
     status = code;
     poll();
@@ -292,16 +346,6 @@ describe('the review page', () => {
     me = {user_id: 'u', contributor: {curator: true}};
     signInWith!('token', 'nonce');
     await vi.waitFor(() => expect(reload).toHaveBeenCalled());
-  });
-
-  test('the hover ends when the pointer leaves a report’s row', async () => {
-    const page = await shown();
-    const inner = page.shadowRoot!.querySelector('review-table')!;
-    const row = table(page).querySelector('tr.row')!;
-    row.dispatchEvent(new MouseEvent('mouseenter'));
-    await vi.waitFor(() => expect(inner.hover).toBe(row.getAttribute('data-id')));
-    row.dispatchEvent(new MouseEvent('mouseleave'));
-    await vi.waitFor(() => expect(inner.hover).toBeNull());
   });
 
   test('records no search typed on it', async () => {

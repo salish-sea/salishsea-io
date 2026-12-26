@@ -36,7 +36,6 @@ export class ReviewTable extends LitElement {
     tr.row { cursor: pointer; }
     tr.row:hover td { background: var(--color-surface-subtle); }
     tr.row.selected td { background: var(--color-primary-tint); }
-    tr.row.prior td { background: var(--color-warning-tint); }
     /* The group's heading stays under the column headings while its rows scroll past. */
     tr.group td {
       background: var(--color-surface);
@@ -64,7 +63,6 @@ export class ReviewTable extends LitElement {
     .up { height: 16px; top: 0; }
     .down { bottom: -1px; top: 16px; }
     .node { border: 2px solid; border-radius: 50%; box-sizing: border-box; height: 12px; left: 6px; position: absolute; top: 12px; width: 12px; }
-    .prior .node { box-shadow: 0 0 0 4px var(--color-warning-border); }
     .time { font-family: var(--font-mono); font-size: var(--fs-mono); white-space: nowrap; }
     td.from { min-width: 5.5rem; }
     td.report { min-width: 12rem; }
@@ -85,7 +83,6 @@ export class ReviewTable extends LitElement {
 
   @property({attribute: false}) day: ReviewDay | null = null;
   @property({attribute: false}) selected: string | null = null;
-  @property({attribute: false}) hover: string | null = null;
 
   /** The clock changes among the day's times, so each names its own. */
   private namedTimes = false;
@@ -98,15 +95,13 @@ export class ReviewTable extends LitElement {
     if (top < 80 || top + row.offsetHeight > this.clientHeight) this.scrollTop += top - this.clientHeight / 3;
   }
 
-  private emit(name: 'review-select' | 'review-hover' | 'review-fit', detail: string | null) {
+  private emit(name: 'review-select' | 'review-fit', detail: string | null) {
     this.dispatchEvent(new CustomEvent(name, {detail, bubbles: true, composed: true}));
   }
 
   override render() {
     const day = this.day;
     if (!day) return nothing;
-    const at = this.hover ?? this.selected;
-    const prior = at ? day.hops.get(at)?.from : undefined;
     const times = new Map(day.groups.flatMap(g => g.rows.map(r => [r.id, r.at] as const)));
     const all = day.groups.flatMap(g => g.rows.flatMap(r => r.at === null ? [] : r.until === null ? [r.at] : [r.at, r.until]));
     const zone = all.length ? sharedZone(all) : observedZoneName(`${day.date}T20:00:00Z`);
@@ -115,11 +110,11 @@ export class ReviewTable extends LitElement {
       <thead><tr>
         <th aria-label="Track"></th><th>${zone ? `Time (${zone})` : 'Time'}</th><th>From</th><th>Report</th><th>Read as</th><th>Place</th><th>Since the one before</th>
       </tr></thead>
-      ${day.groups.map(group => this.renderGroup(group, day.hops, prior, times))}
+      ${day.groups.map(group => this.renderGroup(group, day.hops, times))}
     </table>`;
   }
 
-  private renderGroup(group: ReviewGroup, hops: ReadonlyMap<string, Hop>, prior: string | undefined, times: ReadonlyMap<string, number | null>) {
+  private renderGroup(group: ReviewGroup, hops: ReadonlyMap<string, Hop>, times: ReadonlyMap<string, number | null>) {
     const lines = trackLines(group.rows, hops);
     const count = `${group.rows.length} ${group.rows.length === 1 ? 'report' : 'reports'}`;
     return html`<tbody>
@@ -128,7 +123,7 @@ export class ReviewTable extends LitElement {
           <span class="swatch" style="background:${group.colour}"></span>${group.label}<span class="sub">${group.post ? 'Facebook post · ' : ''}${count}</span>
         </button>
       </td></tr>
-      ${group.rows.map(row => this.renderRow(row, group, hops.get(row.id), lines.get(row.id)!, prior, times))}
+      ${group.rows.map(row => this.renderRow(row, group, hops.get(row.id), lines.get(row.id)!, times))}
       ${group.otherDay.length ? html`<tr class="left-out"><td colspan="7"><details>
         <summary>${group.otherDay.length} ${group.otherDay.length === 1 ? 'report' : 'reports'} of another day in this post</summary>
         <ul>${group.otherDay.map(r => html`<li>${r.author ? html`<span class="name">${r.author}</span>: ` : nothing}${r.text}</li>`)}</ul>
@@ -140,16 +135,14 @@ export class ReviewTable extends LitElement {
     </tbody>`;
   }
 
-  private renderRow(row: ReviewRow, group: ReviewGroup, hop: Hop | undefined, cell: TrackCell, prior: string | undefined, times: ReadonlyMap<string, number | null>) {
+  private renderRow(row: ReviewRow, group: ReviewGroup, hop: Hop | undefined, cell: TrackCell, times: ReadonlyMap<string, number | null>) {
     const selected = row.id === this.selected;
     const line = (cls: 'up' | 'down', step: TrackCell['up']) => step === undefined ? nothing
       : html`<span class=${cls} style="border-left:4px ${step === 3 ? 'dashed' : 'solid'} ${step === null ? 'var(--color-border-strong)' : SPEED_STEPS[step].colour}"></span>`;
     const toggle = () => this.emit('review-select', selected ? null : row.id);
-    return html`<tr class="row ${selected ? 'selected' : ''} ${row.id === prior ? 'prior' : ''}" data-id=${row.id} tabindex="0" aria-selected=${selected}
+    return html`<tr class="row ${selected ? 'selected' : ''}" data-id=${row.id} tabindex="0" aria-selected=${selected}
         @click=${toggle}
-        @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') toggle(); }}
-        @mouseenter=${() => this.emit('review-hover', row.id)}
-        @mouseleave=${() => this.emit('review-hover', null)}>
+        @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') toggle(); }}>
       <td class="track">${line('up', cell.up)}${line('down', cell.down)}${onTrack(row)
         ? html`<span class="node" style="border-color:${group.colour};background:${row.facebook ? group.colour : 'var(--color-surface)'}"></span>` : nothing}</td>
       <td><span class="time">${row.at === null ? 'no time' : `${row.timeFrom === "Facebook's rough time" ? '~' : ''}${clockText(row.at, row.until, this.namedTimes)}`}</span>
