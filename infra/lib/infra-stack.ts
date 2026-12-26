@@ -445,7 +445,7 @@ export class InfraStack extends cdk.Stack {
             comment: 'The write API: its session cookie, the Origin it checks, the viewer address it rate-limits by',
             cookieBehavior: cloudfront.OriginRequestCookieBehavior.all(),
             headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
-              'Origin', 'Content-Type', 'CloudFront-Viewer-Address',
+              'Origin', 'Content-Type', 'Content-Encoding', 'CloudFront-Viewer-Address',
             ),
             queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
           }),

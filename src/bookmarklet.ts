@@ -48,18 +48,21 @@ export const bookmarkletFor = (receive: string) =>
  */
 export const OLDEST_GOOD_BUTTON = 3;
 
-/** A post as the bookmarklet took it: what POST /api/facebook-posts takes. */
+/** A post as the bookmarklet took it, which POST /api/facebook-posts takes as JSON, gzipped. */
 export type TakenPost = {html: string, url: string, sent_at: string};
 
 /** Whether an address's fragment carries a post. */
 export const carriesPost = (hash: string) => hash.startsWith('#post=');
 
-/** The post in an address's fragment, and the version of the button that took it. Throws if it is cut short or isn't one. */
-export async function postIn(hash: string): Promise<TakenPost & {version: number}> {
+/**
+ * The post in an address's fragment, the version of the button that took it, and the gzipped
+ * bytes it arrived as, which are what is sent on. Throws if it is cut short or isn't one.
+ */
+export async function postIn(hash: string): Promise<TakenPost & {version: number, zipped: Uint8Array<ArrayBuffer>}> {
   const binary = atob(hash.slice('#post='.length).replace(/-/g, '+').replace(/_/g, '/'));
   const bytes = Uint8Array.from(binary, c => c.charCodeAt(0));
   const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   const {html, url, sent_at, v} = JSON.parse(text) as Record<string, unknown>;
   if (typeof html !== 'string' || typeof url !== 'string' || typeof sent_at !== 'string') throw new Error('not a post');
-  return {html, url, sent_at, version: typeof v === 'number' ? v : 0};
+  return {html, url, sent_at, version: typeof v === 'number' ? v : 0, zipped: bytes};
 }

@@ -31,7 +31,8 @@
  *                                             notifier.ts files it as a GitHub issue
  *   POST   /api/searches        a search        anyone (078), what the search field found and
  *                                             what was chosen (searches.ts); a cap per sender
- *   POST   /api/facebook-posts  {html, url, sent_at}
+ *   POST   /api/facebook-posts?time_zone=<zone>  {html, url, sent_at}, gzipped
+ *                                             (Content-Encoding: gzip) or plain
  *                                             a post from the Orca Network Community Group,
  *                                             sent by the bookmarklet's window (117,
  *                                             facebook-sends.ts): 401 signed out, 403 not a
@@ -59,6 +60,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
+import { promisify } from 'node:util';
+import { gunzip as gunzipCallback } from 'node:zlib';
 
 import { Temporal } from 'temporal-polyfill/implementation';
 
@@ -68,7 +71,7 @@ import { TERMS_VERSION } from '../src/terms.ts';
 import { BuildCoalescer, commandBuild, SAVE_OPTIONS } from '../scripts/read-path/coalesce.ts';
 import { animalNames, type NamesLookup } from './animal-names.ts';
 import { postsSeenOn } from './facebook-merge.ts';
-import { MAX_SEND_BYTES, parseSend, receiveSend, sweepSends } from './facebook-sends.ts';
+import { MAX_SEND_BYTES, MAX_UNZIPPED_SEND_BYTES, parseSend, receiveSend, sweepSends } from './facebook-sends.ts';
 import { parseFeedback, rateLimiter, submitFeedback } from './feedback.ts';
 import { googleKeys, InvalidToken, verifyIdToken, type KeySource } from './google.ts';
 import { startNotifier, storeQueue } from './notifier.ts';
@@ -82,6 +85,7 @@ import { agreeToTerms, me, sessionEpoch, signIn, signOut, type Me } from './user
 
 export const DEFAULT_ORIGINS = ['https://salishsea.io', 'https://salishsea-io.fly.dev'];
 const MAX_BODY = 64 * 1024;
+const gunzip = promisify(gunzipCallback);
 
 export type Api = {
     store: DatabaseSync, key: Buffer, keys: KeySource, origins: ReadonlySet<string>, clientId?: string,
@@ -156,9 +160,31 @@ async function bytes(req: IncomingMessage, max: number): Promise<Buffer<ArrayBuf
     return Buffer.concat(chunks);
 }
 
-async function json(req: IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
+/** A gzipped body unzipped, stopping at `max` bytes. */
+async function unzip(body: Buffer, max: number): Promise<Buffer> {
+    try {
+        return await gunzip(body, {maxOutputLength: max});
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') throw new HttpError(413, 'too large');
+        throw new HttpError(400, 'not a gzipped body');
+    }
+}
+
+/**
+ * The JSON object a request carries, of at most `max` bytes. A route that gives
+ * `maxUnzipped` also takes it gzipped, of at most `max` bytes as it arrives and
+ * `maxUnzipped` unzipped, and refuses any other Content-Encoding. There, a body that starts
+ * as gzip does is taken as gzipped without the header too, so sending doesn't rest on what
+ * is in between forwarding it: CloudFront drops the headers it isn't told to pass on.
+ */
+async function json(req: IncomingMessage, max = MAX_BODY, maxUnzipped?: number): Promise<Record<string, unknown>> {
     if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'send JSON');
-    const raw = await bytes(req, max);
+    const encoding = maxUnzipped === undefined ? undefined : req.headers['content-encoding']?.toLowerCase();
+    if (encoding !== undefined && encoding !== 'gzip') throw new HttpError(415, 'send the body gzipped or plain');
+    let raw: Buffer = await bytes(req, max);
+    // No JSON starts with gzip's two bytes, 1f 8b.
+    const gzipped = encoding === 'gzip' || (maxUnzipped !== undefined && raw[0] === 0x1f && raw[1] === 0x8b);
+    if (gzipped) raw = await unzip(raw, maxUnzipped!);
     try {
         const body = JSON.parse(raw.toString('utf8'));
         if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error();
@@ -310,9 +336,12 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
             if (who === null) throw new HttpError(401, 'sign in first');
             if (!who.contributor.facebook_sender) throw new HttpError(403, 'this account may not send posts from Facebook');
             if (!api.facebookSends) throw new HttpError(503, 'sending posts from Facebook is not configured');
-            const body = await json(req, MAX_SEND_BYTES);
+            const body = await json(req, MAX_SEND_BYTES, MAX_UNZIPPED_SEND_BYTES);
             const receivedAt = new Date();
-            const input = parseSend(body, receivedAt);
+            // The gzipped body is what the bookmarklet packed, so the window puts its
+            // browser's time zone in the address; a window opened before that put it in the body.
+            const zone = url.searchParams.get('time_zone');
+            const input = parseSend(zone === null ? body : {...body, time_zone: zone}, receivedAt);
             if (api.facebookSends.allowed && !api.facebookSends.allowed(who.user_id))
                 throw new HttpError(429, 'too many sends; try again in a few minutes');
             const answer = await receiveSend(api.store, api.facebookSends.dir, who, input, receivedAt);
