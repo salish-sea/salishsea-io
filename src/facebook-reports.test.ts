@@ -170,6 +170,30 @@ describe('reportsOf, threads', () => {
         expect(of(got, '40').thread!.from).toEqual(['42']);
     });
 
+    test("an observer's reply that adds to their report is part of it", () => {
+        const got = read(
+            comment('100', 'Robin Example', 'Blows off Camano Head'),
+            reply('101', '100', 'Robin Example', 'Viewing from Mukilteo'),
+            reply('102', '100', 'Robin Example', 'Js so far'),
+            reply('103', '100', 'Robin Example', 'heading north'),
+            reply('104', '100', 'Robin Example', 'Across from Kayak Point'),
+        );
+        expect(got.reports.map((r) => r.key).filter((k) => k.startsWith('10'))).toEqual(['100']);
+        expect(of(got, '100').folded.map((f) => f.key)).toEqual(['101', '102', '103', '104']);
+        expect(of(got, '100').thread).toMatchObject({direction: 'north', animals: ['J pod']});
+        expect(of(got, '100').thread!.places.map((p) => p.name)).toEqual(['Mukilteo', 'Kayak Point']);
+        expect(got.others.filter((o) => o.key === '102')).toEqual([expect.objectContaining({kind: 'folded', into: '100'})]);
+    });
+
+    test("an observer's later sighting stands alone, by its clock or its words", () => {
+        for (const text of ['1250 off Clinton heading south', 'They are back, off Clinton heading south', 'Off Clinton again heading south']) {
+            const got = read(comment('110', 'Robin Example', 'Blows off Camano Head'), reply('111', '110', 'Robin Example', text));
+            expect(got.reports.map((r) => r.key).filter((k) => k.startsWith('11'))).toEqual(['110', '111']);
+            expect(of(got, '110')).toMatchObject({thread: null, folded: []});
+            expect(of(got, '111').places.map((p) => p.name)).toEqual(['Clinton']);
+        }
+    });
+
     test('a reply that is a report of its own keeps its time to itself', () => {
         const got = read(
             comment('50', 'Robin Example', 'Orcas off Kayak Point', {exact: true, postedAt: '2026-11-12T19:40:00.000000Z'}),

@@ -17,7 +17,7 @@ import { contextFor, type Borrowed } from './facebook-context.ts';
 import type { SeenComment, SeenPost, SeenWording } from './facebook-merged-post.ts';
 import { isPersonName, loneName, nameMasker, namedIn } from './facebook-names.ts';
 import type { Row } from './facebook-rows.ts';
-import { answersIn, threadFor } from './facebook-thread.ts';
+import { foldedReplies, threadFor } from './facebook-thread.ts';
 import type { PostTitle } from './facebook-title.ts';
 import type { Found } from './place-finder.ts';
 import { readSighting, type Reading } from './sighting-text.ts';
@@ -66,7 +66,7 @@ export type Report = {
     places: Found[],
     /** What the observer's replies add to it, each place with the reply it is from. */
     thread: {clock: string | null, direction: string | null, animals: string[], from: string[], places: ReplyPlace[]} | null,
-    /** The observer's replies that answer a question under it, which are part of it rather than reports of their own. */
+    /** The observer's replies under it that are part of it rather than reports of their own (foldedReplies). */
     folded: {key: string, text: string, read: string, offset: number}[],
 };
 
@@ -82,6 +82,8 @@ export type LeftOut = {
     replyTo: string | null,
     author: string | null,
     text: string,
+    /** For a folded reply, the key of the report it joined. */
+    into: string | null,
 };
 
 export type PostReports = {
@@ -194,8 +196,8 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
     const date = title?.date ?? pacificDay(epoch(post.firstSeenAt));
 
     const reports = new Set(rows.filter(r => REPORT_KINDS.has(kinds.get(r.key) as RowKind)).map(r => r.key));
-    const answers = answersIn(rows, kinds, reports);
-    const folded = new Set([...answers.values()].flat().map(r => r.key));
+    const parts = foldedReplies(rows, kinds, reports);
+    const joined = new Map([...parts].flatMap(([into, replies]) => replies.map(r => [r.key, into] as const)));
     const threads = threadFor(rows, kinds, reports);
     const context = contextFor(rows, standing, reports, threads);
     const staff = staffTimes(rows, r => (r as PostRow).comment?.replyToName || undefined);
@@ -226,11 +228,12 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
     return {
         title,
         date,
-        others: everything.filter(r => folded.has(r.key) || !reports.has(r.key) || (r.comment && r.gone)).map(r => ({
+        others: everything.filter(r => joined.has(r.key) || !reports.has(r.key) || (r.comment && r.gone)).map(r => ({
             key: r.key, row: r.kind, replyTo: r.replyTo, author: r.author, text: r.text,
-            kind: r.comment && r.gone ? 'deleted' as const : folded.has(r.key) ? 'folded' as const : kinds.get(r.key)!,
+            kind: r.comment && r.gone ? 'deleted' as const : joined.has(r.key) ? 'folded' as const : kinds.get(r.key)!,
+            into: joined.get(r.key) ?? null,
         })),
-        reports: rows.filter(r => reports.has(r.key) && !folded.has(r.key)).map(r => {
+        reports: rows.filter(r => reports.has(r.key) && !joined.has(r.key)).map(r => {
             const gain = threads.get(r.key);
             return {
                 key: r.key, row: r.kind, replyTo: r.replyTo, author: r.author, text: r.text, cutShort: r.cutShort,
@@ -244,7 +247,7 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
                         return {...p, reply: {key: src.key, read: src.read}};
                     }),
                 } : null,
-                folded: (answers.get(r.key) ?? []).map(a => {
+                folded: (parts.get(r.key) ?? []).map(a => {
                     const f = a as PostRow;
                     return {key: f.key, text: f.text, read: f.read, offset: f.offset};
                 }),

@@ -39,13 +39,19 @@ const byThread = <P extends {name: string}>(rows: readonly Row<P>[]) => {
   return replies;
 };
 
+// Words that put a reply at a later moment than the report it is under: "They are back",
+// "still here", "moving again". A rule to be measured on the corpus: each word has other uses
+// ("off the back of the ferry", "since this morning"), and a later sighting may use none.
+const LATER = /\b(now|again|back|still|update|returned|since)\b/i;
+
 /**
- * The replies that answer a question under their author's own report ("where are you viewing
- * from?" "Across from Burfoot"; "what time was this?" "11:35"), by the report's key: the
- * author's first reply after someone else's question, if it reads as a report. Such a reply
- * is part of that report, not a second sighting. A later reply is a report of its own.
+ * The replies under their author's own report that are part of it, not sightings of their
+ * own, by the report's key. After someone else's question, the author's first reply is the
+ * answer, timed or not ("what time was this?" "11:35"). Any other reply of theirs adds to
+ * the report ("Viewing from stamm", "Js so far") unless it is a later sighting: it gives a
+ * clock time, or says so (LATER). Only replies that read as reports are listed.
  */
-export function answersIn<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>): Map<string, Row<P>[]> {
+export function foldedReplies<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>): Map<string, Row<P>[]> {
   const replies = byThread(rows);
   const out = new Map<string, Row<P>[]>();
   for (const c of rows.filter((r) => r.kind === 'comment' && !r.gone && reports.has(r.key))) {
@@ -53,7 +59,8 @@ export function answersIn<P extends {name: string}>(rows: readonly Row<P>[], kin
     for (const r of replies.get(c.commentId) ?? []) {
       if (r.author !== c.author) asked ||= kinds.get(r.key) === 'question';
       else {
-        if (asked && reports.has(r.key)) out.set(c.key, [...(out.get(c.key) ?? []), r]);
+        const part = asked || !(r.clock || LATER.test(r.text));
+        if (part && reports.has(r.key)) out.set(c.key, [...(out.get(c.key) ?? []), r]);
         asked = false;
       }
     }
@@ -64,35 +71,36 @@ export function answersIn<P extends {name: string}>(rows: readonly Row<P>[], kin
 /**
  * For one post's rows, what each report comment gains from its thread, by the comment's key.
  * A field is given only when the comment doesn't say it itself; places are the ones the
- * comment doesn't name. A reply gives something if it answers a question (answersIn) or is
- * no report of its own ("yes."), and a "yes" gives what the question proposed. `kinds` is classifyPost's; `reports` the keys of the rows that are
+ * comment doesn't name. A reply gives something if it is part of the report (foldedReplies)
+ * or is no report of its own ("yes."), and a "yes" gives what the question proposed. `kinds` is classifyPost's; `reports` the keys of the rows that are
  * reports.
  */
 export function threadFor<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>): Map<string, ThreadGain<P>> {
   const live = rows.filter((r) => !r.gone);
   const names = rows.flatMap((r) => r.author ? [r.author] : []);
   const replies = byThread(rows);
-  const answers = new Set([...answersIn(rows, kinds, reports).values()].flat().map((r) => r.key));
+  const folded = new Set([...foldedReplies(rows, kinds, reports).values()].flat().map((r) => r.key));
   const out = new Map<string, ThreadGain<P>>();
   for (const c of live.filter((r) => r.kind === 'comment' && reports.has(r.key))) {
     const thread = replies.get(c.commentId) ?? [];
     const got: ThreadGain<P> = { clock: null, clockFrom: null, direction: null, places: [], animals: [], from: [] };
     const seen = new Set(c.places.map((p) => p.name));
-    // The comment's own animals already show, and one that rules animals out ("no Js")
-    // keeps to what it says: only a comment that names none gains them.
-    const namesOwn = namesAny(c);
+    // The comment's own animals already show, so it gains only others ("Ks too"). One that
+    // only rules animals out ("no Js") keeps to what it says, and gains none.
+    const claimed = new Set((c.reading.claims ?? []).map((x) => x.code));
+    const rulesOut = namesAny(c) && !ownNames(c).length;
     const take = (src: Row<P>, via: Row<P>) => {
       let gave = false;
       if (!c.clock && !got.clock && src.clock && src !== c) { got.clock = src.clock; got.clockFrom = src.key; gave = true; }
       if (!c.reading.direction && !got.direction && src.reading.direction) { got.direction = src.reading.direction; gave = true; }
       for (const p of src.places) if (!seen.has(p.name)) { seen.add(p.name); got.places.push(p); gave = true; }
-      if (!namesOwn) for (const n of ownNames(src)) if (!got.animals.includes(n.label)) { got.animals.push(n.label); gave = true; }
+      if (!rulesOut) for (const n of ownNames(src)) if (!claimed.has(n.label.replace(/\?$/, '')) && !got.animals.includes(n.label)) { got.animals.push(n.label); gave = true; }
       if (gave && !got.from.includes(via.key)) got.from.push(via.key);
     };
     thread.forEach((r, i) => {
       // A reply that is a report of its own has its own places, heading and time, and gives
-      // this one nothing: only an answer to a question is part of the report (answersIn).
-      if (r.author !== c.author || (reports.has(r.key) && !answers.has(r.key))) return;
+      // this one nothing (foldedReplies).
+      if (r.author !== c.author || (reports.has(r.key) && !folded.has(r.key))) return;
       const k = kinds.get(r.key)!;
       // The reply's own words first, if it reports: "12:20 no sign of them" gives no time to
       // the sighting. A question it confirms fills only what they leave out, even when the

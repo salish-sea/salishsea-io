@@ -10,7 +10,7 @@ type Place = {name: string, lat?: number, lon?: number, unknown?: true};
 type Extra = Partial<Omit<Row<Place>, 'key' | 'kind' | 'text'>>;
 
 describe('threadFor', () => {
-    test('a report gains what its author answers a question with, and what a question they answer "yes" proposed', () => {
+    test('a report gains what its author adds in replies, and what a question they answer "yes" proposed', () => {
       let n = 0;
       const row = (kind: Row['kind'], author: string | null, text: string, extra: Extra = {}): Row<Place> => ({ key: `t${++n}`, kind, author, text, seq: n,
         firstSeen: 1000 + n, gone: false, commentId: String(n), replyTo: null, clock: null, reading: {}, places: [], ...extra });
@@ -49,16 +49,18 @@ describe('threadFor', () => {
       expect(kinds.get('t13')).toBe('talk'); // a link's "?" is not a question
       const reports = new Set(rows.filter((r) => kinds.get(r.key) === 'report').map((r) => r.key));
       const t = threadFor(rows, kinds, reports);
-      // A reply that is a report of its own ("Viewing from stamm") gives this one nothing.
-      expect(t.get('t2')).toBeUndefined();
+      // Their own reply adds a place; someone else's buoy and 11am are not theirs.
+      expect(t.get('t2')).toEqual({ clock: null, clockFrom: null, direction: null, places: [stamm], animals: [], from: ['t3'] });
       // "yes" confirms the heading and place the staff's question proposed.
       expect(t.get('t5')).toEqual({ clock: null, clockFrom: null, direction: 'south', places: [ferry], animals: [], from: ['t7'] });
       // A "yes" to "north or south?" confirms nothing.
       expect(t.get('t8')).toBeUndefined();
-      // "Js so far" and "09:10 still visible heading south" are reports of their own, too.
-      expect(t.get('t11')).toBeUndefined();
+      // "Js so far" names the animals of a report that named none, ahead of the post's.
+      expect(t.get('t11')?.animals).toEqual(['J pod']);
       const ctx = contextFor([...rows, row('line', null, 'EDIT W/ IDs - T137s', { reading: { claims: [{ code: 'T137s', presence: 'present', certainty: 'certain', kind: 'code' }] } })], new Set(), reports, t);
-      expect(ctx.get('t11')).toEqual({ labels: ['T137s'], from: 'post' });
+      expect(ctx.get('t11')).toEqual({ labels: ['J pod'], from: 'reply' });
+      // A later reply means the animals its comment gained, not the post's.
+      expect(ctx.get('t15')).toEqual({ labels: ['J pod'], from: 'reply' });
       // Someone else's reply may be about other animals: it takes the post's, not the thread's.
       expect(ctx.get('t21')).toEqual({ labels: ['T137s'], from: 'post' });
       // "No sign of them" gives no time; a "yes" with its own time keeps it over the question's.
