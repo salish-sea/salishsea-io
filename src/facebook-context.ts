@@ -28,6 +28,17 @@ export function kindOf(code: string): string {
   return letters;
 }
 
+// The species the letters of a catalogue name belong to, as register entities: the orcas'
+// pods, codes and populations, and the BC humpback catalogue.
+const ORCA = 'SSA:0000900', HUMPBACK = 'SSA:0000901', BALEEN = 'SSA:0000935';
+const SPECIES: Record<string, string[]> = { JKL: [ORCA], T: [ORCA], B: [ORCA], S: [ORCA], BC: [HUMPBACK, BALEEN] };
+
+/** Whether a row names, by its common word, a kind of animal that none of these names is. */
+function otherAnimal(row: Pick<Row, 'reading'>, labels: readonly string[]): boolean {
+  const taxa = row.reading.taxa ?? [];
+  return !!taxa.length && !labels.some((l) => taxa.some((t) => SPECIES[kindOf(l)]?.includes(t.taxon)));
+}
+
 /** Whether a row's text names any animal, present or absent: such a row keeps to what it says. */
 export function namesAny(row: Pick<Row, 'reading'>): boolean {
   return !!row.reading.claims?.length;
@@ -65,9 +76,11 @@ export function contextFor(rows: readonly Row[], standing: ReadonlySet<string> =
     // What the comment's author named in its thread: for the comment itself, and for the
     // author's own other replies. Someone else's reply may be about other animals.
     const replyNames = (parent ? (parent.author === r.author && !namesAny(parent) ? thread.get(parent.key)?.animals : null) : thread.get(r.key)?.animals) ?? [];
-    if (parentNames.length) out.set(r.key, { labels: parentNames, from: 'comment' });
-    else if (replyNames.length) out.set(r.key, { labels: replyNames, from: 'reply' });
-    else if (fromPost.length) out.set(r.key, { labels: fromPost, from: 'post' });
+    const borrowed: Borrowed | null = parentNames.length ? { labels: parentNames, from: 'comment' }
+      : replyNames.length ? { labels: replyNames, from: 'reply' }
+      : fromPost.length ? { labels: fromPost, from: 'post' } : null;
+    // "Humpback off Mukilteo" under a post about T137s means none of them.
+    if (borrowed && !otherAnimal(r, borrowed.labels)) out.set(r.key, borrowed);
   }
   return out;
 }

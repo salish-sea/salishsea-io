@@ -5,7 +5,10 @@
 // not a dated title (an announcement) is not a day post.
 
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
-const TITLE = new RegExp(String.raw`\b(?:mon|tues|wednes|thurs|fri|satur|sun)day,?\s+(${MONTHS.join('|')})\s+(\d{1,2})(?:st|nd|rd|th)?\b\s*[-–—~:]*\s*(.*)$`, 'i');
+// The weekday and month may be cut short: "Thurs, Nov 12", "Thursday Nov 12".
+const WEEKDAY = String.raw`(?:mon|tue(?:s)?|wed(?:nes)?|thu(?:r(?:s)?)?|fri|sat(?:ur)?|sun)(?:day)?\.?,?`;
+const MONTH = MONTHS.map((m) => `${m}|${m.slice(0, 3)}`).join('|') + '|sept';
+const TITLE = new RegExp(String.raw`\b${WEEKDAY}\s+(${MONTH})\b\.?\s+(\d{1,2})(?:st|nd|rd|th)?\b\s*[-–—~:]*\s*(.*)$`, 'i');
 
 /** What a day post's title says. */
 export type PostTitle = {date: string, kind: string | null, group: string | null, region: string | null};
@@ -17,7 +20,7 @@ export type PostTitle = {date: string, kind: string | null, group: string | null
 export function parseTitle(line: string | undefined, sentAt: number): PostTitle | null {
   const m = TITLE.exec(line ?? '');
   if (!m) return null;
-  const month = MONTHS.indexOf(m[1]!.toLowerCase());
+  const month = MONTHS.findIndex((name) => name.startsWith(m[1]!.toLowerCase().slice(0, 3)));
   const sent = new Date(sentAt * 1000);
   // A title from late December sent in early January belongs to the year before.
   const year = sent.getUTCFullYear() - (month === 11 && sent.getUTCMonth() === 0 ? 1 : 0);

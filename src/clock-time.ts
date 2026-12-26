@@ -24,7 +24,10 @@ const rangeEnd = (p: string) => String.raw`(?:(?<${p}h1>[01]?\d|2[0-3]):(?<${p}m
 const RANGE = new RegExp(String.raw`(?<![\w:.])${rangeEnd('a')}\s*(?:-|–|—|to|until|till)\s*${rangeEnd('b')}(?!\s+${NOT_A_TIME_AFTER.source.slice(1)})`, 'i');
 
 /** A time as written: the hour, the minutes, and the meridiem letter if any. */
-type End = {h: number, m: number, mer: string | undefined};
+type End = {h: number, m: number, mer: string | undefined, /** Written with a leading zero, as on a 24-hour clock. */ zero: boolean};
+
+/** A time that no meridiem, leading zero or hour past 12 places in one half of the day. */
+const eitherHalf = (t: End) => !t.mer && !t.zero && t.h >= 1 && t.h <= 12;
 
 /** Hours on the 24-hour clock from an hour and a meridiem letter ("a", "p") or none. */
 function hours(h: number, mer: string | undefined): number {
@@ -58,15 +61,19 @@ function firstTime(text: string): End | null {
     const got = m && check(m, text);
     if (!got) continue;
     // the meridiem's correction in brackets, if any, wins over the meridiem
-    return { h: Number(got[1]), m: Number(got[2]), mer: got[4] ?? got[3] };
+    return { h: Number(got[1]), m: Number(got[2]), mer: got[4] ?? got[3], zero: got[1]!.startsWith('0') };
   }
   return null;
 }
 
 /** A range's end as {h, m, mer}, from RANGE's groups with prefix `p`; the correction wins over the meridiem. */
 function endOf(g: Record<string, string | undefined>, p: string): End {
-  return { h: Number(g[`${p}h1`] ?? g[`${p}h2`] ?? g[`${p}h3`]), m: Number(g[`${p}m1`] ?? g[`${p}m2`] ?? 0), mer: g[`${p}cor`] ?? g[`${p}mer`] };
+  const h = (g[`${p}h1`] ?? g[`${p}h2`] ?? g[`${p}h3`])!;
+  return { h: Number(h), m: Number(g[`${p}m1`] ?? g[`${p}m2`] ?? 0), mer: g[`${p}cor`] ?? g[`${p}mer`], zero: h.startsWith('0') };
 }
+
+/** A clock time as read: "HH:MM" or "HH:MM–HH:MM", and whether it could as well be twelve hours from that. */
+export type ClockRead = {clock: string, eitherHalf: boolean};
 
 /**
  * The clock time a text gives for its sighting, as "HH:MM", or a range as "HH:MM–HH:MM".
@@ -79,6 +86,11 @@ function endOf(g: Record<string, string | undefined>, p: string): End {
  * the end ("10:15-10:40 am", "11:30-1:15pm").
  */
 export function clockTime(text: string): string | null {
+  return readClock(text)?.clock ?? null;
+}
+
+/** clockTime, saying also whether the text leaves the half of the day open. */
+export function readClock(text: string): ClockRead | null {
   const r = RANGE.exec(text);
   if (r) {
     const a = endOf(r.groups!, 'a'), b = endOf(r.groups!, 'b');
@@ -86,8 +98,8 @@ export function clockTime(text: string): string | null {
     let start = hours(a.h, a.mer) * 60 + a.m;
     // A meridiem the start lacks may come with the end.
     if (!a.mer && b.mer && hours(a.h, b.mer) * 60 + a.m < end) start = hours(a.h, b.mer) * 60 + a.m;
-    if (start < end) return `${hhmm(start)}–${hhmm(end)}`;
+    if (start < end) return { clock: `${hhmm(start)}–${hhmm(end)}`, eitherHalf: eitherHalf(a) && eitherHalf(b) };
   }
   const t = firstTime(text);
-  return t ? hhmm(hours(t.h, t.mer) * 60 + t.m) : null;
+  return t ? { clock: hhmm(hours(t.h, t.mer) * 60 + t.m), eitherHalf: eitherHalf(t) } : null;
 }

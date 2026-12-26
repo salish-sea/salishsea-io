@@ -8,7 +8,7 @@
 import type { Reading } from './sighting-text.ts';
 
 /** What these rules use of a reading: any of it may be missing. */
-export type RowReading = Partial<Pick<Reading, 'claims' | 'direction' | 'behaviour'>>;
+export type RowReading = Partial<Pick<Reading, 'claims' | 'taxa' | 'direction' | 'behaviour'>>;
 
 export type Row<P extends {name: string} = {name: string}> = {
     key: string,

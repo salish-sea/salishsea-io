@@ -50,9 +50,9 @@ describe('threadFor', () => {
       const reports = new Set(rows.filter((r) => kinds.get(r.key) === 'report').map((r) => r.key));
       const t = threadFor(rows, kinds, reports);
       // Their own reply adds a place; someone else's buoy and 11am are not theirs.
-      expect(t.get('t2')).toEqual({ clock: null, direction: null, places: [stamm], animals: [], from: ['t3'] });
+      expect(t.get('t2')).toEqual({ clock: null, clockFrom: null, direction: null, places: [stamm], animals: [], from: ['t3'] });
       // "yes" confirms the heading and place the staff's question proposed.
-      expect(t.get('t5')).toEqual({ clock: null, direction: 'south', places: [ferry], animals: [], from: ['t7'] });
+      expect(t.get('t5')).toEqual({ clock: null, clockFrom: null, direction: 'south', places: [ferry], animals: [], from: ['t7'] });
       // A "yes" to "north or south?" confirms nothing.
       expect(t.get('t8')).toBeUndefined();
       // "Js so far" names the animals of a report that named none, ahead of the post's.

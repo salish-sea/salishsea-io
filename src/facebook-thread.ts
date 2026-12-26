@@ -12,6 +12,8 @@ import type { Row } from './facebook-rows.ts';
 /** What a report comment gains from its thread. */
 export type ThreadGain<P = {name: string}> = {
   clock: string | null,
+  /** The key of the row the clock time was read from. */
+  clockFrom: string | null,
   direction: string | null,
   places: P[],
   animals: string[],
@@ -26,32 +28,64 @@ const CHOICE = /\bor\b/i;
 // continuation is what says nothing on its own, such as "Orca Network yes."
 const ADDS: ReadonlySet<RowKind> = new Set<RowKind>(['report', 'continuation']);
 
+const byThread = <P extends {name: string}>(rows: readonly Row<P>[]) => {
+  const replies = new Map<string | null, Row<P>[]>();
+  for (const r of rows.filter((r) => r.kind === 'reply' && !r.gone)) {
+    const list = replies.get(r.replyTo);
+    if (list) list.push(r);
+    else replies.set(r.replyTo, [r]);
+  }
+  for (const list of replies.values()) list.sort((a, b) => a.firstSeen - b.firstSeen || a.seq - b.seq);
+  return replies;
+};
+
+/**
+ * The replies that answer a question under their author's own report ("where are you viewing
+ * from?" "Across from Burfoot"; "what time was this?" "11:35"), by the report's key: the
+ * author's first reply after someone else's question, if it reads as a report. Such a reply
+ * is part of that report, not a second sighting. A later reply is a report of its own.
+ */
+export function answersIn<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>): Map<string, Row<P>[]> {
+  const replies = byThread(rows);
+  const out = new Map<string, Row<P>[]>();
+  for (const c of rows.filter((r) => r.kind === 'comment' && !r.gone && reports.has(r.key))) {
+    let asked = false;
+    for (const r of replies.get(c.commentId) ?? []) {
+      if (r.author !== c.author) asked ||= kinds.get(r.key) === 'question';
+      else {
+        if (asked && reports.has(r.key)) out.set(c.key, [...(out.get(c.key) ?? []), r]);
+        asked = false;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * For one post's rows, what each report comment gains from its thread, by the comment's key.
  * A field is given only when the comment doesn't say it itself; places are the ones the
- * comment doesn't name. `kinds` is classifyPost's; `reports` the keys of the rows that are
+ * comment doesn't name. A time comes only from a reply that answers a question (answersIn),
+ * or from a question confirmed with "yes". `kinds` is classifyPost's; `reports` the keys of the rows that are
  * reports.
  */
 export function threadFor<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>): Map<string, ThreadGain<P>> {
   const live = rows.filter((r) => !r.gone);
   const names = rows.flatMap((r) => r.author ? [r.author] : []);
-  const replies = new Map<string | null, Row<P>[]>();
-  for (const r of live.filter((r) => r.kind === 'reply')) {
-    const list = replies.get(r.replyTo);
-    if (list) list.push(r);
-    else replies.set(r.replyTo, [r]);
-  }
+  const replies = byThread(rows);
+  const answers = new Set([...answersIn(rows, kinds, reports).values()].flat().map((r) => r.key));
   const out = new Map<string, ThreadGain<P>>();
   for (const c of live.filter((r) => r.kind === 'comment' && reports.has(r.key))) {
-    const thread = (replies.get(c.commentId) ?? []).sort((a, b) => a.firstSeen - b.firstSeen || a.seq - b.seq);
-    const got: ThreadGain<P> = { clock: null, direction: null, places: [], animals: [], from: [] };
+    const thread = replies.get(c.commentId) ?? [];
+    const got: ThreadGain<P> = { clock: null, clockFrom: null, direction: null, places: [], animals: [], from: [] };
     const seen = new Set(c.places.map((p) => p.name));
     // The comment's own animals already show, and one that rules animals out ("no Js")
     // keeps to what it says: only a comment that names none gains them.
     const namesOwn = namesAny(c);
     const take = (src: Row<P>, via: Row<P>) => {
       let gave = false;
-      if (!c.clock && !got.clock && src.clock && src !== c) { got.clock = src.clock; gave = true; }
+      // A reply that is a report of its own was seen at its own time, not at this one's.
+      const separate = reports.has(src.key) && !answers.has(src.key);
+      if (!c.clock && !got.clock && src.clock && src !== c && !separate) { got.clock = src.clock; got.clockFrom = src.key; gave = true; }
       if (!c.reading.direction && !got.direction && src.reading.direction) { got.direction = src.reading.direction; gave = true; }
       for (const p of src.places) if (!seen.has(p.name)) { seen.add(p.name); got.places.push(p); gave = true; }
       if (!namesOwn) for (const n of ownNames(src)) if (!got.animals.includes(n.label)) { got.animals.push(n.label); gave = true; }

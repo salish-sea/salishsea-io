@@ -57,8 +57,34 @@ export function staffTime(row: Pick<Row, 'kind' | 'author' | 'text'>): string | 
   return m ? m[1]! : null;
 }
 
-/** For one post's rows: the post's title (null when it is not a day post) and each row's kind, by key. */
-export function classifyPost(rows: readonly Row[], standing: ReadonlySet<string> = new Set()): {title: PostTitle | null, kinds: Map<string, RowKind>} {
+/**
+ * The time the staff's replies give each row, as written, by row key. A reply is for whoever
+ * it answers: the name it starts with, or else the one Facebook says it answers (`answers`).
+ * With neither, or with the name of the comment's author, it is for the comment at the head
+ * of the thread; otherwise for that person's latest reply before it.
+ */
+export function staffTimes(rows: readonly Row[], answers: (row: Row) => string | undefined = () => undefined): Map<string, string> {
+  const names = rows.flatMap((r) => r.author ? [r.author] : []);
+  const head = new Map(rows.flatMap((r) => r.kind === 'comment' && r.commentId ? [[r.commentId, r] as const] : []));
+  const out = new Map<string, string>();
+  for (const r of rows) {
+    const time = staffTime(r);
+    if (!time || !r.replyTo) continue;
+    const name = mentionOf(r.text, names).name ?? answers(r);
+    const comment = head.get(r.replyTo);
+    const target = !name || name === comment?.author ? comment
+      : rows.filter((x) => x.replyTo === r.replyTo && x.seq < r.seq && x.author === name).sort((a, b) => a.seq - b.seq).at(-1);
+    if (target && !out.has(target.key)) out.set(target.key, time);
+  }
+  return out;
+}
+
+/**
+ * For one post's rows: the post's title (null when it is not a day post) and each row's
+ * kind, by key. Without a title nothing is a sighting, unless `untitled` asks for the rows
+ * to be read all the same: a title staff wrote some other way would otherwise hide a day.
+ */
+export function classifyPost(rows: readonly Row[], standing: ReadonlySet<string> = new Set(), {untitled = false} = {}): {title: PostTitle | null, kinds: Map<string, RowKind>} {
   // The post as it stands: a line edited away (a title staff have since changed) is not its text.
   const lines = rows.filter((r) => r.kind === 'line' && !r.gone).sort((a, b) => a.seq - b.seq);
   const first = lines[0];
@@ -71,8 +97,9 @@ export function classifyPost(rows: readonly Row[], standing: ReadonlySet<string>
   for (const r of lines) {
     let k: RowKind;
     if (standing.has(r.text)) k = 'standing';
-    else if (!title) k = 'other post';
-    else if (r === first) k = 'title';
+    else if (!title && !untitled) k = 'other post';
+    // A line that reads as a title is no report: an old wording of the title stays beside the new.
+    else if ((title && r === first) || parseTitle(r.text, r.firstSeen)) k = 'title';
     else if (/^\W*(big |huge |many )?(thanks|thank you|appreciations|shout ?out)/i.test(r.text)) k = 'thanks';
     else if (/^\W*edit\b/i.test(r.text)) k = 'staff edit';
     // A detection is a detection even when it starts with its time ("11:30 - calls loud and clear").
@@ -94,7 +121,7 @@ export function classifyPost(rows: readonly Row[], standing: ReadonlySet<string>
     const parent = r.replyTo ? byId.get(r.replyTo) : null;
     let k: RowKind;
     if (standing.has(r.text)) k = 'standing';
-    else if (!title) k = 'other post';
+    else if (!title && !untitled) k = 'other post';
     else if (staffTime(r)) k = 'staff time';
     // A question, even one that gives a time ("Were they off Camano at 11:30?"); but a report
     // that starts with its time and ends by asking something ("1150 northbound, any IDs?") is a report.

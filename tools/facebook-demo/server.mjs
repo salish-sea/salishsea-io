@@ -7,14 +7,14 @@ import { readFile, writeFile, readdir, stat, unlink, mkdir } from 'node:fs/promi
 import { timingSafeEqual, randomUUID, createHash } from 'node:crypto';
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
-import { readSighting } from '../../src/sighting-text.ts';
+import { readSighting, podLetters } from '../../src/sighting-text.ts';
 import { clockTime } from '../../src/clock-time.ts';
 import { readPost, agoToTime, postId, sentPostId, fromDialog, EXPANDERS } from './read.mjs';
 import { bookmarkletFor } from './bookmarklet.mjs';
 import { openStore, recordSend, rereadAll } from './store.mjs';
 import { loadPlaces } from './places.mjs';
 import { contextFor } from '../../src/facebook-context.ts';
-import { classifyPost, stripMention, staffTime, standingTexts, REPORT_KINDS, STANDING_MIN_CHARS } from '../../src/facebook-classify.ts';
+import { classifyPost, stripMention, staffTimes as staffTimesOf, standingTexts, REPORT_KINDS, STANDING_MIN_CHARS } from '../../src/facebook-classify.ts';
 import { threadFor } from '../../src/facebook-thread.ts';
 
 const DATA = process.env.FB_DEMO_DATA ?? new URL('./data/', import.meta.url).pathname;
@@ -121,10 +121,10 @@ function rowHtml(r, { marks = false, newKeys = new Set(), postUrl = null, info =
   }
   const reading = JSON.parse(r.reading ?? '{}');
   const places = JSON.parse(r.places ?? '[]');
-  const codes = (reading.claims ?? []).map((c) => esc(claimLabel(c)));
+  const codes = (reading.claims ?? []).filter((c) => c.kind !== 'pod').map((c) => esc(claimLabel(c)));
   // the species its words name, beside the animals it names or borrows
   const species = (reading.taxa ?? []).length ? chips(reading.taxa.map((t) => esc(taxonLabel(t)))) : '';
-  const pods = (reading.pods ?? []).map((p) => esc(p + ' pod'));
+  const pods = (reading.claims ?? []).filter((c) => c.kind === 'pod').map((c) => esc(claimLabel(c)));
   const placeChip = (p) => (p.unknown
     ? `<span class="unknown" title="Not in the site's gazetteers, so it can't be put on the map">${esc(p.name)}?</span>`
     : `<a href="https://salishsea.io${esc(p.href)}" title="${esc(p.kind)} ${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}${p.alike > 1 ? ` (one of ${p.alike} with this name)` : ''}">${esc(p.name)}${p.abbreviation ? ` (${esc(p.abbreviation)})` : ''}${p.written ? ` (“${esc(p.written)}”)` : ''}${p.alike > 1 ? ` ×${p.alike}` : ''}</a>`);
@@ -180,8 +180,7 @@ function analysePost(stored, standing) {
   const reports = new Set(rows.filter((r) => REPORT_KINDS.has(kinds.get(r.key))).map((r) => r.key));
   const threads = threadFor(rows, kinds, reports);
   const context = contextFor(rows, standing, reports, threads);
-  const staffTimes = new Map();
-  for (const r of rows) { const t = staffTime(r); if (t && !staffTimes.has(r.replyTo)) staffTimes.set(r.replyTo, t); }
+  const staffTimes = staffTimesOf(rows);
   return { title, kinds, reports, context, staffTimes, threads };
 }
 function analyseAll(rows, standing = storedStandingTexts()) {
@@ -193,7 +192,7 @@ function analyseAll(rows, standing = storedStandingTexts()) {
       const t = a.threads.get(r.key);
       // What the replies add besides animals, which the row's borrowed animals (ctx) carry.
       const thread = t && (t.clock || t.direction || t.places.length) ? { clock: t.clock, direction: t.direction, places: t.places, from: t.from } : null;
-      return { kind: a.kinds.get(r.key), report: a.reports.has(r.key), ctx: a.context.get(r.key), staffTime: r.comment_id ? a.staffTimes.get(r.comment_id) : null, title: a.title, thread };
+      return { kind: a.kinds.get(r.key), report: a.reports.has(r.key), ctx: a.context.get(r.key), staffTime: a.staffTimes.get(r.key) ?? null, title: a.title, thread };
     },
   };
 }
@@ -241,7 +240,7 @@ function stats(rows, infoOf) {
   const pct = (k) => `${Math.round((100 * k) / n)}%`;
   const has = (f) => reports.filter(f).length;
   const reading = (r) => JSON.parse(r.reading ?? '{}');
-  const own = (r) => reading(r).claims?.length || reading(r).pods?.length;
+  const own = (r) => reading(r).claims?.length;
   const marked = rows.map((r) => markOf(r, infoOf(r))).filter((m) => m.mark);
   const count = (m) => marked.filter((r) => r.mark === m).length;
   const kinds = Map.groupBy(rows.filter((r) => !infoOf(r).report), (r) => infoOf(r).kind);
@@ -382,7 +381,7 @@ async function capture(req) {
   const rows = all.filter((r) => keys.has(r.key));
   const fresh = new Set(rows.filter((r) => r.first_seen === now).map((r) => r.key));
   const a = analysePost(all, storedStandingTexts());
-  const infoOf = (r) => ({ kind: a.kinds.get(r.key), report: a.reports.has(r.key), ctx: a.context.get(r.key), staffTime: r.comment_id ? a.staffTimes.get(r.comment_id) : null, title: a.title });
+  const infoOf = (r) => ({ kind: a.kinds.get(r.key), report: a.reports.has(r.key), ctx: a.context.get(r.key), staffTime: a.staffTimes.get(r.key) ?? null, title: a.title });
   const w = warnings(send);
   const out = `<p><b>Thank you.</b> ${a.title ? '' : '<b>This is not a day post</b>, so nothing in it is read as a sighting. '}${rows.filter((r) => a.reports.has(r.key)).length} reports among ${read.lines.length} lines of the post and ${read.comments.length} comments: ${result.added} new, ${result.changed} changed${result.gone ? `, ${result.gone} lines gone from the post` : ''}. New ones are shaded.</p>
 ${w.map((x) => `<p class="warn">${x}</p>`).join('')}
@@ -435,7 +434,7 @@ function csv() {
     const ctx = info.ctx;
     const m = markOf(r, info);
     const row = { ...r, est_time: iso(r.est_time), first_seen: iso(r.first_seen), last_seen: iso(r.last_seen),
-      whales: (reading.claims ?? []).map(claimLabel).join(' '), species: (reading.taxa ?? []).map(taxonLabel).join('; '), pods: (reading.pods ?? []).join(' '), direction: reading.direction,
+      whales: (reading.claims ?? []).filter((c) => c.kind !== 'pod').map(claimLabel).join(' '), species: (reading.taxa ?? []).map(taxonLabel).join('; '), pods: podLetters({ claims: reading.claims ?? [] }).join(' '), direction: reading.direction,
       behaviour: (reading.behaviour ?? []).join(' '), media: JSON.parse(r.media ?? '[]').join(' '), post_media: postMedia.get(r.post_id) ?? '',
       post_date: info.title?.date ?? '', post_kind: info.title?.kind ?? '', post_group: info.title?.group ?? '', post_region: info.title?.region ?? '',
       row_kind: info.kind ?? '', time_from_staff: info.staffTime ?? '',
