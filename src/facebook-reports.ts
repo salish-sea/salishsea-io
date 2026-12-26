@@ -166,12 +166,12 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
     let mask = nameMasker(known);
     const find = (text: string) => finder(mask(text));
 
-    const row = (base: Pick<Row, 'key' | 'kind' | 'text' | 'author' | 'commentId' | 'replyTo' | 'gone' | 'seq'>,
+    const row = (base: Pick<Row, 'key' | 'kind' | 'text' | 'author' | 'commentId' | 'replyTo' | 'gone' | 'firstSeen' | 'seq'>,
         cutShort: boolean, comment: SeenComment | null): PostRow => {
         const read = comment ? mentionOf(base.text, authors).rest : base.text;
         const full = readSighting(read);
         return {
-            ...base, firstSeen: epoch(post.firstSeenAt), cutShort, comment, read, offset: base.text.length - read.length,
+            ...base, cutShort, comment, read, offset: base.text.length - read.length,
             clock: clockTime(read), full, reading: full, places: find(read),
         };
     };
@@ -179,13 +179,21 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
     const lines = [...post.lines]
         .sort((a, b) => a.position - b.position || b.lastSeenAt.localeCompare(a.lastSeenAt) || a.text.localeCompare(b.text))
         .map((l, i): PostRow => ({...row({key: `${post.postId}:${l.nth}:${l.text}`, kind: 'line', text: l.text, author: null, commentId: null,
-            replyTo: null, gone: isGone(l.lastSeenAt, post.linesSeenAt), seq: i}, false, null), writtenBy: epoch(l.firstSeenAt)}));
+            replyTo: null, gone: isGone(l.lastSeenAt, post.linesSeenAt), firstSeen: epoch(l.firstSeenAt), seq: i}, false, null), writtenBy: epoch(l.firstSeenAt)}));
     const comments = inOrder(post.comments)
         .map((c, i) => {
             const wording = currentWording(c);
             return row({key: c.id, kind: c.replyTo ? 'reply' : 'comment', text: wording?.text ?? '', author: c.author, commentId: c.id,
-                replyTo: c.replyTo, gone: isGone(c.lastSeenAt, post.commentsSeenAt), seq: lines.length + i}, wording?.cutShort ?? false, c);
+                replyTo: c.replyTo, gone: isGone(c.lastSeenAt, post.commentsSeenAt), firstSeen: epoch(c.firstSeenAt), seq: lines.length + i}, wording?.cutShort ?? false, c);
         });
+    // A thread is read in the order its rows were first seen, but what a reply answers may have
+    // been seen after it (Facebook folds earlier replies away): it is then read just after that.
+    for (const [i, r] of comments.entries()) {
+        const name = r.comment!.replyToName;
+        if (!r.replyTo || !name || name === r.author) continue;
+        const answered = comments.slice(0, i).filter(q => q.replyTo === r.replyTo && q.author === name);
+        if (answered.length) r.firstSeen = Math.max(r.firstSeen, Math.min(...answered.map(q => q.firstSeen)));
+    }
     // A comment gone from the post has been deleted: it is no report, and adds nothing to one.
     const rows = [...lines, ...comments.filter(c => !c.gone)];
 

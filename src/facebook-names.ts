@@ -68,6 +68,8 @@ export function namedIn(rows: readonly Row[], kinds: ReadonlyMap<string, RowKind
 const PLACING_OR_TRAVEL = new Set(['off', 'at', 'near', 'from', 'past', 'by', 'in', 'on', 'north', 'south', 'east', 'west', 'northbound', 'southbound',
   'eastbound', 'westbound', 'heading', 'still', 'now', 'the', 'upper', 'lower', 'mid', 'central', 'northern', 'southern', 'eastern', 'western']);
 const NAME_WORD = /^\p{Lu}[\p{Ll}\p{M}'’]+(?:-?\p{Lu}[\p{Ll}\p{M}'’]+)*$/u;
+// "W.", "J.R."
+const INITIALS = /^(?:\p{Lu}\.)+$/u;
 
 /**
  * The name a line consists of, when the finder would read part of it as a place: a credit
@@ -79,7 +81,8 @@ export function loneName(line: string, finder: Finder): string | null {
   const name = line.replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').trim();
   const words = name.split(/[ \t]+/);
   if (words.length < 2 || words.length > 3 || NOT_A_PERSON.test(name)
-    || !words.every((w) => NAME_WORD.test(w) && !PLACING_OR_TRAVEL.has(w.toLowerCase()))) return null;
+    || !words.some((w) => NAME_WORD.test(w))
+    || !words.every((w) => INITIALS.test(w) || (NAME_WORD.test(w) && !PLACING_OR_TRAVEL.has(w.toLowerCase())))) return null;
   return finder(name).length && isPersonName(name, finder) ? name : null;
 }
 

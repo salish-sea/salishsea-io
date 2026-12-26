@@ -223,6 +223,28 @@ describe('reportsOf, threads', () => {
         expect(of(got, '75').time).toMatchObject({at: epoch('11:05'), from: 'reply'});
     });
 
+    test("the staff's time reaches the person's latest reply by when it was seen, not by position", () => {
+        const at = (time: string) => ({firstSeenAt: `2026-11-12T${time}:00.000000Z`});
+        const got = read(
+            comment('120', 'Dana Freeland', 'Orcas off Kayak Point', {position: 0, ...at('19:00')}),
+            reply('121', '120', 'Kit Sample', 'Now off Mukilteo', {position: 2, ...at('19:05')}),
+            reply('122', '120', 'Kit Sample', 'Now off Camano Head', {position: 1, ...at('19:10')}),
+            reply('123', '120', 'Orca Network', 'Kit Sample thanks! time, 11:15am', {position: 3, replyToName: 'Kit Sample', ...at('19:20')}),
+        );
+        expect(of(got, '122').time).toMatchObject({at: epoch('11:15'), from: 'posted'});
+        expect(of(got, '121').time).toMatchObject({clock: null});
+    });
+
+    test('an answer is read after its question though the question was seen later', () => {
+        const at = (time: string) => ({firstSeenAt: `2026-11-12T${time}:00.000000Z`});
+        const got = read(
+            comment('125', 'Robin Example', 'Blows off Camano Head', {position: 0, ...at('19:00')}),
+            reply('126', '125', 'Orca Network', 'Robin Example what time was this?', {position: 1, replyToName: 'Robin Example', ...at('19:30')}),
+            reply('127', '125', 'Robin Example', '11:05', {position: 2, replyToName: 'Orca Network', ...at('19:10')}),
+        );
+        expect(of(got, '125').folded.map((f) => f.key)).toEqual(['127']);
+    });
+
     test('a reply carried only by an older send still follows what it answers', () => {
         const got = read(
             comment('70', 'Robin Example', 'Blows off Camano Head', {position: 0}),
@@ -302,6 +324,9 @@ describe('reportsOf, names and places', () => {
         expect(loneName('Central Whidbey', find)).toBeNull();
         expect(loneName('Edmonds Kingston', find)).toBeNull();
         expect(loneName('Wren Clinton', find)).toBe('Wren Clinton');
+        expect(loneName('W. Clinton [PSWW chat]', find)).toBe('W. Clinton');
+        expect(loneName('J.R. Clinton', find)).toBe('J.R. Clinton');
+        expect(loneName('Off W. Clinton', find)).toBeNull();
     });
 
     test('a report that names another kind of animal borrows none', () => {
@@ -312,6 +337,12 @@ describe('reportsOf, names and places', () => {
         const borrowed = new Map(got.reports.map((r) => [r.key, r.borrowed]));
         expect(borrowed.get('93')).toBeNull();
         expect(borrowed.get('94')).toEqual({labels: ['T137s'], from: 'post'});
+    });
+
+    test('a credit line with an initial is a credit, not the town', () => {
+        const got = reportsOf({...post, comments: [], lines: [post.lines[0]!, post.lines[1]!, line('W. Clinton [PSWW chat]', 2)]}, find);
+        expect(got.reports.map((r) => r.row)).toEqual(['line']);
+        expect(got.others).toContainEqual(expect.objectContaining({kind: 'credit', text: 'W. Clinton [PSWW chat]'}));
     });
 
     test('an old wording of the title is no report, and an old wording of a line is marked', () => {
