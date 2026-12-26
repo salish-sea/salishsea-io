@@ -30,10 +30,10 @@ fly ssh console -a salishsea-io -C "node -e \"const db = new (require('node:sqli
 **Curators** ([decision 120](../decisions/120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md)) are contributors marked `curator`. `GET /api/review/posts?day=YYYY-MM-DD` answers them, and nobody else, with every line and comment of the posts that had one first seen on that Pacific day, members' names included. The mark therefore opens everything kept from the group, so give it only to people chosen to review reports: it doesn't follow from being a sender or an editor. To mark a curator, after they have signed in once:
 
 ```sh
-fly ssh console -a salishsea-io -C "node -e \"const db = new (require('node:sqlite').DatabaseSync)('/data/store/salishsea.db'); console.log(db.prepare('UPDATE contributors SET curator = 1 WHERE id IN (SELECT contributor_id FROM users WHERE email = ?)').run(process.argv[1]))\" someone@example.org"
+fly ssh console -a salishsea-io -C "node -e \"const db = new (require('node:sqlite').DatabaseSync)('/data/store/salishsea.db'); console.log(db.prepare('UPDATE contributors SET curator = 1 WHERE id = (SELECT contributor_id FROM contributor_email_addresses WHERE email_address = ?)').run(process.argv[1]))\" someone@example.org"
 ```
 
-The same command with `curator = 0` takes it away, from their next request on. As above, `changes: 0` means no account with that email has signed in. The mark is the contributor's, so every account that shares the contributor has it.
+It matches the addresses Google has verified, each of which belongs to one contributor; unlike `users.email`, which `facebook_sender`'s command above matches, it can't pick up someone who signed in with an unverified copy of the address. `changes: 0` means no contributor has that verified address. The same command with `curator = 0` takes the mark away, from their next request on. The mark is the contributor's, so every account that shares the contributor has it.
 
 **What the build reads users' writes from.** The snapshot reads the native sightings, their photos, contributors and identifications from a consistent copy of the store (`scripts/read-path/snapshot.ts`, typed as Postgres's arrived, so nothing downstream changed at the cutover), named by `READ_PATH_STORE=/data/store/salishsea.db` in `fly.toml`. The API wakes the build after each write. There is no way back to Postgres: it was kept read-only from the cutover and given up on 2026-10-09 (`salish-9uu.3.9`), and the snapshot refuses to run without `READ_PATH_STORE`.
 
