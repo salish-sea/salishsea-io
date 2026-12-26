@@ -213,6 +213,16 @@ describe('reportsOf, threads', () => {
         expect(of(got, '60').time).toMatchObject({clock: null, exact: false});
     });
 
+    test('a question moved after the comment it asks about keeps its answer after it', () => {
+        const got = read(
+            comment('75', 'Robin Example', 'Blows off Camano Head', {position: 3}),
+            reply('76', '75', 'Orca Network', 'Robin Example what time was this?', {position: 1, replyToName: 'Robin Example'}),
+            reply('77', '75', 'Robin Example', '11:05', {position: 2}),
+        );
+        expect(of(got, '75').folded.map((f) => f.key)).toEqual(['77']);
+        expect(of(got, '75').time).toMatchObject({at: epoch('11:05'), from: 'reply'});
+    });
+
     test('a reply carried only by an older send still follows what it answers', () => {
         const got = read(
             comment('70', 'Robin Example', 'Blows off Camano Head', {position: 0}),
@@ -258,6 +268,12 @@ describe('reportsOf, times', () => {
         const staff = reply('81', '80', 'Orca Network', 'thanks! time, 1:15');
         expect(time('Orcas off Kayak Point', {exact: true, postedAt: posted(12, '13:15')}, staff)).toEqual({at: at(12, '13:15'), until: null, from: 'posted', clock: null, exact: true});
         expect(time('Orcas off Kayak Point', {postedAt: posted(12, '13:15')}, staff)).toMatchObject({at: at(12, '13:15'), clock: '13:15', from: 'posted'});
+    });
+
+    test('on the day the clocks change, the other half of the day is read on the clock', () => {
+        const got = reportsOf({...post, firstSeenAt: '2026-03-08T21:00:00.000000Z', lines: [line('Sunday, March 8th - ORCAS', 0)],
+            comments: [comment('82', 'Lee Listener', '1:15 off Mukilteo', {exact: true, postedAt: '2026-03-08T20:20:00.000000Z'})]}, find);
+        expect(got.reports[0]!.time).toMatchObject({at: Date.parse('2026-03-08T13:15:00-07:00') / 1000, clock: '13:15'});
     });
 
     test('an estimated posted time says so', () => {

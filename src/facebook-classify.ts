@@ -7,7 +7,7 @@
 // person can see why a row got its kind.
 
 import { parseTitle, type PostTitle } from './facebook-title.ts';
-import type { Row } from './facebook-rows.ts';
+import { byTime, type Row } from './facebook-rows.ts';
 
 export type RowKind =
     | 'title' | 'standing' | 'other post' | 'thanks' | 'staff edit' | 'webcam' | 'hydrophone' | 'report'
@@ -73,7 +73,7 @@ export function staffTimes(rows: readonly Row[], answers: (row: Row) => string |
     const name = mentionOf(r.text, names).name ?? answers(r);
     const comment = head.get(r.replyTo);
     const target = !name || name === comment?.author ? comment
-      : rows.filter((x) => x.replyTo === r.replyTo && x.seq < r.seq && x.author === name).sort((a, b) => a.seq - b.seq).at(-1);
+      : rows.filter((x) => x.replyTo === r.replyTo && x.author === name && byTime(x, r) < 0).sort(byTime).at(-1);
     if (target && !out.has(target.key)) out.set(target.key, time);
   }
   return out;

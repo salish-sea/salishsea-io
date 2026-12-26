@@ -7,7 +7,7 @@
 
 import { mentionOf, type RowKind } from './facebook-classify.ts';
 import { ownNames, namesAny } from './facebook-context.ts';
-import type { Row } from './facebook-rows.ts';
+import { byTime, type Row } from './facebook-rows.ts';
 
 /** What a report comment gains from its thread. */
 export type ThreadGain<P = {name: string}> = {
@@ -35,7 +35,7 @@ const byThread = <P extends {name: string}>(rows: readonly Row<P>[]) => {
     if (list) list.push(r);
     else replies.set(r.replyTo, [r]);
   }
-  for (const list of replies.values()) list.sort((a, b) => a.firstSeen - b.firstSeen || a.seq - b.seq);
+  for (const list of replies.values()) list.sort(byTime);
   return replies;
 };
 

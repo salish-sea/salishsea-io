@@ -125,7 +125,8 @@ const isGone = (lastSeenAt: string, wholeAt: string | null) => wholeAt !== null 
 
 /**
  * Comments in position order, but a reply never before what it answers: a reply the latest
- * send didn't carry keeps an older position, which may now be above it.
+ * send didn't carry keeps an older position, which may now be above it. The replies of its
+ * thread that followed it move with it, so that an answer stays after its question.
  */
 function inOrder(comments: readonly SeenComment[]): SeenComment[] {
     const out = [...comments].sort((a, b) => a.position - b.position || a.postedAt.localeCompare(b.postedAt) || a.id.localeCompare(b.id));
@@ -137,7 +138,11 @@ function inOrder(comments: readonly SeenComment[]): SeenComment[] {
         let after = head;
         if (name && name !== reply.author && !out.slice(0, from).some(c => inThread(c) && c.author === name))
             after = Math.max(head, out.findIndex(c => inThread(c) && c.author === name));
-        if (after > from) out.splice(after, 0, ...out.splice(from, 1));
+        if (after <= from) continue;
+        const moved = out.slice(from, after).filter(c => c === reply || c.replyTo === reply.replyTo);
+        const anchor = out[after]!;
+        for (const c of moved) out.splice(out.indexOf(c), 1);
+        out.splice(out.indexOf(anchor) + 1, 0, ...moved);
     }
     return out;
 }
@@ -265,7 +270,9 @@ const clockOf = ({at, until}: When) => until === null ? hhmm(at) : `${hhmm(at)}â
 
 /** A clock time, or a range of them, on a day in the Salish Sea's time zone, as epoch seconds; `shift` moves it by hours. */
 function onDay(date: string, {clock}: ClockRead, shift = 0): When {
-    const at = (time: string) => Temporal.PlainDateTime.from(`${date}T${time}`).toZonedDateTime(OBSERVATION_TIME_ZONE).epochMilliseconds / 1000 + shift * 3600;
+    // The shift is of the clock, not of elapsed time: on the day the clocks change, 13:15 is not twelve hours after 01:15.
+    const at = (time: string) => Temporal.PlainDateTime.from(`${date}T${time}`).add({hours: shift})
+        .toZonedDateTime(OBSERVATION_TIME_ZONE).epochMilliseconds / 1000;
     const [start, end] = clock.split('â€“');
     return {at: at(start!), until: end ? at(end) : null};
 }

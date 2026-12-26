@@ -1,7 +1,7 @@
 /** Ported from the Facebook demo's tests, where these rules were first written (salish-i1a.3.30). */
 
 import { describe, expect, test } from 'vitest';
-import { classifyPost, staffTime, stripMention } from './facebook-classify.ts';
+import { classifyPost, staffTime, staffTimes, stripMention } from './facebook-classify.ts';
 import { parseTitle } from './facebook-title.ts';
 import type { Row } from './facebook-rows.ts';
 
@@ -63,3 +63,18 @@ describe('classifyPost', () => {
       expect(more.slice(1).map((r) => k2.get(r.key))).toEqual(['hydrophone', 'webcam', 'report', 'report']);
     });
 });
+
+test("the staff's time goes to the person's latest reply by when it was seen, not by position", () => {
+    const row = (key: string, kind: Row['kind'], author: string, text: string, firstSeen: number, seq: number): Row => ({ key, kind, author, text, firstSeen, seq,
+        gone: false, commentId: key, replyTo: kind === 'reply' ? 'c' : null, clock: null, reading: {}, places: [] });
+    const rows = [
+        row('c', 'comment', 'Dana Freeland', 'Orcas', 1, 0),
+        row('first', 'reply', 'Kit Sample', 'Here too', 2, 5),
+        row('second', 'reply', 'Kit Sample', 'And here', 3, 2),
+        row('staff', 'reply', 'Orca Network', 'Kit Sample thanks! time, 9:22', 4, 3),
+        // seen after the staff's reply, though it stands above it
+        row('later', 'reply', 'Kit Sample', 'Gone now', 5, 1),
+    ];
+    expect([...staffTimes(rows)]).toEqual([['second', '9:22']]);
+});
+

@@ -28,3 +28,6 @@ export type Row<P extends {name: string} = {name: string}> = {
     reading: RowReading,
     places: readonly P[],
 };
+
+/** The order a thread's rows were written in, as near as is known: first seen, then position. */
+export const byTime = (a: Pick<Row, 'firstSeen' | 'seq'>, b: Pick<Row, 'firstSeen' | 'seq'>) => a.firstSeen - b.firstSeen || a.seq - b.seq;
