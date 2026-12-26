@@ -249,9 +249,13 @@ describe('POST /api/facebook-posts', () => {
             expect((await post(bomb, 'gzip')).status).toBe(413);
             // Stored rather than compressed, so over the limit as it arrives.
             expect((await post(gzipSync(send('x'.repeat(2 * 1024 * 1024)), {level: 0}), 'gzip')).status).toBe(413);
+            // The same without the header, which something in between may drop.
+            expect((await post(gzipSync(send()))).status).toBe(201);
+            expect((await post(bomb)).status).toBe(413);
+            expect((await post(gzipSync(send('x'.repeat(2 * 1024 * 1024)), {level: 0}))).status).toBe(413);
             expect((await post(send(), 'br')).status).toBe(415);
             expect((await post(send(), 'gzip')).status).toBe(400);
-            expect(rows()).toHaveLength(3);
+            expect(rows()).toHaveLength(4);
         } finally {
             server.close();
         }

@@ -173,14 +173,18 @@ async function unzip(body: Buffer, max: number): Promise<Buffer> {
 /**
  * The JSON object a request carries, of at most `max` bytes. A route that gives
  * `maxUnzipped` also takes it gzipped, of at most `max` bytes as it arrives and
- * `maxUnzipped` unzipped, and refuses any other Content-Encoding.
+ * `maxUnzipped` unzipped, and refuses any other Content-Encoding. There, a body that starts
+ * as gzip does is taken as gzipped without the header too, so sending doesn't rest on what
+ * is in between forwarding it: CloudFront drops the headers it isn't told to pass on.
  */
 async function json(req: IncomingMessage, max = MAX_BODY, maxUnzipped?: number): Promise<Record<string, unknown>> {
     if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'send JSON');
     const encoding = maxUnzipped === undefined ? undefined : req.headers['content-encoding']?.toLowerCase();
     if (encoding !== undefined && encoding !== 'gzip') throw new HttpError(415, 'send the body gzipped or plain');
     let raw: Buffer = await bytes(req, max);
-    if (encoding === 'gzip') raw = await unzip(raw, maxUnzipped!);
+    // No JSON starts with gzip's two bytes, 1f 8b.
+    const gzipped = encoding === 'gzip' || (maxUnzipped !== undefined && raw[0] === 0x1f && raw[1] === 0x8b);
+    if (gzipped) raw = await unzip(raw, maxUnzipped!);
     try {
         const body = JSON.parse(raw.toString('utf8'));
         if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error();
