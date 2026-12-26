@@ -10,6 +10,7 @@
 import type { Extent } from './extents.ts';
 import { findOccurrenceWith } from './read-path-shard.ts';
 import { HAULOUT_SITES_FILE, type AnimalName, type HauloutSite } from './catalog.ts';
+import { parseForecasts, type ForecastFile } from './forecast.ts';
 import type { BriefMonth, StretchDay } from './types.ts';
 
 /**
@@ -130,6 +131,7 @@ export function forgetKeptFiles() {
   kept.manifest = null;
   kept.files.clear();
   kept.generation++;
+  forecasts = {};
 }
 
 /** A file's text, or null when the build has not written it. Any other failure throws, naming the file. */
@@ -429,6 +431,56 @@ export async function fetchAnimalNames(entityIds: readonly (string | null)[]): P
   const rows = await readKept<AnimalName[]>(url);
   if (rows === null) throw new Error(`${url}: HTTP 404`);
   return new Map(rows.filter(row => wanted.has(row.entity_id)).map(row => [row.entity_id, row]));
+}
+
+/** The last forecasts file read, with its ETag, and the request under way. */
+let forecasts: {file?: ForecastFile, etag?: string, asking?: Promise<ForecastFile | null>} = {};
+
+/**
+ * Where each group may be, from `forecasts.json` (decision 149; src/forecast.ts reads what it
+ * holds), or null for no forecasts.
+ *
+ * Meant to be asked each minute while the tab is visible, on the poll that checks the manifest,
+ * and not only after a new one: the manifest does not wait for this file, so it can be written
+ * after the manifest of its build. Each ask sends the ETag of the file last read, so an
+ * unchanged one, readable or not, costs a "not modified" and is not parsed again.
+ *
+ * Never an error, because the map is right without a shade. A file that is missing, that doesn't
+ * parse, or that is of another version is no forecasts. A request that fails answers the file
+ * last read, which still holds for the reports it was made from: `forecastAt` gives no shade
+ * for a forecast that has grown too old.
+ */
+export function fetchForecasts(): Promise<ForecastFile | null> {
+  const state = forecasts;
+  state.asking ??= askForecasts(state).finally(() => { state.asking = undefined; });
+  return state.asking;
+}
+
+async function askForecasts(state: typeof forecasts): Promise<ForecastFile | null> {
+  const last = () => state.file ?? null;
+  let response: Response, text: string;
+  try {
+    const url = `${READ_PATH_BASE}forecasts.json`;
+    response = await (state.etag ? fetch(url, {headers: {'If-None-Match': state.etag}}) : fetch(url));
+    if (response.status === 304) return last();
+    if (!response.ok && response.status !== 404) return last();
+    text = await response.text();
+  } catch {
+    return last();
+  }
+  let file: ForecastFile | null = null;
+  if (response.ok) {
+    try {
+      file = parseForecasts(JSON.parse(text));
+    } catch {
+      // Not JSON: no forecasts.
+    }
+  }
+  state.file = file ?? undefined;
+  // Kept for a file that couldn't be read too, so that a tab on older code than the build asks
+  // whether it has changed rather than downloading it again each minute.
+  state.etag = response.ok ? response.headers.get('ETag') ?? undefined : undefined;
+  return file;
 }
 
 /**

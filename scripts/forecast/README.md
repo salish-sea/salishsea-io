@@ -2,7 +2,7 @@
 
 Scores candidate forecasts of where a group of whales will be, so that a change to a forecast is judged by one number named beforehand (bd `salish-2adm`, step 0; decision 147 says why the forecast is scored this way and what the scores cannot say). Nothing here changes what the site or the build publishes.
 
-The model to be published is not here. It is in `src/`, where the build can run it and this scoring imports it: [`forecast-model.ts`](../../src/forecast-model.ts) (the model and the fixed grid it is published on), [`forecast-filter.ts`](../../src/forecast-filter.ts) (the filter, which was `filter.ts` here) and [`forecast-head.ts`](../../src/forecast-head.ts) (what a forecast is made from). [`forecast.ts`](../../src/forecast.ts) writes and reads the forecasts file, and is the only one of them for the browser. Its settings are the ones [`tune.ts`](tune.ts) chooses for the filter tuned to hold, in `tuned.json`.
+The published model is not here. It is in `src/`, where the build runs it and this scoring imports it: [`forecast-model.ts`](../../src/forecast-model.ts) (the model and the fixed grid it is published on), [`forecast-filter.ts`](../../src/forecast-filter.ts) (the filter, which was `filter.ts` here) and [`forecast-head.ts`](../../src/forecast-head.ts) (what a forecast is made from). [`forecast.ts`](../../src/forecast.ts) writes and reads the forecasts file, and is the only one of them for the browser. Its settings are the ones [`tune.ts`](tune.ts) chooses for the filter tuned to hold, in `tuned.json`.
 
 ## What is scored
 

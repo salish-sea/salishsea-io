@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchAnimalNames, fetchBriefMonth, fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, fetchManifest, findOccurrence, forgetKeptFiles, NO_STRETCHES, prefetchDay, NotBuiltYet, watchManifest, withinRegion, type Manifest } from './read-path.ts';
+import { fetchAnimalNames, fetchBriefMonth, fetchCalendarCounts, fetchDayOccurrences, fetchDayStretches, fetchForecasts, fetchManifest, findOccurrence, forgetKeptFiles, NO_STRETCHES, prefetchDay, NotBuiltYet, watchManifest, withinRegion, type Manifest } from './read-path.ts';
 import { idShard } from './read-path-shard.ts';
 import type { Extent } from './extents.ts';
+import { writeForecasts } from './forecast.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -836,3 +837,75 @@ describe('kept files', () => {
   });
 });
 
+describe('fetchForecasts', () => {
+  const text = writeForecasts({
+    model: 'made-up', grid: {bbox: [-123, 48, -122, 49], cell: [0.005, 0.005], cols: 200, rows: 200}, full: 0.13,
+    horizons: [0, 10], forecasts: [],
+  });
+  const answers = (...responses: (Response | Error)[]) => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    for (const response of responses)
+      fetch.mockImplementationOnce(async () => { if (response instanceof Error) throw response; return response; });
+    return fetch;
+  };
+  const good = () => new Response(text, {headers: {ETag: '"a"'}});
+
+  test('reads the file', async () => {
+    const fetch = answers(good());
+    expect((await fetchForecasts())!.model).toBe('made-up');
+    expect(fetch).toHaveBeenCalledWith('/read-path/forecasts.json');
+  });
+
+  test('asks again with the ETag, and keeps the file that has not changed', async () => {
+    const fetch = answers(good(), new Response(null, {status: 304}));
+    const first = await fetchForecasts();
+    expect(await fetchForecasts()).toBe(first);
+    expect(fetch).toHaveBeenLastCalledWith('/read-path/forecasts.json', {headers: {'If-None-Match': '"a"'}});
+  });
+
+  test.each<[string, Response]>([
+    ['missing', new Response(null, {status: 404})],
+    ['of another version', new Response(text.replace('"version":1', '"version":2'))],
+    ['not JSON', new Response('<!doctype html>')],
+  ])('a file %s is no forecasts, and the one before is let go', async (_, response) => {
+    const fetch = answers(good(), response, new Response(null, {status: 503}));
+    await fetchForecasts();
+    expect(await fetchForecasts()).toBeNull();
+    expect(await fetchForecasts()).toBeNull();
+    expect(fetch).toHaveBeenLastCalledWith('/read-path/forecasts.json');
+  });
+
+  test.each([
+    ['of another version', text.replace('"version":1', '"version":2')],
+    ['not JSON', '<!doctype html>'],
+  ])('asks whether a file %s has changed, and it is still no forecasts while it has not', async (_, body) => {
+    const fetch = answers(new Response(body, {headers: {ETag: '"b"'}}), new Response(null, {status: 304}));
+    expect(await fetchForecasts()).toBeNull();
+    expect(await fetchForecasts()).toBeNull();
+    expect(fetch).toHaveBeenLastCalledWith('/read-path/forecasts.json', {headers: {'If-None-Match': '"b"'}});
+  });
+
+  test('is let go with the other kept files', async () => {
+    const fetch = answers(good(), new Response(null, {status: 503}));
+    await fetchForecasts();
+    forgetKeptFiles();
+    expect(await fetchForecasts()).toBeNull();
+    expect(fetch).toHaveBeenLastCalledWith('/read-path/forecasts.json');
+  });
+
+  test.each<[string, Response | Error]>([
+    ['a network failure', new TypeError('offline')],
+    ['a server error', new Response(null, {status: 502})],
+  ])('%s keeps the last good file', async (_, response) => {
+    answers(good(), response);
+    const first = await fetchForecasts();
+    expect(await fetchForecasts()).toBe(first);
+  });
+
+  test('two asks at once share one request', async () => {
+    const fetch = answers(good());
+    const [a, b] = await Promise.all([fetchForecasts(), fetchForecasts()]);
+    expect(a).toBe(b);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
