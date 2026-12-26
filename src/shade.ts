@@ -46,8 +46,8 @@ function shadesFor(file: ForecastFile, lines: readonly NowLine[], nowMs: number)
     if (line.reportedToMs !== undefined && line.reportedToMs > Math.max(...forecasts.map(f => Math.round(f.at * 1000))))
       return [];
     return forecasts.flatMap(forecast => {
-      // Before its `at`, `forecastAt` answers the first moment, which would be of reports yet to come.
-      const shade = nowMs < forecast.at * 1000 ? null : forecastAt(file, forecast, nowMs);
+      // Before its `at`, as on a device whose clock runs slow, this is the first moment.
+      const shade = forecastAt(file, forecast, nowMs);
       return shade?.perKm2.some(v => v > 0) ? [{shade, fade}] : [];
     });
   });

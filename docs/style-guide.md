@@ -204,7 +204,7 @@ On the current day a list headed "Now" stands above the day in brief ([`src/now-
 
 On today's map, the water is shaded where each group in the "Now" list may be, from the forecasts file ([`src/shade.ts`](../src/shade.ts)). For now the "now" and "in 30min" rings are drawn as well.
 
-- **Red on the water, and only the water.** It is a data colour. The shade lies over the depth bands and drying flats and under the basemap's land, so the coast stays crisp whatever the size of the forecast's cells, and the isobaths, tracks and labels stay readable above it.
+- **Red on the water, and only the water.** It is a data colour. The shade lies over the depth bands and under the basemap's tidal flats and land, so the coast stays crisp whatever the size of the forecast's cells, the flats keep their own colour (red over their tan made a rust-coloured rim round every shore), and the isobaths, tracks and labels stay readable above it.
 - **Stronger where the chance per square kilometre is higher,** not by which share of the chance a place falls in, so that a group reported some time ago is paler than one just reported. Where two shades overlap the stronger is drawn, not their sum, because two lines are often the same animals.
 - **It fades to nothing at its edge,** with no line around it, and the map smooths between the cells: a line would claim a boundary the forecast doesn't have.
 - **It shows the list's groups and goes as they go,** weakening over a line's last minutes, so that the map and the list can't disagree and nothing blinks out. A link to a past moment has none, because the file says where groups may be now.

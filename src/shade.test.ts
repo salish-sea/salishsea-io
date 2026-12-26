@@ -126,13 +126,17 @@ describe('shadePicture', () => {
     expect([opacityAt(picture, 10, 20) > 0, opacityAt(picture, 30, 20) > 0]).toEqual([true, true]);
   });
 
-  test('follows the forecast between its horizons, and draws nothing after the last or before "at"', () => {
+  test('follows the forecast between its horizons, and draws nothing after the last', () => {
     const fading = forecast('a', oneCell(10, 20), 0, [[FULL], [0], [0], [FULL]]);
     const picture = draw([fading], [line('a', 200)], NOW + 15 * MINUTE)!;
     expect(opacityAt(picture, 10, 20)).toBeCloseTo(SHADE_OPACITY * Math.SQRT1_2, 2);
     expect(draw([fading], [line('a', 200)], NOW + 90 * MINUTE)).not.toBeNull();
     expect(draw([fading], [line('a', 200)], NOW + 91 * MINUTE)).toBeNull();
-    expect(draw([fading], [line('a', 200)], NOW - MINUTE)).toBeNull();
+  });
+
+  test('draws the first moment on a clock behind the report, as a slow device\'s is', () => {
+    const fading = forecast('a', oneCell(10, 20), 0, [[FULL], [0], [0], [0]]);
+    expect(opacityAt(draw([fading], [line('a')], NOW - 5 * MINUTE)!, 10, 20)).toBeCloseTo(SHADE_OPACITY, 2);
   });
 
   test('draws nothing on a clock a link asks for', () => {

@@ -185,7 +185,7 @@ describe('uncertaintyRadius', () => {
 describe('baseStyle', () => {
   const style = baseStyle();
 
-  // All but the shade, which lies under the basemap's land (the next test).
+  // All but the shade, which lies under the basemap's flats and land (the next test).
   it('draws the basemap first and our layers on top of it', () => {
     const ours = style.layers.findIndex(layer => 'source' in layer && (SOURCES as readonly string[]).includes(layer.source));
     const basemapLayers = style.layers.filter(layer => 'source' in layer && !(SOURCES as readonly string[]).includes(layer.source) && layer.id !== SHADE_LAYER);
@@ -194,10 +194,11 @@ describe('baseStyle', () => {
     expect(style.layers.indexOf(basemapLayers.at(-1)!)).toBeLessThan(ours);
   });
 
-  it('draws the shade over the water and its depths, just below the land, from an image with no address', () => {
+  it('draws the shade over the water and its depths, just below the flats and the land, from an image with no address', () => {
     const ids = style.layers.map(layer => layer.id);
-    expect(ids[ids.indexOf(SHADE_LAYER) + 1]).toBe('earth');
-    expect(ids.indexOf(SHADE_LAYER)).toBeGreaterThan(ids.indexOf('drying'));
+    expect(ids[ids.indexOf(SHADE_LAYER) + 1]).toBe('drying');
+    expect(ids.indexOf(SHADE_LAYER)).toBeGreaterThan(ids.indexOf('depth_bands'));
+    expect(ids.indexOf('earth')).toBeGreaterThan(ids.indexOf(SHADE_LAYER));
     expect(ids.indexOf('isobaths_z10')).toBeGreaterThan(ids.indexOf(SHADE_LAYER));
     expect(style.sources[SHADE_SOURCE]).not.toHaveProperty('url');
   });
