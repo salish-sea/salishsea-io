@@ -14,11 +14,17 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 **There are two kinds of page.** A **contributor page** is about a person. An **organisation page** is about an organisation that backs a collection: Orca Network, Cascadia Research Collective. "Contributor" keeps its meaning in [CONTEXT.md](../../CONTEXT.md), the person who observed, and is not widened to cover organisations. A collection with no organisation behind it (a Facebook group, an app) gets no page for now.
 
+**A person can ask not to be credited anywhere on the site,** on these pages or on a sighting. Nothing does this yet (bd `salish-lg8f`).
+
+**The addresses are `/contributors/<id>/<slug>` and `/organizations/<slug>`.** An organisation has no slug of its own yet in `data/reference/organizations.tsv`; its collection's, `orca-network`, is the form meant.
+
 ### A contributor page
 
 **It shows nothing at the resolution of a day.** No dates of sightings, no calendar of active days, no list of recent sightings. The finest grain of time is the year.
 
 **It says which animals the person reported, broadly:** which species, and for which species or populations their reports identify individual animals. It does not list the animals named. Peter: no one cares exactly which animals someone has named; a reader wants to know whether this person can identify a species or population to the individual. Naming a matriline counts as identifying individuals, because a matriline can be identified only by recognising its members.
+
+**It says where the person's reports were as a count for each water region,** with no map of points, because the animals a person reports cluster off the shore where that person watches.
 
 **Everything on it says something about the contributor, not merely about the animals.** A count for each year says how much a person reported and when they began. The months of the year summed over all years say when gray whales come, which is about the whales.
 
@@ -63,8 +69,6 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 These follow from the decision and are not yet answered.
 
-1. **Whether a person can ask to be left off an organisation's page.** The list gathers, in public, people who never signed in here, while a contributor's own page stays private until they publish it.
-2. **Place on a contributor page.** Proposed: counts by water region and no map of points, because the animals a person reports cluster off the shore where that person watches.
-3. **Where an organisation's news comes from, when it has some.** Proposed: the checked-in list of [decision 137](137-further-reading-is-a-checked-in-list-of-cards-keyed-by-register-entity.md), with an item able to name an organisation as well as an animal, each with a summary in our words. A feed read by the build would keep itself current, but of the organisations in `data/reference/organizations.tsv`, only Orcasound's and MBARI's feeds had items from 2026.
-4. **Addresses.** Proposed: `/organizations/<slug>` and `/contributors/<id>/<slug>`.
-5. **How a private page is served.** Its figures come from the build, which writes only public files. Proposed: the build writes each contributor's figures where Caddy does not serve them, the write API gives them to the contributor and to curators, and a page made public is prerendered like the other profile pages.
+1. **Whether a request not to be credited also covers the data download,** whose `recordedBy` column carries the same names. Peter's words were "anywhere on the site".
+2. **Where an organisation's news comes from, when it has some.** Proposed: the checked-in list of [decision 137](137-further-reading-is-a-checked-in-list-of-cards-keyed-by-register-entity.md), with an item able to name an organisation as well as an animal, each with a summary in our words. A feed read by the build would keep itself current, but of the organisations in `data/reference/organizations.tsv`, only Orcasound's and MBARI's feeds had items from 2026.
+3. **How a contributor's page is served while it is private.** Its figures come from the build, which writes only public files. Proposed: the build writes each contributor's figures where Caddy does not serve them, the write API gives them to the contributor and to curators, and a page made public is prerendered like the other profile pages.
