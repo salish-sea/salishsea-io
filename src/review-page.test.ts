@@ -137,6 +137,20 @@ describe('the review page', () => {
     reveal.mockRestore();
   });
 
+  test('an address that names only a report gets its day too, so the link keeps the day', async () => {
+    try {
+      vi.setSystemTime(new Date(`${FIXTURE_DAY}T20:00:00Z`)); // noon in Washington on the invented day, which the page takes as today
+      window.history.replaceState(null, '', `/review?r=${encodeURIComponent('facebook:4')}`);
+      const page = await shown();
+      await vi.waitFor(() => expect(selectedRow(page)).toBe('facebook:4'));
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get('d')).toBe(FIXTURE_DAY);
+      expect(params.get('r')).toBe('facebook:4');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test('selecting replaces the address, and a chosen date drops the report', async () => {
     const page = await shown();
     const before = window.history.length;

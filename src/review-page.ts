@@ -302,6 +302,7 @@ export class ReviewPage extends LitElement {
     if (!row) return;
     this.wanted = null;
     this.selected = row.id;
+    this.writeAddress(row.id); // pins the day too, for an address that named only the report
     if (first) this.reveal(row.id);
   }
 
