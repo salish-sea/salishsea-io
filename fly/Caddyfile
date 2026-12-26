@@ -249,6 +249,18 @@
 	redir /bookmarklet.html /bookmarklet permanent
 	redir /bookmarklet/ /bookmarklet permanent
 
+	# The curators' review of a day (decision 152): the same page for any day, ?d=, which the
+	# page reads. It shows nothing to anyone the API doesn't answer.
+	handle /review {
+		header Cache-Control "no-cache"
+		header X-Robots-Tag "noindex"
+		root * /app/dist
+		rewrite * /review.html
+		file_server
+	}
+	redir /review.html /review{?query} permanent
+	redir /review/ /review{?query} permanent
+
 	# The sitemap the build writes, with every profile in it; the site's own,
 	# from the image, until the first build has run.
 	handle /sitemap.xml {

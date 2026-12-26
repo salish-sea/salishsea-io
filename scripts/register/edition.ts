@@ -15,6 +15,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { parseTsv } from '../../src/tsv.ts';
 import { isRetryableStatus, markTransientUpstream } from '../ingest/retry.ts';
 
 export const REPO = 'salish-sea/animals';
@@ -50,24 +51,6 @@ export const TABLES = [
 ] as const;
 
 export type Table = {name: string, columns: readonly string[], rows: (string | null)[][]};
-
-/** Parse a published TSV. Empty string means NULL — the register writes no sentinel. */
-export function parseTsv(text: string, columns: readonly string[]): (string | null)[][] {
-    const lines = text.replace(/\n$/, '').split('\n');
-    const header = lines[0]!.split('\t');
-    if (header.length !== columns.length || columns.some((c, i) => header[i] !== c))
-        throw new Error(
-            `published columns changed: expected ${columns.join(',')}, got ${header.join(',')}`,
-        );
-    return lines.slice(1).map((line) => {
-        const cells = line.split('\t');
-        // A short row means an embedded tab or a dropped trailing column; either way the
-        // fields after it are shifted and would load as plausible nonsense.
-        if (cells.length !== columns.length)
-            throw new Error(`ragged row (${cells.length} of ${columns.length}): ${line.slice(0, 120)}`);
-        return cells.map((c) => (c === '' ? null : c));
-    });
-}
 
 async function download(url: string): Promise<Buffer> {
     // Bounded: a stalled connection should fail the load, not hang it indefinitely. A

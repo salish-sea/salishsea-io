@@ -10,6 +10,11 @@ import { BRANCH_WINDOW_MS, trackLinks, type Chain as TrackChain, type Link as Tr
 
 const hour_in_ms = 60 * 60 * 1000;
 
+/** The join rule's limits on one hop: how far, how long after, and the distance forgiven for where each report was placed. */
+export const HOP_LIMIT_M = 20000;
+export const HOP_LIMIT_HOURS = 12;
+export const HOP_ALLOWANCE_M = 3000;
+
 export type Segment = {
   expectedTravelSpeedKmph: number | null;
   lastOccurrenceAt: Date;
@@ -706,16 +711,26 @@ function oldestFirst(a: Occurrence, b: Occurrence): number {
  * The distance is `distanceM`'s; when it says there is no route, the segment may not
  * take the candidate.
  */
-function joinScore(segment: Segment, candidate: Occurrence, distanceM: DistanceM = straightLine): number {
+function joinScore(segment: Segment, candidate: Occurrence, distanceM: DistanceM = straightLine, slackM = 0): number {
   const start = segment.occurrences[0]!;
   const last = segment.occurrences[segment.occurrences.length - 1]!;
   const speed = segment.expectedTravelSpeedKmph;
   if (!speed || !sameSpecies(start, candidate))
     return Infinity;
-  const score = hopScore(last, candidate, speed, (a, b) => distanceM(coord(a), coord(b)));
+  const score = hopScore(last, candidate, speed, (a, b) => distanceM(coord(a), coord(b)), HOP_LIMIT_M, slackM);
   if (score === Infinity || ecotypesConflict(candidate, segment.occurrences))
     return Infinity;
   return score;
+}
+
+/**
+ * The join's test of one report against one earlier report alone, with the score the join would
+ * give the pair, or Infinity: for asking whether two tracks made apart belong together (the
+ * review of a day, src/review-day.ts). `slackM` metres of the distance between them are not held
+ * against the limits, for a report placed only that closely; the score still counts them.
+ */
+export function pairScore(earlier: Occurrence, later: Occurrence, slackM = 0): number {
+  return later.vitality === 'dead' ? Infinity : joinScore(startSegment(earlier), later, straightLine, slackM);
 }
 
 /** Whether a report of `candidate`'s species may join a track that began with `start`: both name the same species. */
@@ -730,16 +745,16 @@ const sameSpecies = (start: Occurrence, candidate: Occurrence): boolean =>
  * `(candidate, from)`. The day's join (`joinScore`) and the branching rule (`branchingTracks`)
  * both ask this, the second with a shorter limit for a hop from a report that is not a branch's newest.
  */
-function hopScore(from: Occurrence, candidate: Occurrence, speedKmph: number, distance: (a: Occurrence, b: Occurrence) => number | null, limitM = 20000): number {
+function hopScore(from: Occurrence, candidate: Occurrence, speedKmph: number, distance: (a: Occurrence, b: Occurrence) => number | null, limitM = HOP_LIMIT_M, slackM = 0): number {
   const delta_hours = (candidate.observed_at_ms - from.observed_at_ms) / hour_in_ms;
-  if (delta_hours > 12)
+  if (delta_hours > HOP_LIMIT_HOURS)
     return Infinity;
   const delta_meters = distance(candidate, from);
-  if (delta_meters === null || delta_meters > limitM)
+  if (delta_meters === null || delta_meters - slackM > limitM)
     return Infinity;
   // Two occurrences at the same instant give 0/0, which is NaN and so never
   // exceeds the limit: they join.
-  const meters_per_hour = Math.max(0, (delta_meters - 3000)) / delta_hours;
+  const meters_per_hour = Math.max(0, delta_meters - slackM - HOP_ALLOWANCE_M) / delta_hours;
   if (meters_per_hour > 3.0 * (speedKmph * 1000))
     return Infinity;
   return delta_meters / 1000 + speedKmph * delta_hours;

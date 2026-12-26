@@ -1,0 +1,249 @@
+/**
+ * The review page's map (decision 152): every report of the day on the site's basemap, coloured
+ * by group, each group's line coloured by the speed it implies, the selected report's area, and
+ * the reader's other places for it, numbered as the table lists them.
+ */
+
+import { circle } from '@turf/circle';
+import type { Feature, FeatureCollection, LineString, Point, Polygon } from 'geojson';
+import { css, html, LitElement } from 'lit';
+import type { PropertyValues } from 'lit';
+import { customElement, property, state } from 'lit/decorators.js';
+import { createRef, ref } from 'lit/directives/ref.js';
+import { addProtocol, AttributionControl, GPUInitializationError, LngLatBounds, Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl';
+import type { GeoJSONSource } from 'maplibre-gl';
+import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
+import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
+import { Protocol } from 'pmtiles';
+
+import { OTHER_COLOUR, SPEED_STEPS, type ReviewDay, type ReviewRow } from './review-day.ts';
+import { BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle } from './style.ts';
+
+setWorkerUrl(maplibreWorker);
+addProtocol('pmtiles', new Protocol().tile);
+
+const SOURCES = ['review-area', 'review-route', 'review-hover', 'review-lines', 'review-points'] as const;
+type Drawn = Feature<Point | LineString | Polygon>;
+const collection = (features: Drawn[]): FeatureCollection => ({type: 'FeatureCollection', features});
+
+@customElement('review-map')
+export class ReviewMap extends LitElement {
+  static styles = css`
+    :host { display: block; min-height: 0; position: relative; }
+    .map { height: 100%; width: 100%; }
+    .legend {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      border-radius: 4px;
+      font-size: var(--fs-caption);
+      font-weight: 400;
+      left: 8px;
+      padding: 0 8px;
+      position: absolute;
+      top: 8px;
+    }
+    .legend summary { cursor: pointer; line-height: 44px; min-height: 44px; }
+    .legend ul { list-style: none; margin: 0; padding: 0 0 8px; }
+    .legend li { align-items: center; display: flex; gap: 8px; }
+    .swatch { border-top: 4px solid; display: inline-block; width: 24px; }
+    .dot { border: 2px solid; border-radius: 50%; box-sizing: border-box; display: inline-block; height: 12px; width: 12px; margin: 0 6px; }
+    .number {
+      background: var(--color-surface);
+      border: 2px solid var(--color-chrome);
+      border-radius: 50%;
+      box-sizing: border-box;
+      font-family: var(--font-sans);
+      font-size: var(--fs-caption);
+      font-weight: 400;
+      height: 20px;
+      line-height: 16px;
+      text-align: center;
+      width: 20px;
+    }
+    .cannot { margin: 16px; position: absolute; top: 0; }
+  `;
+
+  @property({attribute: false}) day: ReviewDay | null = null;
+  @property({attribute: false}) selected: string | null = null;
+  @property({attribute: false}) hover: string | null = null;
+  @state() private cannotDraw = false;
+
+  private container = createRef<HTMLDivElement>();
+  private map: MapLibreMap | undefined;
+  private loaded = false;
+  private markers: Marker[] = [];
+  private fitted: string | null = null;
+  /** A group asked to be shown before the map had loaded: it takes the place of the day's first fit. */
+  private pendingFit: readonly ReviewRow[] | null = null;
+
+  override render() {
+    return html`
+      <link rel="stylesheet" href=${maplibreCSS}>
+      <div class="map" ${ref(this.container)}></div>
+      ${this.cannotDraw ? html`<p class="cannot" role="alert">This browser can’t draw the map.</p>` : ''}
+      <details class="legend" open>
+        <summary>Key</summary>
+        <ul>
+          <li><span class="dot" style="background:${OTHER_COLOUR};border-color:${OTHER_COLOUR}"></span>a Facebook report</li>
+          <li><span class="dot" style="border-color:${OTHER_COLOUR}"></span>a published report</li>
+          ${SPEED_STEPS.map((s, i) => html`<li><span class="swatch" style="border-top-color:${s.colour};border-top-style:${i === 3 ? 'dashed' : 'solid'}"></span>${s.label}</li>`)}
+        </ul>
+      </details>`;
+  }
+
+  override firstUpdated() {
+    try {
+      this.map = new MapLibreMap({
+        container: this.container.value!,
+        style: baseStyle(),
+        maxBounds: BASEMAP_BOUNDS,
+        minZoom: BASEMAP_MIN_ZOOM,
+        center: [-122.9, 48.2],
+        zoom: 8,
+        attributionControl: false,
+        dragRotate: false,
+        pitchWithRotate: false,
+        maxPitch: 0,
+      });
+    } catch (err) {
+      if (!(err instanceof GPUInitializationError)) throw err;
+      this.cannotDraw = true;
+      return;
+    }
+    const map = this.map;
+    map.addControl(new NavigationControl({showCompass: false}), 'top-right');
+    map.addControl(new AttributionControl({compact: true}), 'bottom-right');
+    map.on('load', () => this.addLayers(map));
+  }
+
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    this.map?.remove();
+    this.map = undefined;
+    this.loaded = false;
+  }
+
+  // The layers' colours are data colours: a group's, a speed's, and the white, black and amber
+  // that mark which report is selected or measured from.
+  private addLayers(map: MapLibreMap) {
+    for (const id of SOURCES) map.addSource(id, {type: 'geojson', data: collection([])});
+    map.addLayer({id: 'review-area', type: 'fill', source: 'review-area', paint: {'fill-color': ['get', 'colour'], 'fill-opacity': 0.12}});
+    map.addLayer({id: 'review-area-line', type: 'line', source: 'review-area', paint: {'line-color': ['get', 'colour'], 'line-width': 1.5, 'line-dasharray': [3, 2]}});
+    map.addLayer({id: 'review-route', type: 'line', source: 'review-route', paint: {'line-color': ['get', 'colour'], 'line-width': 4, 'line-opacity': 0.5}});
+    map.addLayer({id: 'review-hover', type: 'line', source: 'review-hover', filter: ['==', ['geometry-type'], 'LineString'], layout: {'line-cap': 'round'}, paint: {'line-color': ['get', 'colour'], 'line-width': 10, 'line-opacity': 0.4}});
+    map.addLayer({id: 'review-hover-point', type: 'circle', source: 'review-hover', filter: ['==', ['geometry-type'], 'Point'], paint: {'circle-radius': 12, 'circle-color': '#e3a21a', 'circle-opacity': 0.6}});
+    map.addLayer({id: 'review-lines', type: 'line', source: 'review-lines', filter: ['!', ['get', 'beyond']], paint: {'line-color': ['get', 'colour'], 'line-width': 3}});
+    map.addLayer({id: 'review-lines-beyond', type: 'line', source: 'review-lines', filter: ['get', 'beyond'], paint: {'line-color': ['get', 'colour'], 'line-width': 3, 'line-dasharray': [2, 1.5]}});
+    map.addLayer({
+      id: 'review-points', type: 'circle', source: 'review-points',
+      paint: {
+        'circle-radius': ['case', ['get', 'selected'], 9, 6],
+        'circle-color': ['case', ['get', 'facebook'], ['get', 'colour'], '#ffffff'],
+        'circle-stroke-color': ['case', ['get', 'selected'], '#000000', ['get', 'facebook'], '#ffffff', ['get', 'colour']],
+        'circle-stroke-width': ['case', ['get', 'selected'], 3, 2],
+      },
+    });
+    map.on('click', 'review-points', e => {
+      const id = e.features?.[0]?.properties['id'];
+      if (typeof id === 'string') this.emit('review-select', id);
+    });
+    map.on('mousemove', 'review-points', e => {
+      map.getCanvas().style.cursor = 'pointer';
+      const id = e.features?.[0]?.properties['id'];
+      this.emit('review-hover', typeof id === 'string' ? id : null);
+    });
+    map.on('mouseleave', 'review-points', () => {
+      map.getCanvas().style.cursor = '';
+      this.emit('review-hover', null);
+    });
+    this.loaded = true;
+    this.draw();
+  }
+
+  private emit(name: 'review-select' | 'review-hover', detail: string | null) {
+    this.dispatchEvent(new CustomEvent(name, {detail, bubbles: true, composed: true}));
+  }
+
+  override updated(changed: PropertyValues) {
+    const before = changed.get('day') as ReviewDay | null | undefined;
+    if (before && before.date !== this.day?.date) this.pendingFit = null;
+    if (this.loaded && ['day', 'selected', 'hover'].some(p => changed.has(p))) this.draw(changed.has('selected'));
+  }
+
+  /** Shows these rows' points, as after a press on a group's heading. */
+  fit(rows: readonly ReviewRow[]) {
+    if (!this.loaded) this.pendingFit = rows;
+    const points = rows.flatMap(r => r.place ? [[r.place.lon, r.place.lat] as [number, number]] : []);
+    if (!this.map || !points.length) return;
+    const bounds = points.reduce((b, p) => b.extend(p), new LngLatBounds(points[0]!, points[0]!));
+    this.map.fitBounds(bounds, {padding: 48, maxZoom: 12, animate: false});
+  }
+
+  /** `chose`: the selection changed, which alone may move the map after the day's first fit. */
+  private draw(chose = false) {
+    const map = this.map, day = this.day;
+    if (!map) return;
+    if (!day) {
+      // Nothing of a day no longer shown stays on the map.
+      for (const id of SOURCES) map.getSource<GeoJSONSource>(id)!.setData(collection([]));
+      for (const marker of this.markers) marker.remove();
+      this.markers = [];
+      this.fitted = null;
+      return;
+    }
+    const put = (id: typeof SOURCES[number], features: Drawn[]) => map.getSource<GeoJSONSource>(id)!.setData(collection(features));
+    const rows = new Map(day.groups.flatMap(g => g.rows.map(r => [r.id, {row: r, colour: g.colour}] as const)));
+    const point = (r: ReviewRow): [number, number] => [r.place!.lon, r.place!.lat];
+    const lineString = (coordinates: [number, number][], properties: Record<string, unknown>): Drawn =>
+      ({type: 'Feature', geometry: {type: 'LineString', coordinates}, properties});
+
+    put('review-points', [...rows.values()].filter(({row}) => row.place).map(({row, colour}): Drawn => ({
+      type: 'Feature', geometry: {type: 'Point', coordinates: point(row)},
+      properties: {id: row.id, colour, facebook: row.facebook, selected: row.id === this.selected},
+    })));
+    put('review-lines', [...day.hops].map(([id, hop]) => lineString(
+      [point(rows.get(hop.from)!.row), point(rows.get(id)!.row)],
+      {colour: hop.step === null ? OTHER_COLOUR : SPEED_STEPS[hop.step].colour, beyond: hop.step === 3})));
+
+    const chosen = this.selected ? rows.get(this.selected) : undefined;
+    const place = chosen?.row.place;
+    put('review-area', chosen && place?.radiusKm && !place.line
+      ? [{...circle([place.lon, place.lat], place.radiusKm, {units: 'kilometers', steps: 64}), properties: {colour: chosen.colour}}] : []);
+    const route = place?.line ?? chosen?.row.others.find(o => o.line)?.line;
+    put('review-route', chosen && route ? [lineString(route, {colour: chosen.colour})] : []);
+
+    // The hop the hovered report's distance was measured over, or else the selected one's.
+    const at = this.hover ?? this.selected;
+    const hop = at ? day.hops.get(at) : undefined;
+    const before = hop && rows.get(hop.from);
+    put('review-hover', at && before ? [
+      {type: 'Feature', geometry: {type: 'Point', coordinates: point(before.row)}, properties: {}},
+      lineString([point(before.row), point(rows.get(at)!.row)], {colour: before.colour}),
+    ] : []);
+
+    for (const marker of this.markers) marker.remove();
+    this.markers = (chosen?.row.others ?? []).map((other, i) => {
+      const element = document.createElement('div');
+      element.className = 'number';
+      element.textContent = String(i + 1);
+      element.title = other.name;
+      return new Marker({element}).setLngLat([other.lon, other.lat]).addTo(map);
+    });
+
+    // The day is fitted once, so a refresh or a hover never moves the map under the curator.
+    if (this.fitted !== day.date) {
+      const all = [...rows.values()].map(v => v.row);
+      if (all.some(r => r.place)) {
+        this.fitted = day.date;
+        this.fit(this.pendingFit ?? all);
+        this.pendingFit = null;
+      }
+    } else if (chose && place && !map.getBounds().contains([place.lon, place.lat])) map.jumpTo({center: [place.lon, place.lat]});
+  }
+}
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'review-map': ReviewMap,
+  }
+}
