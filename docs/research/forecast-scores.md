@@ -768,6 +768,158 @@ The tuning year:
 
 The forecast that falls off beyond the hearing range has the standard deviation the spreading starts a bout with (`BEYOND_RANGE_M` in [models.ts](../../scripts/forecast/models.ts)); it and staying put do not widen with time.
 
+### The published forecast broken down
+
+The tables below break the published forecast's cases down, to show where its water holds the next sighting less often than it says. Each is given for the headline cases and for those 0 to 10 minutes after the detection, when the animals can have travelled little.
+
+#### By hydrophone
+
+This table shows whether the shortfall is at one or two hydrophones. The counts are small, so no intervals are given.
+
+The scoring year, 10 to 90 minutes after the detection:
+
+| hydrophone | cases | score: as published | score: measured distances | held 50 | held 80 | held 90 | held 95 |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| Andrews Bay | 37 | -4.327 | -4.616 | 59.5% | 67.6% | 78.4% | 81.1% |
+| Beach Camp at Sunset Bay | 30 | -3.849 | -4.074 | 33.3% | 73.3% | 93.3% | 96.7% |
+| Bush Point | 10 | -5.520 | -5.587 | 30.0% | 50.0% | 60.0% | 70.0% |
+| MaST Center Aquarium | 19 | -4.779 | -5.025 | 21.1% | 31.6% | 36.8% | 47.4% |
+| North San Juan Channel | 11 | -4.939 | -4.865 | 45.5% | 63.6% | 72.7% | 72.7% |
+| Orcasound Lab | 22 | -5.092 | -5.631 | 22.7% | 63.6% | 68.2% | 72.7% |
+| Port Townsend | 15 | -4.356 | -4.360 | 26.7% | 53.3% | 73.3% | 73.3% |
+| every hydrophone | 144 | -4.537 | -4.772 | 36.8% | 60.4% | 72.2% | 76.4% |
+
+The scoring year, 0 to 10 minutes after the detection:
+
+| hydrophone | cases | score: as published | score: measured distances | held 50 | held 80 | held 90 | held 95 |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| Andrews Bay | 56 | -2.808 | -2.903 | 67.9% | 83.9% | 92.9% | 94.6% |
+| Beach Camp at Sunset Bay | 68 | -3.559 | -3.704 | 48.5% | 83.8% | 86.8% | 91.2% |
+| Bush Point | 20 | -4.061 | -4.504 | 40.0% | 50.0% | 65.0% | 70.0% |
+| MaST Center Aquarium | 9 | -5.664 | -6.272 | 11.1% | 22.2% | 33.3% | 33.3% |
+| North San Juan Channel | 6 | -3.254 | -3.375 | 83.3% | 83.3% | 83.3% | 83.3% |
+| Orcasound Lab | 32 | -1.971 | -2.043 | 81.3% | 93.8% | 96.9% | 100.0% |
+| Port Townsend | 6 | -6.434 | -6.595 | 50.0% | 50.0% | 50.0% | 50.0% |
+| every hydrophone | 197 | -3.313 | -3.483 | 57.9% | 78.2% | 84.3% | 87.3% |
+
+The tuning year, 10 to 90 minutes after the detection:
+
+| hydrophone | cases | score: as published | score: measured distances | held 50 | held 80 | held 90 | held 95 |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| Beach Camp at Sunset Bay | 55 | -3.619 | -3.645 | 34.5% | 87.3% | 96.4% | 98.2% |
+| Bush Point | 10 | -3.637 | -4.116 | 10.0% | 50.0% | 60.0% | 80.0% |
+| North San Juan Channel | 12 | -4.516 | -5.034 | 33.3% | 50.0% | 58.3% | 75.0% |
+| Orcasound Lab | 24 | -5.069 | -5.262 | 50.0% | 62.5% | 62.5% | 62.5% |
+| Port Townsend | 7 | -4.538 | -4.828 | 14.3% | 57.1% | 71.4% | 71.4% |
+| every hydrophone | 108 | -4.102 | -4.279 | 34.3% | 72.2% | 79.6% | 84.3% |
+
+The tuning year, 0 to 10 minutes after the detection:
+
+| hydrophone | cases | score: as published | score: measured distances | held 50 | held 80 | held 90 | held 95 |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| Andrews Bay | 1 | -2.039 | -2.127 | 100.0% | 100.0% | 100.0% | 100.0% |
+| Beach Camp at Sunset Bay | 77 | -3.374 | -3.306 | 41.6% | 79.2% | 94.8% | 96.1% |
+| Bush Point | 24 | -5.789 | -6.169 | 29.2% | 37.5% | 45.8% | 45.8% |
+| MaST Center Aquarium | 1 | -1.755 | -1.656 | 100.0% | 100.0% | 100.0% | 100.0% |
+| North San Juan Channel | 5 | -3.897 | -3.946 | 60.0% | 60.0% | 80.0% | 80.0% |
+| Orcasound Lab | 28 | -3.246 | -3.372 | 60.7% | 75.0% | 85.7% | 85.7% |
+| Port Townsend | 20 | -4.291 | -4.680 | 20.0% | 55.0% | 60.0% | 65.0% |
+| every hydrophone | 156 | -3.838 | -3.937 | 41.7% | 68.6% | 80.8% | 82.1% |
+
+#### How far the sighting was from the hydrophone
+
+This table tests the hearing range directly, with the distance by water that decides whether a sighting is near. A percentile is the smallest distance that that share of the cases do not pass.
+
+The scoring year, 10 to 90 minutes after the detection:
+
+| hydrophone | hearing range, km | cases | inside the hearing range | median km | 80th, km | 90th, km | 95th, km |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| Andrews Bay | 6.0 | 37 | 56.8% | 5.3 | 15.9 | 18.5 | 18.9 |
+| Beach Camp at Sunset Bay | 10.0 | 30 | 63.3% | 8.6 | 11.5 | 13.4 | 16.0 |
+| Bush Point | 6.0 | 10 | 40.0% | 6.0 | 14.6 | 15.8 | 16.4 |
+| MaST Center Aquarium | 6.0 | 19 | 15.8% | 11.5 | 16.7 | 17.2 | 19.9 |
+| North San Juan Channel | 6.0 | 11 | 36.4% | 6.9 | 15.9 | 17.8 | 18.8 |
+| Orcasound Lab | 5.0 | 22 | 31.8% | 6.7 | 17.5 | 18.8 | 19.1 |
+| Port Townsend | 6.0 | 15 | 40.0% | 8.6 | 10.3 | 16.6 | 19.2 |
+| every hydrophone | 5.0 to 10.0 | 144 | 44.4% | 8.6 | 15.7 | 17.4 | 18.8 |
+
+The scoring year, 0 to 10 minutes after the detection:
+
+| hydrophone | hearing range, km | cases | inside the hearing range | median km | 80th, km | 90th, km | 95th, km |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| Andrews Bay | 6.0 | 56 | 85.7% | 2.7 | 5.5 | 7.0 | 14.6 |
+| Beach Camp at Sunset Bay | 10.0 | 68 | 83.8% | 6.1 | 9.0 | 11.7 | 14.9 |
+| Bush Point | 6.0 | 20 | 55.0% | 4.4 | 8.3 | 11.9 | 13.9 |
+| MaST Center Aquarium | 6.0 | 9 | 33.3% | 8.1 | 11.7 | 11.8 | 11.8 |
+| North San Juan Channel | 6.0 | 6 | 83.3% | 1.8 | 2.6 | 17.4 | 17.4 |
+| Orcasound Lab | 5.0 | 32 | 93.8% | 2.2 | 3.1 | 4.0 | 5.8 |
+| Port Townsend | 6.0 | 6 | 50.0% | 3.6 | 12.5 | 17.2 | 17.2 |
+| every hydrophone | 5.0 to 10.0 | 197 | 79.7% | 4.1 | 7.8 | 11.3 | 14.4 |
+
+The tuning year, 10 to 90 minutes after the detection:
+
+| hydrophone | hearing range, km | cases | inside the hearing range | median km | 80th, km | 90th, km | 95th, km |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| Beach Camp at Sunset Bay | 10.0 | 55 | 74.5% | 8.2 | 10.4 | 11.8 | 13.8 |
+| Bush Point | 6.0 | 10 | 30.0% | 7.1 | 8.7 | 13.8 | 13.8 |
+| North San Juan Channel | 6.0 | 12 | 33.3% | 8.0 | 13.2 | 16.3 | 16.3 |
+| Orcasound Lab | 5.0 | 24 | 45.8% | 6.3 | 15.8 | 18.1 | 18.2 |
+| Port Townsend | 6.0 | 7 | 28.6% | 7.7 | 10.1 | 14.4 | 14.4 |
+| every hydrophone | 5.0 to 10.0 | 108 | 56.5% | 8.0 | 11.5 | 14.4 | 16.3 |
+
+The tuning year, 0 to 10 minutes after the detection:
+
+| hydrophone | hearing range, km | cases | inside the hearing range | median km | 80th, km | 90th, km | 95th, km |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| Andrews Bay | 6.0 | 1 | 100.0% | 2.4 | 2.4 | 2.4 | 2.4 |
+| Beach Camp at Sunset Bay | 10.0 | 77 | 84.4% | 6.9 | 9.4 | 10.4 | 11.9 |
+| Bush Point | 6.0 | 24 | 45.8% | 8.2 | 14.0 | 15.3 | 17.9 |
+| MaST Center Aquarium | 6.0 | 1 | 100.0% | 3.5 | 3.5 | 3.5 | 3.5 |
+| North San Juan Channel | 6.0 | 5 | 80.0% | 1.6 | 5.7 | 16.4 | 16.4 |
+| Orcasound Lab | 5.0 | 28 | 75.0% | 2.6 | 5.9 | 13.0 | 14.1 |
+| Port Townsend | 6.0 | 20 | 55.0% | 5.6 | 8.3 | 9.0 | 16.4 |
+| every hydrophone | 5.0 to 10.0 | 156 | 73.1% | 6.0 | 9.4 | 12.0 | 15.3 |
+
+#### Detections that name a species, and those that name only a whale
+
+This table shows whether the shortfall is where any whale's sighting is taken to be of what was heard.
+
+| year | after the detection | the detection names | cases | score: as published | held 50 | held 80 | held 90 | held 95 |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: |
+| scoring | 10 to 90 minutes | a species | 99 | -4.536 | 39.4% | 60.6% | 72.7% | 75.8% |
+| scoring | 10 to 90 minutes | only a whale | 45 | -4.538 | 31.1% | 60.0% | 71.1% | 77.8% |
+| scoring | 0 to 10 minutes | a species | 164 | -3.174 | 59.1% | 79.3% | 86.6% | 89.0% |
+| scoring | 0 to 10 minutes | only a whale | 33 | -4.002 | 51.5% | 72.7% | 72.7% | 78.8% |
+| tuning | 10 to 90 minutes | a species | 36 | -3.973 | 47.2% | 75.0% | 80.6% | 83.3% |
+| tuning | 10 to 90 minutes | only a whale | 72 | -4.167 | 27.8% | 70.8% | 79.2% | 84.7% |
+| tuning | 0 to 10 minutes | a species | 68 | -3.496 | 51.5% | 75.0% | 82.4% | 82.4% |
+| tuning | 0 to 10 minutes | only a whale | 88 | -4.102 | 34.1% | 63.6% | 79.5% | 81.8% |
+
+The next table gives the species sighted in the cases whose detection names only a whale.
+
+| species sighted | scoring, 10 to 90 minutes | scoring, 0 to 10 minutes | tuning, 10 to 90 minutes | tuning, 0 to 10 minutes |
+| --- | --: | --: | --: | --: |
+| Balaenoptera acutorostrata | 0 | 0 | 1 | 1 |
+| Eschrichtius robustus | 3 | 0 | 1 | 0 |
+| Megaptera | 0 | 0 | 0 | 1 |
+| Megaptera novaeangliae | 3 | 4 | 0 | 0 |
+| Orcinus orca | 39 | 29 | 70 | 86 |
+
+#### The sightings the nine-in-ten water held and missed
+
+This table sets the sightings the published nine-in-ten water missed beside those it held, to show how much farther off they were and what else differs.
+
+| year | after the detection | the sighting was | cases | 25th, km | median km | 75th, km | detection names only a whale | text reads as only heard |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: |
+| scoring | 10 to 90 minutes | held | 104 | 4.0 | 5.9 | 9.5 | 32 | 9 |
+| scoring | 10 to 90 minutes | missed | 40 | 13.7 | 16.2 | 17.8 | 13 | 6 |
+| scoring | 0 to 10 minutes | held | 166 | 2.1 | 3.6 | 5.8 | 24 | 42 |
+| scoring | 0 to 10 minutes | missed | 31 | 9.0 | 11.8 | 14.9 | 9 | 1 |
+| tuning | 10 to 90 minutes | held | 86 | 4.6 | 6.9 | 9.2 | 57 | 16 |
+| tuning | 10 to 90 minutes | missed | 22 | 10.1 | 13.8 | 16.3 | 15 | 6 |
+| tuning | 0 to 10 minutes | held | 126 | 2.8 | 5.3 | 7.0 | 70 | 28 |
+| tuning | 0 to 10 minutes | missed | 30 | 9.0 | 12.0 | 15.3 | 18 | 6 |
+
 ## The twelve hand-labelled days, 10 to 90 minutes
 
 The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. A part of a party (a label with a slash) takes the whole party's earlier reports as its history. **These are not an independent check:** 9 of the 12 days lie inside the scoring year, so they score the same reports again under another grouping; eight days were chosen because the join rule went wrong on them; and the labels are an unreviewed draft. 12 days, 113 headline cases of 188; 1 dropped as repeats and 2 for a relayed next report. 2 of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.
