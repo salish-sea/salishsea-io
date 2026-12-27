@@ -109,6 +109,24 @@ A track's line is slate at 85%, 2px, with a white casing, and runs through the s
 
 **The half-hour ring's label** where the ring is a bout's hearing range grown by how far the animals could have swum since reads "heard here, now within 8 km", in whole kilometres, rounded up so that "within" stays true (6.4 km reads 7): the radius is an estimate good to a kilometre at best, so a decimal would claim more than is known. The outer ring's label stays "in 30min", and a ring round a sighting keeps "now at 6.6km/h" ([decision 126](decisions/126-a-bout-is-an-area-the-animals-were-in-not-a-point-a-tracks-line-runs-to.md)).
 
+## A heading with an organisation's logo ([decision 153](decisions/153-a-contributors-page-says-which-animals-and-photos-never-which-days-and-stays-private-until-they-publish-it.md))
+
+An organisation's page ([`src/organization-profile.ts`](../src/organization-profile.ts)) sets the organisation's logo right of its kicker and name, centred on them, 8rem wide and 5.5rem on a phone.
+
+- **The logo is beside the heading, not above it,** so that the name stays the first thing read and the page's words don't start below a picture.
+- **It is shown as the organisation draws it,** with no box, border or tint round it: it is their mark, and our colours are not theirs. Its width and height are written into the page, so nothing moves when it loads.
+
+## A list of an organisation's programs
+
+Each program is its name, linked to the organisation's own page about it, over a line or two in our words. The name is a heading at `--fs-body1` in Regular with no underline, because a linked heading stands on its own (rule 8), and it carries the mark of a link that leaves the site. The text is running text, Light at the body's size. There are no bullets or boxes: the headings mark the entries.
+
+## A list of the names credited
+
+The people who report through an organisation are names alone, in alphabetical order, in as many 11rem columns as fit (two on a phone), at `--fs-body2` because it is a list scanned for a name (rule 4).
+
+- **No counts, no positions, no links.** A number beside a name is a ranking, and a ranking of these names would be led by staff who pass reports on and would reorder on a miscount (decision 153).
+- **Some names carry a mark,** an asterisk after the name, with the key above the list so that it is read before the names it explains. A screen reader hears the words the asterisk stands for ("Orca Network staff") in place of it, so the mark is never the only sign.
+
 ## A field guide's photos and sizes ([decision 136](decisions/136-an-animals-page-and-a-page-for-each-group.md))
 
 The animals pages show each species by its photos and its length beside where it has been reported. What they add is a captioned photo and a chart; neither is a new kind of type or colour.

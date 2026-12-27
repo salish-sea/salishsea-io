@@ -28,6 +28,7 @@ SalishSea.io is a whale sighting platform for the Salish Sea serving two distinc
 - Visitors can search, from any page, for a whale, matriline, population, haul-out site or map region by designation or nickname, and go to its page or an animal's most recent sighting; or for a hydrophone or one of the Salish Sea's places the map labels, such as a bay, a point, an island or a town, and go to it on the map ([decision 071](docs/decisions/071-a-search-field-in-the-nav.md))
 - Data consumers can download occurrences as a nightly-regenerated DwC-A + GeoParquet sidecar with sha256 verification — v1.2
 - Exported records are correctly attributed under the SalishSea.io aggregator pattern via the provider/collection/organization/contributor provenance graph — v1.3
+- An organisation that backs a collection has a page about it: who it is, its programs, how its reports reach us, and the people credited on 100 or more of them, without counts. Orca Network's is built and nothing on the site links to it yet ([decision 153](docs/decisions/153-a-contributors-page-says-which-animals-and-photos-never-which-days-and-stays-private-until-they-publish-it.md))
 
 ### Active (near-term)
 
