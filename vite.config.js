@@ -71,7 +71,9 @@ function lengthsTableInDev(req, _res, next) {
 // production — is the not-published page. The shells are the build's templates, not
 // pages: there is nothing to client-render.
 const PROFILE_PAGE_RE = /^\/(individuals|matrilines|populations|pods|haulouts)\/(\d{1,9})(\/[^/?]*)?\/?(\?.*)?$/;
-const PROFILE_FAMILY_RE = /^\/(individuals|matrilines|populations|pods|haulouts)(\/|$)/;
+const PROFILE_FAMILY_RE = /^\/(individuals|matrilines|populations|pods|haulouts|organizations)(\/|$)/;
+// An organisation's page is named by its slug alone (decision 153).
+const ORGANIZATION_PAGE_RE = /^\/(organizations)\/([a-z0-9-]+)\/?(\?.*)?$/;
 
 export function devProfilePage(html) {
   return html
@@ -86,7 +88,7 @@ export function devProfilePage(html) {
 export const prerenderedProfiles = ({fromSource}) => function prerenderedProfiles(req, res, next) {
   const url = req.url ?? '';
   if (!PROFILE_FAMILY_RE.test(url)) return next();
-  const match = url.match(PROFILE_PAGE_RE);
+  const match = url.match(PROFILE_PAGE_RE) ?? url.match(ORGANIZATION_PAGE_RE);
   const root = process.env.READ_PATH_DIR;
   const file = match && root && realpathOrNull(resolve(root, 'profiles', match[1], `${match[2]}.html`));
   if (!file || !statSync(file).isFile()) {

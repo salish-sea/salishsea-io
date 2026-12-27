@@ -57,10 +57,10 @@
                              "report's registered animals (decision 134), the catalogue, its register views, "
                              "the candidates and the profile links; "
                              "the mirrors and the register arrive from the ingest graph"))
-(check-equal? (set-count pruned) 17
+(check-equal? (set-count pruned) 18
               (string-append "the calendar, the id index, the pages, the animals pages, the encounters, the profile index, "
                              "the search index, the quiet days, the stretches, the forecasts, the day in brief, the manifest and the "
-                             "Darwin Core archive are off the path to days"))
+                             "Darwin Core archive with the organisation pages that read it are off the path to days"))
 
 ;; The catalogue's views over the register are the build's (salishsea decision 064,
 ;; salish-9uu.2.3): derive-catalogue produces them under the snapshot's names, from the
@@ -319,6 +319,15 @@
                 matriline-members-snapshot social-groups-snapshot)
               "the encounters' inputs are what encounters.ts reads")
 (check-false (memq 'encounters manifest-plan) "the manifest doesn't wait on the encounters")
+;; An organisation's page (salishsea decision 153) counts its figures and names from the
+;; archive, so that the page and the download agree; a failure there holds nothing back.
+(check-equal? (sort (inputs-of 'organization-pages) symbol<?)
+              '(dwca reference/collections.tsv reference/organizations.tsv)
+              "an organisation page's inputs are the archive and the reference tables")
+(check-false (memq 'organization-pages manifest-plan) "the manifest doesn't wait on the organisation pages")
+(check-equal? ((project-path salishsea-project) 'organization-pages (string->path "/x"))
+              (string->path "/x/profiles/organizations")
+              "they sit beside the other kinds' pages, where Caddy serves prerendered pages from")
 ;; The ecotype's links pooled, and each matriline's for its small map (decision 067).
 (check-equal? (sort (inputs-of 'ecotype-pages) symbol<?)
               '(build.ecotype_occurrences build.group_occurrences group-parents-snapshot snapshot-year
