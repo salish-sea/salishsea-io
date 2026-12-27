@@ -8,7 +8,7 @@
  * groups and each one's head come from the build's own functions (scripts/read-path/forecasts.ts),
  * read from the stretch files as the site serves them now.
  */
-import { observedDate } from '../../src/constants.ts';
+import { inObservationZone, observedDate } from '../../src/constants.ts';
 import { coordOf, isPosition } from '../../src/forecast-head.ts';
 import { toWater } from '../../src/forecast-model.ts';
 import { readKnownBy } from '../../src/heard.ts';
@@ -32,16 +32,32 @@ export type HeardCase = Case & {
 };
 
 /**
+ * How many hours after Pacific midnight the build stops reading the day before's stretch file. The
+ * rule is written only in SQL, as `INTERVAL 1 HOUR` in `DAY_CLOCK_SQL`
+ * (scripts/read-path/snapshot.ts), which says which days the forecasts task reads.
+ */
+const YESTERDAY_READ_HOURS = 1;
+
+/** Whether the build, at `atMs`, still reads the stretch file of the day a detection was on. */
+function stillRead(detectionMs: number, atMs: number): boolean {
+    const [heardOn, asked] = [detectionMs, atMs].map(ms => inObservationZone(new Date(ms).toISOString()));
+    return heardOn!.toPlainDate().equals(asked!.toPlainDate()) || asked!.hour < YESTERDAY_READ_HOURS;
+}
+
+/**
  * Why a sighting near a hydrophone, of what it heard, makes no case there, counted once for each
  * hydrophone and species heard; and the reports that are not sightings, which are counted where
  * they came within the two hours and would otherwise have made a case.
  */
 export type HeardDropped = {
-    alreadyUsed: number, tooLate: number, outsideMask: number, lastOnLand: number, nextOnLand: number,
+    alreadyUsed: number, tooLate: number,
+    /** The detection was on the day before, which the build no longer read at the sighting's time. */
+    notPublished: number,
+    outsideMask: number, lastOnLand: number, nextOnLand: number,
     relayed: number, bout: number,
 };
 export const noneHeardDropped = (): HeardDropped =>
-    ({alreadyUsed: 0, tooLate: 0, outsideMask: 0, lastOnLand: 0, nextOnLand: 0, relayed: 0, bout: 0});
+    ({alreadyUsed: 0, tooLate: 0, notPublished: 0, outsideMask: 0, lastOnLand: 0, nextOnLand: 0, relayed: 0, bout: 0});
 
 /** Whether a point is near enough a hydrophone. */
 export type Near = (hydrophone: LonLat, sighting: LonLat) => boolean;
@@ -105,20 +121,23 @@ export function hydrophoneCases(
             .toSorted(oldestFirst);
         if (!reports.length) continue;
         // The day before's stretches too: a detection late on one day may have its sighting early on the
-        // next. (The build reads yesterday's until 01:00.)
+        // next, while the build still reads yesterday's (`stillRead`).
         const stretches = [date, dayBefore(date)].flatMap(d => days.stretches(d) ?? []);
         const hydrophones = new Map(stretches.flatMap(s => s.hydrophones.map(h => [h.id, h.name] as const)));
         for (const report of reports) {
             const at = report.observed_at_ms;
             for (const group of hydrophoneGroups(stretches.map(s => ({reports: [], stretches: s})), at)) {
                 const {key, species} = group.heard!, bout = group.earlier[0]!;
+                // Every report here is a whale's, having passed `isPosition` above (a relayed one but for
+                // its being relayed), so "any whale", for a detection of only a whale, takes no seal.
                 if (!isOfHeard({whaleOnly: species === CETACEA, scientificName: names.get(species) ?? null}, report.taxon.scientific_name)) continue;
                 if (!near(coordOf(bout), coordOf(report))) continue;
                 const horizonH = (at - bout.observed_at_ms) / 3_600_000;
-                const inTime = horizonH < MOST_HORIZON_H;
-                if (isRelayed(report)) { if (inTime) dropped.relayed++; continue; }
-                if (isArea(report)) { if (inTime) dropped.bout++; continue; }
+                const inTime = horizonH < MOST_HORIZON_H, published = stillRead(bout.observed_at_ms, at);
+                if (isRelayed(report)) { if (inTime && published) dropped.relayed++; continue; }
+                if (isArea(report)) { if (inTime && published) dropped.bout++; continue; }
                 if (!inTime) { dropped.tooLate++; continue; }
+                if (!published) { dropped.notPublished++; continue; }
                 const detection = `${key} ${bout.observed_at_ms}`;
                 if (used.has(detection)) { dropped.alreadyUsed++; continue; }
                 used.add(detection);

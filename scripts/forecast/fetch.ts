@@ -84,8 +84,10 @@ export async function speciesNames(): Promise<Map<string, string>> {
     if (!existsSync(file)) {
         const response = await fetch(`${SITE}/animal-names.json`);
         if (!response.ok) throw new Error(`the site answered ${response.status} for the animals' names`);
+        const body = await response.text();
+        JSON.parse(body);
         mkdirSync(CACHE, {recursive: true});
-        save(file, await response.text());
+        save(file, body);
     }
     const docs = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
     const list = (Array.isArray(docs) ? docs : Object.values(docs).find(Array.isArray)) as {entity_id?: string, inaturalist_scientific_name?: string}[];

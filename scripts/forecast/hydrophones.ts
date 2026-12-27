@@ -197,8 +197,10 @@ export function heardSection(years: readonly [Year, Year], names: ScientificName
     const counts = table(['year', 'dates', 'dates with no day file', 'dates with no stretch file', 'cases', 'headline', 'hydrophone-days in the headline', 'sightings in the headline', 'cases in a straight line', 'headline in a straight line'],
         years.map((y, i) => [y.name, y.dates.join(' to '), `${y.noReports}`, `${y.noStretches}`, `${y.scored.length}`, `${headlines[i]!.length}`,
             `${new Set(headlines[i]!.map(c => c.track)).size}`, `${new Set(headlines[i]!.map(c => c.sighting)).size}`, `${y.inLine.cases}`, `${y.inLine.headline}`]));
-    const left = table(['year', 'not the first sighting after its detection', 'detection two hours or more before', 'outside the water mask', 'hydrophone with no water near', 'sighting on land', 'relayed report', 'a bout'],
-        years.map(({name, dropped: d}) => [name, ...[d.alreadyUsed, d.tooLate, d.outsideMask, d.lastOnLand, d.nextOnLand, d.relayed, d.bout].map(String)]));
+    const left = table(['year', 'not the first sighting after its detection', 'detection two hours or more before', 'detection the day before, sighting from 01:00', 'outside the water mask', 'hydrophone with no water near', 'sighting on land', 'relayed report', 'a bout'],
+        years.map(({name, dropped: d}) => [name, ...[d.alreadyUsed, d.tooLate, d.notPublished, d.outsideMask, d.lastOnLand, d.nextOnLand, d.relayed, d.bout].map(String)]));
+    // The second pair of tables has fewer cases, so whether to give intervals is asked again of those.
+    const seenIntervals = years.every(y => y.seen.filter(inHeadline).length >= FEWEST_HEADLINE);
     return `## Hydrophones' forecasts
 
 ${intervals ? '' : `**There are too few cases to choose by: ${counted} in the headline, fewer than ${FEWEST_HEADLINE} in one of them.** The figures below are given without intervals.\n\n`}The headline has ${counted}.
@@ -209,7 +211,7 @@ A **case** is a sighting that is a position and not a bout, of what a hydrophone
 
 ${counts}
 
-What made no case, counted once for each sighting, hydrophone and species heard. The first two columns count sightings; the last two count reports that are not sightings and came within the two hours.
+What made no case, counted once for each sighting, hydrophone and species heard. All but the last two columns count sightings; the last two count reports that are not sightings and came within the two hours. From 01:00 Pacific the build no longer reads the day before's stretches, so a sighting from then on whose latest detection was that day has no published forecast to score.
 
 ${left}
 
@@ -239,11 +241,11 @@ A next sighting is a report the build forecasts from, and many of those are of w
 
 The scoring year, ${scoring.seen.filter(inHeadline).length} headline cases:
 
-${headlineTable(scoring.seen, intervals)}
+${headlineTable(scoring.seen, seenIntervals)}
 
 The tuning year, ${tuning.seen.filter(inHeadline).length} headline cases:
 
-${headlineTable(tuning.seen, intervals)}
+${headlineTable(tuning.seen, seenIntervals)}
 
 ### The other horizons
 

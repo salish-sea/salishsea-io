@@ -101,13 +101,24 @@ describe('hydrophoneCases', () => {
         expect(made([humpback], heard([0], CETACEA)).cases).toHaveLength(1);
     });
 
-    test('a detection late one day is paired with a sighting early the next', () => {
-        const days: Days = {
-            reports: d => d === '2026-01-02' ? [sighting('s', 12 * 60 + 30)] : null,
+    test('a detection late one day is paired with a sighting early the next only until 01:00, as the build reads it', () => {
+        // Heard at 23:40 Pacific, and seen at 00:59 or at 01:00 the next day.
+        const early = (minute: number) => hydrophoneCases(sea, ['2026-01-02'], {
+            reports: d => d === '2026-01-02' ? [sighting('s', minute)] : null,
             stretches: d => d === '2026-01-01' ? heard([11 * 60 + 40]) : null,
-        };
-        const {cases} = hydrophoneCases(sea, ['2026-01-02'], days, names, byWater(sea));
-        expect(cases.map(c => [c.track, Math.round(c.horizonH * 60)])).toEqual([['2026-01-01 A', 50]]);
+        }, names, byWater(sea));
+        const before = early(12 * 60 + 59);
+        expect(before.cases.map(c => [c.track, Math.round(c.horizonH * 60)])).toEqual([['2026-01-01 A', 79]]);
+        const from = early(13 * 60);
+        expect(from.cases).toEqual([]);
+        expect(from.dropped.notPublished).toBe(1);
+    });
+
+    test('a seal is nothing a hydrophone that heard only a whale can have heard', () => {
+        const seal = sighting('seal', 10, {taxon: {species_id: 3, scientific_name: 'Phoca vitulina'}});
+        const result = made([seal], heard([0], CETACEA));
+        expect(result.cases).toEqual([]);
+        expect(Object.values(result.dropped).every(n => n === 0)).toBe(true);
     });
 
     test('a report ignored is taken for no sighting', () => {
