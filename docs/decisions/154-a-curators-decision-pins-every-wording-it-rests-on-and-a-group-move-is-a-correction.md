@@ -1,0 +1,45 @@
+# 154 — A curator's decision pins every wording it rests on, and moving a report to another group is a correction
+
+**Status:** accepted · **Decided:** 2026-12-27, by Peter, after a review of the plan for the store of decisions · **Work:** bd `salish-i1a.3.17` · **Amends:** [152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md) (the review of a day) · **Builds on:** [062](062-segment-edits-are-claims-about-sightings.md) (edits to tracks are claims about pairs of reports)
+
+## Context
+
+Decision 152 set out what the review's store of decisions must do and put it after the work on duplicate sightings. Peter, using the read-only page, asked for the editing controls first, since nothing publishes yet and duplicates matter only once something does. A plan for the store was reviewed before any code. The review found that 152 leaves some things undefined, and that one of its rules doesn't fit a group that the staff define.
+
+## Decision
+
+**The store of decisions comes before the work on duplicates.** It is step 5 of 152's order, now taken before step 4.
+
+**An approval names every wording it rests on.** A report's reading can come from more than the comment it heads: the observer's replies folded into it, a reply that gave its place or time, the staff's reply giving the time, and the post's title. An approval lists each of these by its id and its text, and the API refuses it when any of them is no longer the current wording. Wordings are compared by their text, not by when they were seen, because an edit that is later reverted leaves the old wording current again. Because the wordings are named, the store can tell which approvals rest on wording that has since changed, without the page.
+
+**An approval stands until a curator decides again.** If the reader changes and reads the report differently, the page shows the report as changed since it was approved, beside the reading that was approved. The page doesn't change the stored state by itself.
+
+**A correction made to an approved report keeps it approved.** The curator made it while looking at the report, so the approval is recorded again with the correction. A note changes nothing about the approval.
+
+**A decision is kept with its post, not with a day.** A report's day comes from its time, which a reading or a correction can change, so the page finds decisions by the posts it shows. A decided report that the reader no longer makes is listed as "decided, no longer a report" and never publishes. This happens when a reply is now folded into another report, the row is no longer read as a report, or the line is gone from the post.
+
+**When a member deletes a comment, its words are erased from any approval and the report is marked as gone from Facebook.** It never publishes. Its history of changes is kept, without the words.
+
+**A chosen place is kept whole**, with its name, point, area, kind and role, not as a position in the reader's list of places, which a new release of the basemap can reorder.
+
+**Moving a report to another group is a correction that says which post the report belongs with, or that it belongs with none.** This replaces 152's rule that a move is kept as a claim about a pair of reports. A post is a group that Orca Network's staff define and keep, unlike the tracks that decision 062 refused to store. A claim between two reports would have to invent which pair the curator meant, and would lose its meaning if that report were withheld. Claims between pairs will be derived from these corrections when they are built (bd `salish-2rki.13`).
+
+**A curator can undo only their own change, and only while it is still the latest.** Undoing is a new change that puts the earlier state back. The history is never rewritten.
+
+**Decisions outlive the repair of a post.** The documented fix for a wrongly read send deletes the post's row and merges its sends again (`api/facebook-merge.ts`). The decisions' tables don't cascade from the posts' tables, so that repair doesn't erase them.
+
+**A reworded line of the post is a new report.** The report on the old line is listed as gone from the post. The new line offers to copy the old line's corrections and note, and records which line it replaces. Nothing is matched without a curator. This settles the question 152 left open.
+
+## Not now
+
+**When publishing starts, it needs a start date.** Otherwise weeks of practice approvals would publish at once, beside the points the staff placed themselves. What an approval keeps is what the curator saw and decided. Whether that is exactly what publishes, with credit (decision 153 lets a person ask not to be credited), collection and area, is settled with publishing.
+
+## Rejected
+
+**Putting a report back to waiting when an approved report is corrected.** The curator is looking at the report when they correct it, so asking them to approve it again adds a step and protects nothing.
+
+**Pinning only the head comment's wording.** A reply that gave the report's place could be edited between loading the page and approving, and the approval would stand on words the curator never saw.
+
+**Keeping each decision under a day.** The day moves when a time is read or corrected differently, and the report then looks undecided on both days.
+
+**Moving a report's decision onto a reworded line by itself.** A line inserted above the old one shifts its position, and a reverted wording would collide with the moved decision.
