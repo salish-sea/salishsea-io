@@ -27,7 +27,7 @@
 import { readFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { headBranches, forecastSpeedKmph, isPosition, speciesOf } from '../../src/forecast-head.ts';
+import { headBranches, forecastSpeedKmph, isPosition, speciesOf, type Head } from '../../src/forecast-head.ts';
 import { forecastsFileText, LAST_HORIZON_MIN, latestEndOf, makeForecast, toWater } from '../../src/forecast-model.ts';
 import type { Forecast } from '../../src/forecast.ts';
 import { detectionsBySpecies, heardKey } from '../../src/now-list.ts';
@@ -74,9 +74,10 @@ function trackGroups(rows: Record<string, unknown>[], nowMs: number): Group[] {
 
 /**
  * A hydrophone's detections of each species, to be forecast from the last: as a track whose
- * only report is a bout at the hydrophone, ending then, within its hearing range.
+ * only report is a bout at the hydrophone, ending then, within its hearing range. The scoring of
+ * hydrophones' forecasts (scripts/forecast/hydrophone-cases.ts) calls this too.
  */
-function hydrophoneGroups(days: readonly CurrentDay[], nowMs: number): Group[] {
+export function hydrophoneGroups(days: readonly CurrentDay[], nowMs: number): Group[] {
     const last = new Map<string, {at: number, species: string, hydrophone: StretchDay['hydrophones'][number]}>();
     for (const {stretches} of days) {
         for (const hydrophone of stretches.hydrophones) {
@@ -105,19 +106,26 @@ export function groupsAt(days: readonly CurrentDay[], nowMs: number): Group[] {
         .filter(group => latestEndOf(group) >= nowMs - LAST_HORIZON_MIN * 60_000);
 }
 
-/** A group's forecast, or none where it starts off the mask or with no water near. */
-function forecastOf(grid: WaterGrid, {earlier, heard}: Group, names: ScientificNames): Forecast[] {
+/** What a group's forecast is made from, or null where it starts off the mask or with no water near. */
+export function headOf(grid: WaterGrid, {earlier, heard}: Group, names: ScientificNames): Head | null {
     const {lon, lat} = earlier[earlier.length - 1]!.location;
     const lastPoint: LonLat | null = grid.contains(lon!, lat!) ? toWater(grid, [lon!, lat!]) : null;
-    if (!lastPoint) return [];
+    if (!lastPoint) return null;
     // A track's species is its first report's, as its travel speed is in the map's tracks and as the
     // scoring's cases have it, so that the measured distances are read by the species they were
     // read from. A later report may name the animals only loosely.
     const scientificName = heard ? names.get(heard.species) ?? null : earlier[0]!.taxon.scientific_name;
-    const forecast = makeForecast(grid, {earlier, species: speciesOf(scientificName), speedKmph: forecastSpeedKmph(scientificName), lastPoint});
-    if (!heard) return [forecast];
+    return {earlier, species: speciesOf(scientificName), speedKmph: forecastSpeedKmph(scientificName), lastPoint};
+}
+
+/** A group's forecast, or none where it has no head. */
+function forecastOf(grid: WaterGrid, group: Group, names: ScientificNames): Forecast[] {
+    const head = headOf(grid, group, names);
+    if (!head) return [];
+    const forecast = makeForecast(grid, head);
+    if (!group.heard) return [forecast];
     const {segment: _, ...rest} = forecast;
-    return [{...rest, key: heard.key}];
+    return [{...rest, key: group.heard.key}];
 }
 
 /** The forecasts of these groups, in order of key. */

@@ -26,6 +26,8 @@ const REPEAT_M = 300;
 export const COUNTS = ['one', 'two', 'three or more'] as const;
 export type Count = typeof COUNTS[number];
 export const countOf = ({earlier}: Pick<Head, 'earlier'>): Count => COUNTS[Math.min(earlier.length, COUNTS.length) - 1]!;
+/** The dates of the year the settings and measured distances are chosen on, and of the year every model is scored on. */
+export const TUNING = ['2024-12-17', '2025-12-16'] as const, SCORING = ['2025-12-17', '2026-12-16'] as const;
 /** The end of the horizons scored, in hours, which is that of the last band the forecast is measured in: itself not scored. */
 export const MOST_HORIZON_H = 2;
 
@@ -97,7 +99,7 @@ function casesOf(grid: WaterGrid, track: string, reports: Report[], fewest: numb
 }
 
 /** A day file's or a labelled day's report as the map holds it. */
-const occurrence = (report: Record<string, unknown>) =>
+export const occurrence = (report: Record<string, unknown>) =>
     ({...report, observed_at_ms: Date.parse(report['observed_at'] as string)}) as unknown as Report;
 
 /**
@@ -130,7 +132,7 @@ export function publishedCases(grid: WaterGrid, date: string, file: Record<strin
     return cases;
 }
 
-const oldestFirst = (a: Report, b: Report) => a.observed_at_ms - b.observed_at_ms || (a.id < b.id ? -1 : 1);
+export const oldestFirst = (a: Report, b: Report) => a.observed_at_ms - b.observed_at_ms || (a.id < b.id ? -1 : 1);
 
 /**
  * The cases of one hand-labelled day, from three earlier reports up: the labelled days are too few

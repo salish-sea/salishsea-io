@@ -278,7 +278,7 @@ export function filterModel(settingsOf: (tuned: Tuned) => FilterSettings): Model
 }
 
 /** How far beyond a bout's hearing range its starting chance falls off: the standard deviation, in metres. */
-const BEYOND_RANGE_M = 1500 / NINE_IN_TEN;
+export const BEYOND_RANGE_M = 1500 / NINE_IN_TEN;
 
 /**
  * The chance at the moment of the last report, from which it is moved and spread: for a bout,

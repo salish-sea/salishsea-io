@@ -150,16 +150,16 @@ function mulberry32(seed: number) {
 const DRAWS = 400, FEWEST_FOR_INTERVAL = 20;
 
 /**
- * How much higher model a scores than model b on the cases, on average, with a 95% interval
- * from redrawing whole tracks. No interval for fewer than 20 cases.
+ * The mean of a figure over the cases, with a 95% interval from redrawing whole tracks. No
+ * interval for fewer than 20 cases.
  */
-export function difference(cases: readonly Pick<Scored, 'track' | 'models'>[], a: string, b: string): {by: number, low?: number, high?: number} {
-    const by = mean(cases.map(c => c.models[a]!.score - c.models[b]!.score));
+export function redrawn<C extends {track: string}>(cases: readonly C[], figure: (c: C) => number): {by: number, low?: number, high?: number} {
+    const by = mean(cases.map(figure));
     if (cases.length < FEWEST_FOR_INTERVAL) return {by};
     const tracks = new Map<string, {sum: number, n: number}>();
     for (const c of cases) {
         const t = tracks.get(c.track) ?? {sum: 0, n: 0};
-        t.sum += c.models[a]!.score - c.models[b]!.score;
+        t.sum += figure(c);
         t.n++;
         tracks.set(c.track, t);
     }
@@ -175,6 +175,10 @@ export function difference(cases: readonly Pick<Scored, 'track' | 'models'>[], a
     }).sort((x, y) => x - y);
     return {by, low: means[Math.floor(0.025 * DRAWS)]!, high: means[Math.ceil(0.975 * DRAWS) - 1]!};
 }
+
+/** How much higher model a scores than model b on the cases, on average (`redrawn`). */
+export const difference = (cases: readonly Pick<Scored, 'track' | 'models'>[], a: string, b: string) =>
+    redrawn(cases, c => c.models[a]!.score - c.models[b]!.score);
 
 export const median = (values: readonly number[]) => {
     const sorted = [...values].sort((a, b) => a - b), mid = sorted.length >> 1;
