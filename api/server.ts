@@ -42,10 +42,17 @@
  *                                             not. What the post says is kept
  *                                             (facebook-merge.ts), and only the next route
  *                                             returns it
- *   GET    /api/review/posts?day=YYYY-MM-DD   {day, posts}: the posts with a line or comment
- *                                             first seen on that Pacific day, members'
- *                                             comments and names included (120): 401 signed
+ *   GET    /api/review/posts?day=YYYY-MM-DD   {day, posts, reports}: the posts with a line or
+ *                                             comment first seen on that Pacific day, members'
+ *                                             comments and names included (120), and what
+ *                                             curators have decided about them: 401 signed
  *                                             out, 403 not a curator, 400 not a date
+ *   POST   /api/review/changes                {report, base_version, change, approval?,
+ *                                             reader_said}: a curator's decision (152, 154),
+ *                                             review-store.ts; answers {report}, the state made;
+ *                                             401, 403, 400, 404, 413, 422 (approval without a
+ *                                             time or place), 409 {error, reason, report} when
+ *                                             the version, a wording or the undo is not current
  *
  * A change to a sighting wakes the build (BUILD_COMMAND: the snapshot and what derives from
  * it, fly/start.sh) at once, so the published files follow within seconds: a running
@@ -77,6 +84,7 @@ import { googleKeys, InvalidToken, verifyIdToken, type KeySource } from './googl
 import { startNotifier, storeQueue } from './notifier.ts';
 import { MAX_PHOTO_BYTES, PHOTO_CACHE_CONTROL, photoFolder, photoName, photoType } from './photos.ts';
 import { putObject } from './s3.ts';
+import { Conflict, decisionsFor, makeChange, MAX_CHANGE_BYTES, parseChange, sweepMissingWords, Unacceptable } from './review-store.ts';
 import { parseSearch, recordSearch } from './searches.ts';
 import { Refused, deleteSighting, ownSightings, parseSighting, publicSighting, saveSighting } from './sightings.ts';
 import { cookie, mint, readCookie, signingKey, verifySession } from './session.ts';
@@ -219,6 +227,14 @@ export function currentUser(api: Api, req: IncomingMessage): Me | null {
     return me(api.store, session.userId);
 }
 
+/** The signed-in curator, or a 401 or 403. */
+function curatorOf(api: Api, req: IncomingMessage): Me {
+    const who = currentUser(api, req);
+    if (who === null) throw new HttpError(401, 'sign in first');
+    if (!who.contributor.curator) throw new HttpError(403, 'this account may not review posts');
+    return who;
+}
+
 /** Handle one request. Exported for tests, which call it without a socket. */
 export async function handle(api: Api, req: IncomingMessage, res: ServerResponse): Promise<void> {
     try {
@@ -348,16 +364,23 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
             return send(res, answer.status, answer.body);
         }
         if (url.pathname === '/api/review/posts' && method === 'GET') {
-            const who = currentUser(api, req);
-            if (who === null) throw new HttpError(401, 'sign in first');
-            if (!who.contributor.curator) throw new HttpError(403, 'this account may not review posts');
+            const who = curatorOf(api, req);
             const day = calendarDay(url.searchParams.get('day'));
-            return send(res, 200, {day: day.toString(), posts: postsSeenOn(api.store, day)},
-                {'cache-control': 'private, no-store'});
+            const posts = postsSeenOn(api.store, day);
+            const reports = decisionsFor(api.store, posts.map(p => p.postId), who.contributor.id);
+            return send(res, 200, {day: day.toString(), posts, reports}, {'cache-control': 'private, no-store'});
+        }
+        if (url.pathname === '/api/review/changes' && method === 'POST') {
+            const who = curatorOf(api, req);
+            const report = makeChange(api.store, who.contributor.id, parseChange(await json(req, MAX_CHANGE_BYTES)));
+            return send(res, 200, {report}, {'cache-control': 'private, no-store'});
         }
         throw new HttpError(404, 'no such route');
     } catch (error) {
-        if (error instanceof HttpError || error instanceof Refused) return send(res, error.status, {error: error.message});
+        if (error instanceof Conflict)
+            return send(res, 409, {error: error.message, reason: error.reason, report: error.report}, {'cache-control': 'private, no-store'});
+        if (error instanceof HttpError || error instanceof Refused || error instanceof Unacceptable)
+            return send(res, error.status, {error: error.message});
         console.error(error);
         return send(res, 500, {error: 'internal error'});
     }
@@ -449,6 +472,16 @@ if (import.meta.main) {
         void sweep();
         setInterval(sweep, 60 * 60_000).unref();
     }
+    // The words of a comment a week missing are erased from curators' decisions (decision 154).
+    const erase = () => {
+        try {
+            sweepMissingWords(db);
+        } catch (error) {
+            console.error('api: erasing deleted comments\' words:', error);
+        }
+    };
+    erase();
+    setInterval(erase, 60 * 60_000).unref();
     // The machine stopping (decision 066): Litestream passes on SIGTERM. Finish the requests
     // in flight, so the final sync Litestream makes once this exits carries their writes. Ten
     // seconds at most, inside fly.toml's kill_timeout with the sync's own thirty.

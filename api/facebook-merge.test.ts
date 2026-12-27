@@ -213,7 +213,7 @@ test('mergeKeptSends merges again what is still kept, and passes over the rest',
  */
 test('only the merge names the tables that hold what members wrote, and only the API reads them back', () => {
     const root = path.join(import.meta.dirname, '..');
-    const allowed = ['api/facebook-merge.ts', 'api/facebook-merge.test.ts', 'api/store/migrations/006-facebook-posts.sql',
+    const allowed = ['api/facebook-merge.ts', 'api/facebook-merge.test.ts', 'api/review-changes.test.ts', 'api/store/migrations/006-facebook-posts.sql',
         'api/store/migrations/007-facebook-exact-times.sql'];
     const files = ['api', 'fly', 'infra', 'scripts', 'src', 'stelis'].flatMap(dir =>
         readdirSync(path.join(root, dir), {recursive: true, withFileTypes: true})

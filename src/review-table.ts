@@ -5,8 +5,11 @@
 
 import { css, html, LitElement, nothing } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
+import { live } from 'lit/directives/live.js';
+import { repeat } from 'lit/directives/repeat.js';
 
-import { observedZoneName } from './constants.ts';
+import { observationToday, observedZoneName } from './constants.ts';
+import { cannotApprove, changedWhen, readDifferently, standing, STATUS_WORDS, type Change, type Decision, type Reading } from './review-decision.ts';
 import { hopText, SPEED_STEPS, type Hop, type Mark, type ReviewDay, type ReviewGroup, type ReviewRow } from './review-day.ts';
 import { clockText, excerpt, marked, onTrack, sharedZone, trackLines, type TrackCell } from './review-text.ts';
 
@@ -76,6 +79,38 @@ export class ReviewTable extends LitElement {
     .far { color: var(--color-error); font-weight: 400; }
     ol { margin: 4px 0 0; padding-left: 20px; }
     tr.left-out td { color: var(--color-text-secondary); padding: 0 8px 0 32px; }
+    td.decision { min-width: 6rem; max-width: 9rem; }
+    .state-approved { color: var(--color-primary); font-weight: 400; }
+    .state-withheld, .state-not_sighting, .state-gone { color: var(--color-text-secondary); font-weight: 400; }
+    tr.controls td { background: var(--color-primary-tint); padding: 0 8px 8px 32px; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+    .buttons button {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border-field);
+      border-radius: 4px;
+      color: var(--color-text);
+      cursor: pointer;
+      font: inherit;
+      min-height: 44px;
+      padding: 0 16px;
+    }
+    .buttons button:disabled { color: var(--color-text-secondary); cursor: default; }
+    .buttons kbd { color: var(--color-text-secondary); font-family: var(--font-mono); font-size: var(--fs-mono); margin-left: 8px; }
+    .controls p { margin: 8px 0 0; }
+    .controls .message { color: var(--color-error); }
+    .controls label { display: block; margin-top: 8px; }
+    .controls textarea {
+      border: 1px solid var(--color-border-field);
+      border-radius: 4px;
+      box-sizing: border-box;
+      display: block;
+      font: inherit;
+      max-width: 32rem;
+      min-height: 44px;
+      padding: 8px;
+      resize: vertical;
+      width: 100%;
+    }
     summary { cursor: pointer; line-height: 44px; min-height: 44px; }
     .left-out ul { list-style: none; margin: 0; padding: 0 0 8px; }
     .left-out li { padding: 4px 0; }
@@ -83,6 +118,19 @@ export class ReviewTable extends LitElement {
 
   @property({attribute: false}) day: ReviewDay | null = null;
   @property({attribute: false}) selected: string | null = null;
+  @property({attribute: false}) records: ReadonlyMap<string, Decision> = new Map();
+  @property({attribute: false}) sending: ReadonlyMap<string, Change> = new Map();
+  @property({attribute: false}) messages: ReadonlyMap<string, string> = new Map();
+  /** The signed-in curator's contributor id. */
+  @property({attribute: false}) me: number | null = null;
+  /** While only the waiting reports are shown, the rows to list; null for all. */
+  @property({attribute: false}) listed: ReadonlySet<string> | null = null;
+  /** Notes typed and not yet saved, by row id. */
+  private drafts = new Map<string, string>();
+  /** The note each row last sent and hasn't had answered. */
+  private submitted = new Map<string, string>();
+  /** Rows whose note was answered with something else than what was sent. */
+  private unsaved = new Set<string>();
 
   /** The clock changes among the day's times, so each names its own. */
   private namedTimes = false;
@@ -95,7 +143,7 @@ export class ReviewTable extends LitElement {
     if (top < 80 || top + row.offsetHeight > this.clientHeight) this.scrollTop += top - this.clientHeight / 3;
   }
 
-  private emit(name: 'review-select' | 'review-fit', detail: string | null) {
+  private emit(name: 'review-select' | 'review-fit' | 'review-decide' | 'review-undo', detail: unknown) {
     this.dispatchEvent(new CustomEvent(name, {detail, bubbles: true, composed: true}));
   }
 
@@ -108,7 +156,7 @@ export class ReviewTable extends LitElement {
     this.namedTimes = zone === null;
     return html`<table>
       <thead><tr>
-        <th aria-label="Track"></th><th>${zone ? `Time (${zone})` : 'Time'}</th><th>From</th><th>Report</th><th>Read as</th><th>Place</th><th>Since the one before</th>
+        <th aria-label="Track"></th><th>${zone ? `Time (${zone})` : 'Time'}</th><th>Decision</th><th>From</th><th>Report</th><th>Read as</th><th>Place</th><th>Since the one before</th>
       </tr></thead>
       ${day.groups.map(group => this.renderGroup(group, day.hops, times))}
     </table>`;
@@ -116,19 +164,23 @@ export class ReviewTable extends LitElement {
 
   private renderGroup(group: ReviewGroup, hops: ReadonlyMap<string, Hop>, times: ReadonlyMap<string, number | null>) {
     const lines = trackLines(group.rows, hops);
+    const rows = this.listed ? group.rows.filter(r => this.listed!.has(r.id)) : group.rows;
+    if (this.listed && !rows.length) return nothing;
     const count = `${group.rows.length} ${group.rows.length === 1 ? 'report' : 'reports'}`;
     return html`<tbody>
-      <tr class="group"><td colspan="7">
+      <tr class="group"><td colspan="8">
         <button type="button" @click=${() => this.emit('review-fit', group.id)}>
           <span class="swatch" style="background:${group.colour}"></span>${group.label}<span class="sub">${group.post ? 'Facebook post · ' : ''}${count}</span>
         </button>
       </td></tr>
-      ${group.rows.map(row => this.renderRow(row, group, hops.get(row.id), lines.get(row.id)!, times))}
-      ${group.otherDay.length ? html`<tr class="left-out"><td colspan="7"><details>
+      ${repeat(rows, row => row.id, row => html`${this.renderRow(row, group, hops.get(row.id), lines.get(row.id)!, times)}
+        ${row.id === this.selected && row.facebook ? this.renderControls(row) : nothing}`)}
+      ${this.renderNoLongerReports(group)}
+      ${group.otherDay.length ? html`<tr class="left-out"><td colspan="8"><details>
         <summary>${group.otherDay.length} ${group.otherDay.length === 1 ? 'report' : 'reports'} of another day in this post</summary>
         <ul>${group.otherDay.map(r => html`<li>${r.author ? html`<span class="name">${r.author}</span>: ` : nothing}${r.text}</li>`)}</ul>
       </details></td></tr>` : nothing}
-      ${group.leftOut.length ? html`<tr class="left-out"><td colspan="7"><details>
+      ${group.leftOut.length ? html`<tr class="left-out"><td colspan="8"><details>
         <summary>${group.leftOut.length} ${group.leftOut.length === 1 ? 'line or comment' : 'lines and comments'} of this post left out</summary>
         <ul>${group.leftOut.map(l => html`<li><span class="name">${l.kind}</span>${l.author ? html` · ${l.author}` : nothing}: ${l.text}</li>`)}</ul>
       </details></td></tr>` : nothing}
@@ -147,6 +199,7 @@ export class ReviewTable extends LitElement {
         ? html`<span class="node" style="border-color:${group.colour};background:${row.facebook ? group.colour : 'var(--color-surface)'}"></span>` : nothing}</td>
       <td><span class="time">${row.at === null ? 'no time' : `${row.timeFrom === "Facebook's rough time" ? '~' : ''}${clockText(row.at, row.until, this.namedTimes)}`}</span>
         ${row.timeFrom ? html`<span class="sub">${row.timeFrom}</span>` : nothing}</td>
+      <td class="decision">${row.facebook ? this.renderDecision(row) : nothing}</td>
       <td class="from">${row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span></td>
       <td class="report">${this.renderText(row.text, row.marks)}
         ${row.answers ? html`<span class="said">In answer to ${row.answers.author}: ${excerpt(row.answers.text)}</span>` : nothing}
@@ -155,6 +208,110 @@ export class ReviewTable extends LitElement {
       <td class="place">${this.renderPlace(row, selected)}</td>
       <td class="since">${hop ? this.renderHop(hop, times) : nothing}</td>
     </tr>`;
+  }
+
+  /** Who made a record's latest change, and when; for an approval, who approved it. */
+  private whoWhen(d: Decision) {
+    const {by, at} = d.status === 'approved' && d.approved ? d.approved : {by: d.changed_by, at: d.changed_at};
+    return `${by.id === this.me ? 'you' : by.name}, ${changedWhen(at, observationToday().toString())}`;
+  }
+
+  private renderDecision(row: ReviewRow) {
+    const d = this.records.get(row.id);
+    const pending = this.sending.get(row.id);
+    const state = standing(d);
+    const word = pending ? pending.undo ? 'undoing…' : pending.status ? `saving: ${STATUS_WORDS[pending.status]}` : 'saving note…' : STATUS_WORDS[state];
+    return html`<span class="state-${state}">${word}</span>
+      <span class="sub">${d ? this.whoWhen(d) : nothing}</span>
+      ${d?.status === 'approved' && d.stale ? html`<span class="sub changed">${this.changedWords(row, d).own
+        ? 'the observer edited it since it was approved' : 'what it rests on was edited since it was approved'}</span>` : nothing}
+      ${readDifferently(row, d) ? html`<span class="sub changed">read differently since approved</span>` : nothing}
+      ${d?.note ? html`<span class="sub" title=${d.note}>has a note</span>` : nothing}`;
+  }
+
+  /** The approved wordings the report no longer rests on, and whether its own is one. */
+  private changedWords(row: ReviewRow, d: Decision) {
+    const now = row.facebookReport!.report.restsOn;
+    const old = d.approval!.wordings.filter(w => !now.some(n => n.kind === w.kind && n.id === w.id && n.text === w.text));
+    const {key} = row.facebookReport!.report;
+    return {old, own: old.some(w => w.kind === 'comment' && w.id === key)};
+  }
+
+  private approvedAs({time, place, animals, heading}: Reading) {
+    return [time && clockText(time.at, time.until, this.namedTimes), place?.name, ...animals.filter(a => !a.startsWith('SSA:')), heading]
+      .filter(x => !!x).join(' · ');
+  }
+
+  private submitNote(id: string, value: string) {
+    const note = value.trim();
+    // Against what was last sent, not what is saved: typing it back before the answer is a change too.
+    if (note === (this.submitted.get(id) ?? this.records.get(id)?.note ?? '')) return;
+    this.submitted.set(id, note);
+    this.unsaved.delete(id);
+    this.emit('review-decide', {id, change: {note: note || null}});
+  }
+
+  /** Once a row's save is answered: the draft is done with if it was saved, and kept, and said so, if not. */
+  private settleNote(id: string, saved: string) {
+    if (this.sending.has(id)) return;
+    const sent = this.submitted.get(id);
+    if (sent !== undefined) {
+      this.submitted.delete(id);
+      if (sent !== saved) this.unsaved.add(id);
+    }
+    if (this.drafts.get(id)?.trim() === saved) {
+      this.drafts.delete(id);
+      this.unsaved.delete(id);
+    }
+  }
+
+  private renderControls(row: ReviewRow) {
+    const d = this.records.get(row.id);
+    const state = standing(d);
+    const busy = !!this.sending.get(row.id)?.status;
+    const changed = readDifferently(row, d);
+    const no = cannotApprove(row);
+    const message = this.messages.get(row.id);
+    this.settleNote(row.id, d?.note ?? '');
+    const button = (status: 'approved' | 'withheld' | 'not_sighting' | 'waiting', label: string, key: string, disabled: boolean) =>
+      html`<button type="button" data-act=${status} ?disabled=${disabled || busy}
+          @click=${() => this.emit('review-decide', {id: row.id, change: {status}})}>${label}${key ? html`<kbd>${key}</kbd>` : nothing}</button>`;
+    return html`<tr class="controls"><td colspan="8">
+      <div class="buttons">
+        ${button('approved', 'Approve', 'a', !!no || (state === 'approved' && !changed))}
+        ${button('withheld', 'Withhold', 'w', state === 'withheld')}
+        ${button('not_sighting', 'Not a sighting', 'x', state === 'not_sighting')}
+        ${button('waiting', 'Back to waiting', '', (d?.status ?? 'waiting') === 'waiting')}
+        ${d?.can_undo ? html`<button type="button" data-act="undo" ?disabled=${this.sending.has(row.id)}
+            @click=${() => this.emit('review-undo', row.id)}>Undo<kbd>u</kbd></button>` : nothing}
+      </div>
+      ${no ? html`<p class="why">${no}</p>` : nothing}
+      ${message && message !== no ? html`<p class="message" role="alert">${message}</p>` : nothing}
+      ${d?.status === 'approved' && d.stale ? this.changedWords(row, d).old.map(w => html`<p class="approved-words">
+        Approved wording: ${w.text === null ? 'a comment since deleted' : html`<span class="said">${w.text}</span>`}</p>`) : nothing}
+      ${changed ? html`<p class="approved-words">Approved as: ${this.approvedAs(d!.approval!.reading)}</p>` : nothing}
+      ${this.unsaved.has(row.id) ? html`<p class="message unsaved" role="alert">Your note isn’t saved.${
+        d?.note ? html` The saved note is “${d.note}”.` : nothing}</p>` : nothing}
+      <label>Note
+        <textarea rows="1" maxlength="2000" .value=${live(this.drafts.get(row.id) ?? d?.note ?? '')}
+            @input=${(e: Event) => this.drafts.set(row.id, (e.target as HTMLTextAreaElement).value)}
+            @change=${(e: Event) => this.submitNote(row.id, (e.target as HTMLTextAreaElement).value)}></textarea></label>
+    </td></tr>`;
+  }
+
+  /** The post's decided reports that the reader no longer makes (decision 154). */
+  private renderNoLongerReports(group: ReviewGroup) {
+    if (!group.post) return nothing;
+    const post = group.id.slice('post:'.length);
+    const gone = [...this.records].filter(([id, d]) => d.post_id === post && !group.reportIds.includes(id));
+    if (!gone.length) return nothing;
+    // What it says now, for one that is still on the post; a deleted comment's words are not shown.
+    const words = (d: Decision) => d.line_text ?? group.leftOut.find(l => l.key === d.comment_id)?.text ?? 'no longer on the post';
+    return html`<tr class="left-out no-longer"><td colspan="8"><details>
+      <summary>${gone.length} decided, no longer ${gone.length === 1 ? 'a report' : 'reports'}</summary>
+      <ul>${gone.map(([, d]) => html`<li><span class="name">${STATUS_WORDS[standing(d)]}</span> · ${this.whoWhen(d)}${d.gone ? nothing : `: ${words(d)}`}
+        ${d.note ? html`<span class="sub">Note: ${d.note}</span>` : nothing}</li>`)}</ul>
+    </details></td></tr>`;
   }
 
   private renderText(text: string, marks: readonly Mark[]) {

@@ -1,0 +1,333 @@
+/**
+ * POST /api/review/changes and the decisions GET /api/review/posts returns (decisions 152 and
+ * 154), on made-up posts: real ones carry members' names.
+ */
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
+import { DatabaseSync } from 'node:sqlite';
+
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+
+import type { ChangeRequest, Decision } from '../src/review-decision.ts';
+import { mergePost, seenOnce, type SeenPost } from './facebook-merge.ts';
+import type { FacebookComment, FacebookPost } from './facebook-post.ts';
+import { sweepMissingWords } from './review-store.ts';
+import { serve } from './server.ts';
+import { mint } from './session.ts';
+import { openStore } from './store/store.ts';
+import { me, signIn, type Me } from './users.ts';
+
+const GROUP = '564701038927716';
+const TITLE = 'Thursday, November 12th - ORCAS (Port Susan)';
+const LINE = '10:05 - Orcas off Kayak Point heading south.';
+const WORDS = '10:25 passing Camano Head, heading north';
+const comment = (id: string, text: string, over: Partial<FacebookComment> = {}): FacebookComment => ({
+    id, text, at: Date.parse('2026-11-12T19:00:00Z') / 1000, exact: true, ago: '', author: 'Wren Example',
+    kind: 'comment', replyTo: null, replyToName: null, media: [], ...over,
+});
+const sent = (at: string, comments: FacebookComment[], lines = [TITLE, LINE], over: Partial<FacebookPost> = {}): SeenPost => {
+    const address = {group: GROUP, post: '900'};
+    return seenOnce({lines, comments, media: [], collapsed: 0, cutShort: 0, sort: 'All comments', address, ...over},
+        address, new Date(at));
+};
+const send = (post: SeenPost) => void mergePost(store, post);
+
+const KEY = Buffer.alloc(32, 3);
+const ORIGIN = 'https://salishsea.io';
+let store: DatabaseSync, server: Server, base: string;
+let wren: Me, scott: Me, other: Me;
+const person = (sub: string) => me(store, signIn(store, {sub, name: sub, email: null, email_verified: false, picture: null}))!;
+
+beforeEach(async () => {
+    store = openStore(':memory:');
+    [wren, scott, other] = [person('Peter'), person('Scott'), person('Other')];
+    store.prepare('UPDATE contributors SET curator = 1 WHERE id IN (?, ?)').run(wren.contributor.id, scott.contributor.id);
+    server = serve({store, key: KEY, keys: async () => new Map(), origins: new Set([ORIGIN])}, 0);
+    await new Promise(r => server.once('listening', r));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    send(sent('2026-11-12T20:00:00Z', [comment('101', WORDS), comment('102', 'from Mukilteo', {kind: 'reply', replyTo: '101'})]));
+});
+afterEach(() => {
+    server.close();
+    store.close();
+});
+
+const cookie = (who: Me | null): Record<string, string> =>
+    who ? {cookie: `salishsea_session=${mint(KEY, who.user_id, 0)}`} : {};
+const post = (body: unknown, who: Me | null = wren, headers: Record<string, string> = {origin: ORIGIN}) =>
+    fetch(`${base}/api/review/changes`, {method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body),
+        headers: {'content-type': 'application/json', ...headers, ...cookie(who)}});
+const day = async (who: Me = wren) => (await (await fetch(`${base}/api/review/posts?day=2026-11-12`, {headers: cookie(who)})).json()) as
+    {posts: SeenPost[], reports: Decision[]};
+const changed = async (body: unknown, who: Me = wren) => {
+    const response = await post(body, who);
+    expect(response.status).toBe(200);
+    return (await response.json() as {report: Decision}).report;
+};
+const refused = async (body: unknown, who: Me = wren) => {
+    const response = await post(body, who);
+    return {status: response.status, ...await response.json() as {reason?: string, report?: Decision | null}};
+};
+
+const KEY_101 = {post_id: '900', source: 'comment' as const, comment_id: '101'};
+const READER = {time: {at: 1762971900, until: null, from: 'text' as const, exact: true}, places: [{name: 'Camano Head', lon: -122.37, lat: 48.06, roles: ['animals']}], animals: ['SSA:0000900']};
+const READING = {time: READER.time, place: {name: 'Camano Head', lon: -122.37, lat: 48.06, radiusKm: 3, kind: 'point', role: 'where the animals were'},
+    animals: ['SSA:0000900'], heading: 'north', behaviour: [], credit: 'Wren Example'};
+const WORDINGS = [{kind: 'comment' as const, id: '101', text: WORDS}, {kind: 'comment' as const, id: '102', text: 'from Mukilteo'},
+    {kind: 'title' as const, id: '0', text: TITLE}];
+const change = (change: ChangeRequest['change'], base_version = 0, more: Partial<ChangeRequest> = {}): ChangeRequest =>
+    ({report: KEY_101, base_version, change, reader_said: READER, ...more});
+const approve = (base_version = 0, more: Partial<ChangeRequest> = {}) => change({status: 'approved'}, base_version,
+    {approval: {wordings: WORDINGS, reading: READING, release: 'abc'}, ...more});
+
+describe('who may', () => {
+    test('401 signed out, 403 not a curator, 403 from elsewhere', async () => {
+        for (const [who, status] of [[null, 401], [other, 403]] as const) expect((await post(change({status: 'withheld'}), who)).status).toBe(status);
+        expect((await post(change({status: 'withheld'}), wren, {origin: 'https://example.org'})).status).toBe(403);
+        expect(store.prepare('SELECT count(*) AS n FROM review_reports').get()).toEqual({__proto__: null, n: 0});
+    });
+
+    test('400 for what is not a change, 413 for too much, 404 for a report no post has', async () => {
+        for (const body of ['nonsense', {}, change({status: 'gone' as never}), change({}), change({undo: true, status: 'waiting'}),
+            {...change({status: 'withheld'}), base_version: -1}, {...approve(), approval: undefined}])
+            expect((await post(body)).status).toBe(400);
+        expect((await post(change({note: 'x'.repeat(1_100_000)}))).status).toBe(413);
+        const time = {...READER.time, from: 'guesswork' as 'text'};
+        expect((await post(change({status: 'withheld'}, 0, {reader_said: {...READER, time}}))).status).toBe(400);
+        const wordings = Array.from({length: 30}, () => ({kind: 'comment' as const, id: '101', text: 'x'.repeat(9000)}));
+        expect((await post(approve(0, {approval: {wordings, reading: READING, release: 'abc'}}))).status).toBe(400);
+        expect((await post(change({status: 'withheld'}, 0, {report: {post_id: '900', source: 'comment', comment_id: '999'}}))).status).toBe(404);
+        expect((await post(change({status: 'withheld'}, 3, {report: 'no-such-id'}))).status).toBe(404);
+    });
+});
+
+describe('a decision', () => {
+    test('makes the report a row at version 1, which the day\'s posts return', async () => {
+        const made = await changed(change({status: 'withheld', note: ' Only calls. '}));
+        expect(made).toMatchObject({post_id: '900', source: 'comment', comment_id: '101', version: 1, status: 'withheld',
+            note: 'Only calls.', approval: null, stale: false, can_undo: true, changed_by: {id: wren.contributor.id, name: 'Peter'}});
+        expect(made.id).toMatch(/^[0-9a-f-]{36}$/);
+        expect((await day()).reports).toEqual([made]);
+        expect((await day(scott)).reports).toEqual([{...made, can_undo: false}]);
+    });
+
+    test('for a line of the post, keyed by its words and place among identical lines', async () => {
+        const made = await changed(change({status: 'not_sighting'}, 0, {report: {post_id: '900', source: 'line', line_text: LINE, line_nth: 0}}));
+        expect(made).toMatchObject({source: 'line', line_text: LINE, line_nth: 0, comment_id: null, status: 'not_sighting'});
+    });
+
+    test('kept with its post, not with a day', async () => {
+        await changed(change({status: 'withheld'}));
+        mergePost(store, sent('2026-11-13T20:00:00Z', [comment('101', WORDS), comment('103', 'new')]));
+        const response = await fetch(`${base}/api/review/posts?day=2026-11-13`, {headers: cookie(wren)});
+        expect(((await response.json()) as {reports: Decision[]}).reports).toHaveLength(1);
+    });
+
+    test('is refused with the report as it stands when the version is old, or a new one already exists', async () => {
+        const first = await changed(change({status: 'withheld'}));
+        for (const base_version of [0, 2]) {
+            const answer = await refused(change({status: 'not_sighting'}, base_version), scott);
+            expect(answer).toMatchObject({status: 409, reason: 'version', report: {id: first.id, version: 1, status: 'withheld', can_undo: false}});
+        }
+        const second = await changed(change({status: 'waiting'}, 1, {report: first.id}), scott);
+        expect(second).toMatchObject({version: 2, status: 'waiting', changed_by: {name: 'Scott'}});
+    });
+
+    test('a note changes nothing else, an approval included', async () => {
+        const approved = await changed(approve());
+        const noted = await changed(change({note: 'seen it too'}, 1));
+        expect(noted).toMatchObject({version: 2, status: 'approved', note: 'seen it too', approval: approved.approval});
+    });
+
+    test('keeps every change with what the reader said, and none of the post\'s words', async () => {
+        await changed(approve());
+        await changed(change({note: 'n'}, 1));
+        const rows = store.prepare('SELECT version, changed_by, change, reader_said FROM review_changes ORDER BY version').all();
+        expect(rows.map(r => [r['version'], JSON.parse(r['change'] as string)])).toEqual([[1, {status: 'approved'}], [2, {note: 'n'}]]);
+        expect(rows.map(r => r['changed_by'])).toEqual([wren.contributor.id, wren.contributor.id]);
+        const log = JSON.stringify(rows);
+        for (const words of [WORDS, 'Mukilteo', TITLE, 'Wren Example']) expect(log).not.toContain(words);
+    });
+});
+
+describe('an approval', () => {
+    test('keeps the wordings, the reading and the release', async () => {
+        const made = await changed(approve());
+        expect(made.approval).toEqual({format: 1, wordings: WORDINGS, reading: READING, release: 'abc',
+            by: wren.contributor.id, at: made.changed_at});
+        expect(made.approved).toEqual({by: {id: wren.contributor.id, name: 'Peter'}, at: made.changed_at});
+        expect(made.stale).toBe(false);
+    });
+
+    test('keeps a ferry route\'s line with the place', async () => {
+        const place = {...READING.place, line: [[-122.3, 47.9], [-122.4, 47.8]] as [number, number][]};
+        const made = await changed(approve(0, {approval: {wordings: WORDINGS, reading: {...READING, place}, release: 'abc'}}));
+        expect(made.approval!.reading.place).toEqual(place);
+    });
+
+    test('is still its approver\'s after another\'s note and that note\'s undo', async () => {
+        const approved = await changed(approve());
+        await changed(change({note: 'n'}, 1), scott);
+        const undone = await changed(change({undo: true}, 2), scott);
+        expect(undone).toMatchObject({status: 'approved', changed_by: {name: 'Scott'}, approved: approved.approved});
+    });
+
+    test('422 without a time or a place', async () => {
+        for (const missing of [{time: null}, {place: null}]) {
+            const approval = {wordings: WORDINGS, reading: {...READING, ...missing}, release: 'abc'};
+            expect((await post(approve(0, {approval}))).status).toBe(422);
+        }
+    });
+
+    test('422 without the report\'s own wording', async () => {
+        expect((await post(approve(0, {approval: {wordings: WORDINGS.slice(1), reading: READING, release: 'abc'}}))).status).toBe(422);
+    });
+
+    test.each([
+        ['an edit of the comment', [comment('101', `${WORDS} (edit)`), comment('102', 'from Mukilteo', {kind: 'reply', replyTo: '101'})]],
+        ['an edit of the reply', [comment('101', WORDS), comment('102', 'from Edmonds', {kind: 'reply', replyTo: '101'})]],
+    ])('409 after %s', async (_, comments) => {
+        send(sent('2026-11-12T21:00:00Z', comments));
+        expect(await refused(approve())).toMatchObject({status: 409, reason: 'wording', report: null});
+    });
+
+    test('accepted again when an edit is reverted, compared by the text', async () => {
+        const reply = comment('102', 'from Mukilteo', {kind: 'reply', replyTo: '101'});
+        send(sent('2026-11-12T21:00:00Z', [comment('101', 'edited'), reply]));
+        send(sent('2026-11-12T22:00:00Z', [comment('101', WORDS), reply]));
+        expect((await changed(approve())).status).toBe('approved');
+    });
+
+    test('409 for a title reworded since', async () => {
+        send(sent('2026-11-12T21:00:00Z', [comment('101', WORDS)], ['Thursday, November 12th - ORCAS (Saratoga Passage)', LINE]));
+        expect(await refused(approve())).toMatchObject({status: 409, reason: 'wording'});
+    });
+
+    test('is marked stale once a wording it names is edited, and fresh again when reverted', async () => {
+        const reply = comment('102', 'from Mukilteo', {kind: 'reply', replyTo: '101'});
+        await changed(approve());
+        send(sent('2026-11-12T21:00:00Z', [comment('101', 'edited'), reply]));
+        expect((await day()).reports[0]).toMatchObject({status: 'approved', stale: true, version: 1});
+        send(sent('2026-11-12T22:00:00Z', [comment('101', WORDS), reply]));
+        expect((await day()).reports[0]!.stale).toBe(false);
+    });
+});
+
+test('the states undo can put back are the last twenty', async () => {
+    for (let version = 0; version < 23; version++) await changed(change({note: `${version}`}, version));
+    const {earlier} = store.prepare('SELECT earlier FROM review_reports').get() as {earlier: string};
+    expect(JSON.parse(earlier)).toHaveLength(20);
+});
+
+describe('undo', () => {
+    test('puts back the state before, one change at a time', async () => {
+        const approved = await changed(approve());
+        await changed(change({note: 'n'}, 1));
+        expect(await changed(change({undo: true}, 2))).toMatchObject({version: 3, status: 'approved', note: null, approval: approved.approval, can_undo: true});
+        expect(await changed(change({undo: true}, 3))).toMatchObject({version: 4, status: 'waiting', approval: null, can_undo: false});
+        expect(await refused(change({undo: true}, 4))).toMatchObject({status: 409, reason: 'undo'});
+    });
+
+    test('another curator\'s change is not one\'s own to undo, nor what is under it', async () => {
+        await changed(change({status: 'withheld'}), scott);
+        expect(await refused(change({undo: true}, 1))).toMatchObject({status: 409, reason: 'undo'});
+        await changed(change({status: 'not_sighting'}, 1));
+        await changed(change({undo: true}, 2));
+        // now the state is Scott's again, made current by Peter's undo
+        expect(await refused(change({undo: true}, 3))).toMatchObject({status: 409, reason: 'undo'});
+        expect(await refused(change({undo: true}, 3), scott)).toMatchObject({status: 409, reason: 'undo'});
+    });
+
+    test('is refused once someone else has changed the report', async () => {
+        await changed(change({status: 'withheld'}));
+        await changed(change({note: 'n'}, 1), scott);
+        expect(await refused(change({undo: true}, 2))).toMatchObject({status: 409, reason: 'undo'});
+    });
+});
+
+describe('a comment missing from its post (154)', () => {
+    const reply = comment('102', 'from Mukilteo', {kind: 'reply', replyTo: '101'});
+    const DAY = 86_400_000;
+    const sweep = (days: number) => sweepMissingWords(store, new Date(Date.parse('2026-11-12T23:00:00Z') + days * DAY));
+    const held = () => JSON.stringify(store.prepare('SELECT approval, earlier FROM review_reports').all());
+    const only = async () => (await day()).reports[0]!;
+
+    test('shows as gone, keeps its words, and comes back with its approval when seen again', async () => {
+        const approved = await changed(approve());
+        send(sent('2026-11-12T23:00:00Z', [reply]));
+        expect(await only()).toMatchObject({status: 'approved', gone: true, stale: true, version: 1});
+        sweep(0);
+        sweep(6);
+        expect(held()).toContain(WORDS);
+        send(sent('2026-11-19T01:00:00Z', [comment('101', WORDS), reply]));
+        sweep(8);
+        expect(await only()).toMatchObject({status: 'approved', gone: false, stale: false, approval: approved.approval});
+    });
+
+    test('loses its words, in the approval and in what undo would put back, after seven days', async () => {
+        await changed(approve());
+        await changed(change({status: 'withheld'}, 1));
+        await changed(change({status: 'waiting'}, 2));
+        await changed(change({undo: true}, 3));
+        await changed(change({undo: true}, 4));
+        await changed(change({note: 'n'}, 5));
+        expect(await only()).toMatchObject({status: 'approved'});
+        send(sent('2026-11-12T23:00:00Z', [reply]));
+        sweep(0);
+        expect(held()).toContain(WORDS);
+        sweep(7);
+        const after = await only();
+        expect(after).toMatchObject({status: 'approved', gone: true, version: 6, changed_by: {name: 'Peter'}});
+        expect(after.approval!.wordings.map(w => w.text)).toEqual([null, 'from Mukilteo', TITLE]);
+        expect(after.approval!.reading.credit).toBeNull();
+        for (const words of [WORDS, 'Wren Example']) expect(held()).not.toContain(words);
+    });
+
+    test('seen again between two sweeps, its seven days start over', async () => {
+        await changed(approve());
+        send(sent('2026-11-12T23:00:00Z', [reply]));
+        sweep(0);
+        send(sent('2026-11-19T22:00:00Z', [comment('101', WORDS), reply]));
+        send(sent('2026-11-19T22:40:00Z', [reply]));
+        sweep(7);
+        expect(held()).toContain(WORDS);
+        sweep(14);
+        expect(held()).not.toContain(WORDS);
+    });
+
+    test('a reply missing for a week is erased from the report it was folded into', async () => {
+        await changed(approve());
+        send(sent('2026-11-12T23:00:00Z', [comment('101', WORDS)]));
+        sweep(0);
+        sweep(7);
+        const after = await only();
+        expect(after).toMatchObject({gone: false, stale: true});
+        expect(after.approval!.wordings.map(w => w.text)).toEqual([WORDS, null, TITLE]);
+        expect(after.approval!.reading.credit).toBe('Wren Example');
+    });
+
+    test('the repair of a post, which deletes its rows and merges again, erases nothing', async () => {
+        const approved = await changed(approve());
+        send(sent('2026-11-12T23:00:00Z', [reply]));
+        sweep(0);
+        store.exec("DELETE FROM facebook_posts WHERE post_id = '900'");
+        sweep(8);
+        send(sent('2026-11-12T20:00:00Z', [comment('101', WORDS), reply]));
+        sweep(9);
+        expect(await only()).toMatchObject({stale: false, gone: false, approval: approved.approval});
+    });
+
+    test.each([
+        ['a comment', [reply], [TITLE, LINE]],
+        ['a reworded title', [comment('101', WORDS), reply], ['Thursday, November 12th - ORCAS (Saratoga Passage)', LINE]],
+    ])('no approval rests on %s the latest send didn\'t have, however soon after', async (_, comments, lines) => {
+        send(sent('2026-11-12T20:05:00Z', comments, lines));
+        expect(await refused(approve())).toMatchObject({status: 409, reason: 'wording'});
+    });
+
+    test('but within the allowance for a sender\'s clock it does not yet show as gone', async () => {
+        await changed(approve());
+        send(sent('2026-11-12T20:05:00Z', [reply]));
+        expect(await only()).toMatchObject({stale: true, gone: false});
+    });
+});

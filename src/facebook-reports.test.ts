@@ -379,3 +379,74 @@ describe('maskNames', () => {
         expect(maskNames('the boat off Freeland reported them', names)).toBe('the boat off Freeland reported them');
     });
 });
+
+describe('reportsOf, the wordings a report rests on', () => {
+    const of = (got: ReturnType<typeof reportsOf>, key: string) => got.reports.find((r) => r.key === key)!;
+    const rests = (got: ReturnType<typeof reportsOf>, key: string) => of(got, key).restsOn.map((w) => `${w.kind}:${w.id}`);
+    const read = (...comments: SeenComment[]) => reportsOf({...post, comments}, find);
+    const TITLE = 'title:0';
+
+    test('its own wording and the title, with their text', () => {
+        const got = read(comment('50', 'Robin Example', '11:05 off Camano Head heading north, J pod'));
+        expect(of(got, '50').restsOn).toEqual([
+            {kind: 'comment', id: '50', text: '11:05 off Camano Head heading north, J pod'},
+            {kind: 'title', id: '0', text: 'Thursday, November 12th - ORCAS (Port Susan)'},
+        ]);
+    });
+
+    test('a folded reply, and the question a "yes" confirms', () => {
+        const got = read(
+            comment('40', 'Robin Example', 'Blows off Camano Head'),
+            reply('41', '40', 'Orca Network', 'Robin Example what time was this?'),
+            reply('42', '40', 'Robin Example', '11:05'),
+            comment('60', 'Dana Freeland', 'Blows off Clinton'),
+            reply('61', '60', 'Orca Network', 'Dana Freeland are they heading south?'),
+            reply('62', '60', 'Dana Freeland', 'Orca Network yes'),
+        );
+        expect(rests(got, '40')).toContain('comment:42');
+        expect(of(got, '60').thread!.direction).toBe('south');
+        expect(rests(got, '60')).toEqual(expect.arrayContaining(['comment:60', 'comment:61', 'comment:62', TITLE]));
+    });
+
+    test("the staff's reply only where its time is the one taken", () => {
+        const got = read(
+            comment('70', 'Robin Example', 'Blows off Camano Head heading north'),
+            reply('71', '70', 'Orca Network', 'Robin Example thanks! time, 9:22'),
+            comment('72', 'Lee Listener', 'Blows off Clinton heading north', {exact: true}),
+            reply('73', '72', 'Orca Network', 'Lee Listener time, 9:30'),
+        );
+        expect(rests(got, '70')).toContain('comment:71');
+        expect(rests(got, '72')).not.toContain('comment:73');
+    });
+
+    test("the post's line that its animals are borrowed from, and a parent comment", () => {
+        expect(rests(reportsOf(post, find), '900:0:10:30 - Orcas off Kayak Point heading south.')).toContain('line:0');
+        const lineIds = of(reportsOf(post, find), '900:0:10:30 - Orcas off Kayak Point heading south.').restsOn;
+        expect(lineIds.map((w) => w.text)).toContain('EDIT W/ IDs - T137s');
+        const got = read(
+            comment('80', 'Robin Example', 'J pod off Camano Head'),
+            reply('81', '80', 'Kit Sample', 'Now off Clinton heading south'),
+        );
+        expect(rests(got, '81')).toContain('comment:80');
+    });
+
+    test('the question that had a timed reply folded in', () => {
+        const got = read(
+            comment('90', 'Robin Example', 'Blows off Camano Head'),
+            reply('91', '90', 'Orca Network', 'Robin Example what time was this?'),
+            reply('92', '90', 'Robin Example', '11:05'),
+        );
+        expect(of(got, '90').folded.map((f) => f.key)).toEqual(['92']);
+        expect(rests(got, '90')).toContain('comment:91');
+    });
+
+    test("a reply that borrows what its parent's thread named rests on the parent too", () => {
+        const got = read(
+            comment('95', 'Robin Example', 'Blows off Camano Head'),
+            reply('96', '95', 'Robin Example', 'J pod so far'),
+            reply('97', '95', 'Robin Example', 'Now off Clinton heading south'),
+        );
+        expect(of(got, '97').borrowed).toEqual({labels: ['J pod'], from: 'reply'});
+        expect(rests(got, '97')).toEqual(expect.arrayContaining(['comment:97', 'comment:95', 'comment:96']));
+    });
+});

@@ -1,7 +1,8 @@
 /**
  * /review?d=YYYY-MM-DD&r=<report> (decision 152): a day's Facebook reports, read here in the browser and
  * grouped by the post they came from, beside the day's published reports, on a table and a map.
- * For curators only, and read-only.
+ * For curators only: they approve, withhold or mark each report not a sighting, with a note
+ * and an undo (decision 154), and nothing is published yet.
  *
  * What members wrote stays in this page: it loads no error reporting (no Sentry, as on the
  * bookmarklet's page), records no search typed on it, writes none of it to storage or the console,
@@ -16,6 +17,7 @@ import { Temporal } from 'temporal-polyfill/implementation';
 
 import { EARLIEST_OBSERVATION_DATE, observationToday } from './constants.ts';
 import { formatDate } from './date-format.ts';
+import type { SeenPost } from './facebook-merged-post.ts';
 import type { Finder } from './facebook-reports.ts';
 import { fetchRelease, release } from './release.ts';
 import { recordNoSearches } from './search-log.ts';
@@ -24,13 +26,15 @@ import { drawGoogleButton } from './google-signin.ts';
 import { linkStyles } from './icons.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { fetchAnimalNames, fetchDayOccurrences, fetchManifest, NotBuiltYet } from './read-path.ts';
-import { addressId, buildReviewDay, entitiesOf, mergePosts, readPosts, rowIds, type ReviewDay } from './review-day.ts';
+import { cannotApprove, readDifferently, readerSaidOf, readingOf, refusal, reportKeyOf, rowIdOf, standing,
+  STATUS_WORDS, type Change, type ChangeRequest, type Decision } from './review-decision.ts';
+import { addressId, buildReviewDay, entitiesOf, mergePosts, readPosts, rowIds, type ReviewDay, type ReviewRow } from './review-day.ts';
 import './review-map.ts';
 import './review-table.ts';
 import { renderSiteNav, siteNavStyles } from './site-nav.ts';
 import './site-search.ts';
 import type { Occurrence } from './types.ts';
-import { ApiError, fetchMe, fetchReviewPosts, signIn, type Me } from './write-api.ts';
+import { ApiError, fetchMe, fetchReviewDay, sendReviewChange, signIn, type Me } from './write-api.ts';
 
 recordNoSearches();
 
@@ -65,12 +69,47 @@ const finderLists = () => lists ??= loadFinderListsInBrowser().then(
   ([places, abbreviations, routes]) => ({finder: placeFinder(places, abbreviations, routes), places}),
   error => { lists = null; throw error; });
 
-async function loadDay(date: string): Promise<ReviewDay> {
+/**
+ * The decisions of both days' answers. Where both have one at the same version, the answer
+ * whose copy of the post was kept says whether it is stale or gone, being the later.
+ */
+function mergeDecisions(answers: readonly {posts: readonly SeenPost[], reports: readonly Decision[]}[],
+  kept: readonly SeenPost[]): Decision[] {
+  const current = new Set(kept);
+  const byId = new Map<string, {d: Decision, later: boolean}>();
+  for (const {posts, reports} of answers) {
+    const later = new Set(posts.filter(p => current.has(p)).map(p => p.postId));
+    for (const d of reports) {
+      const had = byId.get(d.id), next = {d, later: later.has(d.post_id)};
+      if (!had || d.version > had.d.version || (d.version === had.d.version && (next.later || !had.later))) byId.set(d.id, next);
+    }
+  }
+  return [...byId.values()].map(x => x.d);
+}
+
+/** Whether a row the page shows would rest on other words in the newer reading. */
+function wordsChanged(shown: ReviewDay, next: ReviewDay): boolean {
+  const words = (day: ReviewDay) => new Map(day.groups.flatMap(g => g.rows)
+    .map(r => [r.id, JSON.stringify(r.facebookReport?.report.restsOn ?? null)]));
+  const after = words(next);
+  return [...words(shown)].some(([id, w]) => after.has(id) && after.get(id) !== w);
+}
+
+/** What to say of a change the API wouldn't take. Its own words are not shown. */
+const REFUSALS: Partial<Record<number, string>> = {
+  400: 'Not saved: the server didn’t understand the change. Reload the page and try again.',
+  404: 'Not saved: that report is no longer on its post.',
+  413: 'Not saved: the change is too large to send.',
+  422: 'Not saved: an approval needs a time, a place and the report’s own words.',
+};
+
+async function loadDay(date: string): Promise<{day: ReviewDay, decisions: Decision[]}> {
   // The API answers by the day a line or comment was first sent, so what happened late on a day
   // and was sent after midnight is in the next day's answer.
   const next = Temporal.PlainDate.from(date).add({days: 1});
   const days = Temporal.PlainDate.compare(next, observationToday()) > 0 ? [date] : [date, next.toString()];
-  const posts = mergePosts(...await Promise.all(days.map(fetchReviewPosts)));
+  const answers = await Promise.all(days.map(fetchReviewDay));
+  const posts = mergePosts(...answers.map(a => a.posts));
   // Reading the manifest has a kept day file from an older build checked.
   await fetchManifest();
   const [others, {finder, places}] = await Promise.all([
@@ -83,8 +122,14 @@ async function loadDay(date: string): Promise<ReviewDay> {
   const reads = readPosts(posts, finder);
   // Without the names no report would have a species, and the groups would fall apart: fail instead.
   const names = await fetchAnimalNames(entitiesOf(reads));
-  return buildReviewDay({date, reads, others: others.map(o => ({...o, observed_at_ms: Date.parse(o.observed_at)})), places, names});
+  return {
+    day: buildReviewDay({date, reads, others: others.map(o => ({...o, observed_at_ms: Date.parse(o.observed_at)})), places, names}),
+    decisions: mergeDecisions(answers, posts),
+  };
 }
+
+/** The report and version a change is made on. */
+type Base = Pick<ChangeRequest, 'report' | 'base_version'>;
 
 @customElement('review-page')
 export class ReviewPage extends LitElement {
@@ -160,6 +205,34 @@ export class ReviewPage extends LitElement {
       min-height: 44px;
       width: 100%;
     }
+    .only { align-items: center; display: inline-flex; font-size: var(--fs-body2); gap: 4px; min-height: 44px; }
+    /* Over the page, so that a refusal moves nothing. */
+    .notice {
+      align-items: center;
+      background: var(--color-warning-tint);
+      border: 1px solid var(--color-warning-border);
+      border-radius: 8px;
+      bottom: 16px;
+      box-shadow: var(--shadow-popover);
+      display: flex;
+      gap: 8px;
+      left: 50%;
+      margin: 0;
+      max-width: calc(100vw - 32px);
+      padding: 4px 16px;
+      position: fixed;
+      transform: translateX(-50%);
+      z-index: 20;
+    }
+    .notice button {
+      background: none;
+      border: 0;
+      color: var(--color-primary);
+      cursor: pointer;
+      font: inherit;
+      min-height: 44px;
+      min-width: 44px;
+    }
     .problem { background: var(--color-warning-tint); border-left: 4px solid var(--color-warning-border); margin: 0; padding: 8px 16px; }
     .none { margin: 0; padding: 16px; }
     .split { display: grid; flex: 1; grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); min-height: 0; }
@@ -187,6 +260,23 @@ export class ReviewPage extends LitElement {
   @state() private selected: string | null = null;
   /** Whether “How this page works” is open. */
   @state() private guideOpen = false;
+  /** What curators have decided, by the table's row id. */
+  @state() private records = new Map<string, Decision>();
+  /** Changes sent and not yet answered. */
+  @state() private sending = new Map<string, Change>();
+  /** Why a row's last change wasn't saved, or couldn't be made. */
+  @state() private messages = new Map<string, string>();
+  @state() private notice: {row: string | null, text: string} | null = null;
+  @state() private onlyWaiting = false;
+  /** The rows the only-waiting filter leaves out: taken when it was turned on, and added to by the curator's own decisions. */
+  @state() private leftOff = new Set<string>();
+  /** The load under way when this page's own save of a row was last answered, by row id. */
+  private savedDuring = new Map<string, number>();
+  /**
+   * Each row's changes in turn: one made while another is saving is made on the version that
+   * one makes, and any other on the version the curator was looking at.
+   */
+  private queues = new Map<string, Promise<Base | null>>();
   /** The site has been deployed since the page loaded. */
   @state() private outdated = false;
   private loadedRelease = 'unknown';
@@ -238,33 +328,41 @@ export class ReviewPage extends LitElement {
     if (this.me?.contributor.curator) await this.load();
   }
 
-  private async load() {
+  /** `anew` asks again though a load is under way, which may be older than what the page has just learnt. */
+  private async load(anew = false) {
     const date = this.date;
-    if (this.loading === date) return;
+    if (!anew && this.loading === date) return;
     this.loading = date;
     const load = ++this.loads;
     try {
-      const day = await loadDay(date);
+      const {day, decisions} = await loadDay(date);
       if (load !== this.loads || date !== this.date) return;
       this.problem = null;
+      // Another's change shows at once, in its row, even while new reports wait behind the bar.
+      this.takeLoaded(decisions, day, load);
       const shown = this.shown;
-      if (!shown || shown.date !== date || rowIds(shown).join('\n') === rowIds(day).join('\n')) {
+      // New rows, or other words under a row, wait behind the bar: a decision is on what is read.
+      if (!shown || shown.date !== date || (rowIds(shown).join('\n') === rowIds(day).join('\n') && !wordsChanged(shown, day))) {
         this.showReading(day);
         this.pending = null;
       } else this.pending = day;
     } catch (error) {
       if (load !== this.loads || date !== this.date) return;
       // Say what to do, never what was in the answer: it may hold what members wrote.
-      if (error instanceof ApiError && error.status === 401) {
-        this.me = null;
-        this.shown = this.pending = null;
-      } else if (error instanceof ApiError && error.status === 403 && this.me) {
-        this.me = {...this.me, contributor: {...this.me.contributor, curator: false}};
-        this.shown = this.pending = null;
-      } else this.problem = 'We couldn’t read this day. We will try again shortly.';
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) this.refused(error.status);
+      else this.problem = 'We couldn’t read this day. We will try again shortly.';
     } finally {
       if (load === this.loads) this.loading = null;
     }
+  }
+
+  /** Signed out, or no longer a curator: nothing of the day stays. */
+  private refused(status: number) {
+    if (status === 401) this.me = null;
+    else if (this.me) this.me = {...this.me, contributor: {...this.me.contributor, curator: false}};
+    this.shown = this.pending = null;
+    this.records = new Map();
+    this.notice = null;
   }
 
   private poll() {
@@ -292,6 +390,12 @@ export class ReviewPage extends LitElement {
     this.shown = this.pending = null;
     this.selected = null;
     this.guideOpen = false;
+    this.records = new Map();
+    this.messages = new Map();
+    this.notice = null;
+    this.onlyWaiting = false;
+    this.leftOff = new Set();
+    this.savedDuring = new Map();
     this.problem = null;
     if (this.me?.contributor.curator) this.load();
   }
@@ -320,8 +424,161 @@ export class ReviewPage extends LitElement {
   }
 
   private takePending() {
-    if (this.pending) this.showReading(this.pending);
+    const pending = this.pending;
+    if (pending) {
+      // A new report that is already decided doesn't come into a list of those waiting.
+      if (this.onlyWaiting) this.hide(this.shown ? rowIds(pending).filter(id => !rowIds(this.shown!).includes(id)) : [], pending);
+      this.showReading(pending);
+    }
     this.pending = null;
+  }
+
+  /**
+   * A load's answer replaces what the page holds for its posts: a later load has read a later
+   * state, and whether an approval is stale or its comment gone changes with no new version.
+   * Only this page's own saves can be newer than the answer, and those are kept.
+   */
+  private takeLoaded(decisions: readonly Decision[], day: ReviewDay, load: number) {
+    const posts = new Set([...decisions.map(d => d.post_id),
+      ...day.groups.filter(g => g.post).map(g => g.id.slice('post:'.length))]);
+    const records = new Map([...this.records].filter(([id, d]) => !posts.has(d.post_id) || (this.savedDuring.get(id) ?? 0) >= load));
+    for (const d of decisions) {
+      const id = rowIdOf(d), held = this.records.get(id);
+      records.set(id, held && held.version > d.version ? held : d);
+    }
+    this.records = records;
+  }
+
+  /** The answer to a save, or a refusal's: a load's answer at the same version is kept, being no older. */
+  private takeSaved(d: Decision) {
+    const id = rowIdOf(d), held = this.records.get(id);
+    this.savedDuring.set(id, this.loads);
+    if (!held || d.version > held.version) this.records = new Map(this.records).set(id, d);
+  }
+
+  private rowsById(day = this.shown): Map<string, ReviewRow> {
+    return new Map(day?.groups.flatMap(g => g.rows).map(r => [r.id, r]) ?? []);
+  }
+
+  private isWaiting(row: ReviewRow) {
+    return row.facebook && !this.sending.get(row.id)?.status && standing(this.records.get(row.id)) === 'waiting';
+  }
+
+  /** Leaves out of the only-waiting list those of `ids` that aren't waiting. */
+  private hide(ids: readonly string[], day = this.shown) {
+    const rows = this.rowsById(day);
+    this.leftOff = new Set([...this.leftOff, ...ids.filter(id => !rows.get(id) || !this.isWaiting(rows.get(id)!))]);
+  }
+
+  private toggleOnlyWaiting() {
+    this.onlyWaiting = !this.onlyWaiting;
+    this.leftOff = new Set();
+    if (this.onlyWaiting && this.shown) this.hide(rowIds(this.shown));
+  }
+
+  /** The rows the table lists, in its order. */
+  private listed(): string[] {
+    if (!this.shown) return [];
+    const rows = this.rowsById();
+    return rowIds(this.shown).filter(id => !this.onlyWaiting || id === this.selected || (rows.get(id)!.facebook && !this.leftOff.has(id)));
+  }
+
+  /** Records a change to a report, shown as pending until the API answers. */
+  private decide(id: string, change: Change) {
+    const row = this.rowsById().get(id);
+    if (!row?.facebookReport) return;
+    const choosing = change.status !== undefined && change.status !== 'waiting';
+    if (change.status === 'approved') {
+      const no = cannotApprove(row);
+      if (no) { this.say(id, no); return; }
+    }
+    // What the curator saw, taken now: a later reading must not slip into an approval.
+    const seen = {
+      key: reportKeyOf(row),
+      reader_said: readerSaidOf(row),
+      approval: change.status === 'approved'
+        ? {wordings: row.facebookReport.report.restsOn, reading: readingOf(row), release: this.loadedRelease} : undefined,
+    };
+    const held = this.records.get(id);
+    const before = held?.status ?? 'waiting';
+    this.sending = new Map(this.sending).set(id, change);
+    this.say(id, null);
+    if (this.onlyWaiting) {
+      const hidden = new Set(this.leftOff);
+      if (change.status && change.status !== 'waiting') hidden.add(id);
+      else if (change.status === 'waiting' || change.undo) hidden.delete(id);
+      this.leftOff = hidden;
+    }
+    const date = this.date;
+    const earlier = this.queues.get(id) ?? Promise.resolve<Base>({report: held?.id ?? seen.key, base_version: held?.version ?? 0});
+    const turn = earlier.then(base => base && this.send(id, date, base, change, seen, before));
+    this.queues.set(id, turn);
+    turn.finally(() => {
+      if (this.queues.get(id) !== turn) return;
+      this.queues.delete(id);
+      const sending = new Map(this.sending);
+      sending.delete(id);
+      this.sending = sending;
+    });
+    if (choosing) this.advance(id);
+  }
+
+  /** Saves a change made on `date`'s page, wherever the page has gone since; answers what the next is made on. */
+  private async send(id: string, date: string, base: Base, change: Change,
+    seen: Pick<ChangeRequest, 'approval' | 'reader_said'>, before: Decision['status']): Promise<Base | null> {
+    try {
+      const record = await sendReviewChange({...base, change,
+        ...(seen.approval && {approval: seen.approval}), reader_said: seen.reader_said});
+      if (date === this.date) this.takeSaved(record);
+      return {report: record.id, base_version: record.version};
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) { this.refused(error.status); return null; }
+      if (date !== this.date) {
+        this.notice = {row: null, text: `A change made on ${date} was not saved.`};
+        return null;
+      }
+      // The filter left it out on the strength of a change that wasn't made.
+      const hidden = new Set(this.leftOff);
+      hidden.delete(id);
+      this.leftOff = hidden;
+      let text = 'Not saved: we couldn’t reach the server. Try again.';
+      if (error instanceof ApiError && error.status === 409) {
+        const {reason, report} = (error.body ?? {}) as {reason?: 'version' | 'wording' | 'undo', report?: Decision | null};
+        if (report) this.takeSaved(report);
+        if (reason === 'undo') text = 'Not saved: only your own latest change can be undone.';
+        else if (reason === 'version' && report) text = refusal(report, before, observationToday().toString());
+        else {
+          text = reason === 'wording' ? 'Not saved: the words changed since you read them.' : 'Not saved: the report has changed.';
+          this.load(true);
+        }
+      } else if (error instanceof ApiError) text = REFUSALS[error.status] ?? text;
+      this.say(id, text);
+      this.notice = {row: id, text};
+      return null;
+    }
+  }
+
+  private say(id: string, text: string | null) {
+    const messages = new Map(this.messages);
+    if (text === null) messages.delete(id);
+    else messages.set(id, text);
+    this.messages = messages;
+    if (text === null && this.notice?.row === id) this.notice = null;
+  }
+
+  /** After a decision, on to the next report waiting, in the table's order and round to the top. */
+  private advance(from: string) {
+    const rows = this.rowsById(), ids = rowIds(this.shown!);
+    const at = ids.indexOf(from);
+    const next = [...ids.slice(at + 1), ...ids.slice(0, at)].find(id => this.isWaiting(rows.get(id)!));
+    if (next) this.select(next);
+  }
+
+  /** u: this curator's own latest change to the selected report, as the row's Undo button. */
+  private undo() {
+    const id = this.selected;
+    if (id && this.records.get(id)?.can_undo) this.decide(id, {undo: true});
+    else this.notice = {row: null, text: 'Nothing of yours to undo on the selected report.'};
   }
 
   /**
@@ -389,19 +646,35 @@ export class ReviewPage extends LitElement {
     else this.guideOpen = false;
   };
 
-  /** Esc closes the guide, or else clears the selection; j and k: the next and previous report. */
+  /**
+   * Esc closes the guide, or else clears the selection; j and k: the next and previous report;
+   * a, w and x: approve, withhold, not a sighting; u: undo; n: only the waiting reports.
+   */
   private onKey = (event: KeyboardEvent) => {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Escape' && this.guideOpen) { this.closeGuide(); return; }
     if (!this.shown) return;
     const typing = event.composedPath()[0];
-    if (typing instanceof HTMLElement && typing.matches('input, textarea, select, [contenteditable]')) return;
+    if (typing instanceof HTMLElement && typing.matches('input:not([type=checkbox]), textarea, select, [contenteditable]')) return;
     if (event.key === 'Escape') { this.select(null); return; }
-    if (event.key !== 'j' && event.key !== 'k') return;
-    const ids = rowIds(this.shown);
-    const at = this.selected ? ids.indexOf(this.selected) : -1;
-    const next = ids[Math.min(ids.length - 1, Math.max(0, at + (event.key === 'j' ? 1 : -1)))];
-    if (next) this.select(next);
+    if (event.key === 'j' || event.key === 'k') {
+      const ids = this.listed();
+      const at = this.selected ? ids.indexOf(this.selected) : -1;
+      const next = ids[Math.min(ids.length - 1, Math.max(0, at + (event.key === 'j' ? 1 : -1)))];
+      if (next) this.select(next);
+      return;
+    }
+    // A held key must not decide one report after another.
+    if (event.repeat) return;
+    if (event.key === 'u') { this.undo(); return; }
+    if (event.key === 'n') { this.toggleOnlyWaiting(); return; }
+    const status = ({a: 'approved', w: 'withheld', x: 'not_sighting'} as const)[event.key as 'a' | 'w' | 'x'];
+    const id = this.selected;
+    const row = id ? this.rowsById().get(id) : undefined;
+    if (!status || !id || !row?.facebook || this.sending.get(id)?.status) return;
+    const record = this.records.get(id);
+    if (standing(record) === status && !readDifferently(row, record)) return;
+    this.decide(id, {status});
   };
 
   private drawButton(parent: Element | undefined) {
@@ -428,10 +701,11 @@ export class ReviewPage extends LitElement {
           <button type="button" @click=${this.closeGuide}>Close</button>
         </div>
         <p>A day’s reports from the Orca Network Facebook group, as the site reads them, grouped by post, beside the reports already published.</p>
-        <p>For now you can only read: nothing can be approved or corrected.</p>
+        <p>You can approve a report, withhold it or mark it not a sighting. Nothing is published yet, and correcting a report comes later.</p>
         <h3>Reading a row</h3>
         <dl>
           <dt>Time</dt><dd>and where it came from</dd>
+          <dt>Decision</dt><dd>${Object.values(STATUS_WORDS).slice(0, 4).join(', ')}, with who decided and when. An approval whose words have changed since counts as waiting.</dd>
           <dt>From</dt><dd>the source, and who reported</dd>
           <dt>Report</dt><dd>the text, places found underlined</dd>
           <dt>Read as</dt><dd>what the site understood</dd>
@@ -441,6 +715,15 @@ export class ReviewPage extends LitElement {
         <p>What a post leaves out is folded under it.</p>
         <h3>Selecting a report</h3>
         <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places, and thickens the line from the one before.</p>
+        <h3>Deciding</h3>
+        <p>The selected report has the buttons and a note. After a decision the next waiting report is selected; go back to a report to undo it. A change is saved at once; if another curator changed the report first, yours is not saved and you see theirs.</p>
+        <dl>
+          <dt><kbd>a</kbd></dt><dd>approve</dd>
+          <dt><kbd>w</kbd></dt><dd>withhold</dd>
+          <dt><kbd>x</kbd></dt><dd>not a sighting</dd>
+          <dt><kbd>u</kbd></dt><dd>undo your latest change to the selected report; you can’t undo another curator’s</dd>
+          <dt><kbd>n</kbd></dt><dd>show only the waiting reports</dd>
+        </dl>
         <h3>Sharing and new reports</h3>
         <p>The address names the day and selected report: reload it, or send it to another curator. New reports wait behind a “new reports” bar, so nothing moves while you read.</p>
       </div>` : nothing}
@@ -460,6 +743,7 @@ export class ReviewPage extends LitElement {
     const title = formatDate(Temporal.PlainDate.from(this.date), {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
     const rows = day?.groups.flatMap(g => g.rows) ?? [];
     const otherDay = day?.groups.reduce((n, g) => n + g.otherDay.length, 0) ?? 0;
+    const waiting = rows.filter(r => r.facebook && standing(this.records.get(r.id)) === 'waiting').length;
     const fresh = this.pending && day ? rowIds(this.pending).filter(id => !rowIds(day).includes(id)).length : 0;
     return html`
       <header>
@@ -467,8 +751,9 @@ export class ReviewPage extends LitElement {
         <h1>${title}</h1>
         <input type="date" aria-label="Day" .value=${this.date} min=${EARLIEST_OBSERVATION_DATE.toString()} max=${observationToday().toString()}
             @change=${this.onDateChange} @blur=${this.onDateDone} @keydown=${this.onDateDone}>
+        <label class="only"><input type="checkbox" .checked=${this.onlyWaiting} @change=${this.toggleOnlyWaiting}> Only waiting</label>
         ${this.renderGuide()}
-        <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${rows.filter(r => !r.facebook).length} published${otherDay ? ` · ${otherDay} of another day` : ''}` : 'Reading…'}</p>
+        <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${waiting} waiting · ${rows.filter(r => !r.facebook).length} published${otherDay ? ` · ${otherDay} of another day` : ''}` : 'Reading…'}</p>
       </header>
       ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
       ${this.outdated ? html`<button type="button" class="bar" @click=${this.reload}>The page has been updated: reload</button>` : nothing}
@@ -477,10 +762,16 @@ export class ReviewPage extends LitElement {
       ${day && !rows.length ? html`<p class="none">No reports for this day.</p>` : nothing}
       <div class="split"
           @review-select=${(e: CustomEvent<string | null>) => this.select(e.detail)}
+          @review-decide=${(e: CustomEvent<{id: string, change: Change}>) => this.decide(e.detail.id, e.detail.change)}
+          @review-undo=${(e: CustomEvent<string>) => this.decide(e.detail, {undo: true})}
           @review-fit=${(e: CustomEvent<string>) => this.map.value?.fit(day?.groups.find(g => g.id === e.detail)?.rows ?? [])}>
-        <review-table ${ref(this.table)} .day=${day} .selected=${this.selected}></review-table>
+        <review-table ${ref(this.table)} .day=${day} .selected=${this.selected} .records=${this.records} .sending=${this.sending}
+            .messages=${this.messages} .me=${this.me.contributor.id} .listed=${this.onlyWaiting ? new Set(this.listed()) : null}></review-table>
         <review-map ${ref(this.map)} .day=${day} .selected=${this.selected}></review-map>
-      </div>`;
+      </div>
+      ${this.notice ? html`<p class="notice" role="status">${this.notice.text}
+        ${this.notice.row ? html`<button type="button" @click=${() => this.select(this.notice!.row)}>Show it</button>` : nothing}
+        <button type="button" @click=${() => { this.notice = null; }}>Close</button></p>` : nothing}`;
   }
 }
 

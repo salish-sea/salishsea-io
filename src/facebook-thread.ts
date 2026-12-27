@@ -51,17 +51,22 @@ const LATER = /\b(now|again|back|still|update|returned|since)\b/i;
  * the report ("Viewing from stamm", "Js so far") unless it is a later sighting: it gives a
  * clock time, or says so (LATER). Only replies that read as reports are listed.
  */
-export function foldedReplies<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>): Map<string, Row<P>[]> {
+export function foldedReplies<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>,
+  /** Filled, if given, for a reply that is part only because it answers a question, with that question's key. */
+  questions?: Map<string, string>): Map<string, Row<P>[]> {
   const replies = byThread(rows);
   const out = new Map<string, Row<P>[]>();
   for (const c of rows.filter((r) => r.kind === 'comment' && !r.gone && reports.has(r.key))) {
-    let asked = false;
+    let asked: string | null = null;
     for (const r of replies.get(c.commentId) ?? []) {
-      if (r.author !== c.author) asked ||= kinds.get(r.key) === 'question';
+      if (r.author !== c.author) { if (kinds.get(r.key) === 'question') asked = r.key; }
       else {
-        const part = asked || !(r.clock || LATER.test(r.text));
-        if (part && reports.has(r.key)) out.set(c.key, [...(out.get(c.key) ?? []), r]);
-        asked = false;
+        const later = !!(r.clock || LATER.test(r.text));
+        if ((asked !== null || !later) && reports.has(r.key)) {
+          out.set(c.key, [...(out.get(c.key) ?? []), r]);
+          if (later && asked !== null) questions?.set(r.key, asked);
+        }
+        asked = null;
       }
     }
   }
@@ -75,7 +80,9 @@ export function foldedReplies<P extends {name: string}>(rows: readonly Row<P>[],
  * or is no report of its own ("yes."), and a "yes" gives what the question proposed. `kinds` is classifyPost's; `reports` the keys of the rows that are
  * reports.
  */
-export function threadFor<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>): Map<string, ThreadGain<P>> {
+export function threadFor<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>,
+  /** Filled, if given, with the keys of the rows each report's gains came from, by the report's key. */
+  sources?: Map<string, Set<string>>): Map<string, ThreadGain<P>> {
   const live = rows.filter((r) => !r.gone);
   const names = rows.flatMap((r) => r.author ? [r.author] : []);
   const replies = byThread(rows);
@@ -96,6 +103,8 @@ export function threadFor<P extends {name: string}>(rows: readonly Row<P>[], kin
       for (const p of src.places) if (!seen.has(p.name)) { seen.add(p.name); got.places.push(p); gave = true; }
       if (!rulesOut) for (const n of ownNames(src)) if (!claimed.has(n.label.replace(/\?$/, '')) && !got.animals.includes(n.label)) { got.animals.push(n.label); gave = true; }
       if (gave && !got.from.includes(via.key)) got.from.push(via.key);
+      // The row it came from too, which for a "yes" is the question it confirmed.
+      if (gave && sources) sources.set(c.key, new Set([...sources.get(c.key) ?? [], src.key, via.key]));
     };
     thread.forEach((r, i) => {
       // A reply that is a report of its own has its own places, heading and time, and gives

@@ -5,7 +5,8 @@
  *
  * What members wrote is published only once a curator approves it, and until then only
  * curators may see it. So the one function here that gives text back, postsSeenOn, is for
- * GET /api/review/posts, which answers curators alone; a send is told only counts.
+ * GET /api/review/posts, which answers curators alone; a send is told only counts. The
+ * questions the review's store asks (api/review-store.ts) answer yes or no, or ids.
  * facebook-merge.test.ts checks that no other code names the tables or calls it.
  *
  * The result doesn't depend on the order sends are merged in, nor change when one is merged
@@ -25,7 +26,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Temporal } from 'temporal-polyfill/implementation';
 
 import { OBSERVATION_TIME_ZONE } from '../src/constants.ts';
-import type { Seen, SeenComment, SeenLine, SeenPost } from '../src/facebook-merged-post.ts';
+import { currentWording, isGone, type Seen, type SeenComment, type SeenLine, type SeenPost } from '../src/facebook-merged-post.ts';
 import type { FacebookPost } from './facebook-post.ts';
 import { isoMicros } from './sightings.ts';
 
@@ -117,6 +118,58 @@ export function mergePost(store: DatabaseSync, post: SeenPost): Added {
         for (const t of c.texts) putText.run(c.id, t.text, t.cutShort ? 1 : 0, t.firstSeenAt, t.lastSeenAt);
     }
     return added;
+}
+
+/**
+ * Seen in the latest send that would have carried it, or in one since. No allowance for a
+ * sender's clock: an approval must not rest on words a send has already shown to be gone.
+ */
+const seenInLatest = (lastSeenAt: string, wholeAt: string | null | undefined) => !wholeAt || lastSeenAt >= wholeAt;
+
+/** Whether the post has this comment, or this line, at all. */
+export function hasReport(store: DatabaseSync, postId: string,
+    part: {source: 'comment', comment_id: string} | {source: 'line', line_text: string, line_nth: number}): boolean {
+    return part.source === 'comment'
+        ? store.prepare('SELECT 1 FROM facebook_comments WHERE post_id = ? AND comment_id = ?').get(postId, part.comment_id) !== undefined
+        : store.prepare('SELECT 1 FROM facebook_lines WHERE post_id = ? AND text = ? AND nth = ?')
+            .get(postId, part.line_text, part.line_nth) !== undefined;
+}
+
+/**
+ * Whether a wording is the one its comment or line has now, compared by its text (154): an
+ * edit later reverted leaves the old text current again. A comment or a line missing from
+ * the latest send that had every one of them has no current wording.
+ */
+export function isCurrentWording(store: DatabaseSync, postId: string,
+    wording: {kind: 'comment' | 'line' | 'title', id: string, text: string | null}): boolean {
+    const {kind, id, text} = wording;
+    if (text === null) return false;
+    const post = store.prepare('SELECT lines_seen_at, comments_seen_at FROM facebook_posts WHERE post_id = ?').get(postId) as
+        {lines_seen_at: string | null, comments_seen_at: string | null} | undefined;
+    if (kind !== 'comment') {
+        const line = store.prepare('SELECT last_seen_at FROM facebook_lines WHERE post_id = ? AND text = ? AND nth = ?')
+            .get(postId, text, Number(id)) as {last_seen_at: string} | undefined;
+        return !!line && seenInLatest(line.last_seen_at, post?.lines_seen_at);
+    }
+    const comment = store.prepare('SELECT last_seen_at FROM facebook_comments WHERE post_id = ? AND comment_id = ?')
+        .get(postId, id) as {last_seen_at: string} | undefined;
+    if (!comment || !seenInLatest(comment.last_seen_at, post?.comments_seen_at)) return false;
+    const texts = (store.prepare('SELECT text, cut_short, first_seen_at, last_seen_at FROM facebook_comment_texts WHERE comment_id = ?')
+        .all(id) as {text: string, cut_short: number, first_seen_at: string, last_seen_at: string}[])
+        .map(t => ({text: t.text, cutShort: t.cut_short === 1, firstSeenAt: t.first_seen_at, lastSeenAt: t.last_seen_at}));
+    return currentWording({texts})?.text === text;
+}
+
+/**
+ * A post's comments that are missing from it, as the page shows them (with the allowance for
+ * a sender's clock), each by id with when it was last seen. A later send may have them again.
+ */
+export function missingComments(store: DatabaseSync, postId: string): Map<string, string> {
+    const post = store.prepare('SELECT comments_seen_at FROM facebook_posts WHERE post_id = ?').get(postId) as
+        {comments_seen_at: string | null} | undefined;
+    const comments = store.prepare('SELECT comment_id, last_seen_at FROM facebook_comments WHERE post_id = ?')
+        .all(postId) as {comment_id: string, last_seen_at: string}[];
+    return new Map(comments.filter(c => isGone(c.last_seen_at, post?.comments_seen_at ?? null)).map(c => [c.comment_id, c.last_seen_at]));
 }
 
 /**
