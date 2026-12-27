@@ -228,7 +228,7 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
         if (given) return clocked('posted', beforePosting(given, r.comment, date));
         return {at: epoch(r.comment.postedAt), until: null, from: 'posted', clock: null, exact: r.comment.exact};
     };
-    const lineNth = new Map(post.lines.map(l => [`${post.postId}:${l.nth}:${l.text}`, l.nth] as const));
+    const lineNth = new Map<string, number>(post.lines.map(l => [`${post.postId}:${l.nth}:${l.text}`, l.nth] as const));
     const titleRow = title ? lines.filter(r => !r.gone).sort((a, b) => a.seq - b.seq)[0] : undefined;
     const rests = (r: PostRow, borrowed: Borrowed | null, folded: readonly PostRow[], timed: ReportTime | null): RestsOn[] => {
         const out = new Map<string, RestsOn>();

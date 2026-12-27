@@ -7,6 +7,7 @@
  */
 
 import { TERMS_VERSION } from './terms.ts';
+import type { ChangeRequest, Decision } from './review-decision.ts';
 import type { SeenPost } from './facebook-merged-post.ts';
 import type { Occurrence, UpsertObservationArgs } from './types.ts';
 
@@ -24,9 +25,12 @@ export { ownOccurrence, type OwnSighting, type SpeciesNames } from './own-occurr
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** The answer's JSON, for a refusal that says more than its message (a 409's). */
+  readonly body: unknown;
+  constructor(status: number, message: string, body: unknown = null) {
     super(message);
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -48,7 +52,7 @@ async function call<T>(method: string, path: string,
   try { parsed = text ? JSON.parse(text) : null; } catch { /* not JSON: the status says it */ }
   if (!response.ok) {
     const message = (parsed as {error?: string} | null)?.error ?? `${method} ${path}: HTTP ${response.status}`;
-    throw new ApiError(response.status, message);
+    throw new ApiError(response.status, message, parsed);
   }
   return parsed as T;
 }
@@ -190,5 +194,11 @@ export function signedInDay<T extends {id: string, contributor_id: number | null
  * The posts with a line or comment first seen on a Pacific day, members' comments and names
  * included (decisions 120 and 152): for curators only, and never to be stored or logged.
  */
-export const fetchReviewPosts = async (day: string) =>
-  (await call<{day: string, posts: SeenPost[]}>('GET', `/api/review/posts?${new URLSearchParams({day})}`)).posts;
+export const fetchReviewDay = async (day: string) => {
+  const answer = await call<{day: string, posts: SeenPost[], reports?: Decision[]}>('GET', `/api/review/posts?${new URLSearchParams({day})}`);
+  return {posts: answer.posts, reports: answer.reports ?? []};
+};
+
+/** Record a curator's decision; a 409 carries the report as it now stands. */
+export const sendReviewChange = async (change: ChangeRequest) =>
+  (await call<{report: Decision}>('POST', '/api/review/changes', {json: change})).report;

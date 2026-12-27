@@ -72,9 +72,10 @@ export type ReviewRow = {
   approximate: boolean,
   /**
    * For a Facebook report, what the reader made of it and when the wording it read was first
-   * seen: what an approval will keep (decision 152).
+   * seen: what an approval keeps (decisions 152 and 154), with the post it is on and that
+   * post's title, which the animals may come from.
    */
-  facebookReport: {report: Report, wordingFirstSeenAt: string} | null,
+  facebookReport: {report: Report, wordingFirstSeenAt: string, postId: string, title: PostTitle | null} | null,
 };
 
 /** From a report to the one before it in its group, in a straight line. */
@@ -100,6 +101,8 @@ export type ReviewGroup = {
   leftOut: {key: string, kind: LeftOut['kind'], author: string | null, text: string}[],
   /** A post's reports of other days. */
   otherDay: {key: string, author: string | null, text: string}[],
+  /** For a post, every report the reader makes of it, of any day, by row id: a decision about another is listed apart. */
+  reportIds: string[],
 };
 
 export type ReviewDay = {date: string, groups: ReviewGroup[], hops: Map<string, Hop>};
@@ -282,7 +285,7 @@ function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, na
     unknown,
     occurrence: reportToOccurrence(report, title, names),
     approximate: report.time?.from === 'posted',
-    facebookReport: {report, wordingFirstSeenAt: wordingFirstSeenAt(post, report)},
+    facebookReport: {report, wordingFirstSeenAt: wordingFirstSeenAt(post, report), postId: post.postId, title},
   };
 }
 
@@ -433,6 +436,7 @@ export function buildReviewDay({date, reads, others, places, names}: {
       rows,
       leftOut: read.others.map(({key, kind, author, text}) => ({key, kind, author, text})),
       otherDay: read.reports.filter(r => !ofDay(r)).map(({key, author, text}) => ({key, author, text})),
+      reportIds: read.reports.map(r => `facebook:${r.key}`),
     }];
   });
 
@@ -467,6 +471,7 @@ export function buildReviewDay({date, reads, others, places, names}: {
       rows: members.map(o => otherRow(o, near)).sort(newestFirst),
       leftOut: [],
       otherDay: [],
+      reportIds: [],
     });
   }
 
