@@ -373,7 +373,7 @@ describe('a curator’s controls', () => {
     vi.setSystemTime(new Date('2026-11-13T21:00:00Z')); // the day after, so both days are asked for
     const approved = decision({status: 'approved', approval: approval('10:25 off Camano')});
     const earlier = FIXTURE_POSTS[0]!;
-    const later = {...earlier, lastSeenAt: at('17:00'), commentsSeenAt: at('17:00'), linesSeenAt: at('17:00')};
+    const later = {...earlier, lastSeenAt: at('17:00')};
     const fetched = globalThis.fetch;
     vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
       const url = String(input);
