@@ -669,12 +669,12 @@ A **case** is a sighting that is a position and not a bout, of what a hydrophone
 | tuning | 2024-12-17 to 2025-12-16 | 0 | 0 | 271 | 108 | 72 | 101 | 287 | 117 |
 | scoring | 2025-12-17 to 2026-12-16 | 1 | 0 | 354 | 144 | 108 | 134 | 378 | 160 |
 
-What made no case, counted once for each sighting, hydrophone and species heard. The first two columns count sightings; the last two count reports that are not sightings and came within the two hours.
+What made no case, counted once for each sighting, hydrophone and species heard. All but the last two columns count sightings; the last two count reports that are not sightings and came within the two hours. From 01:00 Pacific the build no longer reads the day before's stretches, so a sighting from then on whose latest detection was that day has no published forecast to score.
 
-| year | not the first sighting after its detection | detection two hours or more before | outside the water mask | hydrophone with no water near | sighting on land | relayed report | a bout |
-| --- | --: | --: | --: | --: | --: | --: | --: |
-| tuning | 303 | 860 | 0 | 0 | 0 | 15 | 20 |
-| scoring | 316 | 1885 | 0 | 0 | 0 | 38 | 96 |
+| year | not the first sighting after its detection | detection two hours or more before | detection the day before, sighting from 01:00 | outside the water mask | hydrophone with no water near | sighting on land | relayed report | a bout |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: |
+| tuning | 303 | 860 | 0 | 0 | 0 | 0 | 15 | 20 |
+| scoring | 316 | 1885 | 0 | 0 | 0 | 0 | 38 | 96 |
 
 ### By hydrophone
 
