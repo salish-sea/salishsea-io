@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import type { ChangeRequest, Decision } from '../src/review-decision.ts';
 import { mergePost, seenOnce, type SeenPost } from './facebook-merge.ts';
 import type { FacebookComment, FacebookPost } from './facebook-post.ts';
-import { eraseDeleted } from './review-store.ts';
+import { sweepMissingWords } from './review-store.ts';
 import { serve } from './server.ts';
 import { mint } from './session.ts';
 import { openStore } from './store/store.ts';
@@ -30,10 +30,7 @@ const sent = (at: string, comments: FacebookComment[], lines = [TITLE, LINE], ov
     return seenOnce({lines, comments, media: [], collapsed: 0, cutShort: 0, sort: 'All comments', address, ...over},
         address, new Date(at));
 };
-const send = (post: SeenPost) => {
-    mergePost(store, post);
-    eraseDeleted(store, '900');
-};
+const send = (post: SeenPost) => void mergePost(store, post);
 
 const KEY = Buffer.alloc(32, 3);
 const ORIGIN = 'https://salishsea.io';
@@ -73,7 +70,7 @@ const refused = async (body: unknown, who: Me = wren) => {
 };
 
 const KEY_101 = {post_id: '900', source: 'comment' as const, comment_id: '101'};
-const READER = {time: {at: 1762971900, until: null, from: 'text', exact: true}, places: [{name: 'Camano Head', lon: -122.37, lat: 48.06, roles: ['animals']}], animals: ['SSA:0000900']};
+const READER = {time: {at: 1762971900, until: null, from: 'text' as const, exact: true}, places: [{name: 'Camano Head', lon: -122.37, lat: 48.06, roles: ['animals']}], animals: ['SSA:0000900']};
 const READING = {time: READER.time, place: {name: 'Camano Head', lon: -122.37, lat: 48.06, radiusKm: 3, kind: 'point', role: 'where the animals were'},
     animals: ['SSA:0000900'], heading: 'north', behaviour: [], credit: 'Wren Example'};
 const WORDINGS = [{kind: 'comment' as const, id: '101', text: WORDS}, {kind: 'comment' as const, id: '102', text: 'from Mukilteo'},
@@ -94,7 +91,11 @@ describe('who may', () => {
         for (const body of ['nonsense', {}, change({status: 'gone' as never}), change({}), change({undo: true, status: 'waiting'}),
             {...change({status: 'withheld'}), base_version: -1}, {...approve(), approval: undefined}])
             expect((await post(body)).status).toBe(400);
-        expect((await post(change({note: 'x'.repeat(70_000)}))).status).toBe(413);
+        expect((await post(change({note: 'x'.repeat(1_100_000)}))).status).toBe(413);
+        const time = {...READER.time, from: 'guesswork' as 'text'};
+        expect((await post(change({status: 'withheld'}, 0, {reader_said: {...READER, time}}))).status).toBe(400);
+        const wordings = Array.from({length: 30}, () => ({kind: 'comment' as const, id: '101', text: 'x'.repeat(9000)}));
+        expect((await post(approve(0, {approval: {wordings, reading: READING, release: 'abc'}}))).status).toBe(400);
         expect((await post(change({status: 'withheld'}, 0, {report: {post_id: '900', source: 'comment', comment_id: '999'}}))).status).toBe(404);
         expect((await post(change({status: 'withheld'}, 3, {report: 'no-such-id'}))).status).toBe(404);
     });
@@ -152,8 +153,23 @@ describe('a decision', () => {
 describe('an approval', () => {
     test('keeps the wordings, the reading and the release', async () => {
         const made = await changed(approve());
-        expect(made.approval).toEqual({format: 1, wordings: WORDINGS, reading: READING, release: 'abc'});
+        expect(made.approval).toEqual({format: 1, wordings: WORDINGS, reading: READING, release: 'abc',
+            by: wren.contributor.id, at: made.changed_at});
+        expect(made.approved).toEqual({by: {id: wren.contributor.id, name: 'Peter'}, at: made.changed_at});
         expect(made.stale).toBe(false);
+    });
+
+    test('keeps a ferry route\'s line with the place', async () => {
+        const place = {...READING.place, line: [[-122.3, 47.9], [-122.4, 47.8]] as [number, number][]};
+        const made = await changed(approve(0, {approval: {wordings: WORDINGS, reading: {...READING, place}, release: 'abc'}}));
+        expect(made.approval!.reading.place).toEqual(place);
+    });
+
+    test('is still its approver\'s after another\'s note and that note\'s undo', async () => {
+        const approved = await changed(approve());
+        await changed(change({note: 'n'}, 1), scott);
+        const undone = await changed(change({undo: true}, 2), scott);
+        expect(undone).toMatchObject({status: 'approved', changed_by: {name: 'Scott'}, approved: approved.approved});
     });
 
     test('422 without a time or a place', async () => {
@@ -197,6 +213,12 @@ describe('an approval', () => {
     });
 });
 
+test('the states undo can put back are the last twenty', async () => {
+    for (let version = 0; version < 23; version++) await changed(change({note: `${version}`}, version));
+    const {earlier} = store.prepare('SELECT earlier FROM review_reports').get() as {earlier: string};
+    expect(JSON.parse(earlier)).toHaveLength(20);
+});
+
 describe('undo', () => {
     test('puts back the state before, one change at a time', async () => {
         const approved = await changed(approve());
@@ -223,31 +245,77 @@ describe('undo', () => {
     });
 });
 
-describe('a deleted comment (154)', () => {
+describe('a comment missing from its post (154)', () => {
     const reply = comment('102', 'from Mukilteo', {kind: 'reply', replyTo: '101'});
+    const DAY = 86_400_000;
+    const sweep = (days: number) => sweepMissingWords(store, new Date(Date.parse('2026-11-12T23:00:00Z') + days * DAY));
+    const held = () => JSON.stringify(store.prepare('SELECT approval, earlier FROM review_reports').all());
+    const only = async () => (await day()).reports[0]!;
 
-    test('marks its own report gone, with no words left and its history kept', async () => {
-        await changed(approve());
+    test('shows as gone, keeps its words, and comes back with its approval when seen again', async () => {
+        const approved = await changed(approve());
         send(sent('2026-11-12T23:00:00Z', [reply]));
-        const [report] = (await day()).reports;
-        expect(report).toMatchObject({status: 'gone', approval: null, version: 2, changed_by: null, can_undo: false, stale: false});
-        const stored = JSON.stringify(store.prepare('SELECT * FROM review_reports').all());
-        for (const words of [WORDS, 'Mukilteo', 'Wren Example']) expect(stored).not.toContain(words);
-        expect(store.prepare('SELECT count(*) AS n FROM review_changes').get()).toEqual({__proto__: null, n: 2});
+        expect(await only()).toMatchObject({status: 'approved', gone: true, stale: true, version: 1});
+        sweep(0);
+        sweep(6);
+        expect(held()).toContain(WORDS);
+        send(sent('2026-11-19T01:00:00Z', [comment('101', WORDS), reply]));
+        sweep(8);
+        expect(await only()).toMatchObject({status: 'approved', gone: false, stale: false, approval: approved.approval});
     });
 
-    test('is erased from another report\'s approval, which then counts as stale', async () => {
+    test('loses its words, in the approval and in what undo would put back, after seven days', async () => {
+        await changed(approve());
+        await changed(change({status: 'withheld'}, 1));
+        await changed(change({status: 'waiting'}, 2));
+        await changed(change({undo: true}, 3));
+        await changed(change({undo: true}, 4));
+        await changed(change({note: 'n'}, 5));
+        expect(await only()).toMatchObject({status: 'approved'});
+        send(sent('2026-11-12T23:00:00Z', [reply]));
+        sweep(0);
+        expect(held()).toContain(WORDS);
+        sweep(7);
+        const after = await only();
+        expect(after).toMatchObject({status: 'approved', gone: true, version: 6, changed_by: {name: 'Peter'}});
+        expect(after.approval!.wordings.map(w => w.text)).toEqual([null, 'from Mukilteo', TITLE]);
+        expect(after.approval!.reading.credit).toBeNull();
+        for (const words of [WORDS, 'Wren Example']) expect(held()).not.toContain(words);
+    });
+
+    test('a reply missing for a week is erased from the report it was folded into', async () => {
         await changed(approve());
         send(sent('2026-11-12T23:00:00Z', [comment('101', WORDS)]));
-        const [report] = (await day()).reports;
-        expect(report).toMatchObject({status: 'approved', stale: true});
-        expect(report!.approval!.wordings.map(w => w.text)).toEqual([WORDS, null, TITLE]);
+        sweep(0);
+        sweep(7);
+        const after = await only();
+        expect(after).toMatchObject({gone: false, stale: true});
+        expect(after.approval!.wordings.map(w => w.text)).toEqual([WORDS, null, TITLE]);
+        expect(after.approval!.reading.credit).toBe('Wren Example');
     });
 
-    test('the repair of a post, which deletes its rows and merges again, keeps the decisions', async () => {
-        await changed(approve());
+    test('the repair of a post, which deletes its rows and merges again, erases nothing', async () => {
+        const approved = await changed(approve());
+        send(sent('2026-11-12T23:00:00Z', [reply]));
+        sweep(0);
         store.exec("DELETE FROM facebook_posts WHERE post_id = '900'");
+        sweep(8);
         send(sent('2026-11-12T20:00:00Z', [comment('101', WORDS), reply]));
-        expect((await day()).reports[0]).toMatchObject({status: 'approved', stale: false, version: 1});
+        sweep(9);
+        expect(await only()).toMatchObject({stale: false, gone: false, approval: approved.approval});
+    });
+
+    test.each([
+        ['a comment', [reply], [TITLE, LINE]],
+        ['a reworded title', [comment('101', WORDS), reply], ['Thursday, November 12th - ORCAS (Saratoga Passage)', LINE]],
+    ])('no approval rests on %s the latest send didn\'t have, however soon after', async (_, comments, lines) => {
+        send(sent('2026-11-12T20:05:00Z', comments, lines));
+        expect(await refused(approve())).toMatchObject({status: 409, reason: 'wording'});
+    });
+
+    test('but within the allowance for a sender\'s clock it does not yet show as gone', async () => {
+        await changed(approve());
+        send(sent('2026-11-12T20:05:00Z', [reply]));
+        expect(await only()).toMatchObject({stale: true, gone: false});
     });
 });

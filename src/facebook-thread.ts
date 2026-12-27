@@ -51,17 +51,22 @@ const LATER = /\b(now|again|back|still|update|returned|since)\b/i;
  * the report ("Viewing from stamm", "Js so far") unless it is a later sighting: it gives a
  * clock time, or says so (LATER). Only replies that read as reports are listed.
  */
-export function foldedReplies<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>): Map<string, Row<P>[]> {
+export function foldedReplies<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>,
+  /** Filled, if given, for a reply that is part only because it answers a question, with that question's key. */
+  questions?: Map<string, string>): Map<string, Row<P>[]> {
   const replies = byThread(rows);
   const out = new Map<string, Row<P>[]>();
   for (const c of rows.filter((r) => r.kind === 'comment' && !r.gone && reports.has(r.key))) {
-    let asked = false;
+    let asked: string | null = null;
     for (const r of replies.get(c.commentId) ?? []) {
-      if (r.author !== c.author) asked ||= kinds.get(r.key) === 'question';
+      if (r.author !== c.author) { if (kinds.get(r.key) === 'question') asked = r.key; }
       else {
-        const part = asked || !(r.clock || LATER.test(r.text));
-        if (part && reports.has(r.key)) out.set(c.key, [...(out.get(c.key) ?? []), r]);
-        asked = false;
+        const later = !!(r.clock || LATER.test(r.text));
+        if ((asked !== null || !later) && reports.has(r.key)) {
+          out.set(c.key, [...(out.get(c.key) ?? []), r]);
+          if (later && asked !== null) questions?.set(r.key, asked);
+        }
+        asked = null;
       }
     }
   }

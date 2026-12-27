@@ -202,7 +202,8 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
     const date = title?.date ?? pacificDay(epoch(post.firstSeenAt));
 
     const reports = new Set(rows.filter(r => REPORT_KINDS.has(kinds.get(r.key) as RowKind)).map(r => r.key));
-    const parts = foldedReplies(rows, kinds, reports);
+    const questions = new Map<string, string>();
+    const parts = foldedReplies(rows, kinds, reports, questions);
     const joined = new Map([...parts].flatMap(([into, replies]) => replies.map(r => [r.key, into] as const)));
     // The keys of the rows that gave each report something, for what it rests on.
     const gave = new Map<string, Set<string>>();
@@ -238,17 +239,23 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
             if (!out.has(row.key)) out.set(row.key, {kind: row.commentId === null ? kind : 'comment', id, text: row.text});
         };
         add('line', r);
-        for (const f of folded) add('line', f);
+        for (const f of folded) {
+            add('line', f);
+            const question = questions.get(f.key);
+            if (question) add('line', byKey.get(question) as PostRow);
+        }
         const fromThread = (key: string) => { for (const k of gave.get(key) ?? []) add('line', byKey.get(k) as PostRow); };
         fromThread(r.key);
         // The staff's reply counts only where its time is the one taken.
         const staffKey = staffReplies.get(r.key);
         if (timed?.from === 'posted' && timed.clock && staffKey) add('line', byKey.get(staffKey) as PostRow);
+        const parent = r.replyTo ? rows.find(p => p.commentId !== null && p.commentId === r.replyTo) : undefined;
         if (borrowed?.from === 'comment') {
-            const parent = rows.find(p => p.commentId !== null && p.commentId === r.replyTo);
             if (parent) add('line', parent);
         } else if (borrowed?.from === 'reply') {
-            fromThread(r.replyTo ? rows.find(p => p.commentId === r.replyTo)?.key ?? r.key : r.key);
+            // A reply takes what its parent's thread named only under a parent of its own that names nothing.
+            if (parent) add('line', parent);
+            fromThread(parent?.key ?? r.key);
         } else if (borrowed?.from === 'post') {
             for (const l of lines) if (!l.gone && !standing.has(l.text) && ownNames(l).some(n => borrowed.labels.includes(n.label))) add('line', l);
         }

@@ -127,6 +127,10 @@ export class ReviewTable extends LitElement {
   @property({attribute: false}) listed: ReadonlySet<string> | null = null;
   /** Notes typed and not yet saved, by row id. */
   private drafts = new Map<string, string>();
+  /** The note each row last sent and hasn't had answered. */
+  private submitted = new Map<string, string>();
+  /** Rows whose note was answered with something else than what was sent. */
+  private unsaved = new Set<string>();
 
   /** The clock changes among the day's times, so each names its own. */
   private namedTimes = false;
@@ -206,10 +210,10 @@ export class ReviewTable extends LitElement {
     </tr>`;
   }
 
-  /** Who made a record's latest change, and when. */
+  /** Who made a record's latest change, and when; for an approval, who approved it. */
   private whoWhen(d: Decision) {
-    const who = d.changed_by ? (d.changed_by.id === this.me ? 'you' : d.changed_by.name) : 'the site';
-    return `${who}, ${changedWhen(d.changed_at, observationToday().toString())}`;
+    const {by, at} = d.status === 'approved' && d.approved ? d.approved : {by: d.changed_by, at: d.changed_at};
+    return `${by.id === this.me ? 'you' : by.name}, ${changedWhen(at, observationToday().toString())}`;
   }
 
   private renderDecision(row: ReviewRow) {
@@ -238,6 +242,29 @@ export class ReviewTable extends LitElement {
       .filter(x => !!x).join(' · ');
   }
 
+  private submitNote(id: string, value: string) {
+    const note = value.trim();
+    // Against what was last sent, not what is saved: typing it back before the answer is a change too.
+    if (note === (this.submitted.get(id) ?? this.records.get(id)?.note ?? '')) return;
+    this.submitted.set(id, note);
+    this.unsaved.delete(id);
+    this.emit('review-decide', {id, change: {note: note || null}});
+  }
+
+  /** Once a row's save is answered: the draft is done with if it was saved, and kept, and said so, if not. */
+  private settleNote(id: string, saved: string) {
+    if (this.sending.has(id)) return;
+    const sent = this.submitted.get(id);
+    if (sent !== undefined) {
+      this.submitted.delete(id);
+      if (sent !== saved) this.unsaved.add(id);
+    }
+    if (this.drafts.get(id)?.trim() === saved) {
+      this.drafts.delete(id);
+      this.unsaved.delete(id);
+    }
+  }
+
   private renderControls(row: ReviewRow) {
     const d = this.records.get(row.id);
     const state = standing(d);
@@ -245,9 +272,7 @@ export class ReviewTable extends LitElement {
     const changed = readDifferently(row, d);
     const no = cannotApprove(row);
     const message = this.messages.get(row.id);
-    const draft = this.drafts.get(row.id);
-    // Saved: the draft is done with.
-    if (draft !== undefined && draft.trim() === (d?.note ?? '')) this.drafts.delete(row.id);
+    this.settleNote(row.id, d?.note ?? '');
     const button = (status: 'approved' | 'withheld' | 'not_sighting' | 'waiting', label: string, key: string, disabled: boolean) =>
       html`<button type="button" data-act=${status} ?disabled=${disabled || busy}
           @click=${() => this.emit('review-decide', {id: row.id, change: {status}})}>${label}${key ? html`<kbd>${key}</kbd>` : nothing}</button>`;
@@ -265,13 +290,12 @@ export class ReviewTable extends LitElement {
       ${d?.status === 'approved' && d.stale ? this.changedWords(row, d).old.map(w => html`<p class="approved-words">
         Approved wording: ${w.text === null ? 'a comment since deleted' : html`<span class="said">${w.text}</span>`}</p>`) : nothing}
       ${changed ? html`<p class="approved-words">Approved as: ${this.approvedAs(d!.approval!.reading)}</p>` : nothing}
+      ${this.unsaved.has(row.id) ? html`<p class="message unsaved" role="alert">Your note isn’t saved.${
+        d?.note ? html` The saved note is “${d.note}”.` : nothing}</p>` : nothing}
       <label>Note
         <textarea rows="1" maxlength="2000" .value=${live(this.drafts.get(row.id) ?? d?.note ?? '')}
             @input=${(e: Event) => this.drafts.set(row.id, (e.target as HTMLTextAreaElement).value)}
-            @change=${(e: Event) => {
-              const note = (e.target as HTMLTextAreaElement).value.trim();
-              if (note !== (this.records.get(row.id)?.note ?? '')) this.emit('review-decide', {id: row.id, change: {note: note || null}});
-            }}></textarea></label>
+            @change=${(e: Event) => this.submitNote(row.id, (e.target as HTMLTextAreaElement).value)}></textarea></label>
     </td></tr>`;
   }
 
@@ -282,11 +306,10 @@ export class ReviewTable extends LitElement {
     const gone = [...this.records].filter(([id, d]) => d.post_id === post && !group.reportIds.includes(id));
     if (!gone.length) return nothing;
     // What it says now, for one that is still on the post; a deleted comment's words are not shown.
-    const words = (d: Decision) => d.status === 'gone' ? 'gone from Facebook'
-      : d.line_text ?? group.leftOut.find(l => l.key === d.comment_id)?.text ?? 'no longer on the post';
+    const words = (d: Decision) => d.line_text ?? group.leftOut.find(l => l.key === d.comment_id)?.text ?? 'no longer on the post';
     return html`<tr class="left-out no-longer"><td colspan="8"><details>
       <summary>${gone.length} decided, no longer ${gone.length === 1 ? 'a report' : 'reports'}</summary>
-      <ul>${gone.map(([, d]) => html`<li><span class="name">${STATUS_WORDS[d.status]}</span> · ${this.whoWhen(d)}: ${words(d)}
+      <ul>${gone.map(([, d]) => html`<li><span class="name">${STATUS_WORDS[standing(d)]}</span> · ${this.whoWhen(d)}${d.gone ? nothing : `: ${words(d)}`}
         ${d.note ? html`<span class="sub">Note: ${d.note}</span>` : nothing}</li>`)}</ul>
     </details></td></tr>`;
   }

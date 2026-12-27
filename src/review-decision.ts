@@ -4,21 +4,23 @@
  */
 
 import { inObservationZone, observedDate } from './constants.ts';
-import type { RestsOn } from './facebook-reports.ts';
+import type { ReportTime, RestsOn } from './facebook-reports.ts';
 import { reportEntity, reportIdentifiers } from './review-occurrence.ts';
 import type { ReviewRow } from './review-day.ts';
 
-export type Status = 'waiting' | 'approved' | 'withheld' | 'not_sighting' | 'gone';
-/** The states a curator can choose; `gone` is the site's alone. */
-export type Choice = Exclude<Status, 'gone'>;
+export type Status = 'waiting' | 'approved' | 'withheld' | 'not_sighting';
+/** How a report shows: its status, or that its comment has gone from Facebook. */
+export type Standing = Status | 'gone';
 
-/** A wording an approval rests on. Its text is null once its comment was deleted (154). */
+/** A wording an approval rests on. Its text is null once its comment has been missing for a week (154). */
 export type Wording = Omit<RestsOn, 'text'> & {text: string | null};
 
 /** The reader's reading a curator saw when approving. */
 export type Reading = {
-    time: {at: number, until: number | null, from: string, exact: boolean} | null,
-    place: {name: string, lon: number, lat: number, radiusKm: number | null, kind: string | null, role: string | null} | null,
+    time: {at: number, until: number | null, from: ReportTime['from'], exact: boolean} | null,
+    /** The place whole (154), with a ferry route's line. */
+    place: {name: string, lon: number, lat: number, line?: [number, number][], radiusKm: number | null, kind: string | null,
+        role: string | null} | null,
     animals: string[],
     heading: string | null,
     behaviour: string[],
@@ -26,7 +28,9 @@ export type Reading = {
     credit: string | null,
 };
 
-export type Approval = {format: 1, wordings: Wording[], reading: Reading, release: string};
+/** `by` (a contributor's id) and `at` are the approval's own, which a later note or undo doesn't change. */
+export type Approval = {format: 1, wordings: Wording[], reading: Reading, release: string, by: number, at: string};
+export type GivenApproval = Omit<Approval, 'format' | 'by' | 'at'>;
 
 /** Which report: its comment's id, or a line's own text. */
 export type ReportKey =
@@ -44,16 +48,19 @@ export type Decision = {
     status: Status,
     note: string | null,
     approval: Approval | null,
-    /** Null when the site made the change (a deleted comment). */
-    changed_by: {id: number, name: string} | null,
+    changed_by: {id: number, name: string},
     changed_at: string,
+    /** Who approved it and when, while approved. */
+    approved: {by: {id: number, name: string}, at: string} | null,
+    /** Its comment is missing from the post, though a later send may have it again. */
+    gone: boolean,
     /** Approved, but a wording it rests on is no longer the current one. */
     stale: boolean,
     /** The person asking made the latest change and may undo it. */
     can_undo: boolean,
 };
 
-export type Change = {status?: Choice, note?: string | null, undo?: true};
+export type Change = {status?: Status, note?: string | null, undo?: true};
 
 /** What the reader said when a change was made: no text of a member's. */
 export type ReaderSaid = {
@@ -66,7 +73,7 @@ export type ChangeRequest = {
     report: string | ReportKey,
     base_version: number,
     change: Change,
-    approval?: Omit<Approval, 'format'>,
+    approval?: GivenApproval,
     reader_said: ReaderSaid,
 };
 
@@ -91,7 +98,8 @@ export function readingOf(row: ReviewRow): Reading {
     const entity = reportEntity(report, title);
     return {
         time: time && {at: time.at, until: time.until, from: time.from, exact: time.exact},
-        place: place && {name: place.name, lon: place.lon, lat: place.lat, radiusKm: place.radiusKm, kind: place.kind, role: place.role},
+        place: place && {name: place.name, lon: place.lon, lat: place.lat, ...(place.line && {line: place.line}), radiusKm: place.radiusKm,
+            kind: place.kind, role: place.role},
         animals: [...reportIdentifiers(report), ...(entity ? [entity] : [])],
         heading: report.reading.direction ?? report.thread?.direction ?? null,
         behaviour: [...report.reading.behaviour],
@@ -115,8 +123,9 @@ export function cannotApprove(row: ReviewRow): string | null {
 }
 
 /** How a report stands: an approval whose wording changed counts as waiting (154). */
-export function standing(d: Decision | undefined): Status {
+export function standing(d: Decision | undefined): Standing {
     if (!d) return 'waiting';
+    if (d.gone) return 'gone';
     return d.status === 'approved' && d.stale ? 'waiting' : d.status;
 }
 
@@ -132,7 +141,7 @@ const sorted = (value: unknown): unknown => Array.isArray(value) ? value.map(sor
         ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, sorted(v)]))
         : value;
 
-export const STATUS_WORDS: Record<Status, string> = {
+export const STATUS_WORDS: Record<Standing, string> = {
     waiting: 'waiting', approved: 'approved', withheld: 'withheld', not_sighting: 'not a sighting', gone: 'gone from Facebook',
 };
 
@@ -146,7 +155,6 @@ export function changedWhen(at: string, today: string): string {
 
 const DID: Record<Status, string> = {
     waiting: 'put this back to waiting', approved: 'approved this', withheld: 'withheld this', not_sighting: 'marked this not a sighting',
-    gone: 'found this gone from Facebook',
 };
 
 /**
@@ -154,9 +162,8 @@ const DID: Record<Status, string> = {
  * `before` being the status the page had.
  */
 export function refusal(current: Decision, before: Status, today: string): string {
-    const who = current.changed_by?.name ?? 'The site';
-    const when = changedWhen(current.changed_at, today);
-    return current.status === before
-        ? `Not saved: ${who} changed this at ${when}.`
-        : `Not saved: ${who} ${DID[current.status]} at ${when}.`;
+    if (current.status === before) return `Not saved: ${current.changed_by.name} changed this at ${changedWhen(current.changed_at, today)}.`;
+    // An approval put back by an undo is still its approver's.
+    const {by, at} = current.approved ?? {by: current.changed_by, at: current.changed_at};
+    return `Not saved: ${by.name} ${DID[current.status]} at ${changedWhen(at, today)}.`;
 }

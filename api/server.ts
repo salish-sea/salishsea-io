@@ -84,7 +84,7 @@ import { googleKeys, InvalidToken, verifyIdToken, type KeySource } from './googl
 import { startNotifier, storeQueue } from './notifier.ts';
 import { MAX_PHOTO_BYTES, PHOTO_CACHE_CONTROL, photoFolder, photoName, photoType } from './photos.ts';
 import { putObject } from './s3.ts';
-import { Conflict, decisionsFor, makeChange, parseChange, Unacceptable } from './review-store.ts';
+import { Conflict, decisionsFor, makeChange, MAX_CHANGE_BYTES, parseChange, sweepMissingWords, Unacceptable } from './review-store.ts';
 import { parseSearch, recordSearch } from './searches.ts';
 import { Refused, deleteSighting, ownSightings, parseSighting, publicSighting, saveSighting } from './sightings.ts';
 import { cookie, mint, readCookie, signingKey, verifySession } from './session.ts';
@@ -372,7 +372,7 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
         }
         if (url.pathname === '/api/review/changes' && method === 'POST') {
             const who = curatorOf(api, req);
-            const report = makeChange(api.store, who.contributor.id, parseChange(await json(req)));
+            const report = makeChange(api.store, who.contributor.id, parseChange(await json(req, MAX_CHANGE_BYTES)));
             return send(res, 200, {report}, {'cache-control': 'private, no-store'});
         }
         throw new HttpError(404, 'no such route');
@@ -472,6 +472,16 @@ if (import.meta.main) {
         void sweep();
         setInterval(sweep, 60 * 60_000).unref();
     }
+    // The words of a comment a week missing are erased from curators' decisions (decision 154).
+    const erase = () => {
+        try {
+            sweepMissingWords(db);
+        } catch (error) {
+            console.error('api: erasing deleted comments\' words:', error);
+        }
+    };
+    erase();
+    setInterval(erase, 60 * 60_000).unref();
     // The machine stopping (decision 066): Litestream passes on SIGTERM. Finish the requests
     // in flight, so the final sync Litestream makes once this exits carries their writes. Ten
     // seconds at most, inside fly.toml's kill_timeout with the sync's own thirty.

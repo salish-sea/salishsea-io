@@ -20,14 +20,18 @@ CREATE TABLE review_reports (
   line_text   TEXT,                                 -- for a line of the post's own text, which staff and members write
   line_nth    INTEGER CHECK (line_nth >= 0),        -- which of identical lines
   version     INTEGER NOT NULL CHECK (version > 0), -- 1 at the first decision, one more with each change
-  status      TEXT    NOT NULL CHECK (status IN ('waiting', 'approved', 'withheld', 'not_sighting', 'gone')),  -- gone: the comment was deleted (154)
+  -- That a comment has gone from Facebook is not kept here: it is worked out when read (154).
+  status      TEXT    NOT NULL CHECK (status IN ('waiting', 'approved', 'withheld', 'not_sighting')),
   note        TEXT,                                 -- the curators' own words
-  -- Only while approved: {format, wordings, reading, release}, what the curator saw (154).
+  -- Only while approved: {format, wordings, reading, release, by, at}, what the curator saw, who approved and when (154).
   approval    TEXT    CHECK (approval IS NULL OR json_valid(approval)),
-  -- The states before each change not yet undone, newest last: [{by, status, note, approval}],
+  -- The states before the last 20 changes not yet undone, newest last: [{by, status, note, approval}],
   -- `by` being who made the change that followed. Undo puts the last one back (154).
   earlier     TEXT    NOT NULL CHECK (json_valid(earlier)),
-  changed_by  INTEGER REFERENCES contributors(id),  -- who made the current version; null when the site did (gone)
+  -- {comment id: when first found missing} for comments whose words are held here; after
+  -- seven days missing, the words are erased (154).
+  missing     TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(missing)),
+  changed_by  INTEGER NOT NULL REFERENCES contributors(id),  -- who made the current version
   changed_at  TEXT    NOT NULL,
   CHECK ((source = 'comment' AND comment_id IS NOT NULL AND line_text IS NULL AND line_nth IS NULL)
       OR (source = 'line' AND comment_id IS NULL AND line_text IS NOT NULL AND line_nth IS NOT NULL)),
@@ -40,7 +44,7 @@ CREATE UNIQUE INDEX review_reports_line ON review_reports (post_id, line_text, l
 CREATE TABLE review_changes (
   report_id   TEXT    NOT NULL REFERENCES review_reports(id),
   version     INTEGER NOT NULL CHECK (version > 0),  -- the version the change made
-  changed_by  INTEGER REFERENCES contributors(id),   -- null when the site made it
+  changed_by  INTEGER NOT NULL REFERENCES contributors(id),
   changed_at  TEXT    NOT NULL,
   change      TEXT    NOT NULL CHECK (json_valid(change)),  -- {status?, note?, undo_of?}
   reader_said TEXT    CHECK (reader_said IS NULL OR json_valid(reader_said)),  -- the reader's time, places and animals, no text

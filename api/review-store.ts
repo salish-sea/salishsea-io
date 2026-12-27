@@ -4,15 +4,17 @@
  * so no one approves what they didn't see, and every change is kept.
  *
  * An approval holds what members wrote (the wordings it names), so nothing here logs or
- * puts a value into an error message, and review_changes never holds those words.
+ * puts a value into an error message, and review_changes never holds those words. That a
+ * comment has gone from Facebook is worked out when a decision is read, so it comes back if
+ * a later send has the comment again; only sweepMissingWords erases.
  */
 
 import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { isoMicros } from './sightings.ts';
-import { deletedComments, hasReport, isCurrentWording } from './facebook-merge.ts';
-import type { Approval, Change, ChangeRequest, Choice, Decision, ReaderSaid, Reading, ReportKey, Status, Wording } from '../src/review-decision.ts';
+import { hasReport, isCurrentWording, missingComments } from './facebook-merge.ts';
+import type { Approval, Change, ChangeRequest, Decision, GivenApproval, ReaderSaid, Reading, ReportKey, Status, Wording } from '../src/review-decision.ts';
 
 /** A change refused because the report is not as the curator saw it. Answered as a 409. */
 export class Conflict extends Error {
@@ -36,16 +38,22 @@ export class Unacceptable extends Error {
 
 type State = {status: Status, note: string | null, approval: Approval | null};
 /** A state before a change, and who made that change. */
-type Earlier = State & {by: number | null};
+type Earlier = State & {by: number};
 
 type Row = {
     id: string, post_id: string, source: 'comment' | 'line', comment_id: string | null, line_text: string | null,
     line_nth: number | null, version: number, status: Status, note: string | null, approval: string | null,
-    earlier: string, changed_by: number | null, changed_at: string,
+    earlier: string, missing: string, changed_by: number, changed_at: string,
 };
 
-const MAX_NOTE = 2000, MAX_WORDINGS = 100, MAX_TEXT = 10_000, MAX_NAME = 200, MAX_LIST = 100;
-const CHOICES: ReadonlySet<string> = new Set<Choice>(['waiting', 'approved', 'withheld', 'not_sighting']);
+const MAX_NOTE = 2000, MAX_NAME = 200, MAX_LIST = 100, MAX_EARLIER = 20, MAX_LINE = 1000;
+// A report rests on its own wording, its thread's and a few of its post's lines. Facebook
+// takes 8,000 characters in a comment. MAX_CHANGE_BYTES holds all of this as UTF-8 JSON.
+const MAX_WORDINGS = 100, MAX_TEXT = 10_000, MAX_ALL_TEXT = 200_000;
+export const MAX_CHANGE_BYTES = 1024 * 1024;
+const ERASE_AFTER_MS = 7 * 86_400_000;
+const CHOICES: ReadonlySet<string> = new Set<Status>(['waiting', 'approved', 'withheld', 'not_sighting']);
+const TIME_FROM = ['text', 'reply', 'posted'] as const;
 
 const bad = (what: string) => new Unacceptable(400, `send ${what}`);
 const object = (v: unknown, what: string): Record<string, unknown> => {
@@ -69,8 +77,9 @@ const strings = (v: unknown, what: string) => list(v, what, x => string(x, what)
 
 const readTime = (v: unknown): Reading['time'] => nullable(v, v => {
     const t = object(v, 'a time');
-    return {at: number(t['at'], 'a time'), until: nullable(t['until'], x => number(x, 'a time')),
-        from: string(t['from'], 'a time'), exact: t['exact'] === true};
+    const from = TIME_FROM.find(f => f === t['from']);
+    if (!from) throw bad('a time');
+    return {at: number(t['at'], 'a time'), until: nullable(t['until'], x => number(x, 'a time')), from, exact: t['exact'] === true};
 });
 
 /** The reading, with only the fields it has. */
@@ -78,7 +87,11 @@ function parseReading(v: unknown): Reading {
     const r = object(v, 'approval.reading');
     const place = nullable(r['place'], v => {
         const p = object(v, 'a place');
-        return {name: string(p['name'], 'a place'), lon: number(p['lon'], 'a place'), lat: number(p['lat'], 'a place'),
+        const line = nullable(p['line'], x => list(x, 'a place', point => {
+            if (!Array.isArray(point) || point.length !== 2) throw bad('a place');
+            return [number(point[0], 'a place'), number(point[1], 'a place')] as [number, number];
+        }, MAX_LINE));
+        return {name: string(p['name'], 'a place'), lon: number(p['lon'], 'a place'), lat: number(p['lat'], 'a place'), ...(line && {line}),
             radiusKm: nullable(p['radiusKm'], x => number(x, 'a place')), kind: nullable(p['kind'], x => string(x, 'a place')),
             role: nullable(p['role'], x => string(x, 'a place'))};
     });
@@ -127,7 +140,7 @@ export function parseChange(body: Record<string, unknown>): ChangeRequest {
     const change: Change = {};
     if (c['status'] !== undefined) {
         if (typeof c['status'] !== 'string' || !CHOICES.has(c['status'])) throw bad('a status');
-        change.status = c['status'] as Choice;
+        change.status = c['status'] as Status;
     }
     if (c['note'] !== undefined) change.note = nullable(c['note'], x => string(x, 'a note', MAX_NOTE).trim()) || null;
     if (c['undo'] !== undefined) {
@@ -135,10 +148,11 @@ export function parseChange(body: Record<string, unknown>): ChangeRequest {
         change.undo = true;
     }
     if (change.status === undefined && change.note === undefined && !change.undo) throw bad('a change');
-    let approval: Omit<Approval, 'format'> | undefined;
+    let approval: GivenApproval | undefined;
     if (change.status === 'approved') {
         const a = object(body['approval'], 'approval');
         const wordings = list(a['wordings'], 'approval.wordings', parseWording, MAX_WORDINGS);
+        if (wordings.reduce((n, w) => n + w.text!.length, 0) > MAX_ALL_TEXT) throw bad('approval.wordings');
         approval = {wordings, reading: parseReading(a['reading']), release: string(a['release'], 'approval.release')};
     }
     return {report: parseKey(body['report']), base_version: base_version as number, change, ...(approval && {approval}),
@@ -157,13 +171,17 @@ function rowFor(store: DatabaseSync, key: string | ReportKey): Row | undefined {
 /** A report as a curator is told it: `viewer` is their contributor's id. */
 function toDecision(store: DatabaseSync, row: Row, viewer: number): Decision {
     const approval = row.approval === null ? null : JSON.parse(row.approval) as Approval;
-    const who = row.changed_by === null ? null
-        : store.prepare('SELECT id, name FROM contributors WHERE id = ?').get(row.changed_by) as {id: number, name: string} | undefined;
+    const contributor = (id: number) => {
+        const found = store.prepare('SELECT id, name FROM contributors WHERE id = ?').get(id) as {id: number, name: string};
+        return {id: found.id, name: found.name};
+    };
     const earlier = JSON.parse(row.earlier) as Earlier[];
     return {
         id: row.id, post_id: row.post_id, source: row.source, comment_id: row.comment_id, line_text: row.line_text,
         line_nth: row.line_nth, version: row.version, status: row.status, note: row.note, approval,
-        changed_by: who ? {id: who.id, name: who.name} : null, changed_at: row.changed_at,
+        changed_by: contributor(row.changed_by), changed_at: row.changed_at,
+        approved: approval && {by: contributor(approval.by), at: approval.at},
+        gone: row.comment_id !== null && missingComments(store, row.post_id).has(row.comment_id),
         stale: approval !== null && approval.wordings.some(w => !isCurrentWording(store, row.post_id, w)),
         can_undo: row.changed_by === viewer && earlier.at(-1)?.by === viewer,
     };
@@ -216,10 +234,12 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
         if (change.status !== undefined) {
             next.status = change.status;
             next.approval = null;
-            if (change.status === 'approved') next.approval = approvalOf(store, postId, row, key, request.approval!, by);
+            if (change.status === 'approved')
+                next.approval = {...approvalOf(store, postId, row, key, request.approval!, by), by, at};
         }
         record = {...(change.status !== undefined && {status: change.status}), ...(change.note !== undefined && {note: change.note})};
         earlier.push({...before, by});
+        earlier.splice(0, earlier.length - MAX_EARLIER);
     }
 
     const version = (row?.version ?? 0) + 1;
@@ -243,7 +263,7 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
 
 /** The approval to keep, refused unless it says a time and a place and every wording is current. */
 function approvalOf(store: DatabaseSync, postId: string, row: Row | undefined, key: string | ReportKey,
-    given: Omit<Approval, 'format'>, viewer: number): Approval {
+    given: GivenApproval, viewer: number): Omit<Approval, 'by' | 'at'> {
     if (!given.reading.time || !given.reading.place) throw new Unacceptable(422, 'an approval needs a time and a place');
     const part = row ? {source: row.source, comment_id: row.comment_id, line_text: row.line_text, line_nth: row.line_nth}
         : key as ReportKey;
@@ -256,38 +276,44 @@ function approvalOf(store: DatabaseSync, postId: string, row: Row | undefined, k
     return {format: 1, ...given};
 }
 
-function logChange(store: DatabaseSync, id: string, version: number, by: number | null, at: string,
-    record: object, reader: ReaderSaid | null): void {
+function logChange(store: DatabaseSync, id: string, version: number, by: number, at: string,
+    record: object, reader: ReaderSaid): void {
     store.prepare('INSERT INTO review_changes (report_id, version, changed_by, changed_at, change, reader_said) VALUES (?, ?, ?, ?, ?, ?)')
-        .run(id, version, by, at, JSON.stringify(record), reader && JSON.stringify(reader));
+        .run(id, version, by, at, JSON.stringify(record), JSON.stringify(reader));
 }
 
 /**
- * After a send is merged: the words of a deleted comment are erased from every approval that
- * named them, and its own report is marked gone from Facebook, without its approval or what
- * undo would put back (154). Its history of changes stays. The caller holds the transaction.
+ * Erases, from every approval held, the words of a comment that has been missing from its
+ * post for a week, and the name of its author where the report was theirs (154). Run hourly.
+ * A comment seen again before then is forgotten about. No change of a curator's is made or
+ * undone, so there is no new version.
  */
-export function eraseDeleted(store: DatabaseSync, postId: string, now = new Date()): void {
-    const rows = store.prepare('SELECT * FROM review_reports WHERE post_id = ?').all(postId) as Row[];
-    if (!rows.length) return;
-    const gone = deletedComments(store, postId);
-    if (!gone.size) return;
-    const update = store.prepare('UPDATE review_reports SET approval = ?, earlier = ? WHERE id = ?');
-    const erase = (approval: Approval | null): Approval | null => approval && {...approval,
-        wordings: approval.wordings.map(w => w.kind === 'comment' && gone.has(w.id) ? {...w, text: null} : w)};
-    for (const row of rows) {
-        if (row.comment_id !== null && gone.has(row.comment_id)) {
-            if (row.status === 'gone') continue;
-            const version = row.version + 1, at = isoMicros(now);
-            store.prepare(`UPDATE review_reports SET status = 'gone', approval = NULL, earlier = '[]', version = ?,
-                    changed_by = NULL, changed_at = ? WHERE id = ?`).run(version, at, row.id);
-            logChange(store, row.id, version, null, at, {status: 'gone'}, null);
-            continue;
+export function sweepMissingWords(store: DatabaseSync, now = new Date()): void {
+    store.exec('BEGIN IMMEDIATE');
+    try {
+        const rows = store.prepare("SELECT * FROM review_reports WHERE approval IS NOT NULL OR earlier != '[]' OR missing != '{}'")
+            .all() as Row[];
+        const update = store.prepare('UPDATE review_reports SET approval = ?, earlier = ?, missing = ? WHERE id = ?');
+        for (const row of rows) {
+            const approval = row.approval === null ? null : JSON.parse(row.approval) as Approval;
+            const earlier = JSON.parse(row.earlier) as Earlier[];
+            const held = new Set([approval, ...earlier.map(e => e.approval)]
+                .flatMap(a => a?.wordings.flatMap(w => w.kind === 'comment' && w.text !== null ? [w.id] : []) ?? []));
+            const gone = held.size ? missingComments(store, row.post_id) : new Set<string>();
+            const since = JSON.parse(row.missing) as Record<string, string>;
+            const missing = Object.fromEntries([...held].filter(id => gone.has(id)).map(id => [id, since[id] ?? isoMicros(now)]));
+            const due = new Set(Object.keys(missing).filter(id => now.getTime() - Date.parse(missing[id]!) >= ERASE_AFTER_MS));
+            for (const id of due) delete missing[id];
+            const erase = (a: Approval | null): Approval | null => a && {...a,
+                wordings: a.wordings.map(w => w.kind === 'comment' && due.has(w.id) ? {...w, text: null} : w),
+                reading: row.comment_id !== null && due.has(row.comment_id) ? {...a.reading, credit: null} : a.reading};
+            const after = [approval === null ? null : JSON.stringify(erase(approval)),
+                JSON.stringify(earlier.map(e => ({...e, approval: erase(e.approval)}))), JSON.stringify(missing)] as const;
+            if (after[0] !== row.approval || after[1] !== row.earlier || after[2] !== row.missing) update.run(...after, row.id);
         }
-        const approval = row.approval === null ? null : JSON.parse(row.approval) as Approval;
-        const earlier = JSON.parse(row.earlier) as Earlier[];
-        const after = JSON.stringify(earlier.map(e => ({...e, approval: erase(e.approval)})));
-        const kept = approval === null ? null : JSON.stringify(erase(approval));
-        if (kept !== row.approval || after !== row.earlier) update.run(kept, after, row.id);
+        store.exec('COMMIT');
+    } catch (error) {
+        store.exec('ROLLBACK');
+        throw error;
     }
 }

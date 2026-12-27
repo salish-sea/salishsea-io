@@ -17,6 +17,7 @@ import { Temporal } from 'temporal-polyfill/implementation';
 
 import { EARLIEST_OBSERVATION_DATE, observationToday } from './constants.ts';
 import { formatDate } from './date-format.ts';
+import type { SeenPost } from './facebook-merged-post.ts';
 import type { Finder } from './facebook-reports.ts';
 import { fetchRelease, release } from './release.ts';
 import { recordNoSearches } from './search-log.ts';
@@ -68,6 +69,40 @@ const finderLists = () => lists ??= loadFinderListsInBrowser().then(
   ([places, abbreviations, routes]) => ({finder: placeFinder(places, abbreviations, routes), places}),
   error => { lists = null; throw error; });
 
+/**
+ * The decisions of both days' answers. Where both have one at the same version, the answer
+ * whose copy of the post was kept says whether it is stale or gone, being the later.
+ */
+function mergeDecisions(answers: readonly {posts: readonly SeenPost[], reports: readonly Decision[]}[],
+  kept: readonly SeenPost[]): Decision[] {
+  const current = new Set(kept);
+  const byId = new Map<string, {d: Decision, later: boolean}>();
+  for (const {posts, reports} of answers) {
+    const later = new Set(posts.filter(p => current.has(p)).map(p => p.postId));
+    for (const d of reports) {
+      const had = byId.get(d.id), next = {d, later: later.has(d.post_id)};
+      if (!had || d.version > had.d.version || (d.version === had.d.version && (next.later || !had.later))) byId.set(d.id, next);
+    }
+  }
+  return [...byId.values()].map(x => x.d);
+}
+
+/** Whether a row the page shows would rest on other words in the newer reading. */
+function wordsChanged(shown: ReviewDay, next: ReviewDay): boolean {
+  const words = (day: ReviewDay) => new Map(day.groups.flatMap(g => g.rows)
+    .map(r => [r.id, JSON.stringify(r.facebookReport?.report.restsOn ?? null)]));
+  const after = words(next);
+  return [...words(shown)].some(([id, w]) => after.has(id) && after.get(id) !== w);
+}
+
+/** What to say of a change the API wouldn't take. Its own words are not shown. */
+const REFUSALS: Partial<Record<number, string>> = {
+  400: 'Not saved: the server didn’t understand the change. Reload the page and try again.',
+  404: 'Not saved: that report is no longer on its post.',
+  413: 'Not saved: the change is too large to send.',
+  422: 'Not saved: an approval needs a time, a place and the report’s own words.',
+};
+
 async function loadDay(date: string): Promise<{day: ReviewDay, decisions: Decision[]}> {
   // The API answers by the day a line or comment was first sent, so what happened late on a day
   // and was sent after midnight is in the next day's answer.
@@ -89,9 +124,12 @@ async function loadDay(date: string): Promise<{day: ReviewDay, decisions: Decisi
   const names = await fetchAnimalNames(entitiesOf(reads));
   return {
     day: buildReviewDay({date, reads, others: others.map(o => ({...o, observed_at_ms: Date.parse(o.observed_at)})), places, names}),
-    decisions: answers.flatMap(a => a.reports),
+    decisions: mergeDecisions(answers, posts),
   };
 }
+
+/** The report and version a change is made on. */
+type Base = Pick<ChangeRequest, 'report' | 'base_version'>;
 
 @customElement('review-page')
 export class ReviewPage extends LitElement {
@@ -234,8 +272,11 @@ export class ReviewPage extends LitElement {
   @state() private leftOff = new Set<string>();
   /** The rows this curator changed, newest last, for u. */
   private mine: string[] = [];
-  /** Each row's changes in turn, so that the second is made on the version the first made. */
-  private queues = new Map<string, Promise<boolean>>();
+  /**
+   * Each row's changes in turn: one made while another is saving is made on the version that
+   * one makes, and any other on the version the curator was looking at.
+   */
+  private queues = new Map<string, Promise<Base | null>>();
   /** The site has been deployed since the page loaded. */
   @state() private outdated = false;
   private loadedRelease = 'unknown';
@@ -299,7 +340,8 @@ export class ReviewPage extends LitElement {
       // Another's change shows at once, in its row, even while new reports wait behind the bar.
       this.takeDecisions(decisions);
       const shown = this.shown;
-      if (!shown || shown.date !== date || rowIds(shown).join('\n') === rowIds(day).join('\n')) {
+      // New rows, or other words under a row, wait behind the bar: a decision is on what is read.
+      if (!shown || shown.date !== date || (rowIds(shown).join('\n') === rowIds(day).join('\n') && !wordsChanged(shown, day))) {
         this.showReading(day);
         this.pending = null;
       } else this.pending = day;
@@ -443,7 +485,8 @@ export class ReviewPage extends LitElement {
       approval: change.status === 'approved'
         ? {wordings: row.facebookReport.report.restsOn, reading: readingOf(row), release: this.loadedRelease} : undefined,
     };
-    const before = this.records.get(id)?.status ?? 'waiting';
+    const held = this.records.get(id);
+    const before = held?.status ?? 'waiting';
     this.sending = new Map(this.sending).set(id, change);
     this.say(id, null);
     if (this.onlyWaiting) {
@@ -452,8 +495,9 @@ export class ReviewPage extends LitElement {
       else if (change.status === 'waiting' || change.undo) hidden.delete(id);
       this.leftOff = hidden;
     }
-    const earlier = this.queues.get(id) ?? Promise.resolve(true);
-    const turn = earlier.then(ok => ok && this.send(id, change, seen, before));
+    const date = this.date;
+    const earlier = this.queues.get(id) ?? Promise.resolve<Base>({report: held?.id ?? seen.key, base_version: held?.version ?? 0});
+    const turn = earlier.then(base => base && this.send(id, date, base, change, seen, before));
     this.queues.set(id, turn);
     turn.finally(() => {
       if (this.queues.get(id) !== turn) return;
@@ -465,37 +509,41 @@ export class ReviewPage extends LitElement {
     if (choosing) this.advance(id);
   }
 
-  private async send(id: string, change: Change, seen: Pick<ChangeRequest, 'approval' | 'reader_said'> & {key: ReturnType<typeof reportKeyOf>},
-    before: Decision['status']): Promise<boolean> {
-    const date = this.date;
-    const held = this.records.get(id);
+  /** Saves a change made on `date`'s page, wherever the page has gone since; answers what the next is made on. */
+  private async send(id: string, date: string, base: Base, change: Change,
+    seen: Pick<ChangeRequest, 'approval' | 'reader_said'>, before: Decision['status']): Promise<Base | null> {
     try {
-      const record = await sendReviewChange({report: held?.id ?? seen.key, base_version: held?.version ?? 0, change,
+      const record = await sendReviewChange({...base, change,
         ...(seen.approval && {approval: seen.approval}), reader_said: seen.reader_said});
-      if (date !== this.date) return false;
-      this.takeDecisions([record]);
-      if (!change.undo) this.mine.push(id);
-      return true;
+      if (date === this.date) {
+        this.takeDecisions([record]);
+        if (!change.undo) this.mine.push(id);
+      }
+      return {report: record.id, base_version: record.version};
     } catch (error) {
-      if (date !== this.date) return false;
-      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) { this.refused(error.status); return false; }
+      if (error instanceof ApiError && (error.status === 401 || error.status === 403)) { this.refused(error.status); return null; }
+      if (date !== this.date) {
+        this.notice = {row: null, text: `A change made on ${date} was not saved.`};
+        return null;
+      }
       // The filter left it out on the strength of a change that wasn't made.
       const hidden = new Set(this.leftOff);
       hidden.delete(id);
       this.leftOff = hidden;
       let text = 'Not saved: we couldn’t reach the server. Try again.';
       if (error instanceof ApiError && error.status === 409) {
-        const {reason, report} = error.body as {reason: 'version' | 'wording' | 'undo', report: Decision | null};
-        if (report) this.records = new Map(this.records).set(id, report);
-        if (reason === 'wording') {
-          text = 'Not saved: the words changed since you read them.';
+        const {reason, report} = (error.body ?? {}) as {reason?: 'version' | 'wording' | 'undo', report?: Decision | null};
+        if (report) this.takeDecisions([report]);
+        if (reason === 'undo') text = 'Not saved: only your own latest change can be undone.';
+        else if (reason === 'version' && report) text = refusal(report, before, observationToday().toString());
+        else {
+          text = reason === 'wording' ? 'Not saved: the words changed since you read them.' : 'Not saved: the report has changed.';
           this.load();
-        } else if (reason === 'undo') text = 'Not saved: only your own latest change can be undone.';
-        else if (report) text = refusal(report, before, observationToday().toString());
-      }
+        }
+      } else if (error instanceof ApiError) text = REFUSALS[error.status] ?? text;
       this.say(id, text);
       this.notice = {row: id, text};
-      return false;
+      return null;
     }
   }
 

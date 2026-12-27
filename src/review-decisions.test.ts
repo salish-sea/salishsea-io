@@ -25,7 +25,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const decision = (over: Partial<Decision> = {}): Decision => ({
   id: 'r1', post_id: '901', source: 'comment', comment_id: '1', line_text: null, line_nth: null, version: 1, status: 'withheld',
-  note: null, approval: null, changed_by: {id: 2, name: 'Scott'}, changed_at: `${FIXTURE_DAY}T18:42:00.000000Z`, stale: false,
+  note: null, approval: null, approved: null, gone: false, changed_by: {id: 2, name: 'Scott'}, changed_at: `${FIXTURE_DAY}T18:42:00.000000Z`, stale: false,
   can_undo: false, ...over,
 });
 
@@ -44,7 +44,8 @@ function save(change: ChangeRequest): Response {
     version: change.base_version + 1,
     status: change.change.undo ? 'waiting' : change.change.status ?? held?.status ?? 'waiting',
     note: change.change.note !== undefined ? change.change.note : held?.note ?? null,
-    approval: change.change.status === 'approved' ? {format: 1, ...change.approval!} : null,
+    approval: change.change.status === 'approved' ? {format: 1, ...change.approval!, by: ME, at: `${FIXTURE_DAY}T20:00:00.000000Z`} : null,
+    approved: change.change.status === 'approved' ? {by: {id: ME, name: 'Curator'}, at: `${FIXTURE_DAY}T20:00:00.000000Z`} : null,
     changed_by: {id: ME, name: 'Curator'}, can_undo: !change.change.undo,
   };
   decisions = [...decisions.filter(d => d.id !== id), made];
@@ -220,9 +221,9 @@ describe('a curator’s controls', () => {
   });
 
   const approval = (wording: string) => ({
-    format: 1 as const, release: 'one',
+    format: 1 as const, release: 'one', by: 2, at: `${FIXTURE_DAY}T18:42:00.000000Z`,
     wordings: [{kind: 'comment' as const, id: '1', text: wording}],
-    reading: {time: {at: Date.parse(at('10:25')) / 1000, until: null, from: 'text', exact: true},
+    reading: {time: {at: Date.parse(at('10:25')) / 1000, until: null, from: 'text' as const, exact: true},
       place: {name: 'Camano Head', lon: -122.368, lat: 48.056, radiusKm: 3, kind: 'point', role: null},
       animals: [], heading: 'north', behaviour: [], credit: 'Wren Example'},
   });
@@ -248,5 +249,123 @@ describe('a curator’s controls', () => {
     const list = table(page).querySelector('tr.no-longer')!;
     expect(text(list)).toContain('1 decided, no longer a report');
     expect(text(list)).toContain('withheld · Scott, 10:42: Thank you for posting!');
+  });
+
+  test('a fresh approval isn’t marked as read differently, and one with another place is', async () => {
+    const page = await shown();
+    row(page, 'facebook:1').click();
+    press('a');
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('approved you,'));
+    poll();
+    await new Promise(r => setTimeout(r, 20));
+    expect(decisionCell(page, 'facebook:1')).not.toContain('read differently');
+    const [made] = decisions;
+    const reading = made!.approval!.reading;
+    decisions = [{...made!, approval: {...made!.approval!, reading: {...reading, place: {...reading.place!, name: 'Elsewhere'}}}}];
+    poll();
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('read differently since approved'));
+  });
+
+  const reworded = () => [post('901', FIXTURE_POSTS[0]!.lines, FIXTURE_POSTS[0]!.comments.map(c =>
+    c.id === '1' ? {...c, texts: [{...c.texts[0]!, text: '10:25 passing Camano Head, heading south'}]} : c))];
+
+  test('other words under a row wait behind the bar, and an approval of the old ones is refused', async () => {
+    const page = await shown();
+    posts = reworded();
+    poll();
+    const bar = await vi.waitFor(() => {
+      const found = page.shadowRoot!.querySelector<HTMLButtonElement>('.bar');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(text(row(page, 'facebook:1'))).toContain('they are passing Camano Head');
+    answer = () => json({error: 'x', reason: 'wording', report: null}, 409);
+    row(page, 'facebook:1').click();
+    press('a');
+    await vi.waitFor(() => expect(text(notice(page))).toContain('the words changed since you read them'));
+    expect(sent[0]!.approval!.wordings[0]!.text).toContain('they are passing');
+    bar.click();
+    await vi.waitFor(() => expect(text(row(page, 'facebook:1'))).toContain('heading south'));
+  });
+
+  test.each([[401, 'Sign in to see the day’s reports'], [403, 'your account isn’t one']])('a %i on a change clears the day', async (status, says) => {
+    const page = await shown();
+    answer = () => json({error: 'x'}, status);
+    row(page, 'facebook:1').click();
+    press('w');
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain(says));
+    expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
+  });
+
+  test.each([
+    [422, 'an approval needs a time'], [404, 'no longer on its post'], [400, 'didn’t understand'], [500, 'couldn’t reach the server'],
+    [409, 'the report has changed'],
+  ])('a %i says what was refused', async (status, says) => {
+    const page = await shown();
+    answer = () => new Response('not JSON', {status});
+    row(page, 'facebook:1').click();
+    press('w');
+    await vi.waitFor(() => expect(text(notice(page))).toContain(says));
+  });
+
+  test('a report gone from Facebook is listed without its words, with who decided', async () => {
+    decisions = [decision({comment_id: '99', status: 'approved', gone: true, stale: true, approval: approval('secret words'),
+      approved: {by: {id: 2, name: 'Scott'}, at: `${FIXTURE_DAY}T18:42:00.000000Z`}})];
+    const page = await shown();
+    const list = table(page).querySelector('tr.no-longer')!;
+    expect(text(list)).toContain('gone from Facebook · Scott, 10:42');
+    expect(text(list)).not.toContain('secret words');
+  });
+
+  test('a queued change is made on the version the first makes, and is saved after the day changes', async () => {
+    const page = await shown();
+    let release!: () => void;
+    answer = change => new Promise(r => { answer = save; release = () => r(save(change)); });
+    row(page, 'facebook:1').click();
+    press('w');
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(controls(page)).not.toBeNull());
+    const field = controls(page)!.querySelector('textarea')!;
+    field.value = 'and a note';
+    field.dispatchEvent(new Event('change'));
+    const date = page.shadowRoot!.querySelector<HTMLInputElement>('input[type=date]')!;
+    date.value = '2026-11-11';
+    date.dispatchEvent(new Event('blur'));
+    release();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({base_version: 1, change: {note: 'and a note'}});
+  });
+
+  test('a queued change keeps the version the curator saw, whatever a poll brings meanwhile', async () => {
+    decisions = [decision()];
+    const page = await shown();
+    let release!: () => void;
+    answer = () => new Promise(r => { release = () => r(json({error: 'x', reason: 'version', report: decision({version: 2, status: 'not_sighting'})}, 409)); });
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(controls(page)).not.toBeNull());
+    button(page, 'waiting').click();
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({report: 'r1', base_version: 1});
+    decisions = [decision({version: 5})];
+    poll();
+    await new Promise(r => setTimeout(r, 20));
+    release();
+    // the late 409 is older than what the poll brought, and must not replace it
+    await vi.waitFor(() => expect(notice(page)).not.toBeNull());
+    expect(sent).toHaveLength(1);
+    expect(decisionCell(page, 'facebook:1')).toContain('withheld');
+  });
+
+  test('a note that wasn’t saved stays in the field, and says so', async () => {
+    const page = await shown();
+    answer = () => new Response('', {status: 500});
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(controls(page)).not.toBeNull());
+    const field = controls(page)!.querySelector('textarea')!;
+    field.value = 'kept';
+    field.dispatchEvent(new Event('input'));
+    field.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(text(controls(page))).toContain('Your note isn’t saved.'));
+    expect(field.value).toBe('kept');
   });
 });

@@ -26,7 +26,6 @@ import { promisify } from 'node:util';
 import { gunzip as gunzipCallback, gzip as gzipCallback } from 'node:zlib';
 
 import { mergePost, seenOnce, type Added } from './facebook-merge.ts';
-import { eraseDeleted } from './review-store.ts';
 import { NotOnePost, permalinkAddress, postAddress, readFacebookPost, UnreadablePost, type FacebookPost } from './facebook-post.ts';
 import { isoMicros, Refused } from './sightings.ts';
 import type { Me } from './users.ts';
@@ -158,10 +157,7 @@ export async function receiveSend(store: DatabaseSync, dir: string, who: Me, inp
             html.length, createHash('sha256').update(html).digest('hex'), file,
             read?.lines.length ?? null, read?.comments.length ?? null, error, report ? 1 : 0, input.timeZone ?? null) as {id: number});
         if (report) reportUnreadable(store, error!, receivedAt);
-        if (read) {
-            added = mergePost(store, seenOnce(read, {group, post: postId!}, new Date(takenAt)));
-            eraseDeleted(store, postId!);
-        }
+        if (read) added = mergePost(store, seenOnce(read, {group, post: postId!}, new Date(takenAt)));
         store.exec('COMMIT');
     } catch (e) {
         store.exec('ROLLBACK');
@@ -222,7 +218,6 @@ export async function mergeKeptSends(store: DatabaseSync, dir: string): Promise<
     const total = {merged: 0, unreadable: 0, deleted: 0, new_lines: 0, new_comments: 0, changed_comments: 0};
     const sends = store.prepare('SELECT file, group_id, post_id, captured_at, received_at, time_zone FROM facebook_sends ORDER BY id').all() as
         {file: string, group_id: string, post_id: string | null, captured_at: string, received_at: string, time_zone: string | null}[];
-    const posts = new Set<string>();
     for (const s of sends) {
         let html: string;
         try {
@@ -251,22 +246,12 @@ export async function mergeKeptSends(store: DatabaseSync, dir: string): Promise<
         try {
             const added = mergePost(store, seenOnce(read, {group: s.group_id, post}, new Date(takenAt)));
             store.exec('COMMIT');
-            posts.add(post);
             total.merged++;
             for (const k of ['new_lines', 'new_comments', 'changed_comments'] as const) total[k] += added[k];
         } catch (e) {
             store.exec('ROLLBACK');
             throw e;
         }
-    }
-    // Once all of a post's sends are in: a comment isn't gone for being missing from some of them.
-    store.exec('BEGIN IMMEDIATE');
-    try {
-        for (const post of posts) eraseDeleted(store, post);
-        store.exec('COMMIT');
-    } catch (e) {
-        store.exec('ROLLBACK');
-        throw e;
     }
     return total;
 }

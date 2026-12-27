@@ -429,4 +429,24 @@ describe('reportsOf, the wordings a report rests on', () => {
         );
         expect(rests(got, '81')).toContain('comment:80');
     });
+
+    test('the question that had a timed reply folded in', () => {
+        const got = read(
+            comment('90', 'Robin Example', 'Blows off Camano Head'),
+            reply('91', '90', 'Orca Network', 'Robin Example what time was this?'),
+            reply('92', '90', 'Robin Example', '11:05'),
+        );
+        expect(of(got, '90').folded.map((f) => f.key)).toEqual(['92']);
+        expect(rests(got, '90')).toContain('comment:91');
+    });
+
+    test("a reply that borrows what its parent's thread named rests on the parent too", () => {
+        const got = read(
+            comment('95', 'Robin Example', 'Blows off Camano Head'),
+            reply('96', '95', 'Robin Example', 'J pod so far'),
+            reply('97', '95', 'Robin Example', 'Now off Clinton heading south'),
+        );
+        expect(of(got, '97').borrowed).toEqual({labels: ['J pod'], from: 'reply'});
+        expect(rests(got, '97')).toEqual(expect.arrayContaining(['comment:97', 'comment:95', 'comment:96']));
+    });
 });
