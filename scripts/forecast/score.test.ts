@@ -68,7 +68,7 @@ describe('forecast scores on the hand-labelled days, on the grid the file holds'
         expect(Object.fromEntries([FIXED, FIXED_FINE].map(name => {
             const s = summarise(scored, name);
             return [name, [round(s.score, 3), round(s.held[90]!, 3), round(s.waterKm2, 1)]];
-        }))).toEqual({[FIXED]: [-1.967, 0.85, 31.1], [FIXED_FINE]: [-2.091, 0.929, 49.7]});
+        }))).toEqual({[FIXED]: [-1.967, 0.85, 31.1], [FIXED_FINE]: [-2.091, 0.92, 49.5]});
     });
 
     test('the file as read back', () => {

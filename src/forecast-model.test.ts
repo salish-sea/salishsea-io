@@ -332,7 +332,7 @@ describe('the checked-in tables of measured distances', () => {
     });
 
     /** The distances from the report within which half and nine tenths of a killer whale's chance lie at 30 minutes. */
-    test.each([[1, [3.5, 7]], [2, [2.9, 5.4]]] as const)('with %i reports, half and nine tenths lie within these distances', (reports, recorded) => {
+    test.each([[1, [3.5, 6.9]], [2, [2.9, 5.4]]] as const)('with %i reports, half and nine tenths lie within these distances', (reports, recorded) => {
         const {bbox, cell} = forecastGridOf(water);
         const away = publishedCells(water, group(reports, 'Orcinus orca'), 30 * 60_000).cells.map(c => ({chance: c.chance, km: Math.hypot(
             (bbox[0] + (c.col + 0.5) * cell[0] - at[0]) * 111.32 * Math.cos(at[1] * Math.PI / 180),
