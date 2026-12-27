@@ -16,6 +16,7 @@ import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
 import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 
+import { dragPoint, type DragMap } from './review-drag.ts';
 import { OTHER_COLOUR, SPEED_STEPS, type ReviewDay, type ReviewRow } from './review-day.ts';
 import { BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle } from './style.ts';
 
@@ -67,6 +68,8 @@ export class ReviewMap extends LitElement {
   @property({attribute: false}) selected: string | null = null;
   @state() private cannotDraw = false;
 
+  /** Where a point being dragged is now. */
+  private dragging: {id: string, lon: number, lat: number} | null = null;
   private container = createRef<HTMLDivElement>();
   private map: MapLibreMap | undefined;
   private loaded = false;
@@ -149,11 +152,16 @@ export class ReviewMap extends LitElement {
     });
     map.on('mouseenter', 'review-points', () => { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'review-points', () => { map.getCanvas().style.cursor = ''; });
+    dragPoint(map as unknown as DragMap, 'review-points', {
+      movable: () => this.day?.groups.some(g => g.rows.some(r => r.id === this.selected && r.facebook)) ? this.selected : null,
+      moving: at => { this.dragging = at; this.draw(); },
+      moved: at => this.emit('review-move', at),
+    });
     this.loaded = true;
     this.draw();
   }
 
-  private emit(name: 'review-select', detail: string) {
+  private emit(name: 'review-select' | 'review-move', detail: unknown) {
     this.dispatchEvent(new CustomEvent(name, {detail, bubbles: true, composed: true}));
   }
 
@@ -187,7 +195,9 @@ export class ReviewMap extends LitElement {
       return;
     }
     const put = (id: typeof SOURCES[number], features: Drawn[]) => map.getSource<GeoJSONSource>(id)!.setData(collection(features));
-    const rows = new Map(day.groups.flatMap(g => g.rows.map(r => [r.id, {row: r, colour: g.colour}] as const)));
+    const dragged = (r: ReviewRow) => r.id === this.dragging?.id && r.place
+      ? {...r, place: {...r.place, lon: this.dragging.lon, lat: this.dragging.lat, line: undefined}} : r;
+    const rows = new Map(day.groups.flatMap(g => g.rows.map(r => [r.id, {row: dragged(r), colour: g.colour}] as const)));
     const point = (r: ReviewRow): [number, number] => [r.place!.lon, r.place!.lat];
     const lineString = (coordinates: [number, number][], properties: Record<string, unknown>): Drawn =>
       ({type: 'Feature', geometry: {type: 'LineString', coordinates}, properties});

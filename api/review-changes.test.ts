@@ -219,6 +219,83 @@ test('the states undo can put back are the last twenty', async () => {
     expect(JSON.parse(earlier)).toHaveLength(20);
 });
 
+describe('a correction of the place (154)', () => {
+    const CHOSEN = {name: 'Mukilteo', lon: -122.3045, lat: 47.9445, radiusKm: 6.1, kind: 'city', role: 'where the observer stood'};
+    const chosen = {kind: 'place' as const, place: CHOSEN};
+    const dragged = (reason: 'knowledge' | null) => ({kind: 'dragged' as const, lon: -122.5, lat: 48.2, radius_m: 1500, reason});
+    const reading = (place: object) => ({wordings: WORDINGS, reading: {...READING, place: place as typeof READING.place}, release: 'abc'});
+    const byHand = {name: 'put there by hand', lon: -122.5, lat: 48.2, radiusKm: 1.5, kind: 'by hand', role: 'where the animals were'};
+
+    test('is kept whole, as a version with what the reader said', async () => {
+        const made = await changed(change({place: chosen}));
+        expect(made).toMatchObject({version: 1, status: 'waiting', approval: null, corrections: {place: chosen}});
+        expect((await day()).reports[0]!.corrections).toEqual({place: chosen});
+        const [logged] = store.prepare('SELECT change, reader_said FROM review_changes').all();
+        expect(JSON.parse(logged!['change'] as string)).toEqual({place: chosen});
+        expect(JSON.parse(logged!['reader_said'] as string)).toEqual(READER);
+    });
+
+    test('400 for what is no correction', async () => {
+        for (const place of [{kind: 'elsewhere'}, {kind: 'place'}, {...dragged(null), lat: 200}, {...dragged(null), radius_m: 0},
+            {...dragged(null), reason: 'a hunch'}])
+            expect((await post(change({place: place as never}))).status).toBe(400);
+        expect((await post(change({place: chosen, status: 'withheld'}))).status).toBe(400);
+    });
+
+    test('a dragged point needs a reason to be approved', async () => {
+        await changed(change({place: dragged(null)}));
+        expect((await post(approve(1, {approval: reading(byHand)}))).status).toBe(422);
+        await changed(change({place: dragged('knowledge')}, 1));
+        expect((await changed(approve(2, {approval: reading(byHand)}))).approval!.reading.place).toEqual(byHand);
+    });
+
+    test('422 for an approval with another place than the corrected one', async () => {
+        await changed(change({place: chosen}));
+        expect((await post(approve(1))).status).toBe(422);
+    });
+
+    test('on an approved report keeps it approved, recorded again with the new place', async () => {
+        await changed(approve());
+        const made = await changed(change({place: chosen}, 1, {approval: reading(CHOSEN)}), scott);
+        expect(made).toMatchObject({status: 'approved', stale: false, approved: {by: {name: 'Scott'}}});
+        expect(made.approval!.reading.place).toEqual(CHOSEN);
+        expect((await post(change({place: null}, 2))).status).toBe(422);
+    });
+
+    test('refuses a move without a reason on an approved report, which stays as it was', async () => {
+        const approved = await changed(approve());
+        expect((await post(change({place: dragged(null)}, 1, {approval: reading(byHand)}))).status).toBe(422);
+        expect((await day()).reports).toEqual([approved]);
+    });
+
+    test('to no place puts an approved report back to waiting, which undo reverses', async () => {
+        const approved = await changed(approve());
+        const none = {...reading(READING.place), reading: {...READING, place: null}};
+        expect(await changed(change({place: {kind: 'none'}}, 1, {approval: none}))).toMatchObject(
+            {status: 'waiting', approval: null, corrections: {place: {kind: 'none'}}});
+        expect(await changed(change({undo: true}, 2))).toMatchObject({status: 'approved', corrections: {}, approval: approved.approval});
+    });
+
+    test('does not approve again words that changed since the approval', async () => {
+        await changed(approve());
+        send(sent('2026-11-12T21:00:00Z', [comment('101', 'edited'), comment('102', 'from Mukilteo', {kind: 'reply', replyTo: '101'})]));
+        expect(await changed(change({place: chosen}, 1, {approval: reading(CHOSEN)}))).toMatchObject(
+            {status: 'waiting', approval: null, corrections: {place: chosen}});
+    });
+
+    test('is refused on an old version', async () => {
+        await changed(change({place: chosen}));
+        expect(await refused(change({place: null}), scott)).toMatchObject({status: 409, reason: 'version', report: {corrections: {place: chosen}}});
+    });
+
+    test('is undone, one change at a time', async () => {
+        await changed(change({place: chosen}));
+        await changed(change({place: dragged('knowledge')}, 1));
+        expect(await changed(change({undo: true}, 2))).toMatchObject({corrections: {place: chosen}});
+        expect(await changed(change({undo: true}, 3))).toMatchObject({corrections: {}});
+    });
+});
+
 describe('undo', () => {
     test('puts back the state before, one change at a time', async () => {
         const approved = await changed(approve());

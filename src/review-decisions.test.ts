@@ -13,6 +13,7 @@ vi.mock('./finder-lists-browser.ts', () => ({loadFinderListsInBrowser: async () 
   {name: 'Camano Head', kind: 'point', lon: -122.368, lat: 48.056, zoom: 11, otherNames: []},
   {name: 'Kayak Point', kind: 'point', lon: -122.367, lat: 48.133, zoom: 11, otherNames: []},
   {name: 'Hat Island', kind: 'island', lon: -122.32, lat: 48.02, zoom: 11, otherNames: []},
+  {name: 'Mukilteo', kind: 'city', lon: -122.3045, lat: 47.9445, zoom: 11, otherNames: []},
 ], [], []]}));
 
 const ME = 1;
@@ -25,7 +26,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const decision = (over: Partial<Decision> = {}): Decision => ({
   id: 'r1', post_id: '901', source: 'comment', comment_id: '1', line_text: null, line_nth: null, version: 1, status: 'withheld',
-  note: null, approval: null, approved: null, gone: false, changed_by: {id: 2, name: 'Scott'}, changed_at: `${FIXTURE_DAY}T18:42:00.000000Z`, stale: false,
+  note: null, corrections: {}, approval: null, approved: null, gone: false, changed_by: {id: 2, name: 'Scott'}, changed_at: `${FIXTURE_DAY}T18:42:00.000000Z`, stale: false,
   can_undo: false, ...over,
 });
 
@@ -42,9 +43,13 @@ function save(change: ChangeRequest): Response {
       line_text: key!.source === 'line' ? key!.line_text : null, line_nth: key!.source === 'line' ? key!.line_nth : null,
     }),
     version: change.base_version + 1,
-    status: change.change.undo ? 'waiting' : change.change.status ?? held?.status ?? 'waiting',
+    status: change.change.undo || (held?.approval && change.change.place !== undefined && !change.approval?.reading.place)
+      ? 'waiting' : change.change.status ?? held?.status ?? 'waiting',
     note: change.change.note !== undefined ? change.change.note : held?.note ?? null,
-    approval: change.change.status === 'approved' ? {format: 1, ...change.approval!, by: ME, at: `${FIXTURE_DAY}T20:00:00.000000Z`} : null,
+    corrections: change.change.place === undefined ? held?.corrections ?? {} : change.change.place ? {place: change.change.place} : {},
+    // As the API does: an approval stands, recorded again with a correction, unless that leaves no place.
+    approval: change.change.status === 'approved' || (change.change.place !== undefined && held?.approval && change.approval?.reading.place)
+      ? {format: 1, ...change.approval!, by: ME, at: `${FIXTURE_DAY}T20:00:00.000000Z`} : null,
     approved: change.change.status === 'approved' ? {by: {id: ME, name: 'Curator'}, at: `${FIXTURE_DAY}T20:00:00.000000Z`} : null,
     changed_by: {id: ME, name: 'Curator'}, can_undo: !change.change.undo,
   };
@@ -408,5 +413,122 @@ describe('a curator’s controls', () => {
     release();
     await new Promise(r => setTimeout(r, 20));
     expect(decisionCell(page, 'facebook:1')).toContain('waiting');
+  });
+
+  const placeCell = (page: Element, id: string) => text(row(page, id).querySelector('td.place'));
+  const since = (page: Element, id: string) => text(row(page, id).querySelector('td.since'));
+  const menu = (page: Element) => table(page).querySelector<HTMLSelectElement>('tr.selected select.change')!;
+  const why = (page: Element) => table(page).querySelector<HTMLSelectElement>('tr.selected select.why');
+  const choose = (select: HTMLSelectElement, starting: string) => {
+    select.value = [...select.options].find(o => o.textContent!.trim().replace('✓ ', '').startsWith(starting))!.value;
+    select.dispatchEvent(new Event('change'));
+  };
+  const drag = (page: Element, id: string, lon = -122.5, lat = 48.2) => page.shadowRoot!.querySelector('review-map')!
+    .dispatchEvent(new CustomEvent('review-move', {detail: {id, lon, lat}, bubbles: true, composed: true}));
+  const mapRow = (page: Element, id: string) => page.shadowRoot!.querySelector('review-map')!.day!.groups.flatMap(g => g.rows).find(r => r.id === id)!;
+  /** The row and the one above it, whose “since the one before” is measured from it. */
+  const both = async () => {
+    const page = await shown();
+    row(page, 'facebook:4').click();
+    await vi.waitFor(() => expect(menu(page)).toBeTruthy());
+    return page;
+  };
+  const above = (page: Element, id: string) => [...page.shadowRoot!.querySelector('review-map')!.day!.hops]
+    .find(([, hop]) => hop.from === id)![0];
+
+  test('choosing another place sends it whole, moves the map point and measures from it', async () => {
+    const page = await shown();
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(menu(page)).toBeTruthy());
+    expect([...menu(page).options].map(o => o.textContent!.trim())).toEqual(
+      ['change…', expect.stringContaining('✓ Camano Head · point'), expect.stringContaining('Mukilteo'), 'No place']);
+    const next = above(page, 'facebook:1');
+    const before = since(page, next);
+    choose(menu(page), 'Mukilteo');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({change: {place: {kind: 'place', place: {name: 'Mukilteo', lon: -122.3045, lat: 47.9445, kind: 'city',
+      role: 'where the observer stood', radiusKm: expect.any(Number)}}}, approval: {reading: {place: {name: 'Mukilteo'}}}});
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('you,'));
+    expect(placeCell(page, 'facebook:1')).toContain('Mukilteo');
+    expect(placeCell(page, 'facebook:1')).toContain('corrected');
+    expect(mapRow(page, 'facebook:1').place).toMatchObject({lon: -122.3045, lat: 47.9445});
+    expect(since(page, next)).not.toBe(before);
+    expect(selected(page)).toBe('facebook:1');
+
+    button(page, 'approved').click();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.approval!.reading.place).toMatchObject({name: 'Mukilteo'});
+  });
+
+  test('“No place” takes it off the map and can’t be approved', async () => {
+    const page = await both();
+    choose(menu(page), 'No place');
+    await vi.waitFor(() => expect(sent[0]!.change).toEqual({place: {kind: 'none'}}));
+    expect(placeCell(page, 'facebook:4')).toContain('no place corrected');
+    expect(mapRow(page, 'facebook:4').place).toBeNull();
+    expect(button(page, 'approved').disabled).toBe(true);
+    expect(text(controls(page))).toContain('It has no place, so it can’t be approved.');
+  });
+
+  test('a dragged point is saved at once, then asks why, and can’t be approved until told', async () => {
+    const page = await both();
+    drag(page, 'facebook:4', -122.500001, 48.2);
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.change).toEqual({place: {kind: 'dragged', lon: -122.5, lat: 48.2, radius_m: 1500, reason: null}});
+    await vi.waitFor(() => expect(why(page)).not.toBeNull());
+    expect(why(page)!.value).toBe('');
+    expect(placeCell(page, 'facebook:4')).toContain('put there by hand');
+    expect(placeCell(page, 'facebook:4')).toContain('Say why it moved');
+    expect(button(page, 'approved').disabled).toBe(true);
+    press('a');
+    expect(sent).toHaveLength(1);
+    choose(why(page)!, 'moved: what I know');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({base_version: 1, change: {place: {kind: 'dragged', reason: 'knowledge'}}});
+    await vi.waitFor(() => expect(button(page, 'approved').disabled).toBe(false));
+    expect(placeCell(page, 'facebook:4')).toContain('moved: what I know');
+  });
+
+  test('“Put it back” returns to the reader’s place', async () => {
+    const page = await both();
+    drag(page, 'facebook:4');
+    await vi.waitFor(() => expect(button(page, 'approved').disabled).toBe(true));
+    const putBack = () => table(page).querySelector<HTMLButtonElement>('button[data-act="put-back"]');
+    await vi.waitFor(() => expect(putBack()?.disabled).toBe(false));
+    putBack()!.click();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.change).toEqual({place: null});
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:4')).toContain('Hat Island'));
+    expect(placeCell(page, 'facebook:4')).not.toContain('corrected');
+    expect(mapRow(page, 'facebook:4').place).toMatchObject({lat: 48.02});
+  });
+
+  test('a point moved on an approved report is sent only once there is a reason', async () => {
+    const page = await both();
+    button(page, 'approved').click();
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:4')).toContain('approved you,'));
+    row(page, 'facebook:4').click();
+    drag(page, 'facebook:4');
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:4')).toContain('not saved until you do'));
+    expect(sent).toHaveLength(1);
+    expect(mapRow(page, 'facebook:4').place).toMatchObject({lon: -122.5, lat: 48.2});
+    expect(decisionCell(page, 'facebook:4')).not.toContain('read differently');
+    choose(why(page)!, 'moved: the text says so');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({change: {place: {reason: 'text'}}, approval: {reading: {place: {kind: 'by hand', lon: -122.5}}}});
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:4')).toContain('approved you,'));
+    expect(decisionCell(page, 'facebook:4')).not.toContain('read differently');
+  });
+
+  test('another curator’s correction shows on a poll, moving no row', async () => {
+    const page = await shown();
+    const ids = () => [...table(page).querySelectorAll<HTMLTableRowElement>('tr.row')].map(r => r.dataset['id']);
+    const before = ids();
+    decisions = [decision({status: 'waiting', corrections: {place: {kind: 'dragged', lon: -122.5, lat: 48.2, radius_m: 1500, reason: 'context'}}})];
+    poll();
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:1')).toContain('corrected · moved: the reports around it'));
+    expect(mapRow(page, 'facebook:1').place).toMatchObject({lon: -122.5});
+    expect(ids()).toEqual(before);
+    expect(page.shadowRoot!.querySelector('.bar')).toBeNull();
   });
 });

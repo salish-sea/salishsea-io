@@ -14,7 +14,8 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { isoMicros } from './sightings.ts';
 import { hasReport, isCurrentWording, missingComments } from './facebook-merge.ts';
-import type { Approval, Change, ChangeRequest, Decision, GivenApproval, ReaderSaid, Reading, ReportKey, Status, Wording } from '../src/review-decision.ts';
+import type { Approval, Change, ChangeRequest, Corrections, Decision, GivenApproval, PlaceCorrection, ReaderSaid, Reading, ReadingPlace,
+    Reason, ReportKey, Status, Wording } from '../src/review-decision.ts';
 
 /** A change refused because the report is not as the curator saw it. Answered as a 409. */
 export class Conflict extends Error {
@@ -36,13 +37,13 @@ export class Unacceptable extends Error {
     }
 }
 
-type State = {status: Status, note: string | null, approval: Approval | null};
+type State = {status: Status, note: string | null, corrections: Corrections, approval: Approval | null};
 /** A state before a change, and who made that change. */
 type Earlier = State & {by: number};
 
 type Row = {
     id: string, post_id: string, source: 'comment' | 'line', comment_id: string | null, line_text: string | null,
-    line_nth: number | null, version: number, status: Status, note: string | null, approval: string | null,
+    line_nth: number | null, version: number, status: Status, note: string | null, corrections: string, approval: string | null,
     earlier: string, missing: string, changed_by: number, changed_at: string,
 };
 
@@ -54,6 +55,9 @@ export const MAX_CHANGE_BYTES = 1024 * 1024;
 const ERASE_AFTER_MS = 7 * 86_400_000;
 const CHOICES: ReadonlySet<string> = new Set<Status>(['waiting', 'approved', 'withheld', 'not_sighting']);
 const TIME_FROM = ['text', 'reply', 'posted'] as const;
+const REASON_IDS: ReadonlySet<string> = new Set<Reason>(['text', 'context', 'knowledge']);
+// A point put by hand claims a small area; this only refuses nonsense.
+const MAX_RADIUS_M = 100_000;
 
 const bad = (what: string) => new Unacceptable(400, `send ${what}`);
 const object = (v: unknown, what: string): Record<string, unknown> => {
@@ -82,19 +86,34 @@ const readTime = (v: unknown): Reading['time'] => nullable(v, v => {
     return {at: number(t['at'], 'a time'), until: nullable(t['until'], x => number(x, 'a time')), from, exact: t['exact'] === true};
 });
 
+/** A place whole (154), with only the fields it has. */
+function parsePlace(v: unknown): ReadingPlace {
+    const p = object(v, 'a place');
+    const line = nullable(p['line'], x => list(x, 'a place', point => {
+        if (!Array.isArray(point) || point.length !== 2) throw bad('a place');
+        return [number(point[0], 'a place'), number(point[1], 'a place')] as [number, number];
+    }, MAX_LINE));
+    return {name: string(p['name'], 'a place'), lon: number(p['lon'], 'a place'), lat: number(p['lat'], 'a place'), ...(line && {line}),
+        radiusKm: nullable(p['radiusKm'], x => number(x, 'a place')), kind: nullable(p['kind'], x => string(x, 'a place')),
+        role: nullable(p['role'], x => string(x, 'a place'))};
+}
+
+function parsePlaceCorrection(v: unknown): PlaceCorrection {
+    const c = object(v, 'a correction of the place');
+    if (c['kind'] === 'none') return {kind: 'none'};
+    if (c['kind'] === 'place') return {kind: 'place', place: parsePlace(c['place'])};
+    if (c['kind'] !== 'dragged') throw bad('a correction of the place');
+    const lon = number(c['lon'], 'a point'), lat = number(c['lat'], 'a point'), radius_m = number(c['radius_m'], 'an area');
+    if (Math.abs(lon) > 180 || Math.abs(lat) > 90 || radius_m <= 0 || radius_m > MAX_RADIUS_M) throw bad('a point');
+    const reason = c['reason'] ?? null;
+    if (reason !== null && !(typeof reason === 'string' && REASON_IDS.has(reason))) throw bad('a reason');
+    return {kind: 'dragged', lon, lat, radius_m, reason: reason as Reason | null};
+}
+
 /** The reading, with only the fields it has. */
 function parseReading(v: unknown): Reading {
     const r = object(v, 'approval.reading');
-    const place = nullable(r['place'], v => {
-        const p = object(v, 'a place');
-        const line = nullable(p['line'], x => list(x, 'a place', point => {
-            if (!Array.isArray(point) || point.length !== 2) throw bad('a place');
-            return [number(point[0], 'a place'), number(point[1], 'a place')] as [number, number];
-        }, MAX_LINE));
-        return {name: string(p['name'], 'a place'), lon: number(p['lon'], 'a place'), lat: number(p['lat'], 'a place'), ...(line && {line}),
-            radiusKm: nullable(p['radiusKm'], x => number(x, 'a place')), kind: nullable(p['kind'], x => string(x, 'a place')),
-            role: nullable(p['role'], x => string(x, 'a place'))};
-    });
+    const place = nullable(r['place'], parsePlace);
     return {time: readTime(r['time']), place, animals: strings(r['animals'], 'the animals'),
         heading: nullable(r['heading'], x => string(x, 'the heading')), behaviour: strings(r['behaviour'], 'the behaviour'),
         credit: nullable(r['credit'], x => string(x, 'the credit'))};
@@ -143,13 +162,19 @@ export function parseChange(body: Record<string, unknown>): ChangeRequest {
         change.status = c['status'] as Status;
     }
     if (c['note'] !== undefined) change.note = nullable(c['note'], x => string(x, 'a note', MAX_NOTE).trim()) || null;
+    if (c['place'] !== undefined) {
+        if (change.status !== undefined) throw bad('a correction or a status, not both');
+        change.place = c['place'] === null ? null : parsePlaceCorrection(c['place']);
+    }
     if (c['undo'] !== undefined) {
-        if (c['undo'] !== true || change.status !== undefined || change.note !== undefined) throw bad('undo alone');
+        if (c['undo'] !== true || change.status !== undefined || change.note !== undefined || change.place !== undefined)
+            throw bad('undo alone');
         change.undo = true;
     }
-    if (change.status === undefined && change.note === undefined && !change.undo) throw bad('a change');
+    if (change.status === undefined && change.note === undefined && change.place === undefined && !change.undo) throw bad('a change');
     let approval: GivenApproval | undefined;
-    if (change.status === 'approved') {
+    // A correction comes with what would be approved, used if the report is approved (154).
+    if (change.status === 'approved' || (change.place !== undefined && body['approval'] !== undefined)) {
         const a = object(body['approval'], 'approval');
         const wordings = list(a['wordings'], 'approval.wordings', parseWording, MAX_WORDINGS);
         if (wordings.reduce((n, w) => n + w.text!.length, 0) > MAX_ALL_TEXT) throw bad('approval.wordings');
@@ -178,7 +203,8 @@ function toDecision(store: DatabaseSync, row: Row, viewer: number): Decision {
     const earlier = JSON.parse(row.earlier) as Earlier[];
     return {
         id: row.id, post_id: row.post_id, source: row.source, comment_id: row.comment_id, line_text: row.line_text,
-        line_nth: row.line_nth, version: row.version, status: row.status, note: row.note, approval,
+        line_nth: row.line_nth, version: row.version, status: row.status, note: row.note,
+        corrections: JSON.parse(row.corrections) as Corrections, approval,
         changed_by: contributor(row.changed_by), changed_at: row.changed_at,
         approved: approval && {by: contributor(approval.by), at: approval.at},
         gone: row.comment_id !== null && missingComments(store, row.post_id).has(row.comment_id),
@@ -218,26 +244,43 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
 
     const earlier: Earlier[] = row ? JSON.parse(row.earlier) : [];
     const before: State = row
-        ? {status: row.status, note: row.note, approval: row.approval === null ? null : JSON.parse(row.approval) as Approval}
-        : {status: 'waiting', note: null, approval: null};
-    let next: State, record: {status?: Status, note?: string | null, undo_of?: number};
+        ? {status: row.status, note: row.note, corrections: JSON.parse(row.corrections) as Corrections,
+            approval: row.approval === null ? null : JSON.parse(row.approval) as Approval}
+        : {status: 'waiting', note: null, corrections: {}, approval: null};
+    let next: State, record: {status?: Status, note?: string | null, place?: PlaceCorrection | null, undo_of?: number};
     if (change.undo) {
         const last = earlier.at(-1);
         if (!row || row.changed_by !== by || !last || last.by !== by)
             throw new Conflict('undo', row ? toDecision(store, row, by) : null);
         earlier.pop();
-        next = {status: last.status, note: last.note, approval: last.approval};
-        record = {status: next.status, note: next.note, undo_of: row.version};
+        // A state kept before there were corrections has none.
+        next = {status: last.status, note: last.note, corrections: last.corrections ?? {}, approval: last.approval};
+        record = {status: next.status, note: next.note, place: next.corrections.place ?? null, undo_of: row.version};
     } else {
         next = {...before};
+        const approve = () => ({...approvalOf(store, postId, row, key, next.corrections, request.approval!, by), by, at});
         if (change.note !== undefined) next.note = change.note;
         if (change.status !== undefined) {
             next.status = change.status;
-            next.approval = null;
-            if (change.status === 'approved')
-                next.approval = {...approvalOf(store, postId, row, key, request.approval!, by), by, at};
+            next.approval = change.status === 'approved' ? approve() : null;
         }
-        record = {...(change.status !== undefined && {status: change.status}), ...(change.note !== undefined && {note: change.note})};
+        if (change.place !== undefined) {
+            next.corrections = {...before.corrections};
+            if (change.place) next.corrections.place = change.place;
+            else delete next.corrections.place;
+            if (before.approval) {
+                // An approval that stands is recorded again with the correction (154). One whose
+                // words have changed counts as waiting already, and is not made again by a
+                // correction; nor can one be without a place. Either is let go, so that no
+                // approval kept says another place than the report's.
+                const stands = before.approval.wordings.every(w => isCurrentWording(store, postId, w));
+                if (stands && !request.approval) throw new Unacceptable(422, 'a correction of an approved report says what is approved');
+                if (stands && change.place?.kind !== 'none' && request.approval!.reading.place) next.approval = approve();
+                else [next.status, next.approval] = ['waiting', null];
+            }
+        }
+        record = {...(change.status !== undefined && {status: change.status}), ...(change.note !== undefined && {note: change.note}),
+            ...(change.place !== undefined && {place: change.place})};
         earlier.push({...before, by});
         earlier.splice(0, earlier.length - MAX_EARLIER);
     }
@@ -245,15 +288,16 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
     const version = (row?.version ?? 0) + 1;
     const id = row?.id ?? randomUUID();
     if (row) {
-        store.prepare(`UPDATE review_reports SET version = ?, status = ?, note = ?, approval = ?, earlier = ?, changed_by = ?,
-                changed_at = ? WHERE id = ?`)
-            .run(version, next.status, next.note, next.approval && JSON.stringify(next.approval), JSON.stringify(earlier), by, at, id);
+        store.prepare(`UPDATE review_reports SET version = ?, status = ?, note = ?, corrections = ?, approval = ?, earlier = ?,
+                changed_by = ?, changed_at = ? WHERE id = ?`)
+            .run(version, next.status, next.note, JSON.stringify(next.corrections), next.approval && JSON.stringify(next.approval),
+                JSON.stringify(earlier), by, at, id);
     } else {
         const k = key as ReportKey;
         store.prepare(`INSERT INTO review_reports (id, post_id, source, comment_id, line_text, line_nth, version, status, note,
-                approval, earlier, changed_by, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+                corrections, approval, earlier, changed_by, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
             .run(id, k.post_id, k.source, k.source === 'comment' ? k.comment_id : null, k.source === 'line' ? k.line_text : null,
-                k.source === 'line' ? k.line_nth : null, version, next.status, next.note,
+                k.source === 'line' ? k.line_nth : null, version, next.status, next.note, JSON.stringify(next.corrections),
                 next.approval && JSON.stringify(next.approval), JSON.stringify(earlier), by, at);
     }
     logChange(store, id, version, by, at, record, reader_said);
@@ -261,10 +305,20 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
     return toDecision(store, row, by);
 }
 
-/** The approval to keep, refused unless it says a time and a place and every wording is current. */
-function approvalOf(store: DatabaseSync, postId: string, row: Row | undefined, key: string | ReportKey,
+/**
+ * The approval to keep, refused unless it says a time and a place, a corrected report's is the
+ * corrected one with a reason for a moved point (152), and every wording is current.
+ */
+function approvalOf(store: DatabaseSync, postId: string, row: Row | undefined, key: string | ReportKey, corrections: Corrections,
     given: GivenApproval, viewer: number): Omit<Approval, 'by' | 'at'> {
     if (!given.reading.time || !given.reading.place) throw new Unacceptable(422, 'an approval needs a time and a place');
+    const corrected = corrections.place;
+    if (corrected) {
+        if (corrected.kind === 'dragged' && corrected.reason === null) throw new Unacceptable(422, 'a moved point needs a reason');
+        const at = corrected.kind === 'place' ? corrected.place : corrected.kind === 'dragged' ? corrected : null;
+        if (!at || at.lon !== given.reading.place.lon || at.lat !== given.reading.place.lat)
+            throw new Unacceptable(422, 'an approval of a corrected report has the corrected place');
+    }
     const part = row ? {source: row.source, comment_id: row.comment_id, line_text: row.line_text, line_nth: row.line_nth}
         : key as ReportKey;
     const own = given.wordings.some(w => part.source === 'comment'
