@@ -56,7 +56,7 @@ The words are ours. `id` and `name` are the organisation's in [`reference/organi
 
 ## `credit-corrections.json` — what an organisation page corrects when it counts credited names
 
-The download's `recordedBy` column is wrong in places (bd `salish-ilbp`). `spellings` maps another spelling of a person's name to the one to show, and `notPeople` lists credits that are not a person, such as `WSF` (Washington State Ferries). Names that differ only in letter case or spacing are already taken as one and need no entry. Add a spelling only when it is plainly the same person. Only the page applies these: the download and each sighting keep the credit as it was written.
+The download's `recordedBy` column is wrong in places (bd `salish-ilbp`). `spellings` maps another spelling of a person's name to the one to show, and `notPeople` lists credits that are not a person, such as `WSF` (Washington State Ferries). Names that differ only in letter case or spacing are already taken as one and need no entry. Add a spelling only when it is plainly the same person, and only for a person credited on 50 reports or more, the ones a merge could put on a page: every entry is a guess that two names are one person (bd `salish-8fm`), so the list holds no more of them than the page needs. Only the page applies these: the download and each sighting keep the credit as it was written.
 
 ## `maplify-unnamed.tsv` — Maplify names a curator has accepted as un-named
 
