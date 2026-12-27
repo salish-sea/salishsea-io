@@ -101,6 +101,10 @@ export const organizationStyles = css`
   ul.programs p {
     margin: 0;
   }
+  /* A telephone number is read and dialled whole. */
+  a[href^="tel:"] {
+    white-space: nowrap;
+  }
   .key {
     color: var(--color-text-secondary);
     font-size: var(--fs-body2);
@@ -186,7 +190,7 @@ export function renderOrganizationProfile(data: OrganizationPageData) {
       <img class="logo" src=${logo.file} width=${logo.width} height=${logo.height} alt="${organization.name} logo">
     </header>
     <p>${inline(organization.about)}</p>
-    <p>${organization.links.map(({ url, text }, i) => html`${i ? ' · ' : nothing}${outward(url, text)}`)}</p>
+    <p>${organization.links.flatMap(({ url, text }, i) => [i ? ' · ' : nothing, outward(url, text)])}</p>
     <section>
       <h2>Programs</h2>
       <ul class="programs">

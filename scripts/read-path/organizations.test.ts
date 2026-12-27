@@ -68,6 +68,8 @@ describe('an organisation page', () => {
         expect(html).toContain('An asterisk marks someone on Orca Network’s staff.');
         expect(html).toContain('1 more person is credited on fewer than 100 reports each.');
         expect(html).not.toContain('WSF');
+        // Lit's server renderer leaves a bogus tag where a template holds only bindings.
+        expect(html).not.toContain('<?>');
         expect(html).not.toContain('Seldom Seen');
         // A link that leaves the site opens a new tab; a telephone number doesn't.
         expect(html).toContain('<a href="https://example.org/b" target="_blank" rel="noopener noreferrer">read</a>');
