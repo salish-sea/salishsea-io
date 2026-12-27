@@ -71,7 +71,7 @@ export class ReviewTable extends LitElement {
     td.from { min-width: 5.5rem; }
     td.report { min-width: 12rem; }
     td.read { max-width: 10rem; min-width: 6rem; }
-    td.place { max-width: 12rem; min-width: 8rem; }
+    td.place { max-width: 12rem; min-width: 9.5rem; }
     td.since { min-width: 7rem; }
     .needs-reason { color: var(--color-error); }
     td.place select, td.place button {
@@ -86,7 +86,7 @@ export class ReviewTable extends LitElement {
       margin-top: 4px;
       max-width: 100%;
       min-height: 44px;
-      padding: 0 8px;
+      padding: 0 4px;
       width: 100%;
     }
     /* Unset: it asks to be chosen. */
