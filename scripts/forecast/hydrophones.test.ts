@@ -6,7 +6,7 @@ import { WaterGrid } from '../../src/sea-distance.ts';
 import { CETACEA } from '../../src/stretches.ts';
 import type { StretchDay } from '../../src/types.ts';
 import { byWater, hydrophoneCases, inStraightLine, saysOnlyHeard, type Days } from './hydrophone-cases.ts';
-import { HEARD_MODELS, scoreHeard } from './hydrophones.ts';
+import { distancesOf, groupedBy, HEARD_MODELS, heldAndMissed, scoreHeard } from './hydrophones.ts';
 
 const ORCA = 'SSA:0000900';
 const names = new Map([[ORCA, 'Orcinus orca'], [CETACEA, 'Cetacea']]);
@@ -82,9 +82,20 @@ describe('hydrophoneCases', () => {
         expect(late.dropped.tooLate).toBe(1);
     });
 
-    test('a sighting is near within 20 km', () => {
-        expect(made([sighting('s', 10, {}, 19.8)], heard([0])).cases).toHaveLength(1);
+    test('a sighting is near within 20 km, and its case keeps how far it is', () => {
+        const [c] = made([sighting('s', 10, {}, 19.8)], heard([0])).cases;
+        expect(c!.metres / 1000).toBeCloseTo(19.8, 1);
         expect(made([sighting('s', 10, {}, 20.2)], heard([0])).cases).toEqual([]);
+    });
+
+    test('the distance a case keeps is the way round land', () => {
+        // Land across the square 3 to 4 km north, open east of 122.5 W by a few cells.
+        const walled = gridWith((col, row) => row === 46 && col < 55);
+        const reports = [sighting('s', 10, {}, 8)];
+        const [round] = made(reports, heard([0]), walled).cases;
+        const [straight] = made(reports, heard([0]), walled, inStraightLine).cases;
+        expect(straight!.metres / 1000).toBeCloseTo(8, 1);
+        expect(round!.metres).toBeGreaterThan(straight!.metres + 500);
     });
 
     test('by water the way round land counts, and in a straight line it does not', () => {
@@ -136,4 +147,24 @@ test('every forecast of a hydrophone gives a sighting beside it a chance, and ho
         expect(Number.isFinite(model.score)).toBe(true);
         expect(model.held[50]).toBe(true);
     }
+});
+
+describe('the breakdowns', () => {
+    test('groups by a property, in order of its values', () => {
+        expect(groupedBy([3, 1, 2, 4], n => n % 2 ? 'odd' : 'even')).toEqual([['even', [2, 4]], ['odd', [3, 1]]]);
+    });
+
+    test('gives the share inside the hearing range and the percentiles of distance', () => {
+        // Ten sightings 1 to 10 km off, the last two of a hydrophone that hears farther.
+        const cases = [10, 9, 8, 7, 6, 5, 4, 3, 2, 1].map(n => ({metres: n * 1000, rangeM: n > 8 ? 6000 : 5000}));
+        expect(distancesOf(cases)).toEqual({cases: 10, rangeM: [5000, 6000], inside: 0.5, atM: [5000, 8000, 9000, 10_000]});
+    });
+
+    test('sets the sightings the nine-in-ten water held beside those it missed', () => {
+        const of = (metres: number, held: boolean) => ({metres, models: {published: {held: {90: held}} as never}});
+        const [held, missed] = heldAndMissed([of(1000, true), of(9000, false), of(2000, true), of(3000, true), of(4000, true)]);
+        expect([held!.name, held!.cases.length, held!.quartilesM]).toEqual(['held', 4, [1000, 2000, 3000]]);
+        expect([missed!.name, missed!.cases.length, missed!.quartilesM]).toEqual(['missed', 1, [9000, 9000, 9000]]);
+        expect(heldAndMissed([of(1000, true)])[1]!.quartilesM).toBeNull();
+    });
 });

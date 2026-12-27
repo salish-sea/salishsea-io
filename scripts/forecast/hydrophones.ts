@@ -8,7 +8,7 @@
  *
  * It measures and chooses nothing: no setting or table is read from these cases.
  */
-import { radiusOf } from '../../src/forecast-head.ts';
+import { radiusOf, speciesOf } from '../../src/forecast-head.ts';
 import {
     maskCellKm2, measuredCells, measuredReachM, publishedCells, PUBLISHED, publishedReachM, toGridCells, type Field, type PublishedModel,
 } from '../../src/forecast-model.ts';
@@ -20,7 +20,7 @@ import { SCORING, TUNING } from './cases.ts';
 import { datesBetween, fetchDays, readDay, readStretches, speciesNames, wholeWaterGrid } from './fetch.ts';
 import { scoringOf } from './fixed.ts';
 import { byWater, dayBefore, hydrophoneCases, inStraightLine, NEAR_M, saysOnlyHeard, type HeardCase, type HeardDropped } from './hydrophone-cases.ts';
-import { bandName, bandOf, BANDS_MIN } from './measured.ts';
+import { bandName, bandOf, BANDS_MIN, quantile } from './measured.ts';
 import { BEYOND_RANGE_M, SHARES } from './models.ts';
 import { difference, HONEST, inHeadline, redrawn, summarise, type ModelScore } from './score.ts';
 import { interval, km, score, table } from './tables.ts';
@@ -42,6 +42,13 @@ export type HeardScored = {
     hydrophone: string,
     heard: string,
     sighting: string,
+    /** The sighting's species. */
+    seen: string,
+    /** From the hydrophone to the sighting by water, and the hearing range. */
+    metres: number,
+    rangeM: number,
+    /** Whether the sighting's text reads as of animals only heard. */
+    onlyHeard: boolean,
     models: Record<string, ModelScore>,
 };
 
@@ -75,6 +82,7 @@ export function scoreHeard(grid: WaterGrid, model: PublishedModel, c: HeardCase)
     const stay = shapeCells(grid, scoring.field, rangeM, () => 1);
     return {
         track: c.track, horizonH: c.horizonH, hydrophone: c.hydrophone, heard: c.heard, sighting: c.next.id,
+        seen: speciesOf(c.next.taxon.scientific_name), metres: c.metres, rangeM, onlyHeard: saysOnlyHeard(c.next),
         models: {
             published: scored(published.cells, published.centre),
             measured: scored(measured.cells, measured.centre),
@@ -188,6 +196,135 @@ function casesBy(head: string, years: readonly Year[], keyOf: (c: HeardScored) =
     ]));
 }
 
+/** The cases asked about so soon after the detection that the animals can have travelled little. */
+const inFirstBand = (c: {horizonH: number}) => bandOf(c.horizonH) === 0;
+
+/** The two sets of cases each breakdown is made over. */
+const SETS = [
+    ['10 to 90 minutes', inHeadline],
+    [bandName(0).replace('-', ' to ').replace('min', 'minutes'), inFirstBand],
+] as const;
+
+/** The cases of each value of some property, in order of the value; a value with no case has no entry. */
+export function groupedBy<T>(items: readonly T[], keyOf: (item: T) => string): [string, T[]][] {
+    const groups = new Map<string, T[]>();
+    for (const item of items) {
+        const key = keyOf(item), group = groups.get(key);
+        if (group) group.push(item); else groups.set(key, [item]);
+    }
+    return [...groups].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+}
+
+const quantiles = (values: readonly number[], shares: readonly number[]) => {
+    const sorted = values.toSorted((a, b) => a - b);
+    return shares.map(q => quantile(sorted, q));
+};
+
+/** How far the sightings of these cases, at least one, were from their hydrophones. */
+export function distancesOf(cases: readonly Pick<HeardScored, 'metres' | 'rangeM'>[]) {
+    return {
+        cases: cases.length,
+        /** The smallest and largest hearing range among them. */
+        rangeM: [Math.min(...cases.map(c => c.rangeM)), Math.max(...cases.map(c => c.rangeM))] as const,
+        inside: cases.filter(c => c.metres <= c.rangeM).length / cases.length,
+        /** The median and the 80th, 90th and 95th percentiles. */
+        atM: quantiles(cases.map(c => c.metres), [0.5, 0.8, 0.9, 0.95]),
+    };
+}
+
+/** The cases whose sighting the published nine-in-ten water held, and those it did not: each set's count and quartiles of distance. */
+export function heldAndMissed<C extends Pick<HeardScored, 'metres' | 'models'>>(cases: readonly C[]) {
+    return ([['held', true], ['missed', false]] as const).map(([name, held]) => {
+        const some = cases.filter(c => !!c.models['published']!.held[90] === held);
+        return {name, cases: some, quartilesM: some.length === 0 ? null : quantiles(some.map(c => c.metres), [0.25, 0.5, 0.75])};
+    });
+}
+
+const heldHead = SHARES.map(l => `held ${l}`);
+const heldCells = (cases: readonly HeardScored[]) => SHARES.map(l => percent(summarise(cases, 'published').held[l]!));
+
+function byHydrophoneTable(cases: readonly HeardScored[]): string {
+    if (cases.length === 0) return 'No cases.';
+    const rows = [...groupedBy(cases, c => c.hydrophone), ['every hydrophone', cases] as const].map(([name, some]) => [
+        name, `${some.length}`, score(summarise(some, 'published').score), score(summarise(some, 'measured').score), ...heldCells(some),
+    ]);
+    return table(['hydrophone', 'cases', 'score: as published', 'score: measured distances', ...heldHead], rows);
+}
+
+function distanceFromTable(cases: readonly HeardScored[]): string {
+    if (cases.length === 0) return 'No cases.';
+    const rows = [...groupedBy(cases, c => c.hydrophone), ['every hydrophone', cases] as const].map(([name, some]) => {
+        const d = distancesOf(some), [low, high] = d.rangeM.map(m => km(m / 1000));
+        return [name, low === high ? low! : `${low} to ${high}`, `${d.cases}`, percent(d.inside), ...d.atM.map(m => km(m / 1000))];
+    });
+    return table(['hydrophone', 'hearing range, km', 'cases', 'inside the hearing range', 'median km', '80th, km', '90th, km', '95th, km'], rows);
+}
+
+/** Each year and set of cases, the scoring year first. */
+const yearsAndSets = ([tuning, scoring]: readonly [Year, Year]) =>
+    [scoring, tuning].flatMap(y => SETS.map(([minutes, of]) => ({year: y.name, minutes, cases: y.scored.filter(of)})));
+
+function namedOrNotTable(years: readonly [Year, Year]): string {
+    const rows = yearsAndSets(years).flatMap(({year, minutes, cases}) =>
+        ([['a species', false], ['only a whale', true]] as const).flatMap(([label, whale]) => {
+            const some = cases.filter(c => (c.heard === CETACEA) === whale);
+            return some.length === 0 ? [] : [[year, minutes, label, `${some.length}`, score(summarise(some, 'published').score), ...heldCells(some)]];
+        }));
+    return table(['year', 'after the detection', 'the detection names', 'cases', 'score: as published', ...heldHead], rows);
+}
+
+function matchedToWhaleTable(years: readonly [Year, Year]): string {
+    const sets = yearsAndSets(years).map(s => ({...s, cases: s.cases.filter(c => c.heard === CETACEA)}));
+    const species = groupedBy(sets.flatMap(s => s.cases), c => c.seen).map(([name]) => name);
+    return table(['species sighted', ...sets.map(s => `${s.year}, ${s.minutes}`)],
+        species.map(name => [name, ...sets.map(s => count(s.cases, c => c.seen === name))]));
+}
+
+function missesTable(years: readonly [Year, Year]): string {
+    const rows = yearsAndSets(years).flatMap(({year, minutes, cases}) => heldAndMissed(cases).map(({name, cases: some, quartilesM}) => [
+        year, minutes, name, `${some.length}`, ...(quartilesM?.map(m => km(m / 1000)) ?? ['', '', '']),
+        count(some, c => c.heard === CETACEA), count(some, c => c.onlyHeard),
+    ]));
+    return table(['year', 'after the detection', 'the sighting was', 'cases', '25th, km', 'median km', '75th, km', 'detection names only a whale', 'text reads as only heard'], rows);
+}
+
+/** The published forecast's cases broken down, to tell why its nine-in-ten water holds too seldom. */
+function breakdownText(years: readonly [Year, Year]): string {
+    const eachSet = (make: (cases: readonly HeardScored[]) => string) => yearsAndSets(years)
+        .map(({year, minutes, cases}) => `The ${year} year, ${minutes} after the detection:\n\n${make(cases)}`).join('\n\n');
+    return `### The published forecast broken down
+
+The tables below break the published forecast's cases down, to show where its water holds the next sighting less often than it says. Each is given for the headline cases and for those ${SETS[1][0]} after the detection, when the animals can have travelled little.
+
+#### By hydrophone
+
+This table shows whether the shortfall is at one or two hydrophones. The counts are small, so no intervals are given.
+
+${eachSet(byHydrophoneTable)}
+
+#### How far the sighting was from the hydrophone
+
+This table tests the hearing range directly, with the distance by water that decides whether a sighting is near. A percentile is the smallest distance that that share of the cases do not pass.
+
+${eachSet(distanceFromTable)}
+
+#### Detections that name a species, and those that name only a whale
+
+This table shows whether the shortfall is where any whale's sighting is taken to be of what was heard.
+
+${namedOrNotTable(years)}
+
+The next table gives the species sighted in the cases whose detection names only a whale.
+
+${matchedToWhaleTable(years)}
+
+#### The sightings the nine-in-ten water held and missed
+
+This table sets the sightings the published nine-in-ten water missed beside those it held, to show how much farther off they were and what else differs.
+
+${missesTable(years)}`;
+}
+
 export function heardSection(years: readonly [Year, Year], names: ScientificNames): string {
     const [tuning, scoring] = years;
     const headlines = years.map(y => y.scored.filter(inHeadline));
@@ -257,7 +394,9 @@ The tuning year:
 
 ${bandTable(tuning)}
 
-The forecast that falls off beyond the hearing range has the standard deviation the spreading starts a bout with (\`BEYOND_RANGE_M\` in [models.ts](../../scripts/forecast/models.ts)); it and staying put do not widen with time.`;
+The forecast that falls off beyond the hearing range has the standard deviation the spreading starts a bout with (\`BEYOND_RANGE_M\` in [models.ts](../../scripts/forecast/models.ts)); it and staying put do not widen with time.
+
+${breakdownText(years)}`;
 }
 
 async function main() {

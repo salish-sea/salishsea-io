@@ -29,6 +29,8 @@ export type HeardCase = Case & {
     hydrophone: string,
     /** What was heard, by its register entity. */
     heard: string,
+    /** From the hydrophone to the sighting, by whichever distance `Near` judged it near by. */
+    metres: number,
 };
 
 /**
@@ -59,25 +61,28 @@ export type HeardDropped = {
 export const noneHeardDropped = (): HeardDropped =>
     ({alreadyUsed: 0, tooLate: 0, notPublished: 0, outsideMask: 0, lastOnLand: 0, nextOnLand: 0, relayed: 0, bout: 0});
 
-/** Whether a point is near enough a hydrophone. */
-export type Near = (hydrophone: LonLat, sighting: LonLat) => boolean;
+/** How far a point is from a hydrophone, in metres, or null where it is not near enough. */
+export type Near = (hydrophone: LonLat, sighting: LonLat) => number | null;
 
-export const inStraightLine: Near = (a, b) => metresBetween(a, b) <= NEAR_M;
+const within = (metres: number) => metres <= NEAR_M ? metres : null;
+
+export const inStraightLine: Near = (a, b) => within(metresBetween(a, b));
 
 /**
  * Near by water. A point the mask cannot measure from is judged in a straight line, as the
  * stretches' overlaps are, and the case is then left out for what is wrong with the point.
  */
 export const byWater = (grid: WaterGrid): Near => (a, b) => {
-    if (!inStraightLine(a, b)) return false;
+    const straight = inStraightLine(a, b);
+    if (straight === null) return null;
     // A search stopped at exactly the limit refuses a route just under it once straightened.
     const found = seaDistance(grid, a, b, {limitM: NEAR_M * 1.1});
     switch (found.kind) {
         case 'straight':
-        case 'routed': return found.distanceM <= NEAR_M;
-        case 'beyond-limit': return false;
+        case 'routed': return within(found.distanceM);
+        case 'beyond-limit': return null;
         case 'out-of-range':
-        case 'no-water': return true;
+        case 'no-water': return straight;
     }
 };
 
@@ -131,7 +136,8 @@ export function hydrophoneCases(
                 // Every report here is a whale's, having passed `isPosition` above (a relayed one but for
                 // its being relayed), so "any whale", for a detection of only a whale, takes no seal.
                 if (!isOfHeard({whaleOnly: species === CETACEA, scientificName: names.get(species) ?? null}, report.taxon.scientific_name)) continue;
-                if (!near(coordOf(bout), coordOf(report))) continue;
+                const metres = near(coordOf(bout), coordOf(report));
+                if (metres === null) continue;
                 const horizonH = (at - bout.observed_at_ms) / 3_600_000;
                 const inTime = horizonH < MOST_HORIZON_H, published = stillRead(bout.observed_at_ms, at);
                 if (isRelayed(report)) { if (inTime && published) dropped.relayed++; continue; }
@@ -148,7 +154,7 @@ export function hydrophoneCases(
                 if (!nextPoint) { dropped.nextOnLand++; continue; }
                 const hydrophone = hydrophones.get(key.split(':')[1]!)!;
                 const track = `${observedDate(new Date(bout.observed_at_ms).toISOString())} ${hydrophone}`;
-                cases.push({...head, track, next: report, horizonH, nextPoint, hydrophone, heard: species});
+                cases.push({...head, track, next: report, horizonH, nextPoint, hydrophone, heard: species, metres});
             }
         }
     }
