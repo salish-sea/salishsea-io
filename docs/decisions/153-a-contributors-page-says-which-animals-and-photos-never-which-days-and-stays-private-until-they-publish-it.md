@@ -32,7 +32,7 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 **It shows the photos the person contributed,** and a photo may link to its sighting. That link leads to a day and a place, which Peter is not worried about: it is one sighting, already public, that a visitor chose to open.
 
-**It counts the sightings the person is credited with.** Today a report that someone entered for another observer is credited to the person who entered it: of the 653 sightings credited to the most active contributor, about 560 are other people's reports (bd `salish-ilbp`). That is to be put right where reports are entered, by crediting the observer in the curator interface ([150](150-a-report-the-staff-enter-is-approved-by-entering-it.md)), not by a rule on the page (Peter, 2026-12-27).
+**It counts the sightings the person is credited with.** Today a report that someone entered for another observer is credited to the person who entered it: of the 653 sightings credited to the most active contributor, about 560 are other people's reports (bd `salish-ilbp`). That is to be put right where reports are entered, by crediting the observer in the curator interface ([150](150-a-report-the-staff-enter-is-approved-by-entering-it.md)), not by a rule on the page (Peter, 2026-12-27). That puts new reports right. The ones already entered stay credited to the person who entered them until someone credits them again, and nothing plans that yet.
 
 **"What became of it" is left out for now:** how many sightings someone else confirmed, how many were joined into a group's track, that they are in the data download, and who the data is served to.
 
