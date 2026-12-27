@@ -105,6 +105,7 @@ const keysOf = (...names: (string | null | undefined)[]) =>
     [...new Set(names.filter((n): n is string => !!n).map(fold).filter(Boolean))];
 
 /** The index: animals first, then populations, haul-out sites and regions, each in a fixed order. */
+// Organisation pages are left out: they are shown to people before the site links to them.
 export function buildSearchIndex(t: Inputs): SearchIndex {
     const byId = (a: Doc, b: Doc) => a['id'] - b['id'];
     const groups = new Map<number, SocialGroup>(t.social_groups.map(g => [g['id'], {...g, parent_group_id: null} as SocialGroup]));

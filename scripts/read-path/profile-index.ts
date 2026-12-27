@@ -145,7 +145,10 @@ export function buildCatalogCodes(t: CodeTables): CatalogCodeRows {
     };
 }
 
-/** Every published profile's canonical path, in a fixed order. */
+/**
+ * Every published profile's canonical path, in a fixed order.
+ * Organisation pages are left out: they are shown to people before the site links to them.
+ */
 export function profilePaths(t: IndexTables): string[] {
     const individuals = t.individuals.filter(i => i['entity_id']).sort(byId).map(individualAt);
     const groups = t.social_groups.filter(g => g['entity_id']).sort(byId);

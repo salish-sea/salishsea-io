@@ -47,6 +47,7 @@
 ;;       │         table) + the links   ecotype-pages ───▶ profiles/populations/
 ;;       │                              pod-pages ───────▶ profiles/pods/
 ;;       │                              haulout-pages ───▶ profiles/haulouts/
+;;       │                              dwca ▶ organization-pages ─▶ profiles/organizations/
 ;;       │                              field-guide-pages ▶ animals.html, whales.html,
 ;;       │                                                  pinnipeds.html
 ;;       │                              encounters ──────▶ encounters/
@@ -103,6 +104,8 @@
 ;; `project' is what Stelis loads this module for (`--project <path>', Stelis ADR 0020):
 ;; the derive graph, everything from the snapshot on. The ingest graph is the sibling
 ;; module salishsea-ingest.rkt's `project'.
+;; For the graph's test: which checked-in files give organisations pages.
+(provide organization-files-in)
 (provide (rename-out [salishsea-project project])
          salishsea-project
          salishsea-graph
@@ -429,6 +432,17 @@
                                 '("dist/profile.html" "dist/.vite/manifest.json")
                                 (list kind SNAPSHOT-DB (path->string (in-checkout "dist"))))))
 
+;; The organisations with a page (salishsea decision 153): each checked-in file of one's
+;; content, so a new file needs no edit here. Git keeps no empty directory, so removing
+;; the last file removes the directory: that is no files, not a graph that fails to load.
+(define (organization-files-in dir)
+  (if (directory-exists? dir)
+      (for/list ([file (in-list (directory-list dir))]
+                 #:when (regexp-match? #rx"[.]json$" (path->string file)))
+        (string-append "data/organizations/" (path->string file)))
+      '()))
+(define organization-files (organization-files-in (in-checkout "data" "organizations")))
+
 (define artifacts
   (list*
    ;; When the snapshot was taken, read before anything else. A separate relation
@@ -502,6 +516,8 @@
    (make-artifact 'ecotype-pages 'dir)
    (make-artifact 'pod-pages 'dir)
    (make-artifact 'haulout-pages 'dir)
+   ;; The organisations' pages (salishsea decision 153): profiles/organizations/.
+   (make-artifact 'organization-pages 'dir)
    ;; Each animal's and matriline's encounters, the day's travel segments that hold a
    ;; report of it, summarized for its timeline in the sidebar (salishsea decision 098):
    ;; encounters/individuals/ and encounters/matrilines/.
@@ -735,6 +751,21 @@
                        ecotype-page-relations 'pod-pages)
    (profile-pages-task 'haulout-pages "haulouts"
                        haulout-page-relations 'haulout-pages)
+   ;; The organisation pages (salishsea decision 153). Their figures and names are read
+   ;; from the Darwin Core archive the build writes, so a page and the data download agree;
+   ;; so they rerun when the archive does. Their content is each organisation's checked-in
+   ;; file and the list of corrections to credited names, both code, as the field guide is.
+   ;; Not a manifest input: nothing on the map reads them, so a failure must not hold the
+   ;; map's files back. Nothing on the site links to the pages yet.
+   (make-task 'organization-pages 'transform
+              #:inputs '(dwca reference/organizations.tsv reference/collections.tsv)
+              #:outputs '(organization-pages)
+              #:invoke (node-script/code "scripts/read-path/organizations.ts"
+                                 (append '("data/credit-corrections.json" "data/reference/organizations.tsv"
+                                           "data/reference/collections.tsv"
+                                           "dist/profile.html" "dist/.vite/manifest.json")
+                                         organization-files)
+                                 (list (path->string (in-checkout "dist")))))
    ;; The animals pages: their code is field-guide.ts's import closure and their Vite-built
    ;; shell, as a profile kind's is, and the checked-in field guide is code too, so an edit
    ;; to it reruns the task. It reads every occurrence, so it reruns whenever they change.
@@ -1079,6 +1110,7 @@
     [(ecotype-pages) (build-path export-dir "profiles" "populations")]
     [(pod-pages) (build-path export-dir "profiles" "pods")]
     [(haulout-pages) (build-path export-dir "profiles" "haulouts")]
+    [(organization-pages) (build-path export-dir "profiles" "organizations")]
     [(encounters) (build-path export-dir "encounters")]
     [(redirects.json) (build-path export-dir "redirects.json")]
     [(sitemap.xml) (build-path export-dir "sitemap.xml")]

@@ -62,6 +62,8 @@ fs.writeFileSync(d + 'whales.html', '<!doctype html><title>whales shell</title>'
 "
 echo '{"abc123":"2025-06-03"}' > "$work/export/ids/05.json"
 echo '{"things":{"SSA:0000901":{"kind":"species","label":"Humpback whale"}},"days":{}}' > "$work/export/brief/2025-06.json"
+mkdir -p "$work/export/profiles/organizations"
+echo '<!doctype html><title>built organisation</title>' > "$work/export/profiles/organizations/orca-network.html"
 # Two of the three animals pages built, so /animals is still the shell.
 echo '<!doctype html><title>built whales</title>' > "$work/export/whales.html"
 echo '<!doctype html><title>built pinnipeds</title>' > "$work/export/pinnipeds.html"
@@ -180,6 +182,11 @@ answers "/animals, not yet built: the shell" 200 'animals shell' /animals
 answers "/animals.html" 301 'Location: /animals' /animals.html
 answers "/pinnipeds/" 301 'Location: /pinnipeds' /pinnipeds/
 answers "/field-guide.html, the shell's own name" 301 'Location: /animals' /field-guide.html
+
+# --- an organisation's page (decision 153) -----------------------------------------------
+answers "an organisation's page, built" 200 'built organisation' /organizations/orca-network
+answers "an organisation with no page" 404 '<title>not published' /organizations/nobody
+answers "a path under an organisation" 404 '<title>not in catalog' /organizations/orca-network/photos
 
 # --- the bookmarklet's page (decision 117) -----------------------------------------------
 answers "/bookmarklet" 200 '<title>bookmarklet' /bookmarklet

@@ -58,7 +58,7 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 **Orca Network's page does not wait for Orca Network's agreement,** to list the names or to show the logo. The names are already public on each sighting.
 
-**Orca Network's page comes first.**
+**Orca Network's page comes first.** It is built, at `/organizations/orca-network` ([`scripts/read-path/organizations.ts`](../../scripts/read-path/organizations.ts), content in [`data/organizations/`](../../data/organizations/orca-network.json)). Its figures and names are counted from the data download. Nothing on the site links to it yet, not even the sitemap: Peter wants to show it to people first (2026-12-27).
 
 ## Rejected
 

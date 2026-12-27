@@ -177,6 +177,9 @@
 	# don't match, and stay on the client-rendered shells below.
 	import prerendered animalPage ^/(individuals|matrilines|populations|pods)/([0-9]{7})(/[^/]*)?/?$
 	import prerendered sitePage ^/(haulouts)/([0-9]{1,9})(/[^/]*)?/?$
+	# An organisation's page (decision 153), by its slug
+	# (scripts/read-path/organizations.ts). Nothing on the site links to it yet.
+	import prerendered organizationPage ^/(organizations)/([a-z0-9-]+)/?$
 
 	# A designation (/individuals/T65A, /matrilines/T065As, /populations/Biggs, /pods/J):
 	# legacy links from before decision 034, and typed ones. The redirect server
@@ -314,7 +317,7 @@
 		# publish, and says so. So does the profile shell asked for by name: it is the
 		# build's template (scripts/read-path/profile-document.ts), with no page of its
 		# own since the client-rendered pages went (salish-9uu.10).
-		@unpublishedProfile path_regexp ^/((individuals|matrilines|populations|pods|haulouts)(/.*)?|profile\.html)$
+		@unpublishedProfile path_regexp ^/((individuals|matrilines|populations|pods|haulouts|organizations)(/.*)?|profile\.html)$
 		handle @unpublishedProfile {
 			header Cache-Control "no-cache"
 			rewrite * /not-in-catalog.html
