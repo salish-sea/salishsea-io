@@ -18,7 +18,7 @@ Decision 152 set out what the review's store of decisions must do and put it aft
 
 **A decision is kept with its post, not with a day.** A report's day comes from its time, which a reading or a correction can change, so the page finds decisions by the posts it shows. A decided report that the reader no longer makes is listed as "decided, no longer a report" and never publishes. This happens when a reply is now folded into another report, the row is no longer read as a report, or the line is gone from the post.
 
-**When a member deletes a comment, its words are erased from any approval and the report is marked as gone from Facebook.** It never publishes. Its history of changes is kept, without the words.
+**When a member deletes a comment, its words are erased from any approval and the report is marked as gone from Facebook.** It never publishes. Its history of changes is kept, without the words. A comment missing from one send isn't yet known to be deleted: Facebook hides a member's comments from a sender that member has blocked, and a send can be read wrongly. So a report whose comment is missing from the latest complete send shows as gone at once and doesn't publish, but it comes back, with its approval, if a later send has the comment again. Its words are erased only once the comment has been missing from every complete send for seven days, when the kept copies of the sends that had it are swept as well (decision 117).
 
 **A chosen place is kept whole**, with its name, point, area, kind and role, not as a position in the reader's list of places, which a new release of the basemap can reorder.
 
@@ -37,6 +37,8 @@ Decision 152 set out what the review's store of decisions must do and put it aft
 ## Rejected
 
 **Putting a report back to waiting when an approved report is corrected.** The curator is looking at the report when they correct it, so asking them to approve it again adds a step and protects nothing.
+
+**Erasing a deleted comment's words from the first send that lacks it.** A sender the member has blocked doesn't see their comments, so two senders taking turns would erase an approval each time, and the repair of a post couldn't bring it back.
 
 **Pinning only the head comment's wording.** A reply that gave the report's place could be edited between loading the page and approving, and the approval would stand on words the curator never saw.
 
