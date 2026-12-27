@@ -6,6 +6,7 @@
 ;; that the project value carries the graph the CLI will select.
 
 (require rackunit
+         racket/file
          racket/list
          racket/set
          stelis/model
@@ -328,6 +329,17 @@
 (check-equal? ((project-path salishsea-project) 'organization-pages (string->path "/x"))
               (string->path "/x/profiles/organizations")
               "they sit beside the other kinds' pages, where Caddy serves prerendered pages from")
+;; Removing the last organisation's file removes its directory too, which must list no
+;; files rather than stop the graph loading.
+(define organizations-dir (make-temporary-file "organizations~a" 'directory))
+(check-equal? (organization-files-in (build-path organizations-dir "missing")) '()
+              "no directory, no organisations")
+(check-equal? (organization-files-in organizations-dir) '() "an empty directory, none")
+(for ([name (in-list '("an-organisation.json" "notes.txt"))])
+  (call-with-output-file (build-path organizations-dir name) void))
+(check-equal? (organization-files-in organizations-dir) '("data/organizations/an-organisation.json")
+              "one for each file of content")
+(delete-directory/files organizations-dir)
 ;; The ecotype's links pooled, and each matriline's for its small map (decision 067).
 (check-equal? (sort (inputs-of 'ecotype-pages) symbol<?)
               '(build.ecotype_occurrences build.group_occurrences group-parents-snapshot snapshot-year

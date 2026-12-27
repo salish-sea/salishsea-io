@@ -159,7 +159,11 @@ function renderPeople({ organization, listed, others, threshold }: OrganizationP
   const total = listed.length + others;
   const enough = threshold.toLocaleString('en-US');
   const credited = total >= 2000 ? 'Thousands of people are' : total === 1 ? '1 person is' : `${about(total)} people are`;
-  const rest = others === 1 ? '1 more person is' : `${about(others)} more people are`;
+  // With nobody listed there is nobody for "more" to add to, and the opening sentence
+  // has already counted the people.
+  const rest = !listed.length
+    ? `Nobody is credited on ${enough} reports or more.`
+    : `${others === 1 ? '1 more person is' : `${about(others)} more people are`} credited on fewer than ${enough} reports${others === 1 ? '' : ' each'}.`;
   return html`
     <section>
       <h2>The people who report</h2>
@@ -172,7 +176,7 @@ function renderPeople({ organization, listed, others, threshold }: OrganizationP
           ${listed.map(({ name, staff }) => html`<li>${name}${staff ? html`<span class="mark" aria-hidden="true">*</span><span class="sr-only">, ${organization.name} staff</span>` : nothing}</li>`)}
         </ul>
       ` : nothing}
-      ${others ? html`<p class="rest">${rest} credited on fewer than ${enough} reports each.</p>` : nothing}
+      ${others ? html`<p class="rest">${rest}</p>` : nothing}
     </section>
   `;
 }

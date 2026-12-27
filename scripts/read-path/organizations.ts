@@ -49,7 +49,12 @@ export type DownloadRow = {datasetName: string, recordedBy: string | null, event
 export type Organization = {id: number, name: string, collections: string[]};
 
 export async function readOrganizationFiles(dir: URL = ORGANIZATIONS_DIR): Promise<OrganizationFile[]> {
-    const names = (await readdir(dir)).filter(f => f.endsWith('.json')).sort();
+    // Git keeps no empty directory, so removing the last organisation's file removes it.
+    const entries = await readdir(dir).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return [];
+        throw error;
+    });
+    const names = entries.filter(f => f.endsWith('.json')).sort();
     const files = await Promise.all(names.map(async f => JSON.parse(await readFile(new URL(f, dir), 'utf8')) as OrganizationFile));
     for (const [i, file] of files.entries()) {
         if (!/^[a-z0-9-]+$/.test(file.slug) || `${file.slug}.json` !== names[i])
@@ -112,10 +117,17 @@ async function readInputs(exportDir: string, ids: number[]): Promise<{organizati
     }
 }
 
-export async function writeOrganizations(exportDir: string, dist: string): Promise<{pages: number}> {
+export async function writeOrganizations(
+    exportDir: string, dist: string, dir: URL = ORGANIZATIONS_DIR,
+): Promise<{pages: number}> {
     const outDir = path.join(exportDir, 'profiles', 'organizations');
     await recoverDir(outDir);
-    const files = await readOrganizationFiles();
+    const files = await readOrganizationFiles(dir);
+    // No organisation, so nothing to read: clear the pages an earlier build wrote.
+    if (files.length === 0) {
+        await replaceDir(outDir, []);
+        return {pages: 0};
+    }
     const corrections = JSON.parse(await readFile(CORRECTIONS_FILE, 'utf8')) as Corrections;
     const shell = await readFile(path.join(dist, 'profile.html'), 'utf8');
     const manifest = JSON.parse(await readFile(path.join(dist, '.vite', 'manifest.json'), 'utf8'));

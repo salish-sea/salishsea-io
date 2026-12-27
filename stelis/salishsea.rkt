@@ -104,6 +104,8 @@
 ;; `project' is what Stelis loads this module for (`--project <path>', Stelis ADR 0020):
 ;; the derive graph, everything from the snapshot on. The ingest graph is the sibling
 ;; module salishsea-ingest.rkt's `project'.
+;; For the graph's test: which checked-in files give organisations pages.
+(provide organization-files-in)
 (provide (rename-out [salishsea-project project])
          salishsea-project
          salishsea-graph
@@ -431,11 +433,15 @@
                                 (list kind SNAPSHOT-DB (path->string (in-checkout "dist"))))))
 
 ;; The organisations with a page (salishsea decision 153): each checked-in file of one's
-;; content, so a new file needs no edit here.
-(define organization-files
-  (for/list ([file (in-list (directory-list (build-path SALISHSEA "data" "organizations")))]
-             #:when (regexp-match? #rx"[.]json$" (path->string file)))
-    (string-append "data/organizations/" (path->string file))))
+;; content, so a new file needs no edit here. Git keeps no empty directory, so removing
+;; the last file removes the directory: that is no files, not a graph that fails to load.
+(define (organization-files-in dir)
+  (if (directory-exists? dir)
+      (for/list ([file (in-list (directory-list dir))]
+                 #:when (regexp-match? #rx"[.]json$" (path->string file)))
+        (string-append "data/organizations/" (path->string file)))
+      '()))
+(define organization-files (organization-files-in (in-checkout "data" "organizations")))
 
 (define artifacts
   (list*

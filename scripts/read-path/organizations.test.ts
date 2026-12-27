@@ -8,6 +8,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 
 import {
@@ -66,7 +67,7 @@ describe('an organisation page', () => {
         expect(html).toContain('<li>Pat Person</li>');
         expect(html).toMatch(/<li>Sam Staff<span class="mark" aria-hidden="true">\*<\/span><span class="sr-only">, Orca Network staff<\/span><\/li>/);
         expect(html).toContain('An asterisk marks someone on Orca Network’s staff.');
-        expect(html).toContain('1 more person is credited on fewer than 100 reports each.');
+        expect(html).toContain('1 more person is credited on fewer than 100 reports.');
         expect(html).not.toContain('WSF');
         // Lit's server renderer leaves a bogus tag where a template holds only bindings.
         expect(html).not.toContain('<?>');
@@ -74,6 +75,23 @@ describe('an organisation page', () => {
         // A link that leaves the site opens a new tab; a telephone number doesn't.
         expect(html).toContain('<a href="https://example.org/b" target="_blank" rel="noopener noreferrer">read</a>');
         expect(html).toContain('<a href="tel:+1800">1-800</a>');
+    });
+
+    test('says "each" of several people, after the list', () => {
+        const html = renderOrganizationPage(SHELL, {...data, others: 12});
+        expect(html).toContain('12 more people are credited on fewer than 100 reports each.');
+    });
+
+    test.each([
+        [1, '1 person is credited on these reports.'],
+        [3128, 'Thousands of people are credited on these reports.'],
+        [40, '40 people are credited on these reports.'],
+    ])('says once who is credited when nobody is listed: %i', (others, opening) => {
+        const html = renderOrganizationPage(SHELL, {...data, listed: [], others});
+        expect(html).toContain(`<p>${opening}</p>`);
+        expect(html).toContain('<p class="rest">Nobody is credited on 100 reports or more.</p>');
+        expect(html).not.toContain(' more person');
+        expect(html).not.toContain(' more people');
     });
 
     test('has no key when nobody listed is on the staff', () => {
@@ -109,6 +127,18 @@ describe('the checked-in organisation files', () => {
 describe('writing the pages', () => {
     let dir = '';
     afterEach(async () => { if (dir) await rm(dir, {recursive: true, force: true}); });
+
+    test.each(['missing', 'empty'])('clears the old pages, reading nothing else, when the directory is %s', async state => {
+        dir = await mkdtemp(path.join(tmpdir(), 'organizations-'));
+        const content = path.join(dir, 'content');
+        if (state === 'empty') await mkdir(content);
+        const out = path.join(dir, 'profiles', 'organizations');
+        await mkdir(out, {recursive: true});
+        await writeFile(path.join(out, 'gone.html'), 'an old page');
+        // no dist/ and no download: neither is read
+        expect(await writeOrganizations(dir, path.join(dir, 'dist'), pathToFileURL(`${content}/`))).toEqual({pages: 0});
+        expect(await readdir(out)).toEqual([]);
+    });
 
     test("reads the download's Parquet copy and the reference tables", async () => {
         dir = await mkdtemp(path.join(tmpdir(), 'organizations-'));
