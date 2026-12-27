@@ -52,6 +52,7 @@ function save(change: ChangeRequest): Response {
 }
 
 beforeEach(() => {
+  vi.setSystemTime(new Date(`${FIXTURE_DAY}T21:00:00Z`)); // the afternoon of the invented day
   window.history.replaceState(null, '', `/review?d=${FIXTURE_DAY}`);
   posts = [FIXTURE_POSTS[0]!];
   decisions = [];
@@ -77,6 +78,7 @@ beforeEach(() => {
 afterEach(() => {
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 async function shown() {
