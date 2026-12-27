@@ -185,18 +185,18 @@ describe('finding places in sighting text', () => {
  * its listed point (a ferry route to the middle of its terminals, not its route); an island's median was 6.3 km to its point, and a town's 4.1 km and a city's 6.7
  * km before their waterfronts. Observers' names in parentheses are not
  * read as places; when the set was drawn, 1,152 reports were more than 20 km off, 991 of them for that.
- * Most of the 104 left are a namesake far away (Sandy Point) or an ordinary word read as a place
- * ("Young humpback", "Current direction", "south end" as a water named South End). Three in four
+ * Most of the 89 left are a namesake far away (Sandy Point) or an ordinary word read as a place
+ * ("Young humpback", "Current direction"). Three in four
  * readings of where the animals were are within 2.5 km of the staff's point, half of destinations
  * and a third of observers' spots. The staff read the same words, so given only a destination
  * they likely placed the point near it, and these shares overstate how close a destination is.
  */
 const STAFF_TODAY = {
-    placed: 1835,
-    farOver20Km: 102,
+    placed: 1831,
+    farOver20Km: 89,
     byKind: [
-        {kind: 'water', reports: 578, medianKm: 0.3, within1: 0.62, within5: 0.89},
-        {kind: 'island', reports: 412, medianKm: 1.3, within1: 0.4, within5: 0.91},
+        {kind: 'water', reports: 566, medianKm: 0.3, within1: 0.64, within5: 0.91},
+        {kind: 'island', reports: 419, medianKm: 1.3, within1: 0.41, within5: 0.91},
         {kind: 'point', reports: 355, medianKm: 1.9, within1: 0.24, within5: 0.82},
         {kind: 'community', reports: 126, medianKm: 2.2, within1: 0.25, within5: 0.81},
         {kind: 'town', reports: 105, medianKm: 2.5, within1: 0.21, within5: 0.79},
@@ -205,15 +205,15 @@ const STAFF_TODAY = {
         {kind: 'city', reports: 36, medianKm: 2.8, within1: 0.28, within5: 0.64},
         {kind: 'ferry route', reports: 33, medianKm: 2.4, within1: 0.18, within5: 0.73},
         {kind: 'ferry_terminal', reports: 31, medianKm: 1.3, within1: 0.45, within5: 0.9},
-        {kind: 'nature_reserve', reports: 21, medianKm: 2.9, within1: 0.05, within5: 0.76},
+        {kind: 'nature_reserve', reports: 22, medianKm: 2.9, within1: 0.05, within5: 0.77},
         {kind: 'bay', reports: 14, medianKm: 2.6, within1: 0.21, within5: 1},
         {kind: 'neighbourhood', reports: 2, medianKm: 1.6, within1: 0.5, within5: 1},
     ],
     byRole: [
-        {role: 'animals', reports: 997, medianKm: 1, within2_5: 0.78, within5: 0.89},
+        {role: 'animals', reports: 993, medianKm: 0.9, within2_5: 0.78, within5: 0.9},
         {role: 'destination', reports: 473, medianKm: 2, within2_5: 0.59, within5: 0.82},
         {role: 'offset', reports: 137, medianKm: 1.6, within2_5: 0.66, within5: 0.86},
-        {role: 'origin', reports: 88, medianKm: 0.9, within2_5: 0.72, within5: 0.82},
+        {role: 'origin', reports: 88, medianKm: 0.9, within2_5: 0.73, within5: 0.83},
         {role: 'observer', reports: 79, medianKm: 3.2, within2_5: 0.38, within5: 0.73},
         {role: 'extent', reports: 61, medianKm: 2.6, within2_5: 0.46, within5: 0.77},
     ],
@@ -227,15 +227,15 @@ const STAFF_TODAY = {
  * off, mostly misreadings. An island counts when it is measured to its outline, and only readings
  * of where the animals were count (salish-i1a.3.13), and a town with a waterfront counts measured
  * to it (decision 131). Nine in ten needs 4 km for an island, 4.5 km for a water and 5.5 km for a
- * town, of which only some have waterfronts yet; 2.5 km holds 85% of islands, 83% of headlands, 81%
+ * town, of which only some have waterfronts yet; 2.5 km holds 85% of islands, 83% of headlands, 85%
  * of waters and 53% of towns (32% before their waterfronts). A headland's margin of 105.5 km is
  * the misreadings among the even years' 102 (Prospect Point, Carlson Point): with destinations
  * left out, more than one in ten of what is left is a misreading, so a margin chosen on so few
  * readings measures the finder's errors more than the staff's offset.
  */
 const MARGINS_TODAY = [
-    {kind: 'water', chosenOn: 200, marginKm: 4.5, testedOn: 115, within: 0.88, within2_5: 0.81, over20: 10},
-    {kind: 'island', chosenOn: 194, marginKm: 4, testedOn: 87, within: 0.91, within2_5: 0.85, over20: 1},
+    {kind: 'water', chosenOn: 196, marginKm: 4.5, testedOn: 110, within: 0.93, within2_5: 0.85, over20: 4},
+    {kind: 'island', chosenOn: 196, marginKm: 4, testedOn: 89, within: 0.91, within2_5: 0.85, over20: 1},
     {kind: 'point', chosenOn: 108, marginKm: 105.5, testedOn: 60, within: 0.97, within2_5: 0.83, over20: 4},
     {kind: 'town', chosenOn: 37, marginKm: 5.5, testedOn: 18, within: 0.94, within2_5: 0.56, over20: 0},
     {kind: 'community', chosenOn: 38, marginKm: 5, testedOn: 17, within: 1, within2_5: 0.65, over20: 0},
@@ -244,7 +244,7 @@ const MARGINS_TODAY = [
     {kind: 'village', chosenOn: 17, marginKm: 283.5, testedOn: 3, within: 1, within2_5: 0.67, over20: 0},
     {kind: 'ferry route', chosenOn: 7, marginKm: 5, testedOn: 7, within: 0.57, within2_5: 0.43, over20: 0},
     {kind: 'ferry_terminal', chosenOn: 9, marginKm: 7, testedOn: 4, within: 1, within2_5: 0.75, over20: 0},
-    {kind: 'nature_reserve', chosenOn: 8, marginKm: 5, testedOn: 0, within: NaN, within2_5: NaN, over20: 0},
+    {kind: 'nature_reserve', chosenOn: 9, marginKm: 5, testedOn: 0, within: NaN, within2_5: NaN, over20: 0},
     // Magnolia, a neighbourhood from basemap 2026.12.1
     {kind: 'neighbourhood', chosenOn: 2, marginKm: 2.5, testedOn: 0, within: NaN, within2_5: NaN, over20: 0},
     // Andrews Bay: its other 13 reports name the hydrophone there, an observer's place

@@ -70,6 +70,14 @@ const NOT_PLACES = new Set(['orca', 'orcas', 'whale', 'whales', 'humpback', 'hum
 
 const words = (s: string) => s.toLowerCase().replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+// Words that say where on a place, not another place: "Dana Passage Mid Channel".
+const WHERE_ON = new Set(['mid', 'middle', 'center', 'centre', 'channel', 'side', 'shore', 'end', 'north', 'south', 'east', 'west']);
+// A listed name made only of such words is not read as a name, because a report that writes them
+// means part of some other place. The basemap lists a water "South End" on the outer coast, and
+// "the south end of Fox Island" is not about it; "Middle Channel" is likewise the middle of
+// whichever channel the report is about.
+const saysOnlyWhere = (key: string) => key.split(' ').every((w) => WHERE_ON.has(w));
+
 // The generic words a park's name leaves when shortened, which are no park's short name: "Marine"
 // for Marine Park would be "of Marine Mammals".
 const PARK_WORDS = new Set(['state', 'county', 'beach', 'waterfront', 'marine', 'overlook', 'memorial', 'regional', 'city', 'park']);
@@ -88,7 +96,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
       const the = name === p.name && p.kind === 'water' ? /^the (.+)$/i.exec(name)?.[1] : null;
       if (the && !COMMON_WORDS.has(words(the))) theKeys.add(words(the));
       for (const key of [words(name), short && !COMMON_WORDS.has(words(short)) && words(short), the && !COMMON_WORDS.has(words(the)) && words(the)]) {
-        if (!key || NOT_PLACES.has(key)) continue;
+        if (!key || NOT_PLACES.has(key) || saysOnlyWhere(key)) continue;
         const list = byName.get(key) ?? [];
         if (!list.includes(p)) list.push(p);
         byName.set(key, list);
@@ -102,7 +110,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
   for (const p of places.filter((p) => p.park))
     for (const n of p.shortNames ?? []) {
       const key = words(n);
-      if (NOT_PLACES.has(key) || COMMON_WORDS.has(key) || PARK_WORDS.has(key) || DIRECTION_WORDS.has(key) || stems.has(key) || (byName.has(key) && !shortKeys.has(key))) continue;
+      if (NOT_PLACES.has(key) || saysOnlyWhere(key) || COMMON_WORDS.has(key) || PARK_WORDS.has(key) || DIRECTION_WORDS.has(key) || stems.has(key) || (byName.has(key) && !shortKeys.has(key))) continue;
       const list = byName.get(key) ?? [];
       if (!list.includes(p)) list.push(p);
       byName.set(key, list);
@@ -135,7 +143,7 @@ export function placeFinder(places: readonly FinderPlace[], abbreviations: reado
   // changed or swapped, in a name of five letters or more ("Harsteine Island", "Elliot Bay").
   // Only when exactly one listed name is that close.
   const byKind = new Map<string, FinderPlace[]>();
-  for (const p of places.filter((p) => / /.test(p.name) && !p.community && !p.park)) {
+  for (const p of places.filter((p) => / /.test(p.name) && !p.community && !p.park && !saysOnlyWhere(words(p.name)))) {
     const k = kindWord(p.name);
     (byKind.get(k) ?? byKind.set(k, []).get(k)!).push(p);
   }
@@ -409,8 +417,6 @@ const NAMED_PLACE = new RegExp(`(?<![\\p{L}])(?:(?:St\\.|\\p{Lu}[\\p{L}'’]*)[ 
 
 const LEADING = new Set(['off', 'at', 'near', 'in', 'on', 'from', 'by', 'of', 'the', 'to', 'past', 'around', 'toward', 'towards', 'between', 'just', 'north', 'south', 'east', 'west', 'heading', 'headed', 'passing', 'leaving', 'entering', 'inside', 'outside', 'and', 'still', 'now']);
 
-// Words after a whole name that say where on it, not another place: "Dana Passage Mid Channel".
-const WHERE_ON = new Set(['mid', 'middle', 'center', 'centre', 'channel', 'side', 'shore', 'end', 'north', 'south', 'east', 'west']);
 // Where each of a string's words starts in it, taking them in order.
 const starts = (str: string, ws: string[]) => { let o = 0; return ws.map((w) => (o = str.indexOf(w, o), o += w.length, o - w.length)); };
 // A word that places what follows it, then perhaps "the", at the end of the text before a name.

@@ -368,6 +368,18 @@ describe('placeFinder', () => {
         expect(got('lpz dock')).toEqual([]); // a code in capitals must be written so
     });
 
+    test('a listed name made only of words that say where on a place is not read as one', () => {
+        const place = at(-123, 48.4);
+        const find = placeFinder([place('South End', 'water'), place('Middle Channel', 'water'), place('Fox Island', 'island'),
+            place('East Passage', 'water'), place('West Point', 'point')]);
+        const names = (t: string) => find(t).map(p => p.name + (p.unknown ? '?' : ''));
+        expect(names('coming up on the south end of fox island mid channel')).toEqual(['Fox Island']);
+        expect(names('spread across middle channel')).toEqual([]);
+        // Capitalised, it is a name we don't know, as "Mid Channel" is, and not the listed water.
+        expect(names('Northbound in Middle Channel')).toEqual(['Middle Channel?']);
+        expect(names('East Passage, heading to West Point')).toEqual(['East Passage', 'West Point']);
+    });
+
     test('a word left when "Island" is dropped is not a name when a report uses it as a word', () => {
         const find = placeFinder([at(-122.35, 47.58, 12)('Harbor Island', 'island')]);
         expect(find('off Harbor Island now').map(p => p.name)).toEqual(['Harbor Island']);
