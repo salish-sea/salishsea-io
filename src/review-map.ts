@@ -16,7 +16,7 @@ import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
 import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 
-import { dragPoint, type DragMap } from './review-drag.ts';
+import { dragPoint, placeByClick, type ClickMap, type DragMap } from './review-drag.ts';
 import { OTHER_COLOUR, SPEED_STEPS, type ReviewDay, type ReviewRow } from './review-day.ts';
 import { BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle } from './style.ts';
 
@@ -156,6 +156,10 @@ export class ReviewMap extends LitElement {
       movable: () => this.day?.groups.some(g => g.rows.some(r => r.id === this.selected && r.facebook)) ? this.selected : null,
       moving: at => { this.dragging = at; this.draw(); },
       moved: at => this.emit('review-move', at),
+    });
+    placeByClick(map as unknown as ClickMap, 'review-points', {
+      unplaced: () => this.day?.groups.some(g => g.rows.some(r => r.id === this.selected && r.facebook && !r.place)) ? this.selected : null,
+      placed: at => this.emit('review-move', at),
     });
     this.loaded = true;
     this.draw();

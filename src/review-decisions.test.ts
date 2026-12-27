@@ -531,4 +531,16 @@ describe('a curator’s controls', () => {
     expect(ids()).toEqual(before);
     expect(page.shadowRoot!.querySelector('.bar')).toBeNull();
   });
+
+  test('a report with no place read is placed where the map says, and asks why', async () => {
+    posts = [post('901', [line('Thursday, November 12th - ORCAS (Port Susan)', 0)], [comment('7', 'Wren Example', '10:30', '10:25 orcas heading north')])];
+    const page = await shown();
+    row(page, 'facebook:7').click();
+    await vi.waitFor(() => expect(menu(page)).toBeTruthy());
+    drag(page, 'facebook:7');
+    await vi.waitFor(() => expect(why(page)).not.toBeNull());
+    expect(sent[0]!.change).toEqual({place: {kind: 'dragged', lon: -122.5, lat: 48.2, radius_m: 1500, reason: null}});
+    expect(why(page)!.value).toBe('');
+    expect(mapRow(page, 'facebook:7').place).toMatchObject({lon: -122.5, lat: 48.2});
+  });
 });

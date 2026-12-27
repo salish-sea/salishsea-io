@@ -518,7 +518,7 @@ export class ReviewPage extends LitElement {
     return this.sending.get(id)?.status === 'approved' || (d?.status === 'approved' && !d.stale);
   }
 
-  /** The selected report's point was dragged to here. */
+  /** The selected report's point was dragged to here, or it had none and was placed here. */
   private movePoint(id: string, lon: number, lat: number) {
     if (!this.rowsById().get(id)?.facebook) return;
     const place = {kind: 'dragged', lon: rounded(lon), lat: rounded(lat), radius_m: DRAGGED_RADIUS_M, reason: null} as const;
@@ -790,7 +790,7 @@ export class ReviewPage extends LitElement {
           <dt><kbd>n</kbd></dt><dd>show only the waiting reports</dd>
         </dl>
         <h3>Correcting a place</h3>
-        <p>On the selected report, “change…” under the place offers the other places read, and “No place”. To move its point, hold <kbd>Option</kbd> (<kbd>Alt</kbd> on Windows and Linux) and drag it on the map, then say why it moved: it can’t be approved until you do. “Put it back” returns to the place read.</p>
+        <p>On the selected report, “change…” under the place offers the other places read, and “No place”. To move its point, hold <kbd>Option</kbd> (<kbd>Alt</kbd> on Windows and Linux) and drag it on the map; if it has no place, hold the key and click the map where it was. Then say why it moved: it can’t be approved until you do. “Put it back” returns to the place read.</p>
         <p>An approved report stays approved when you correct it, except that with no place it goes back to waiting. A point you move on an approved report is saved once you say why.</p>
         <h3>Sharing and new reports</h3>
         <p>The address names the day and selected report: reload it, or send it to another curator. New reports wait behind a “new reports” bar, so nothing moves while you read.</p>

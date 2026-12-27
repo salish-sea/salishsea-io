@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-/** Dragging the selected report's point with Option held, on a stand-in for the map. */
+/** Moving or placing the selected report's point with Option held, on a stand-in for the map. */
 
 import { describe, expect, test, vi } from 'vitest';
 
-import { dragPoint, type DragMap, type MoveEvent, type PressEvent } from './review-drag.ts';
+import { dragPoint, placeByClick, type ClickEvent, type ClickMap, type DragMap, type MoveEvent, type PressEvent } from './review-drag.ts';
 
 function drag({altKey = true, button = 0, over = 'a', selected = 'a' as string | null, to = 20} = {}) {
   let press!: (e: PressEvent) => void, move: ((e: MoveEvent) => void) | null = null;
@@ -42,5 +42,28 @@ describe('dragging a point', () => {
     const {moved, listening} = drag({to: 2});
     expect(moved).not.toHaveBeenCalled();
     expect(listening()).toBe(false);
+  });
+});
+
+function click({altKey = true, unplaced = 'a' as string | null, onPoint = false} = {}) {
+  let listener!: (e: ClickEvent) => void;
+  const map: ClickMap = {on: (_, l) => { listener = l; }, queryRenderedFeatures: () => onPoint ? [{}] : []};
+  const placed = vi.fn();
+  placeByClick(map, 'points', {unplaced: () => unplaced, placed});
+  listener({point: {x: 0, y: 0}, lngLat: {lng: -122.4, lat: 48.1}, originalEvent: {altKey}});
+  return placed;
+}
+
+describe('placing a report with no place', () => {
+  test('with Option held, a click puts it there', () => {
+    expect(click()).toHaveBeenCalledWith({id: 'a', lon: -122.4, lat: 48.1});
+  });
+
+  test.each([
+    ['a plain click', {altKey: false}],
+    ['with no unplaced report selected', {unplaced: null}],
+    ['on a report’s point', {onPoint: true}],
+  ])('%s places nothing', (_, how) => {
+    expect(click(how)).not.toHaveBeenCalled();
   });
 });
