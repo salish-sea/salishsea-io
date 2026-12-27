@@ -270,8 +270,8 @@ export class ReviewPage extends LitElement {
   @state() private onlyWaiting = false;
   /** The rows the only-waiting filter leaves out: taken when it was turned on, and added to by the curator's own decisions. */
   @state() private leftOff = new Set<string>();
-  /** The rows this curator changed, newest last, for u. */
-  private mine: string[] = [];
+  /** The load under way when this page's own save of a row was last answered, by row id. */
+  private savedDuring = new Map<string, number>();
   /**
    * Each row's changes in turn: one made while another is saving is made on the version that
    * one makes, and any other on the version the curator was looking at.
@@ -328,9 +328,10 @@ export class ReviewPage extends LitElement {
     if (this.me?.contributor.curator) await this.load();
   }
 
-  private async load() {
+  /** `anew` asks again though a load is under way, which may be older than what the page has just learnt. */
+  private async load(anew = false) {
     const date = this.date;
-    if (this.loading === date) return;
+    if (!anew && this.loading === date) return;
     this.loading = date;
     const load = ++this.loads;
     try {
@@ -338,7 +339,7 @@ export class ReviewPage extends LitElement {
       if (load !== this.loads || date !== this.date) return;
       this.problem = null;
       // Another's change shows at once, in its row, even while new reports wait behind the bar.
-      this.takeDecisions(decisions);
+      this.takeLoaded(decisions, day, load);
       const shown = this.shown;
       // New rows, or other words under a row, wait behind the bar: a decision is on what is read.
       if (!shown || shown.date !== date || (rowIds(shown).join('\n') === rowIds(day).join('\n') && !wordsChanged(shown, day))) {
@@ -394,7 +395,7 @@ export class ReviewPage extends LitElement {
     this.notice = null;
     this.onlyWaiting = false;
     this.leftOff = new Set();
-    this.mine = [];
+    this.savedDuring = new Map();
     this.problem = null;
     if (this.me?.contributor.curator) this.load();
   }
@@ -432,14 +433,27 @@ export class ReviewPage extends LitElement {
     this.pending = null;
   }
 
-  private takeDecisions(decisions: readonly Decision[]) {
-    const records = new Map(this.records);
+  /**
+   * A load's answer replaces what the page holds for its posts: a later load has read a later
+   * state, and whether an approval is stale or its comment gone changes with no new version.
+   * Only this page's own saves can be newer than the answer, and those are kept.
+   */
+  private takeLoaded(decisions: readonly Decision[], day: ReviewDay, load: number) {
+    const posts = new Set([...decisions.map(d => d.post_id),
+      ...day.groups.filter(g => g.post).map(g => g.id.slice('post:'.length))]);
+    const records = new Map([...this.records].filter(([id, d]) => !posts.has(d.post_id) || (this.savedDuring.get(id) ?? 0) >= load));
     for (const d of decisions) {
-      const id = rowIdOf(d), held = records.get(id);
-      // An answer read before this page's own change was made is older than what the page holds.
-      if (!held || d.version >= held.version) records.set(id, d);
+      const id = rowIdOf(d), held = this.records.get(id);
+      records.set(id, held && held.version > d.version ? held : d);
     }
     this.records = records;
+  }
+
+  /** The answer to a save, or a refusal's: a load's answer at the same version is kept, being no older. */
+  private takeSaved(d: Decision) {
+    const id = rowIdOf(d), held = this.records.get(id);
+    this.savedDuring.set(id, this.loads);
+    if (!held || d.version > held.version) this.records = new Map(this.records).set(id, d);
   }
 
   private rowsById(day = this.shown): Map<string, ReviewRow> {
@@ -515,10 +529,7 @@ export class ReviewPage extends LitElement {
     try {
       const record = await sendReviewChange({...base, change,
         ...(seen.approval && {approval: seen.approval}), reader_said: seen.reader_said});
-      if (date === this.date) {
-        this.takeDecisions([record]);
-        if (!change.undo) this.mine.push(id);
-      }
+      if (date === this.date) this.takeSaved(record);
       return {report: record.id, base_version: record.version};
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) { this.refused(error.status); return null; }
@@ -533,12 +544,12 @@ export class ReviewPage extends LitElement {
       let text = 'Not saved: we couldn’t reach the server. Try again.';
       if (error instanceof ApiError && error.status === 409) {
         const {reason, report} = (error.body ?? {}) as {reason?: 'version' | 'wording' | 'undo', report?: Decision | null};
-        if (report) this.takeDecisions([report]);
+        if (report) this.takeSaved(report);
         if (reason === 'undo') text = 'Not saved: only your own latest change can be undone.';
         else if (reason === 'version' && report) text = refusal(report, before, observationToday().toString());
         else {
           text = reason === 'wording' ? 'Not saved: the words changed since you read them.' : 'Not saved: the report has changed.';
-          this.load();
+          this.load(true);
         }
       } else if (error instanceof ApiError) text = REFUSALS[error.status] ?? text;
       this.say(id, text);
@@ -563,14 +574,11 @@ export class ReviewPage extends LitElement {
     if (next) this.select(next);
   }
 
-  /** u: the latest of this curator's own changes that can still be undone, or the selected report's. */
+  /** u: this curator's own latest change to the selected report, as the row's Undo button. */
   private undo() {
-    let id: string | undefined;
-    while ((id = this.mine.pop()) !== undefined && !this.records.get(id)?.can_undo);
-    id ??= this.selected && this.records.get(this.selected)?.can_undo ? this.selected : undefined;
-    if (id === undefined) { this.notice = {row: null, text: 'Nothing of yours to undo.'}; return; }
-    this.select(id);
-    this.decide(id, {undo: true});
+    const id = this.selected;
+    if (id && this.records.get(id)?.can_undo) this.decide(id, {undo: true});
+    else this.notice = {row: null, text: 'Nothing of yours to undo on the selected report.'};
   }
 
   /**
@@ -708,12 +716,12 @@ export class ReviewPage extends LitElement {
         <h3>Selecting a report</h3>
         <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places, and thickens the line from the one before.</p>
         <h3>Deciding</h3>
-        <p>The selected report has the buttons and a note. After a decision the next waiting report is selected. A change is saved at once; if another curator changed the report first, yours is not saved and you see theirs.</p>
+        <p>The selected report has the buttons and a note. After a decision the next waiting report is selected; go back to a report to undo it. A change is saved at once; if another curator changed the report first, yours is not saved and you see theirs.</p>
         <dl>
           <dt><kbd>a</kbd></dt><dd>approve</dd>
           <dt><kbd>w</kbd></dt><dd>withhold</dd>
           <dt><kbd>x</kbd></dt><dd>not a sighting</dd>
-          <dt><kbd>u</kbd></dt><dd>undo your latest change; you can’t undo another curator’s</dd>
+          <dt><kbd>u</kbd></dt><dd>undo your latest change to the selected report; you can’t undo another curator’s</dd>
           <dt><kbd>n</kbd></dt><dd>show only the waiting reports</dd>
         </dl>
         <h3>Sharing and new reports</h3>

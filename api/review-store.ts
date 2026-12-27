@@ -299,9 +299,11 @@ export function sweepMissingWords(store: DatabaseSync, now = new Date()): void {
             const earlier = JSON.parse(row.earlier) as Earlier[];
             const held = new Set([approval, ...earlier.map(e => e.approval)]
                 .flatMap(a => a?.wordings.flatMap(w => w.kind === 'comment' && w.text !== null ? [w.id] : []) ?? []));
-            const gone = held.size ? missingComments(store, row.post_id) : new Set<string>();
+            const gone = held.size ? missingComments(store, row.post_id) : new Map<string, string>();
             const since = JSON.parse(row.missing) as Record<string, string>;
-            const missing = Object.fromEntries([...held].filter(id => gone.has(id)).map(id => [id, since[id] ?? isoMicros(now)]));
+            // One seen since it was found missing has come back and gone again: its week starts over.
+            const missing = Object.fromEntries([...held].filter(id => gone.has(id))
+                .map(id => [id, since[id] && gone.get(id)! <= since[id] ? since[id] : isoMicros(now)]));
             const due = new Set(Object.keys(missing).filter(id => now.getTime() - Date.parse(missing[id]!) >= ERASE_AFTER_MS));
             for (const id of due) delete missing[id];
             const erase = (a: Approval | null): Approval | null => a && {...a,

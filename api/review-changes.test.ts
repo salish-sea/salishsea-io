@@ -283,6 +283,18 @@ describe('a comment missing from its post (154)', () => {
         for (const words of [WORDS, 'Wren Example']) expect(held()).not.toContain(words);
     });
 
+    test('seen again between two sweeps, its seven days start over', async () => {
+        await changed(approve());
+        send(sent('2026-11-12T23:00:00Z', [reply]));
+        sweep(0);
+        send(sent('2026-11-19T22:00:00Z', [comment('101', WORDS), reply]));
+        send(sent('2026-11-19T22:40:00Z', [reply]));
+        sweep(7);
+        expect(held()).toContain(WORDS);
+        sweep(14);
+        expect(held()).not.toContain(WORDS);
+    });
+
     test('a reply missing for a week is erased from the report it was folded into', async () => {
         await changed(approve());
         send(sent('2026-11-12T23:00:00Z', [comment('101', WORDS)]));

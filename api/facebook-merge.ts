@@ -161,15 +161,15 @@ export function isCurrentWording(store: DatabaseSync, postId: string,
 }
 
 /**
- * The ids of a post's comments that are missing from it, as the page shows them (with the
- * allowance for a sender's clock). A later send may have them again.
+ * A post's comments that are missing from it, as the page shows them (with the allowance for
+ * a sender's clock), each by id with when it was last seen. A later send may have them again.
  */
-export function missingComments(store: DatabaseSync, postId: string): Set<string> {
+export function missingComments(store: DatabaseSync, postId: string): Map<string, string> {
     const post = store.prepare('SELECT comments_seen_at FROM facebook_posts WHERE post_id = ?').get(postId) as
         {comments_seen_at: string | null} | undefined;
     const comments = store.prepare('SELECT comment_id, last_seen_at FROM facebook_comments WHERE post_id = ?')
         .all(postId) as {comment_id: string, last_seen_at: string}[];
-    return new Set(comments.filter(c => isGone(c.last_seen_at, post?.comments_seen_at ?? null)).map(c => c.comment_id));
+    return new Map(comments.filter(c => isGone(c.last_seen_at, post?.comments_seen_at ?? null)).map(c => [c.comment_id, c.last_seen_at]));
 }
 
 /**

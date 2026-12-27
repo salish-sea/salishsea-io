@@ -136,24 +136,25 @@ describe('a curator’s controls', () => {
     await vi.waitFor(() => expect(selected(page)).toBe('facebook:1'));
   });
 
-  test('a, w and x decide and move to the next waiting report; u undoes the latest of one’s own', async () => {
+  test('a, w and x decide and move to the next waiting report; u undoes one’s own change to the selected one', async () => {
     const page = await shown();
     row(page, 'facebook:1').click();
     const order = [...table(page).querySelectorAll<HTMLTableRowElement>('tr.row')].map(r => r.dataset['id']!).filter(id => id.startsWith('facebook'));
     press('w');
-    await vi.waitFor(() => expect(sent).toHaveLength(1));
     await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('withheld'));
     const next = selected(page)!;
     expect(next).toBe(order[(order.indexOf('facebook:1') + 1) % order.length]);
     press('x');
     await vi.waitFor(() => expect(decisionCell(page, next)).toContain('not a sighting'));
+    // the selection has moved on to a report nothing was done to
+    press('u');
+    await vi.waitFor(() => expect(text(notice(page))).toContain('Nothing of yours to undo'));
+    expect(sent).toHaveLength(2);
+    row(page, 'facebook:1').click();
     press('u');
     await vi.waitFor(() => expect(sent).toHaveLength(3));
     expect(sent[2]).toMatchObject({change: {undo: true}, base_version: 1});
-    await vi.waitFor(() => expect(selected(page)).toBe(next));
-    press('u');
-    await vi.waitFor(() => expect(sent).toHaveLength(4));
-    await vi.waitFor(() => expect(selected(page)).toBe('facebook:1'));
+    expect(selected(page)).toBe('facebook:1');
   });
 
   test('another curator’s change can’t be undone', async () => {
@@ -163,7 +164,7 @@ describe('a curator’s controls', () => {
     await vi.waitFor(() => expect(controls(page)).not.toBeNull());
     expect(controls(page)!.querySelector('[data-act="undo"]')).toBeNull();
     press('u');
-    await vi.waitFor(() => expect(text(notice(page))).toContain('Nothing of yours to undo.'));
+    await vi.waitFor(() => expect(text(notice(page))).toContain('Nothing of yours to undo'));
     expect(sent).toEqual([]);
   });
 
@@ -382,6 +383,30 @@ describe('a curator’s controls', () => {
         : json({posts: [earlier], reports: [approved]});
     });
     const page = await shown();
+    expect(decisionCell(page, 'facebook:1')).toContain('waiting');
+  });
+
+  test('an older load answering last doesn’t put back what a newer one replaced', async () => {
+    const approved = decision({status: 'approved', approval: approval('10:25 off Camano')});
+    decisions = [approved];
+    const page = await shown();
+    const fetched = globalThis.fetch;
+    let release!: () => void, asked = 0;
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      if (!String(input).startsWith('/api/review/posts')) return fetched(input, init);
+      // The first load asked now is answered only later, with what was so when it was asked.
+      if (asked++ === 0) return new Promise<Response>(r => { release = () => r(json({posts, reports: [approved]})); });
+      return json({posts, reports: [{...approved, stale: true}]});
+    });
+    poll();
+    await vi.waitFor(() => expect(asked).toBeGreaterThan(0));
+    // a refusal for changed words asks for the day anew, while the poll's load is still out
+    answer = () => json({error: 'x', reason: 'wording', report: null}, 409);
+    row(page, 'facebook:4').click();
+    press('w');
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('waiting'));
+    release();
+    await new Promise(r => setTimeout(r, 20));
     expect(decisionCell(page, 'facebook:1')).toContain('waiting');
   });
 });
