@@ -27,3 +27,24 @@ export type SeenPost = Seen & {
     linesSeenAt: string | null, commentsSeenAt: string | null,
     lines: SeenLine[], comments: SeenComment[],
 };
+
+/**
+ * The wording a comment has now: the one seen last, but one that may have been cut short by
+ * "See more" only if there is no whole one. Between two seen last at once, the greater text,
+ * as the merge breaks its ties. So an edit seen only cut short is not yet read; no send has
+ * had a "See more" so far.
+ */
+export function currentWording(comment: Pick<SeenComment, 'texts'>): SeenWording | undefined {
+    const whole = comment.texts.filter(t => !t.cutShort);
+    return (whole.length ? whole : comment.texts).reduce<SeenWording | undefined>((best, t) =>
+        !best || t.lastSeenAt > best.lastSeenAt || (t.lastSeenAt === best.lastSeenAt && t.text > best.text) ? t : best, undefined);
+}
+
+/**
+ * A sender's clock may be up to ten minutes slow or fast (api/facebook-sends.ts), so a line
+ * or comment can look gone from the post when it isn't: it is gone only if it was last seen
+ * more than twice that before the latest send that would have carried it.
+ */
+export const CLOCK_ALLOWANCE = 10 * 60;
+export const isGone = (lastSeenAt: string, wholeAt: string | null) =>
+    wholeAt !== null && (Date.parse(wholeAt) - Date.parse(lastSeenAt)) / 1000 > 2 * CLOCK_ALLOWANCE;

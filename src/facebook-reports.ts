@@ -13,8 +13,8 @@ import { Temporal } from 'temporal-polyfill/implementation';
 import { clockTime, readClock, type ClockRead } from './clock-time.ts';
 import { OBSERVATION_TIME_ZONE } from './constants.ts';
 import { classifyPost, mentionOf, staffTimes, standingTexts, REPORT_KINDS, type RowKind } from './facebook-classify.ts';
-import { contextFor, type Borrowed } from './facebook-context.ts';
-import type { SeenComment, SeenPost, SeenWording } from './facebook-merged-post.ts';
+import { contextFor, ownNames, type Borrowed } from './facebook-context.ts';
+import { CLOCK_ALLOWANCE, currentWording, isGone, type SeenComment, type SeenPost } from './facebook-merged-post.ts';
 import { isPersonName, loneName, nameMasker, namedIn } from './facebook-names.ts';
 import type { Row } from './facebook-rows.ts';
 import { foldedReplies, threadFor } from './facebook-thread.ts';
@@ -68,7 +68,17 @@ export type Report = {
     thread: {clock: string | null, direction: string | null, animals: string[], from: string[], places: ReplyPlace[]} | null,
     /** The observer's replies under it that are part of it rather than reports of their own (foldedReplies). */
     folded: {key: string, text: string, read: string, offset: number}[],
+    /**
+     * Every wording the reading rests on, the report's own first: the replies folded into it,
+     * those that gave it a place, time, heading or animals, the staff's reply giving its time,
+     * the lines or comment its animals are borrowed from, and the post's title. An approval
+     * names these (decision 154).
+     */
+    restsOn: RestsOn[],
 };
+
+/** A comment's wording, by the comment's id, or a line's, by its place among identical lines. */
+export type RestsOn = {kind: 'comment' | 'line' | 'title', id: string, text: string};
 
 /** A place a reply names; its spans are into `reply.read`, the reply's text as it was read. */
 export type ReplyPlace = Found & {reply: {key: string, read: string}};
@@ -102,26 +112,9 @@ export function standingTextsOf(posts: readonly SeenPost[]): Set<string> {
     ]));
 }
 
-/**
- * The wording a comment has now: the one seen last, but one that may have been cut short by
- * "See more" only if there is no whole one. Between two seen last at once, the greater text,
- * as the merge breaks its ties. So an edit seen only cut short is not yet read; no send has
- * had a "See more" so far.
- */
-export function currentWording(comment: Pick<SeenComment, 'texts'>): SeenWording | undefined {
-    const whole = comment.texts.filter(t => !t.cutShort);
-    return (whole.length ? whole : comment.texts).reduce<SeenWording | undefined>((best, t) =>
-        !best || t.lastSeenAt > best.lastSeenAt || (t.lastSeenAt === best.lastSeenAt && t.text > best.text) ? t : best, undefined);
-}
+export { currentWording };
 
-/**
- * A sender's clock may be up to ten minutes slow or fast (api/facebook-sends.ts), so a line
- * or comment can look gone from the post when it isn't: it is gone only if it was last seen
- * more than twice that before the latest send that would have carried it.
- */
-const CLOCK_ALLOWANCE = 10 * 60;
 const epoch = (iso: string) => Date.parse(iso) / 1000;
-const isGone = (lastSeenAt: string, wholeAt: string | null) => wholeAt !== null && epoch(wholeAt) - epoch(lastSeenAt) > 2 * CLOCK_ALLOWANCE;
 
 /**
  * Comments in position order, but a reply never before what it answers: a reply the latest
@@ -211,9 +204,12 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
     const reports = new Set(rows.filter(r => REPORT_KINDS.has(kinds.get(r.key) as RowKind)).map(r => r.key));
     const parts = foldedReplies(rows, kinds, reports);
     const joined = new Map([...parts].flatMap(([into, replies]) => replies.map(r => [r.key, into] as const)));
-    const threads = threadFor(rows, kinds, reports);
+    // The keys of the rows that gave each report something, for what it rests on.
+    const gave = new Map<string, Set<string>>();
+    const threads = threadFor(rows, kinds, reports, gave);
     const context = contextFor(rows, standing, reports, threads);
-    const staff = staffTimes(rows, r => (r as PostRow).comment?.replyToName || undefined);
+    const staffReplies = new Map<string, string>();
+    const staff = staffTimes(rows, r => (r as PostRow).comment?.replyToName || undefined, staffReplies);
 
     const byKey = new Map(rows.map(r => [r.key, r]));
     // Which row each place was found in, for the places a thread adds.
@@ -232,6 +228,33 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
         if (given) return clocked('posted', beforePosting(given, r.comment, date));
         return {at: epoch(r.comment.postedAt), until: null, from: 'posted', clock: null, exact: r.comment.exact};
     };
+    const lineNth = new Map(post.lines.map(l => [`${post.postId}:${l.nth}:${l.text}`, l.nth] as const));
+    const titleRow = title ? lines.filter(r => !r.gone).sort((a, b) => a.seq - b.seq)[0] : undefined;
+    const rests = (r: PostRow, borrowed: Borrowed | null, folded: readonly PostRow[], timed: ReportTime | null): RestsOn[] => {
+        const out = new Map<string, RestsOn>();
+        const add = (kind: RestsOn['kind'], row: PostRow) => {
+            const id = row.commentId ?? String(lineNth.get(row.key));
+            // By the row's key: a line's place among identical lines is 0 for nearly every line.
+            if (!out.has(row.key)) out.set(row.key, {kind: row.commentId === null ? kind : 'comment', id, text: row.text});
+        };
+        add('line', r);
+        for (const f of folded) add('line', f);
+        const fromThread = (key: string) => { for (const k of gave.get(key) ?? []) add('line', byKey.get(k) as PostRow); };
+        fromThread(r.key);
+        // The staff's reply counts only where its time is the one taken.
+        const staffKey = staffReplies.get(r.key);
+        if (timed?.from === 'posted' && timed.clock && staffKey) add('line', byKey.get(staffKey) as PostRow);
+        if (borrowed?.from === 'comment') {
+            const parent = rows.find(p => p.commentId !== null && p.commentId === r.replyTo);
+            if (parent) add('line', parent);
+        } else if (borrowed?.from === 'reply') {
+            fromThread(r.replyTo ? rows.find(p => p.commentId === r.replyTo)?.key ?? r.key : r.key);
+        } else if (borrowed?.from === 'post') {
+            for (const l of lines) if (!l.gone && !standing.has(l.text) && ownNames(l).some(n => borrowed.labels.includes(n.label))) add('line', l);
+        }
+        if (titleRow) add('title', titleRow);
+        return [...out.values()];
+    };
     // A line with a later one where it stood.
     const reworded = new Set(post.lines.filter(l => post.lines.some(o => o.position === l.position && o.lastSeenAt > l.lastSeenAt))
         .map(l => `${post.postId}:${l.nth}:${l.text}`));
@@ -248,10 +271,13 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
         })),
         reports: rows.filter(r => reports.has(r.key) && !joined.has(r.key)).map(r => {
             const gain = threads.get(r.key);
+            const timed = time(r), borrowed = context.get(r.key) ?? null;
+            const folded = (parts.get(r.key) ?? []) as PostRow[];
             return {
                 key: r.key, row: r.kind, replyTo: r.replyTo, author: r.author, text: r.text, cutShort: r.cutShort,
                 possiblyReworded: reworded.has(r.key),
-                read: r.read, offset: r.offset, time: time(r), reading: r.full, borrowed: context.get(r.key) ?? null,
+                read: r.read, offset: r.offset, time: timed, reading: r.full, borrowed,
+                restsOn: rests(r, borrowed, folded, timed),
                 places: [...r.places],
                 thread: gain ? {
                     clock: gain.clock, direction: gain.direction, animals: gain.animals, from: gain.from,
@@ -260,10 +286,7 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
                         return {...p, reply: {key: src.key, read: src.read}};
                     }),
                 } : null,
-                folded: (parts.get(r.key) ?? []).map(a => {
-                    const f = a as PostRow;
-                    return {key: f.key, text: f.text, read: f.read, offset: f.offset};
-                }),
+                folded: folded.map(f => ({key: f.key, text: f.text, read: f.read, offset: f.offset})),
             };
         }),
     };

@@ -75,7 +75,9 @@ export function foldedReplies<P extends {name: string}>(rows: readonly Row<P>[],
  * or is no report of its own ("yes."), and a "yes" gives what the question proposed. `kinds` is classifyPost's; `reports` the keys of the rows that are
  * reports.
  */
-export function threadFor<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>): Map<string, ThreadGain<P>> {
+export function threadFor<P extends {name: string}>(rows: readonly Row<P>[], kinds: ReadonlyMap<string, RowKind>, reports: ReadonlySet<string>,
+  /** Filled, if given, with the keys of the rows each report's gains came from, by the report's key. */
+  sources?: Map<string, Set<string>>): Map<string, ThreadGain<P>> {
   const live = rows.filter((r) => !r.gone);
   const names = rows.flatMap((r) => r.author ? [r.author] : []);
   const replies = byThread(rows);
@@ -96,6 +98,8 @@ export function threadFor<P extends {name: string}>(rows: readonly Row<P>[], kin
       for (const p of src.places) if (!seen.has(p.name)) { seen.add(p.name); got.places.push(p); gave = true; }
       if (!rulesOut) for (const n of ownNames(src)) if (!claimed.has(n.label.replace(/\?$/, '')) && !got.animals.includes(n.label)) { got.animals.push(n.label); gave = true; }
       if (gave && !got.from.includes(via.key)) got.from.push(via.key);
+      // The row it came from too, which for a "yes" is the question it confirmed.
+      if (gave && sources) sources.set(c.key, new Set([...sources.get(c.key) ?? [], src.key, via.key]));
     };
     thread.forEach((r, i) => {
       // A reply that is a report of its own has its own places, heading and time, and gives

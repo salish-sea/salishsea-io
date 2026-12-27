@@ -63,7 +63,9 @@ export function staffTime(row: Pick<Row, 'kind' | 'author' | 'text'>): string | 
  * With neither, or with the name of the comment's author, it is for the comment at the head
  * of the thread; otherwise for that person's latest reply before it.
  */
-export function staffTimes(rows: readonly Row[], answers: (row: Row) => string | undefined = () => undefined): Map<string, string> {
+export function staffTimes(rows: readonly Row[], answers: (row: Row) => string | undefined = () => undefined,
+  /** Filled, if given, with the key of the reply each time came from, by the key of the row it times. */
+  replies?: Map<string, string>): Map<string, string> {
   const names = rows.flatMap((r) => r.author ? [r.author] : []);
   const head = new Map(rows.flatMap((r) => r.kind === 'comment' && r.commentId ? [[r.commentId, r] as const] : []));
   const out = new Map<string, string>();
@@ -74,7 +76,10 @@ export function staffTimes(rows: readonly Row[], answers: (row: Row) => string |
     const comment = head.get(r.replyTo);
     const target = !name || name === comment?.author ? comment
       : rows.filter((x) => x.replyTo === r.replyTo && x.author === name && byTime(x, r) < 0).sort(byTime).at(-1);
-    if (target && !out.has(target.key)) out.set(target.key, time);
+    if (target && !out.has(target.key)) {
+      out.set(target.key, time);
+      replies?.set(target.key, r.key);
+    }
   }
   return out;
 }
