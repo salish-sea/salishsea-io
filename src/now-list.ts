@@ -75,6 +75,13 @@ const sameSpecies = (a: string | null, b: string | null) => !!a && !!b && (`${a}
 
 type HeardLine = Located<NowLine> & {rangeKm: number, whaleOnly: boolean};
 
+/**
+ * Whether a sighting is of what a hydrophone's line is of: the same species, or any whale where
+ * the detections name only a whale. The scoring of hydrophones' forecasts asks this too.
+ */
+export const isOfHeard = (heard: {whaleOnly: boolean, scientificName: string | null}, scientificName: string | null): boolean =>
+  heard.whaleOnly || sameSpecies(heard.scientificName, scientificName);
+
 /** The key of a hydrophone's line for one species, which the build's forecasts file keys its forecast by too. */
 export const heardKey = (hydrophoneId: string, species: string) => `hydrophone:${hydrophoneId}:${species}`;
 
@@ -183,7 +190,7 @@ export function nowLines(sightings: readonly Occurrence[], day: StretchDay, name
   const joined = new Map<string, NowLine>();
   for (const {line, point, scientificName} of groups) {
     const near = heard
-      .filter(h => h.whaleOnly || sameSpecies(h.scientificName, scientificName))
+      .filter(h => isOfHeard(h, scientificName))
       .map(h => ({h, km: distanceKm(h.point, point)}))
       .filter(({h, km}) => km <= h.rangeKm)
       .sort((a, b) => a.km - b.km)[0]?.h;

@@ -1,6 +1,6 @@
 # 149 — The forecast is a file of its own, holding the chance per square kilometre at set times after a group's last report
 
-**Status:** accepted, amended twice on 2026-12-25 (which groups the file holds, and which model makes a forecast) and once on 2026-12-26 (the task says when it last ran); see the three "Amended" sections below · **Decided:** 2026-12-24, by Peter (a file of its own, lightly held; a forecast for each branch), the rest designed from those and reviewed · **Work:** bd `salish-2adm.3` (the full design and what is measured before it merges), under the plan in `salish-2adm` · **Builds on:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast and its scoring) · **Relates:** [148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md) (how the map draws it), [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, whose groups are the ones shaded)
+**Status:** accepted, amended twice on 2026-12-25 (which groups the file holds, and which model makes a forecast) and twice on 2026-12-26 (the task says when it last ran, and how a hydrophone's forecast is scored); see the four "Amended" sections below · **Decided:** 2026-12-24, by Peter (a file of its own, lightly held; a forecast for each branch), the rest designed from those and reviewed · **Work:** bd `salish-2adm.3` (the full design and what is measured before it merges), under the plan in `salish-2adm` · **Builds on:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast and its scoring) · **Relates:** [148](148-the-map-shades-the-water-where-whales-likely-are-fading-as-they-spread.md) (how the map draws it), [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, whose groups are the ones shaded)
 
 ## Context
 
@@ -146,3 +146,14 @@ Three things about the measured distances are not what the plan's rule alone wou
 ## Amended (2026-12-26): the task says when it last ran
 
 The manifest does not wait for the forecasts, so a task that failed on every build would leave the site publishing as usual with no forecasts (bd `salish-2adm.10`). `forecasts.json` can't show it, since it is left unchanged while its groups are the same. So the task also writes `/read-path/forecasts-built.json`, last and on every run that succeeds, as the stretches' task ([125](125-a-hydrophones-day-is-one-mark-and-each-stretch-of-its-detections-is-a-card.md)) and the day in brief's ([138](138-the-sidebar-opens-with-the-day-in-brief.md)) write their `built.json`. The heartbeat (`scripts/ingest/heartbeat.ts`) raises `forecasts_stale` when that time is more than 30 minutes old or the file is missing: the threshold for the manifest, since the task runs in every build.
+
+## Amended (2026-12-26): how a hydrophone's forecast is scored
+
+This record said a hydrophone's forecast would be scored against the next sighting of the species within 20 km. That is built (bd `salish-2adm.7`, [`scripts/forecast/`](../../scripts/forecast/README.md), [scores](../research/forecast-scores.md#hydrophones-forecasts)), with these readings of what it left open:
+
+- **A sighting is a position that is neither a bout nor a relayed report,** so a hydrophone's own bout is not its next sighting.
+- **"Of the species" is read as the "Now" list reads it:** the same species, and any whale where the detections name only a whale.
+- **The 20 km is by water.**
+- **Only the first sighting after a detection makes a case with it,** less than two hours after, and only where the build would have published a forecast.
+
+What the scores say: of the four forecasts compared, the one published (the filter, from a bout at the hydrophone with the hearing range as its radius) scores highest in both years, ahead of the measured distances of a one-report group. So the published model for hydrophones stays. It claims more than it holds: its nine-in-ten water held the next sighting 80 times in 100 in the tuning year and 72 in the scoring year. Nothing was chosen from these figures. They count only where somebody was watching and reported within two hours, and between one case in ten and one in five is scored against a report of what was heard that is not marked as relayed (22 of 108 in the tuning year, 15 of 144 in the scoring year); the tables are given with and without those.

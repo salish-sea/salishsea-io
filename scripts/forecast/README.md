@@ -32,6 +32,18 @@ The one without drift is the same with no velocity trusted, its rate of spreadin
 
 The filter is scored a second time on the fixed grid the forecasts file holds (decision 149), beside the finer measured distances as a second witness ([`fixed.ts`](fixed.ts)). There each model is worked out on the water mask's own cells and summed into the grid's, and a cell's chance is taken to lie evenly over its water. The same script, and `rule.ts` for the rule, score two things the file adds: blending between the set times it holds, and the whole file written and read back as the browser reads it, which is a cut and rounded picture of the model. It also measures the size of a group's forecast and the time and memory to make one ([`memory.ts`](memory.ts)).
 
+## Hydrophones' forecasts
+
+A hydrophone's detections are on no track, so its forecast has no next report of a track to be scored against. It is scored against the next sighting of the species within 20 km by water, within two hours of the detection, and only where the build would still have had a forecast from it: from 01:00 Pacific it no longer reads the day before's detections ([`hydrophone-cases.ts`](hydrophone-cases.ts) says which pairs are cases; decision 149). The build's own functions make the forecast from the last detection ([`forecasts.ts`](../read-path/forecasts.ts)). [`hydrophones.ts`](hydrophones.ts) scores it beside three other shapes on the file's grid and writes a section of [the tables](../../docs/research/forecast-scores.md#hydrophones-forecasts). It chooses no model and writes nothing the build reads.
+
+A case exists only where somebody was watching and reported, so animals heard and never seen are not counted. Many next sightings are themselves reports of what was heard, which the section scores both with and without.
+
+```bash
+node scripts/forecast/hydrophones.ts
+```
+
+prints the section alone, from the published model, in a few minutes. It fetches the stretch files once, beside the day files.
+
 ## A channel the mask closes
 
 The water mask has about 1.1 km of land across the Swinomish Channel near its north end (48.439° to 48.449° N), so the way by water from La Conner to Padilla Bay is 46 km against 6.4 km straight, and no forecast gets through the channel (bd `salish-2adm.5`). [`forecast-model.test.ts`](../../src/forecast-model.test.ts) records it, and fails once the mask is fixed.
@@ -42,7 +54,7 @@ The water mask has about 1.1 km of land across the Swinomish Channel near its no
 node scripts/forecast/run.ts
 ```
 
-It fetches the day files and the basemap's water mask once, into `node_modules/.cache/forecast/`, chooses the settings and measures the distances ([`tune.ts`](tune.ts)), and writes [the tables](../../docs/research/forecast-scores.md), `tuned.json` and the two files in `src/` that the build reads. It takes about an hour on a desktop computer. The years are at the head of [`run.ts`](run.ts). [`score.test.ts`](score.test.ts) records the figures on the labelled days without the network, so run the script first when a change should move the measured distances or the settings.
+It fetches the day files, the hydrophones' stretch files, the animals' names and the basemap's water mask once, into `node_modules/.cache/forecast/`, chooses the settings and measures the distances ([`tune.ts`](tune.ts)), and writes [the tables](../../docs/research/forecast-scores.md), `tuned.json` and the two files in `src/` that the build reads. It takes about an hour on a desktop computer. The years are at the head of [`run.ts`](run.ts). [`score.test.ts`](score.test.ts) records the figures on the labelled days without the network, so run the script first when a change should move the measured distances or the settings.
 
 [`replay.ts`](replay.ts) replays a day as the build would have forecast it, every five minutes, for the size and time figures in [the runbook](../../docs/runbook/read-path-build.md):
 

@@ -173,7 +173,7 @@ The group's entry in the file at the build's 8 horizons.
 | two | 31.3 | 44.0 | 5.6 | 7.1 |
 | three or more | 23.4 | 32.9 | 5.8 | 7.3 |
 
-Making one group's forecast (`makeForecast` and writing the file) took 194 ms at the median and 517 ms at the 95th percentile on a desktop computer.
+Making one group's forecast (`makeForecast` and writing the file) took 205 ms at the median and 540 ms at the 95th percentile on a desktop computer.
 
 ### The densest water of a forecast
 
@@ -652,9 +652,121 @@ The group's entry in the file, over the same cases.
 | 13 | 34.2 | 47.8 | 8.5 | 10.7 |
 | 19 | 59.4 | 83.9 | 13.9 | 17.6 |
 
-Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons; for these cases, of three or more reports, that is the filter) took 164 ms at the median and 385 ms at the 95th percentile on a desktop computer.
+Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons; for these cases, of three or more reports, that is the filter) took 184 ms at the median and 470 ms at the 95th percentile on a desktop computer.
 
-The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was 305 MB, of which 205 MB was there once the mask was loaded.
+The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was 309 MB, of which 235 MB was there once the mask was loaded.
+
+## Hydrophones' forecasts
+
+The headline has 108 in the tuning year and 144 in the scoring year.
+
+A hydrophone's detections are on no track, so its forecast has no track's next report to be scored against. It is scored against the next sighting of the species within 20 km (decision 149). **A case exists only where somebody was watching and reported within two hours.** Animals that were heard and never seen are not counted, and a hydrophone with many watchers near it has many more cases than one with few, as the table by hydrophone shows. These figures say where whales were next reported, which is not the same as where the whales were.
+
+A **case** is a sighting that is a position and not a bout, of what a hydrophone heard, within 20 km of it by water, and less than two hours after its latest detection of that at or before the sighting. Only the first such sighting after a detection makes a case with it. The 20 km is by water because whales travel by water, and a sighting across a neck of land is much farther for them than it looks; the counts in a straight line are beside them. "Of what was heard" is read as the "Now" list reads it: the same species (a killer whale detection matches a sighting of any ecotype), and any whale where the detections name only a whale. The forecast is made by the build's own code, from a bout at the hydrophone at that detection with the hearing range as its radius, asked about at the sighting's time, and scored as [the rule's](#the-rule-as-published) is, on the grid the forecasts file holds. The stretch files are read as the site serves them now, so a detection that was rejected or settled as another species later is read as it stands today. The intervals redraw whole hydrophone-days. One sighting near two hydrophones, or matching both a species and the detections of only a whale, is in two cases, which the intervals do not allow for.
+
+| year | dates | dates with no day file | dates with no stretch file | cases | headline | hydrophone-days in the headline | sightings in the headline | cases in a straight line | headline in a straight line |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| tuning | 2024-12-17 to 2025-12-16 | 0 | 0 | 271 | 108 | 72 | 101 | 287 | 117 |
+| scoring | 2025-12-17 to 2026-12-16 | 1 | 0 | 354 | 144 | 108 | 134 | 378 | 160 |
+
+What made no case, counted once for each sighting, hydrophone and species heard. All but the last two columns count sightings; the last two count reports that are not sightings and came within the two hours. From 01:00 Pacific the build no longer reads the day before's stretches, so a sighting from then on whose latest detection was that day has no published forecast to score.
+
+| year | not the first sighting after its detection | detection two hours or more before | detection the day before, sighting from 01:00 | outside the water mask | hydrophone with no water near | sighting on land | relayed report | a bout |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: |
+| tuning | 303 | 860 | 0 | 0 | 0 | 0 | 15 | 20 |
+| scoring | 316 | 1885 | 0 | 0 | 0 | 0 | 38 | 96 |
+
+### By hydrophone
+
+| hydrophone | tuning: cases | tuning: headline | scoring: cases | scoring: headline |
+| --- | --: | --: | --: | --: |
+| Andrews Bay | 1 | 0 | 98 | 37 |
+| Beach Camp at Sunset Bay | 134 | 55 | 100 | 30 |
+| Bush Point | 35 | 10 | 31 | 10 |
+| MaST Center Aquarium | 1 | 0 | 29 | 19 |
+| North San Juan Channel | 17 | 12 | 17 | 11 |
+| Orcasound Lab | 56 | 24 | 56 | 22 |
+| Port Townsend | 27 | 7 | 23 | 15 |
+
+### By what was heard
+
+| heard | tuning: cases | tuning: headline | scoring: cases | scoring: headline |
+| --- | --: | --: | --: | --: |
+| Orcinus orca | 105 | 36 | 266 | 95 |
+| Megaptera novaeangliae | 3 | 0 | 7 | 4 |
+| only a whale (Cetacea) | 163 | 72 | 81 | 45 |
+
+### The scoring year, 10 to 90 minutes
+
+| forecast | score (95%) | published less this (95%) | held 50 | held 80 | held 90 | held 95 | water km² |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| as published: the filter from one bout | -4.537 (-4.967 to -4.177) |  | 36.8% | 60.4% | 72.2% | 76.4% | 199 |
+| measured distances of a one-report group | -4.772 (-5.300 to -4.335) | +0.236 (+0.073 to +0.436) | 41.7% | 47.9% | 54.2% | 61.1% | 118 |
+| even over the hearing range, falling off beyond | -5.601 (-6.234 to -5.085) | +1.065 (+0.743 to +1.427) | 39.6% | 44.4% | 48.6% | 50.7% | 72.6 |
+| staying put: even over the hearing range | -5.844 (-6.495 to -5.289) | +1.307 (+0.967 to +1.703) | 39.6% | 39.6% | 39.6% | 40.3% | 53.7 |
+
+### The tuning year, 10 to 90 minutes
+
+No setting or table of any of these forecasts was chosen from these cases. The measured distances and the filter's settings were chosen from the tuning year's track cases.
+
+| forecast | score (95%) | published less this (95%) | held 50 | held 80 | held 90 | held 95 | water km² |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| as published: the filter from one bout | -4.102 (-4.533 to -3.775) |  | 34.3% | 72.2% | 79.6% | 84.3% | 188 |
+| measured distances of a one-report group | -4.279 (-4.773 to -3.872) | +0.177 (+0.033 to +0.353) | 52.8% | 56.5% | 60.2% | 67.6% | 118 |
+| even over the hearing range, falling off beyond | -4.653 (-5.276 to -4.090) | +0.551 (+0.253 to +0.860) | 51.9% | 52.8% | 58.3% | 62.0% | 129 |
+| staying put: even over the hearing range | -5.102 (-5.801 to -4.479) | +1.000 (+0.627 to +1.413) | 51.9% | 51.9% | 51.9% | 51.9% | 118 |
+
+On the tuning year none of the other three scored higher than the published forecast. Nothing the build publishes is changed by these figures.
+
+### Without the reports that only speak of hearing
+
+A next sighting is a report the build forecasts from, and many of those are of what was heard: 22 of the 108 headline cases of the tuning year and 15 of the 144 headline cases of the scoring year have one whose text reads as of animals only heard ([src/heard.ts](../../src/heard.ts)). Their points are a person's guess, and some repeat what the hydrophone itself heard, but the whole text is not understood well enough to call them relayed. The tables here take such a report for no sighting at all, so that a detection's case is with the next sighting after it that does not read so.
+
+The scoring year, 131 headline cases:
+
+| forecast | score (95%) | published less this (95%) | held 50 | held 80 | held 90 | held 95 | water km² |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| as published: the filter from one bout | -4.490 (-4.893 to -4.120) |  | 34.4% | 60.3% | 73.3% | 78.6% | 193 |
+| measured distances of a one-report group | -4.735 (-5.197 to -4.328) | +0.245 (+0.080 to +0.432) | 39.7% | 46.6% | 53.4% | 61.1% | 118 |
+| even over the hearing range, falling off beyond | -5.639 (-6.268 to -5.086) | +1.149 (+0.812 to +1.542) | 37.4% | 42.7% | 47.3% | 49.6% | 72.6 |
+| staying put: even over the hearing range | -5.922 (-6.551 to -5.303) | +1.433 (+1.036 to +1.857) | 37.4% | 37.4% | 37.4% | 38.2% | 53.7 |
+
+The tuning year, 87 headline cases:
+
+| forecast | score (95%) | published less this (95%) | held 50 | held 80 | held 90 | held 95 | water km² |
+| --- | --: | --: | --: | --: | --: | --: | --: |
+| as published: the filter from one bout | -4.002 (-4.313 to -3.737) |  | 25.3% | 72.4% | 81.6% | 87.4% | 188 |
+| measured distances of a one-report group | -4.238 (-4.757 to -3.852) | +0.236 (+0.066 to +0.447) | 47.1% | 52.9% | 57.5% | 66.7% | 118 |
+| even over the hearing range, falling off beyond | -4.661 (-5.378 to -4.121) | +0.659 (+0.301 to +1.090) | 46.0% | 47.1% | 54.0% | 58.6% | 129 |
+| staying put: even over the hearing range | -5.264 (-6.046 to -4.645) | +1.262 (+0.851 to +1.773) | 46.0% | 46.0% | 46.0% | 46.0% | 118 |
+
+### The other horizons
+
+The scoring year:
+
+| horizon | cases | score: as published: the filter from one bout | score: measured distances of a one-report group | score: even over the hearing range, falling off beyond | score: staying put: even over the hearing range | held 90: as published |
+| --- | --: | --: | --: | --: | --: | --: |
+| 0-10 min | 197 | -3.313 | -3.483 | -3.532 | -3.550 | 84.3% |
+| 10-20 min | 42 | -5.097 | -5.378 | -5.403 | -5.805 | 64.3% |
+| 20-30 min | 17 | -3.797 | -3.768 | -4.045 | -3.954 | 82.4% |
+| 30-45 min | 28 | -4.980 | -5.064 | -6.238 | -6.662 | 57.1% |
+| 45-60 min | 21 | -4.133 | -4.247 | -5.072 | -5.118 | 76.2% |
+| 60-90 min | 36 | -4.122 | -4.618 | -6.381 | -6.569 | 86.1% |
+| 90-120 min | 13 | -4.160 | -4.294 | -7.419 | -7.874 | 100.0% |
+
+The tuning year:
+
+| horizon | cases | score: as published: the filter from one bout | score: measured distances of a one-report group | score: even over the hearing range, falling off beyond | score: staying put: even over the hearing range | held 90: as published |
+| --- | --: | --: | --: | --: | --: | --: |
+| 0-10 min | 156 | -3.838 | -3.937 | -3.948 | -4.022 | 80.8% |
+| 10-20 min | 45 | -4.223 | -4.425 | -4.326 | -4.671 | 75.6% |
+| 20-30 min | 16 | -3.375 | -3.664 | -3.463 | -3.954 | 93.8% |
+| 30-45 min | 21 | -4.220 | -4.420 | -5.057 | -5.691 | 71.4% |
+| 45-60 min | 8 | -4.054 | -4.150 | -5.174 | -5.217 | 87.5% |
+| 60-90 min | 18 | -4.332 | -4.354 | -5.825 | -6.462 | 83.3% |
+| 90-120 min | 7 | -4.347 | -4.556 | -6.724 | -6.843 | 85.7% |
+
+The forecast that falls off beyond the hearing range has the standard deviation the spreading starts a bout with (`BEYOND_RANGE_M` in [models.ts](../../scripts/forecast/models.ts)); it and staying put do not widen with time.
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 
