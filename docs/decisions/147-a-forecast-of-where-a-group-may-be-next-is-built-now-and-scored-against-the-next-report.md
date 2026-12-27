@@ -1,6 +1,6 @@
 # 147 — A forecast of where a group may be next is built now, scored against the next report, and improved when better positions exist
 
-**Status:** accepted · **Decided:** 2026-12-24, by Peter · **Work:** bd `salish-2adm` (its design section holds the plan, which this record does not decide) · **Amends:** [103](103-what-a-port-needs-is-where-whales-may-be-next.md) (when to start), [124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (what waits for independent positions) · **Relates:** [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, and the shading it left open)
+**Status:** accepted, amended on 2026-12-26 (a relayed report is neither an earlier report nor a next report; see "Amended" below) · **Decided:** 2026-12-24, by Peter · **Work:** bd `salish-2adm` (its design section holds the plan, which this record does not decide) · **Amends:** [103](103-what-a-port-needs-is-where-whales-may-be-next.md) (when to start), [124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (what waits for independent positions) · **Relates:** [146](146-the-sidebar-opens-with-what-is-happening-now.md) (the "Now" list, and the shading it left open)
 
 ## Context
 
@@ -46,3 +46,12 @@ Two measurements bear on the answer.
 - [103](103-what-a-port-needs-is-where-whales-may-be-next.md) is amended: its "when to start" is now.
 - [124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) is amended: a forecast is not one of the methods that wait.
 - The steps are filed as children of `salish-2adm`, the scoring first.
+
+## Amended (2026-12-26): a relayed report is neither an earlier report nor a next report
+
+A report that only relays what a hydrophone heard is at a place someone guessed ([128](128-a-report-that-only-repeats-what-an-orcasound-hydrophone-heard-leaves-its-tracks-line.md)), and the build makes no forecast from one. The scoring's cases took a track's reports as they were, so such a report could be among a case's earlier reports, could be the report a forecast was made from, and could be the next report a forecast was scored against (bd `salish-2adm.8`). What was scored was then not what is published.
+
+- **The earlier reports of a case are those the build would make a forecast from,** by the build's own test (`isPosition` in `src/forecast-head.ts`, which the build and the scoring now both import). A relayed report is not among them, is not the report a forecast is made from, and does not count towards how many there are.
+- **A case whose next report is relayed is dropped,** and the tables count those. This goes beyond what the build does and rests on 128 alone: a relayed report does not say where the animals were, so it is not evidence for or against a forecast. It was proposed by the assistant while building `salish-2adm.8` and is in a commit of its own.
+
+Neither was chosen by its effect on the scores. The settings chosen on the tuning year did not change. The measured distances for groups of one and two reports, which the build publishes, did: among the distances that hold a group nine times in ten or more, by at most 196 m at horizons under 90 minutes.
