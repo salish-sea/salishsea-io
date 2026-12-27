@@ -83,6 +83,21 @@ describe('receiveSend', () => {
         expect(feedback()).toEqual([]);
     });
 
+    test('erases a deleted comment\'s words from the curators\' decisions (decision 154)', async () => {
+        const comment = (id: number, words: string) =>
+            `<div role="article" aria-label="Comment by Pat Example 2 hours ago">${permalink(id)}<div dir="auto">${words}</div></div>`;
+        // Every comment is open in a send sorted "All comments": only then is a missing one gone.
+        const all = (comments: string) => html(`<div role="button">All comments</div>${comments}`);
+        await receiveSend(store, sends, sender, input({html: all(comment(101, '1145 off Alki') + comment(102, '1150 off Kayak Point'))}), NOW);
+        store.prepare(`INSERT INTO review_reports (id, post_id, source, comment_id, version, status, note, approval, earlier, changed_at)
+            VALUES ('r', ?, 'comment', '102', 1, 'approved', NULL, ?, '[]', ?)`)
+            .run(POST, JSON.stringify({wordings: [{kind: 'comment', id: '102', text: '1150 off Kayak Point'}]}), isoMicros(NOW));
+        const later = new Date(NOW.getTime() + 60 * 60_000);
+        await receiveSend(store, sends, sender, input({html: all(comment(101, '1145 off Alki')), capturedAt: later}), later);
+        expect(store.prepare('SELECT status, approval, version FROM review_reports').get())
+            .toEqual({__proto__: null, status: 'gone', approval: null, version: 2});
+    });
+
     test('a post opened over the group\'s feed is known by its comments\' permalinks', async () => {
         const answer = await receiveSend(store, sends, sender, input({url: `https://www.facebook.com/groups/${GROUP}/`}), NOW);
         expect(answer.status).toBe(201);

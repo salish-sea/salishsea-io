@@ -77,6 +77,10 @@ describe('the snapshot from the store', () => {
         }, {group: '1', post: '2'}, new Date('2026-10-05T17:00:00Z')));
         // one who has signed in and never agreed
         signIn(store, {sub: 'g2', name: 'Lurker', email: null, email_verified: false, picture: null});
+        // What curators decide isn't taken either (decision 154): nothing publishes yet.
+        store.prepare(`INSERT INTO review_reports (id, post_id, source, line_text, line_nth, version, status, note, approval, earlier, changed_at)
+            VALUES ('r', '1', 'line', 'PRIVATE line', 0, 1, 'approved', 'PRIVATE note', '{"PRIVATE":1}', '[]', '2026-10-05T00:00:00.000000Z')`).run();
+        store.prepare(`INSERT INTO review_changes (report_id, version, changed_at, change) VALUES ('r', 1, '2026-10-05T00:00:00.000000Z', '{"note":"PRIVATE"}')`).run();
         store.close();
 
         const snapshot = path.join(dir, 'snapshot.duckdb');

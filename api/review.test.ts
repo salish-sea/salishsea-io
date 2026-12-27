@@ -97,7 +97,7 @@ describe('GET /api/review/posts', () => {
     test('is the curator\'s alone to keep', async () => {
         const response = await get('/api/review/posts?day=2026-11-16', curator);
         expect(response.headers.get('cache-control')).toBe('private, no-store');
-        expect(await response.json()).toEqual({day: '2026-11-16', posts: []});
+        expect(await response.json()).toEqual({day: '2026-11-16', posts: [], reports: []});
     });
 
     test('a day is a Pacific day, in winter and in summer time', async () => {
