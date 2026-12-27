@@ -26,9 +26,13 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 **It says where the person's reports were as a count for each water region,** with no map of points, because the animals a person reports cluster off the shore where that person watches.
 
+**Every region is named, however few people report from it** (amended 2026-12-27; the rule considered instead is under "Rejected").
+
 **Everything on it says something about the contributor, not merely about the animals.** A count for each year says how much a person reported and when they began. The months of the year summed over all years say when gray whales come, which is about the whales.
 
 **It shows the photos the person contributed,** and a photo may link to its sighting. That link leads to a day and a place, which Peter is not worried about: it is one sighting, already public, that a visitor chose to open.
+
+**It counts the sightings the person is credited with.** Today a report that someone entered for another observer is credited to the person who entered it: of the 653 sightings credited to the most active contributor, about 560 are other people's reports (bd `salish-ilbp`). That is to be put right where reports are entered, by crediting the observer in the curator interface ([150](150-a-report-the-staff-enter-is-approved-by-entering-it.md)), not by a rule on the page (Peter, 2026-12-27).
 
 **"What became of it" is left out for now:** how many sightings someone else confirmed, how many were joined into a group's track, that they are in the data download, and who the data is served to.
 
@@ -65,8 +69,9 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 - **A list of every pod, matriline and whale named, each with a count** (the first mockup). It answers a question nobody asks of a contributor.
 - **A ranked leaderboard,** and **a second band of the people credited on 10 to 99 reports** (the third mockup). The ranking is led by staff and reorders on a miscount; the second band was 159 names, more than half the page, most of them people who report a few times a year.
 - **A list of the organisation's staff and board.** That is for its own site.
+- **Naming a water region on a person's page only when at least five people have reported from it,** and counting the rest as "Elsewhere" (proposed 2026-12-27, for fear that a quiet bay says where someone lives). Measured on the data download: 146 of 238 regions have four credited reporters or fewer, but among the ten contributors with sightings of their own, the only repeated reporting from such a region was 8 reports in Malaspina Strait, a large strait that few of our sources reach, where an observer might be on Texada, on Nelson Island, on a boat or on the mainland. The count of reporters can't tell a small place from a place we don't cover. A region such as Shilshole Bay has thousands of people living near it. And a page is private until its contributor publishes it, so they see its list of regions first.
 - **Public by default, for a person.** Someone who logged a sighting did not ask for a page about themselves.
 
 ## Open
 
-**Where an organisation's news comes from, when it has some.** Peter doesn't know yet. One way: the checked-in list of [decision 137](137-further-reading-is-a-checked-in-list-of-cards-keyed-by-register-entity.md), with an item able to name an organisation as well as an animal, each with a summary in our words. A feed read by the build would keep itself current, but of the organisations in `data/reference/organizations.tsv`, only Orcasound's and MBARI's feeds had items from 2026.
+**Where an organisation's news comes from, when it has some.** Left until an organisation has news to show: Orca Network, whose page comes first, has none (Peter, 2026-12-26). One way: the checked-in list of [decision 137](137-further-reading-is-a-checked-in-list-of-cards-keyed-by-register-entity.md), with an item able to name an organisation as well as an animal, each with a summary in our words. A feed read by the build would keep itself current, but of the organisations in `data/reference/organizations.tsv`, only Orcasound's and MBARI's feeds had items from 2026.
