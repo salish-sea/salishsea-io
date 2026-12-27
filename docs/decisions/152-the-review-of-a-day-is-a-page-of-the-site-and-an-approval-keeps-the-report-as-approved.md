@@ -1,6 +1,6 @@
 # 152 — The review of a day is a page of the site, and an approval keeps the report as the curator approved it
 
-**Status:** accepted · **Decided:** 2026-12-25, by Peter, after the prototype of the review (bd `salish-i1a.3.17.1`) and a review of the plan · **Work:** bd `salish-i1a.3.17` and its children, `salish-i1a.3.30` · **Builds on:** [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (curators review a day's reports, and Facebook's wait for them), [130](130-the-demo-grows-into-the-place-orca-networks-staff-record-sightings.md) (the demo grows into the staff's tool), [150](150-a-report-the-staff-enter-is-approved-by-entering-it.md) (a report the staff enter is approved by entering it), [062](062-segment-edits-are-claims-about-sightings.md) (edits to tracks are claims about pairs of reports)
+**Status:** accepted, amended by [154](154-a-curators-decision-pins-every-wording-it-rests-on-and-a-group-move-is-a-correction.md) · **Decided:** 2026-12-25, by Peter, after the prototype of the review (bd `salish-i1a.3.17.1`) and a review of the plan · **Work:** bd `salish-i1a.3.17` and its children, `salish-i1a.3.30` · **Builds on:** [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (curators review a day's reports, and Facebook's wait for them), [130](130-the-demo-grows-into-the-place-orca-networks-staff-record-sightings.md) (the demo grows into the staff's tool), [150](150-a-report-the-staff-enter-is-approved-by-entering-it.md) (a report the staff enter is approved by entering it), [062](062-segment-edits-are-claims-about-sightings.md) (edits to tracks are claims about pairs of reports)
 
 ## Context
 
@@ -14,7 +14,7 @@ The prototype read one past day from a file made by hand. The real one reads liv
 
 **The browser reads the posts.** The API gives curators a day's posts as the store merged them, and the page reads them into reports with the site's shared code (the reader of sighting text, the place finder, and the demo's reading of posts, moved into `src/`). The page measures distance by sea as the build does.
 
-**A Facebook report's group is its post.** Orca Network keeps one post for each group of animals. The other sources' reports join a group by the rule that joins reports into tracks, run in the page. Moving a report to another group is kept as a claim that two reports are, or are not, the same animals (decision 062), not as a group's membership.
+**A Facebook report's group is its post.** Orca Network keeps one post for each group of animals. The other sources' reports join a group by the rule that joins reports into tracks, run in the page. Moving a report to another group is kept as a claim that two reports are, or are not, the same animals (decision 062), not as a group's membership. *(Amended by [154](154-a-curators-decision-pins-every-wording-it-rests-on-and-a-group-move-is-a-correction.md): a move is a correction naming the post the report belongs with, or none.)*
 
 **An approval keeps the report as the curator approved it:** the words read, the time, the place itself, the area, the animals, the credit, and the version of the reader that read it. What the build later publishes is that record; it never reads a member's comment. If a later reading of the same report differs (the reader changed, or the post's title gave it new animals), the report returns to waiting, marked as changed since it was approved.
 
@@ -44,7 +44,7 @@ The prototype read one past day from a file made by hand. The real one reads liv
 
 ## Open
 
-**How a reworded line of the post keeps its decision.** A line is known by its text, so a line Orca Network's staff reword looks like a new line. It should return the report it carried to waiting, with the new wording, not leave the approval behind and start a second report. How the page tells a reworded line from a new one is settled with the store of decisions (step 5).
+**How a reworded line of the post keeps its decision.** A line is known by its text, so a line Orca Network's staff reword looks like a new line. It should return the report it carried to waiting, with the new wording, not leave the approval behind and start a second report. How the page tells a reworded line from a new one is settled with the store of decisions (step 5). *(Settled by [154](154-a-curators-decision-pins-every-wording-it-rests-on-and-a-group-move-is-a-correction.md): a reworded line is a new report, which can copy the old one's corrections.)*
 
 ## Not now
 
