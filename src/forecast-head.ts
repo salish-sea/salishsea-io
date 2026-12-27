@@ -3,6 +3,7 @@
  * scoring share.
  */
 import { travelSpeedFor, travelSpeedKmH } from './constants.ts';
+import { isListed } from './now-list.ts';
 import { chainsOf, linksOf, type Segment } from './segments.ts';
 import type { LonLat } from './sea-distance.ts';
 import type { Occurrence } from './types.ts';
@@ -40,6 +41,13 @@ export const speciesOf = (scientificName: string | null): string => scientificNa
 
 export const forecastSpeedKmph = (scientificName: string | null): number =>
     travelSpeedFor(scientificName) ?? UNMEASURED_SPEED_KMPH;
+
+/**
+ * Whether a report is one a track's forecast is made from, and counted by: a whale the "Now"
+ * list is for (`isListed`, which leaves out a relayed report, decision 128), with a location.
+ * The build and the scoring both ask this.
+ */
+export const isPosition = (o: Occurrence): boolean => isListed(o) && o.location?.lon != null && o.location.lat != null;
 
 /**
  * The reports the build makes each of a track's forecasts from, oldest first, one list for each

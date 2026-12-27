@@ -10,10 +10,13 @@ import { encodePng } from '../read-path/water-mask.ts';
 import { PUBLISHED } from '../../src/forecast-model.ts';
 import { countOf, noneDroppedByCount, publishedCases } from './cases.ts';
 import { wholeWaterGrid } from './fetch.ts';
+import { headBranches, isPosition } from '../../src/forecast-head.ts';
+import { daySegments } from '../../src/segments.ts';
+import type { Occurrence } from '../../src/types.ts';
 import { bandName, bandOf, neverShrinking, pooledUpward, QUANTILES, quantile, tableOf } from './measured.ts';
 import { MODELS, SHARES } from './models.ts';
 import { stepsOfDay } from './replay-steps.ts';
-import { caseAsBuilt, ruleSection, scoreRule, type RuleScored } from './rule.ts';
+import { ruleSection, scoreRule, type RuleScored } from './rule.ts';
 import { HORIZON_SETS } from './fixed.ts';
 import { replayShares } from './shares.ts';
 import { areaOf, difference, inHeadline, summarise, type Scored } from './score.ts';
@@ -79,39 +82,47 @@ describe('cases from one and two earlier reports', () => {
     });
 });
 
-describe('a case as the build would make its forecast', () => {
+describe('relayed reports, which are not positions', () => {
     const relayed = {relays: 'somewhere'};
-    const caseOf = (...file: ReturnType<typeof report>[]) => publishedCases(sea, '2026-01-01', file, noneDroppedByCount()).at(-1)!;
+    const casesOfFile = (file: ReturnType<typeof report>[], dropped = noneDroppedByCount()) => publishedCases(sea, '2026-01-01', file, dropped);
+    const names = (cases: ReturnType<typeof publishedCases>) => cases.map(c => `${c.earlier.map(r => r.id).join('')}>${c.next.id} ${countOf(c)}`).sort();
+    /** The reports of each head of the file, as the build would forecast from them. */
+    const heads = (file: ReturnType<typeof report>[]) => daySegments(file.map(r => ({...r, observed_at_ms: Date.parse(r.observed_at)}) as unknown as Occurrence))
+        .flatMap(segment => headBranches(segment, isPosition)).map(branch => branch.map(r => r.id).join(''));
 
-    test('leaves out an earlier report that only repeats a hydrophone, and counts the rest', () => {
-        const c = caseOf(report('a', 0), report('b', 10, 'a'), report('c', 20, 'b', relayed), report('d', 30, 'c'));
-        const built = caseAsBuilt(sea, c)!;
-        expect([countOf(c), countOf(built)]).toEqual(['three or more', 'two']);
-        expect(built.earlier.map(r => r.id)).toEqual(['a', 'b']);
-        expect(built.horizonH).toBeCloseTo(20 / 60);
+    test('are left out of the earlier reports, and the next report follows the one before them', () => {
+        const file = [report('a', 0), report('b', 10, 'a', relayed), report('c', 30, 'b'), report('d', 40, 'c')];
+        const cases = casesOfFile(file);
+        expect(names(cases)).toEqual(['a>c one', 'ac>d two']);
+        expect(cases.find(c => c.next.id === 'c')!.horizonH).toBeCloseTo(30 / 60);
+        // The build forecasts from the same reports: at its end, and as the day stood before each next report.
+        expect([heads(file.slice(0, 2)), heads(file.slice(0, 3)), heads(file)]).toEqual([['a'], ['ac'], ['acd']]);
     });
 
-    test('is the case itself where nothing is left out, and none where everything is', () => {
-        const c = caseOf(report('a', 0), report('b', 10, 'a'));
-        expect(caseAsBuilt(sea, c)).toBe(c);
-        expect(caseAsBuilt(sea, caseOf(report('a', 0, undefined, relayed), report('b', 10, 'a')))).toBeNull();
+    test('are no next report, and are counted', () => {
+        const dropped = noneDroppedByCount();
+        expect(names(casesOfFile([report('a', 0), report('b', 10, 'a', relayed)], dropped))).toEqual([]);
+        expect(dropped.one.nextRelayed).toBe(1);
+    });
+
+    test('make no case where there is no position before the next report', () => {
+        expect(names(casesOfFile([report('a', 0, undefined, relayed), report('b', 10, 'a')]))).toEqual([]);
+    });
+
+    test('at a fork, branches that differ only in them make a case once', () => {
+        const file = [report('a', 0), report('r', 10, 'a', relayed), report('b', 20, 'r'), report('c', 25, 'a')];
+        expect(names(casesOfFile(file))).toEqual(['a>b one', 'a>c one']);
     });
 });
 
 describe('a case scored by the rule', () => {
     const scoredFrom = (...file: ReturnType<typeof report>[]) =>
-        scoreRule(sea, PUBLISHED, publishedCases(sea, '2026-01-01', file, noneDroppedByCount()).at(-1)!, undefined, undefined, [[0, 30, 90]])!;
+        scoreRule(sea, PUBLISHED, publishedCases(sea, '2026-01-01', file, noneDroppedByCount()).at(-1)!, undefined, undefined, [[0, 30, 90]]);
 
     test('is made by the measured distances for one report, and set beside the filter', () => {
-        const {scored} = scoredFrom(report('a', 0), report('b', 30, 'a'));
+        const scored = scoredFrom(report('a', 0), report('b', 30, 'a'));
         expect([scored.count, scored.measured]).toEqual(['one', true]);
         expect(scored.models['rule']!.score).not.toBeCloseTo(scored.models['filterAlone']!.score, 3);
-    });
-
-    test('is made from the reports the build would use', () => {
-        const {scored, head} = scoredFrom(report('a', 0), report('b', 10, 'a', {relays: 'somewhere'}), report('c', 30, 'b'));
-        expect(head.earlier.map(r => r.id)).toEqual(['a']);
-        expect(scored.count).toBe('one');
     });
 });
 
@@ -125,7 +136,7 @@ test('the comparison with the distances from a point leaves out the cases that e
     const section = ruleSection([
         caseOf('one', false, 0), caseOf('one', true, 1), caseOf('two', false, 2), caseOf('two', true, 3), caseOf('two', true, 4),
         caseOf('three or more', false, 5),
-    ], [1], 0);
+    ], [1]);
     const compared = section.split('### About the last report')[1]!.split('###')[0]!;
     for (const count of ['one', 'two'])
         expect(compared).toMatch(new RegExp(`\\| ${count} \\| from a point \\| 1 \\|`));

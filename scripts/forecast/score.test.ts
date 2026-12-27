@@ -21,20 +21,20 @@ const tuned = readTuned();
 
 /** By model: the deciding score, how often the nine-in-ten water (or the ring) held the next report, and its median km² of water. */
 const HEADLINE: Record<string, [score: number, held: number, waterKm2: number]> = {
-    ring: [-2.941, 0.526, 12.9],
-    stay: [-2.552, 0.816, 35.3],
-    waterRing: [-2.897, 0.526, 12.5],
-    mockup: [-3.086, 0.965, 85.5],
-    bell: [-2.126, 0.763, 32],
-    measuredWater: [-2.114, 0.904, 48.4],
-    measuredLine: [-2.348, 0.904, 48.4],
-    measuredFine: [-2.084, 0.904, 48.4],
-    measuredOther: [-2.202, 0.93, 61.1],
-    filter: [-1.98, 0.737, 21.5],
-    spread: [-2.145, 0.895, 49.6],
-    spreadNoDrift: [-2.206, 0.877, 50.1],
-    filterHeld: [-1.959, 0.833, 30.9],
-    spreadHeld: [-2.145, 0.895, 49.6],
+    ring: [-2.966, 0.522, 13.5],
+    stay: [-2.568, 0.814, 35.3],
+    waterRing: [-2.921, 0.522, 12.5],
+    mockup: [-3.095, 0.965, 85],
+    bell: [-2.142, 0.761, 32],
+    measuredWater: [-2.128, 0.903, 48.5],
+    measuredLine: [-2.364, 0.903, 48.5],
+    measuredFine: [-2.098, 0.903, 48.5],
+    measuredOther: [-2.218, 0.929, 61.3],
+    filter: [-1.998, 0.735, 21.5],
+    spread: [-2.155, 0.894, 49.5],
+    spreadNoDrift: [-2.216, 0.876, 49.8],
+    filterHeld: [-1.975, 0.832, 31],
+    spreadHeld: [-2.155, 0.894, 49.5],
 };
 
 describe('forecast scores on the hand-labelled days', () => {
@@ -42,7 +42,7 @@ describe('forecast scores on the hand-labelled days', () => {
     const headline = scored.filter(inHeadline);
 
     test('the cases', () => {
-        expect({cases: scored.length, headline: headline.length, dropped}).toEqual({cases: 192, headline: 114, dropped: {repeat: 1, tooLate: 5, outsideMask: 0, lastOnLand: 0, nextOnLand: 0}});
+        expect({cases: scored.length, headline: headline.length, dropped}).toEqual({cases: 188, headline: 113, dropped: {nextRelayed: 2, repeat: 1, tooLate: 5, outsideMask: 0, lastOnLand: 0, nextOnLand: 0}});
     });
 
     test("each model's headline figures, 10 to 90 minutes", () => {
@@ -68,7 +68,7 @@ describe('forecast scores on the hand-labelled days, on the grid the file holds'
         expect(Object.fromEntries([FIXED, FIXED_FINE].map(name => {
             const s = summarise(scored, name);
             return [name, [round(s.score, 3), round(s.held[90]!, 3), round(s.waterKm2, 1)]];
-        }))).toEqual({[FIXED]: [-1.951, 0.851, 31.1], [FIXED_FINE]: [-2.077, 0.93, 49.6]});
+        }))).toEqual({[FIXED]: [-1.967, 0.85, 31.1], [FIXED_FINE]: [-2.091, 0.92, 49.5]});
     });
 
     test('the file as read back', () => {
@@ -76,6 +76,6 @@ describe('forecast scores on the hand-labelled days, on the grid the file holds'
         expect([
             round(mean(scored.map(s => s.models[file]!.score)), 3),
             round(mean(scored.map(s => s.models[file]!.missed ? 1 : 0)), 3),
-        ]).toEqual([-2.022, 0.009]);
+        ]).toEqual([-2.038, 0.009]);
     });
 });

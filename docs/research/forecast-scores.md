@@ -10,73 +10,73 @@ Of the forecasts of reported whales the site would have published in the scoring
 
 ## Cases
 
-| year | dates | days not read | cases | dropped as repeats | dropped, more than 120 min | outside the water mask | last report on land | next report on land | kept, with a radius read as 20 km |
-|---|---|---|--:|--:|--:|--:|--:|--:|--:|
-| tuning | 2024-12-17 to 2025-12-16 | none | 2602 | 71 | 209 | 27 | 4 | 2 | 7 |
-| scoring | 2025-12-17 to 2026-12-16 | 2026-02-02 (not fetched: the site answered 404) | 2916 | 296 | 241 | 39 | 0 | 0 | 11 |
+| year | dates | days not read | cases | next report relayed | dropped as repeats | dropped, more than 120 min | outside the water mask | last report on land | next report on land | kept, with a radius read as 20 km |
+|---|---|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| tuning | 2024-12-17 to 2025-12-16 | none | 2596 | 1 | 71 | 208 | 27 | 4 | 2 | 7 |
+| scoring | 2025-12-17 to 2026-12-16 | 2026-02-02 (not fetched: the site answered 404) | 2895 | 8 | 297 | 241 | 39 | 0 | 0 | 11 |
 
-A band of horizons, the headline's 10 to 90 minutes among them, runs from its lower edge up to, but not including, its upper edge; cases 120 minutes on or later are dropped. 2185 cases of the scoring year are the headline. 52 of its cases have a next report that starts before the latest end of the earlier ones (a bout still being heard); they are in the 0-10 band. In the tuning year, 0 next reports had no route within 45 km and are read as that far.
+A band of horizons, the headline's 10 to 90 minutes among them, runs from its lower edge up to, but not including, its upper edge; cases 120 minutes on or later are dropped. A relayed report, one that only repeats what a hydrophone heard, is at a place someone guessed (decision 128): it is not among a case's earlier reports, and a case whose next report is one is dropped. 2176 cases of the scoring year are the headline. 44 of its cases have a next report that starts before the latest end of the earlier ones (a bout still being heard); they are in the 0-10 band. In the tuning year, 0 next reports had no route within 45 km and are read as that far.
 
 ## Kept or not
 
 The rule, from the plan (bd `salish-2adm`): a model is kept if it scores higher than the best model so far by more than chance (the 95% interval from redrawing whole tracks lies above zero) and its nine-in-ten water holds the next report between 85 and 95 times in 100. Each model is set against the best of those listed above it that was itself kept, and against the map's ring while none is: a model that claims more than it holds is not one to beat. A ring states only its inside, which is read as its nine-in-ten water.
 
-All 2185 headline cases of the scoring year:
+All 2176 headline cases of the scoring year:
 
 | model | against the best kept above it | by (95%) | nine-in-ten holds | kept |
 | --- | --: | --: | --: | --: |
-| Ring from the last report's radius | The map's ring | +0.202 (+0.135 to +0.284) | 83.6% | no |
-| Ring along water | The map's ring | +0.208 (+0.181 to +0.241) | 55.4% | no |
-| The mockup's circles | The map's ring | -0.238 (-0.343 to -0.112) | 94.2% | no |
-| The shading mockup's bell curve | The map's ring | +0.792 (+0.723 to +0.863) | 77.9% | no |
-| Measured distances, by water | The map's ring | +0.842 (+0.760 to +0.939) | 89.1% | yes |
-| Measured distances, straight line | Measured distances, by water | -0.400 (-0.438 to -0.368) | 89.2% | no |
-| Measured distances, finer shape | Measured distances, by water | +0.013 (+0.008 to +0.019) | 89.1% | yes |
-| Measured distances, from other-source reports | Measured distances, finer shape | -0.105 (-0.130 to -0.082) | 92.2% | no |
-| Filter moved ahead, cut to water | Measured distances, finer shape | +0.138 (+0.085 to +0.179) | 78.0% | no |
-| Spread over water cells, with drift | Measured distances, finer shape | +0.007 (-0.031 to +0.046) | 86.1% | no |
-| Spread over water cells, no drift | Measured distances, finer shape | -0.141 (-0.167 to -0.118) | 82.9% | no |
-| Filter, tuned to hold | Measured distances, finer shape | +0.144 (+0.105 to +0.173) | 85.8% | yes |
-| Spread with drift, tuned to hold | Filter, tuned to hold | -0.137 (-0.164 to -0.111) | 86.1% | no |
+| Ring from the last report's radius | The map's ring | +0.203 (+0.134 to +0.272) | 83.5% | no |
+| Ring along water | The map's ring | +0.207 (+0.177 to +0.244) | 55.3% | no |
+| The mockup's circles | The map's ring | -0.239 (-0.342 to -0.122) | 94.2% | no |
+| The shading mockup's bell curve | The map's ring | +0.792 (+0.723 to +0.865) | 77.8% | no |
+| Measured distances, by water | The map's ring | +0.844 (+0.760 to +0.925) | 89.0% | yes |
+| Measured distances, straight line | Measured distances, by water | -0.401 (-0.443 to -0.366) | 89.2% | no |
+| Measured distances, finer shape | Measured distances, by water | +0.013 (+0.007 to +0.018) | 89.0% | yes |
+| Measured distances, from other-source reports | Measured distances, finer shape | -0.104 (-0.128 to -0.081) | 92.2% | no |
+| Filter moved ahead, cut to water | Measured distances, finer shape | +0.138 (+0.087 to +0.183) | 78.0% | no |
+| Spread over water cells, with drift | Measured distances, finer shape | +0.006 (-0.030 to +0.040) | 86.1% | no |
+| Spread over water cells, no drift | Measured distances, finer shape | -0.142 (-0.168 to -0.121) | 82.8% | no |
+| Filter, tuned to hold | Measured distances, finer shape | +0.144 (+0.108 to +0.177) | 85.8% | yes |
+| Spread with drift, tuned to hold | Filter, tuned to hold | -0.138 (-0.163 to -0.114) | 86.1% | no |
 
-The 308 of them whose next report is from another source than the last:
+The 305 of them whose next report is from another source than the last:
 
 | model | against the best kept above it | by (95%) | nine-in-ten holds | kept |
 | --- | --: | --: | --: | --: |
-| Ring from the last report's radius | The map's ring | +0.303 (+0.101 to +0.493) | 80.8% | no |
-| Ring along water | The map's ring | +0.201 (+0.129 to +0.263) | 48.7% | no |
-| The mockup's circles | The map's ring | +0.014 (-0.226 to +0.290) | 90.9% | no |
-| The shading mockup's bell curve | The map's ring | +0.935 (+0.748 to +1.115) | 71.1% | no |
-| Measured distances, by water | The map's ring | +1.028 (+0.830 to +1.226) | 83.8% | no |
-| Measured distances, straight line | The map's ring | +0.516 (+0.324 to +0.712) | 83.4% | no |
-| Measured distances, finer shape | The map's ring | +1.025 (+0.833 to +1.220) | 83.8% | no |
-| Measured distances, from other-source reports | The map's ring | +0.955 (+0.733 to +1.173) | 87.7% | yes |
-| Filter moved ahead, cut to water | Measured distances, from other-source reports | +0.139 (+0.009 to +0.249) | 72.4% | no |
-| Spread over water cells, with drift | Measured distances, from other-source reports | +0.027 (-0.085 to +0.127) | 76.3% | no |
-| Spread over water cells, no drift | Measured distances, from other-source reports | -0.131 (-0.226 to -0.044) | 73.4% | no |
-| Filter, tuned to hold | Measured distances, from other-source reports | +0.181 (+0.093 to +0.258) | 83.8% | no |
-| Spread with drift, tuned to hold | Measured distances, from other-source reports | +0.027 (-0.085 to +0.127) | 76.3% | no |
+| Ring from the last report's radius | The map's ring | +0.309 (+0.101 to +0.495) | 81.0% | no |
+| Ring along water | The map's ring | +0.199 (+0.118 to +0.276) | 48.5% | no |
+| The mockup's circles | The map's ring | +0.014 (-0.234 to +0.267) | 90.8% | no |
+| The shading mockup's bell curve | The map's ring | +0.941 (+0.747 to +1.121) | 71.1% | no |
+| Measured distances, by water | The map's ring | +1.037 (+0.832 to +1.249) | 83.9% | no |
+| Measured distances, straight line | The map's ring | +0.524 (+0.335 to +0.710) | 83.6% | no |
+| Measured distances, finer shape | The map's ring | +1.034 (+0.827 to +1.240) | 83.9% | no |
+| Measured distances, from other-source reports | The map's ring | +0.962 (+0.744 to +1.177) | 87.9% | yes |
+| Filter moved ahead, cut to water | Measured distances, from other-source reports | +0.138 (+0.008 to +0.243) | 72.8% | no |
+| Spread over water cells, with drift | Measured distances, from other-source reports | +0.029 (-0.094 to +0.122) | 76.4% | no |
+| Spread over water cells, no drift | Measured distances, from other-source reports | -0.134 (-0.231 to -0.046) | 73.1% | no |
+| Filter, tuned to hold | Measured distances, from other-source reports | +0.180 (+0.098 to +0.253) | 83.9% | no |
+| Spread with drift, tuned to hold | Measured distances, from other-source reports | +0.029 (-0.094 to +0.122) | 76.4% | no |
 
 ## The rule as published
 
-The build picks a group's model by the reports its forecast is made from: the measured distances by water read from groups of that number where there are one or two and the last is not an area, and otherwise the filter, tuned to hold. The measured distances claim nothing finer than the last report's own radius, or 1,500 m where that is more: what they put within it by water is spread evenly over that water. A report that only repeats a hydrophone is not one of them. Of the cases below with one or two reports, 15 end in an area and so are forecast by the filter. Here that rule makes the forecast of each of the scoring year's headline cases of every number of reports, on the grid the file holds, from the reports the build would use, and the filter alone is set beside it. 9 cases are left out: the build would use none of their earlier reports, or the next report comes 90 minutes or more after the ones it would use, past what the file shades.
+The build picks a group's model by the reports its forecast is made from: the measured distances by water read from groups of that number where there are one or two and the last is not an area, and otherwise the filter, tuned to hold. The measured distances claim nothing finer than the last report's own radius, or 1,500 m where that is more: what they put within it by water is spread evenly over that water. A relayed report, one that only repeats what a hydrophone heard, is not one of them (decision 128). Of the cases below with one or two reports, 15 end in an area and so are forecast by the filter. Here that rule makes the forecast of each of the scoring year's headline cases of every number of reports, on the grid the file holds, and the filter alone is set beside it.
 
 | reports | forecast | cases | score | held 50 | held 80 | held 90 | held 95 | water km² |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: |
-| any number | the rule as published | 3283 | -2.161 | 56.0% | 79.5% | 86.5% | 90.9% | 46.0 |
-| any number | the filter alone | 3283 | -2.188 | 56.4% | 77.5% | 84.5% | 89.0% | 40.8 |
-| one | the rule as published | 652 | -2.555 | 54.6% | 80.8% | 87.6% | 93.7% | 104 |
-| one | the filter alone | 652 | -2.685 | 53.2% | 73.8% | 81.3% | 86.2% | 72.5 |
-| two | the rule as published | 451 | -2.436 | 46.8% | 78.7% | 87.1% | 89.8% | 64.1 |
-| two | the filter alone | 451 | -2.442 | 52.1% | 74.1% | 81.8% | 86.9% | 51.5 |
-| three or more | the rule as published | 2180 | -1.986 | 58.3% | 79.3% | 86.1% | 90.2% | 33.0 |
-| three or more | the filter alone | 2180 | -1.986 | 58.3% | 79.3% | 86.1% | 90.2% | 33.0 |
+| any number | the rule as published | 3281 | -2.163 | 56.1% | 79.6% | 86.5% | 90.8% | 46.0 |
+| any number | the filter alone | 3281 | -2.191 | 56.4% | 77.4% | 84.5% | 88.9% | 40.8 |
+| one | the rule as published | 653 | -2.555 | 54.5% | 81.0% | 87.9% | 93.7% | 103 |
+| one | the filter alone | 653 | -2.686 | 53.1% | 73.8% | 81.3% | 86.2% | 72.6 |
+| two | the rule as published | 452 | -2.439 | 48.0% | 79.2% | 86.7% | 89.8% | 65.0 |
+| two | the filter alone | 452 | -2.453 | 52.0% | 73.9% | 81.6% | 86.7% | 51.4 |
+| three or more | the rule as published | 2176 | -1.987 | 58.3% | 79.2% | 86.0% | 90.2% | 33.0 |
+| three or more | the filter alone | 2176 | -1.987 | 58.3% | 79.2% | 86.0% | 90.2% | 33.0 |
 
 | reports | the rule less the filter alone, in score (95%) |
 | --- | --: |
-| any number | +0.027 (+0.013 to +0.041) |
-| one | +0.130 (+0.084 to +0.193) |
-| two | +0.006 (-0.065 to +0.075) |
+| any number | +0.028 (+0.014 to +0.045) |
+| one | +0.131 (+0.083 to +0.183) |
+| two | +0.014 (-0.052 to +0.081) |
 | three or more | 0.000 (0.000 to 0.000) |
 
 Over every case, the rule's nine-in-ten water held the next report 86.5% of the time, between 85 and 95.
@@ -87,15 +87,15 @@ The measured distances spread evenly about the last report, as published, beside
 
 | reports | measured distances | cases | score | held 90 | water km² |
 | --- | --: | --: | --: | --: | --: |
-| one | even about the report | 638 | -2.560 | 87.8% | 103 |
-| one | from a point | 638 | -2.548 | 87.8% | 99.9 |
-| two | even about the report | 450 | -2.438 | 87.1% | 64.0 |
-| two | from a point | 450 | -2.430 | 86.9% | 62.8 |
+| one | even about the report | 639 | -2.561 | 88.1% | 101 |
+| one | from a point | 639 | -2.549 | 87.9% | 99.2 |
+| two | even about the report | 451 | -2.441 | 86.7% | 64.9 |
+| two | from a point | 451 | -2.433 | 86.7% | 62.9 |
 
 | reports | even about the report less from a point, in score (95%) |
 | --- | --: |
 | one | -0.012 (-0.020 to -0.004) |
-| two | -0.008 (-0.019 to +0.003) |
+| two | -0.008 (-0.020 to +0.003) |
 
 **For one, it scores lower than from a point by more than chance.**
 
@@ -105,17 +105,17 @@ Of the cases the measured distances make, how many had the next report inside th
 
 | reports | cases | inside both | inside the measured distances’ only | inside the filter’s only | inside neither |
 | --- | --: | --: | --: | --: | --: |
-| one | 638 | 508 | 52 | 11 | 67 |
-| two | 450 | 359 | 33 | 9 | 49 |
+| one | 639 | 510 | 53 | 10 | 66 |
+| two | 451 | 358 | 33 | 10 | 50 |
 
 The cases of exactly three reports, which the filter makes, beside measured distances read from the tuning year's groups of three reports as those of one and of two are:
 
 | forecast | cases | score | held 90 | water km² |
 | --- | --: | --: | --: | --: |
 | the filter, as published | 333 | -2.179 | 84.1% | 43.2 |
-| measured distances from groups of three reports | 333 | -2.268 | 88.0% | 65.4 |
+| measured distances from groups of three reports | 333 | -2.266 | 88.3% | 64.4 |
 
-The measured distances less the filter, in score (95%): -0.089 (-0.160 to -0.012).
+The measured distances less the filter, in score (95%): -0.087 (-0.155 to -0.013).
 
 ### Blending between horizons, by the rule
 
@@ -123,44 +123,44 @@ The exact forecast blended between set times less the exact forecast at the time
 
 | horizons (minutes) | all | 10-20 min | 20-30 min | 30-45 min | 45-60 min | 60-90 min |
 | --- | --: | --: | --: | --: | --: | --: |
-| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.005 (+0.002 to +0.009) | +0.001 (-0.003 to +0.005) | +0.004 (+0.001 to +0.008) | +0.013 (+0.005 to +0.020) | +0.005 (-0.001 to +0.011) | +0.008 (+0.001 to +0.019) |
-| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.005 (+0.003 to +0.007) | +0.002 (+0.000 to +0.003) | +0.002 (+0.001 to +0.004) | +0.013 (+0.005 to +0.020) | +0.005 (-0.001 to +0.011) | +0.008 (+0.001 to +0.019) |
-| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.003 (+0.002 to +0.005) | +0.002 (+0.000 to +0.003) | +0.002 (+0.001 to +0.004) | +0.009 (+0.004 to +0.014) | +0.001 (-0.002 to +0.005) | +0.001 (-0.002 to +0.004) |
-| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.002) | +0.002 (+0.000 to +0.003) | +0.002 (+0.001 to +0.004) | +0.002 (+0.000 to +0.004) | +0.001 (-0.001 to +0.002) | +0.001 (-0.000 to +0.002) |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.005 (+0.002 to +0.008) | +0.001 (-0.003 to +0.006) | +0.004 (+0.000 to +0.009) | +0.012 (+0.005 to +0.020) | +0.004 (-0.002 to +0.010) | +0.008 (+0.001 to +0.018) |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.005 (+0.003 to +0.007) | +0.002 (-0.000 to +0.003) | +0.002 (+0.001 to +0.004) | +0.012 (+0.005 to +0.020) | +0.004 (-0.002 to +0.010) | +0.008 (+0.001 to +0.018) |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.003 (+0.002 to +0.005) | +0.002 (-0.000 to +0.003) | +0.002 (+0.001 to +0.004) | +0.009 (+0.004 to +0.014) | +0.001 (-0.001 to +0.005) | +0.001 (-0.002 to +0.004) |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.002) | +0.002 (-0.000 to +0.003) | +0.002 (+0.001 to +0.004) | +0.002 (+0.000 to +0.004) | +0.000 (-0.001 to +0.002) | +0.001 (-0.000 to +0.002) |
 
 **At the build's 8 horizons blending costs 0.01 or more either way in: 30-45 min.**
 
-The same over the 1088 cases that the measured distances make:
+The same over the 1090 cases that the measured distances make:
 
 | horizons (minutes) | all | 10-20 min | 20-30 min | 30-45 min | 45-60 min | 60-90 min |
 | --- | --: | --: | --: | --: | --: | --: |
-| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.009 (+0.003 to +0.015) | +0.002 (-0.004 to +0.009) | +0.002 (-0.009 to +0.014) | +0.022 (+0.007 to +0.041) | +0.004 (-0.007 to +0.015) | +0.013 (-0.001 to +0.033) |
-| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.009 (+0.004 to +0.015) | -0.000 (-0.002 to +0.001) | +0.005 (+0.001 to +0.010) | +0.022 (+0.007 to +0.041) | +0.004 (-0.007 to +0.015) | +0.013 (-0.001 to +0.033) |
-| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.004 (+0.000 to +0.008) | -0.000 (-0.002 to +0.001) | +0.005 (+0.001 to +0.010) | +0.016 (+0.003 to +0.031) | -0.000 (-0.006 to +0.006) | -0.001 (-0.006 to +0.004) |
-| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.003) | -0.000 (-0.002 to +0.001) | +0.005 (+0.001 to +0.010) | +0.003 (-0.001 to +0.007) | +0.001 (-0.002 to +0.004) | +0.001 (-0.001 to +0.004) |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.009 (+0.003 to +0.015) | +0.002 (-0.003 to +0.010) | +0.002 (-0.009 to +0.014) | +0.021 (+0.006 to +0.040) | +0.002 (-0.009 to +0.014) | +0.013 (-0.001 to +0.033) |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.009 (+0.003 to +0.014) | -0.001 (-0.002 to +0.001) | +0.005 (+0.001 to +0.010) | +0.021 (+0.006 to +0.040) | +0.002 (-0.009 to +0.014) | +0.013 (-0.001 to +0.033) |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.004 (+0.001 to +0.008) | -0.001 (-0.002 to +0.001) | +0.005 (+0.001 to +0.010) | +0.016 (+0.003 to +0.030) | +0.000 (-0.006 to +0.006) | -0.001 (-0.006 to +0.004) |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.000 to +0.003) | -0.001 (-0.002 to +0.001) | +0.005 (+0.001 to +0.010) | +0.003 (-0.001 to +0.007) | +0.000 (-0.003 to +0.004) | +0.001 (-0.001 to +0.003) |
 
 **At the build's 8 horizons blending costs 0.01 or more either way in: 30-45 min, 60-90 min.**
 
-At 30 to 45 minutes the blend scores higher by 0.013 than the forecast made at the exact time over all 656 cases there, and higher by 0.022 over the 249 the measured distances make. A higher score means the blend gave the next report more chance than the forecast at its time did.
+At 30 to 45 minutes the blend scores higher by 0.012 than the forecast made at the exact time over all 657 cases there, and higher by 0.021 over the 249 the measured distances make. A higher score means the blend gave the next report more chance than the forecast at its time did.
 
 ### The rule's file as read back
 
 | horizons (minutes) | score | against the exact forecast (95%) | the same, scaled to sum to one | next report given no chance |
 | --- | --: | --: | --: | --: |
-| the exact forecast | -2.161 |  |  | 0.0% |
-| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.240 | -0.079 (-0.090 to -0.068) | -0.030 (-0.042 to -0.019) | 1.9% |
-| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.245 | -0.084 (-0.096 to -0.072) | -0.036 (-0.047 to -0.023) | 2.2% |
-| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.251 | -0.090 (-0.102 to -0.077) | -0.041 (-0.054 to -0.028) | 2.6% |
-| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.257 | -0.096 (-0.109 to -0.081) | -0.047 (-0.061 to -0.032) | 2.7% |
+| the exact forecast | -2.163 |  |  | 0.0% |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.242 | -0.080 (-0.092 to -0.068) | -0.031 (-0.044 to -0.019) | 2.0% |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.247 | -0.085 (-0.098 to -0.072) | -0.036 (-0.049 to -0.023) | 2.3% |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.253 | -0.090 (-0.104 to -0.078) | -0.042 (-0.056 to -0.029) | 2.6% |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.258 | -0.096 (-0.111 to -0.082) | -0.047 (-0.063 to -0.033) | 2.7% |
 
 At the build's 8 horizons, by number of reports:
 
 | reports | exact: score | file: score | exact: held 90 | next report given no chance by the file |
 | --- | --: | --: | --: | --: |
-| any number | -2.161 | -2.240 | 86.5% | 1.9% |
-| one | -2.555 | -2.632 | 87.6% | 0.8% |
-| two | -2.436 | -2.523 | 87.1% | 2.0% |
-| three or more | -1.986 | -2.065 | 86.1% | 2.3% |
+| any number | -2.163 | -2.242 | 86.5% | 2.0% |
+| one | -2.555 | -2.634 | 87.9% | 0.8% |
+| two | -2.439 | -2.526 | 86.7% | 2.0% |
+| three or more | -1.987 | -2.066 | 86.0% | 2.3% |
 
 ### The size and cost of one group's forecast, by the rule
 
@@ -169,11 +169,11 @@ The group's entry in the file at the build's 8 horizons.
 | reports | raw KB, median | raw KB, 95th | zstd KB, median | zstd KB, 95th |
 | --- | --: | --: | --: | --: |
 | any number | 25.2 | 44.9 | 5.8 | 7.6 |
-| one | 32.8 | 54.4 | 6.0 | 8.1 |
-| two | 31.2 | 44.0 | 5.6 | 7.1 |
-| three or more | 23.4 | 32.8 | 5.8 | 7.2 |
+| one | 32.7 | 54.4 | 6.1 | 8.1 |
+| two | 31.3 | 44.0 | 5.6 | 7.1 |
+| three or more | 23.4 | 32.9 | 5.8 | 7.3 |
 
-Making one group's forecast (`makeForecast` and writing the file) took 178 ms at the median and 497 ms at the 95th percentile on a desktop computer.
+Making one group's forecast (`makeForecast` and writing the file) took 194 ms at the median and 517 ms at the 95th percentile on a desktop computer.
 
 ### The densest water of a forecast
 
@@ -181,29 +181,29 @@ The greatest value the file holds for a forecast, in chance per square kilometre
 
 | forecast | cases | 0 min: median | 0 min: 95th | 30 min: median | 30 min: 95th | 60 min: median | 60 min: 95th |
 | --- | --: | --: | --: | --: | --: | --: | --: |
-| measured distances, one report | 638 | 0.099 | 0.162 | 0.031 | 0.066 | 0.016 | 0.051 |
-| filter, three or more reports | 2180 | 0.268 | 0.467 | 0.039 | 0.098 | 0.015 | 0.041 |
-| measured distances from a point, one report | 638 | 0.953 | 1.173 | 0.042 | 0.130 | 0.017 | 0.117 |
+| measured distances, one report | 639 | 0.099 | 0.162 | 0.031 | 0.066 | 0.016 | 0.051 |
+| filter, three or more reports | 2176 | 0.268 | 0.469 | 0.039 | 0.098 | 0.015 | 0.042 |
+| measured distances from a point, one report | 639 | 0.953 | 1.173 | 0.042 | 0.128 | 0.019 | 0.114 |
 
 ## By how many reports came before
 
-Cases are made from one and from two earlier reports by the same rules as from three or more: a next report that repeats the last is left out, and one 120 minutes on or later is dropped. A repeat among the earlier reports counts with them, as the build counts it: 24 of the scoring year's 641 cases of two have a second report that repeats the first.
+Cases are made from one and from two earlier reports by the same rules as from three or more: a next report that is relayed or that repeats the last is left out, and one 120 minutes on or later is dropped. A repeat among the earlier reports counts with them, as the build counts it: 24 of the scoring year's 640 cases of two have a second report that repeats the first.
 
-| earlier reports | year | cases | of them 10 to 90 minutes | dropped as repeats | dropped, more than 120 min | outside the water mask | last report on land | next report on land |
-| --- | --: | --: | --: | --: | --: | --: | --: | --: |
-| one | tuning | 824 | 619 | 39 | 361 | 13 | 3 | 0 |
-| one | scoring | 938 | 655 | 72 | 424 | 17 | 1 | 0 |
-| two | tuning | 568 | 445 | 22 | 174 | 7 | 0 | 1 |
-| two | scoring | 641 | 452 | 60 | 165 | 11 | 0 | 0 |
-| three or more | tuning | 2602 | 2076 | 71 | 209 | 27 | 4 | 2 |
-| three or more | scoring | 2916 | 2185 | 296 | 241 | 39 | 0 | 0 |
+| earlier reports | year | cases | of them 10 to 90 minutes | next report relayed | dropped as repeats | dropped, more than 120 min | outside the water mask | last report on land | next report on land |
+| --- | --: | --: | --: | --: | --: | --: | --: | --: | --: |
+| one | tuning | 824 | 619 | 2 | 39 | 359 | 13 | 3 | 0 |
+| one | scoring | 934 | 653 | 11 | 72 | 423 | 17 | 1 | 0 |
+| two | tuning | 566 | 444 | 3 | 22 | 174 | 7 | 0 | 1 |
+| two | scoring | 640 | 452 | 2 | 60 | 164 | 11 | 0 | 0 |
+| three or more | tuning | 2596 | 2070 | 1 | 71 | 208 | 27 | 4 | 2 |
+| three or more | scoring | 2895 | 2176 | 8 | 297 | 241 | 39 | 0 | 0 |
 
 The plan's rule, applied to each count apart (the tables of each are below), ends on these. Each model is set against the best kept above it in the list, so which is kept can turn on the order; the two made from a count's own cases are listed last.
 
 | earlier reports | the model the rule keeps | score | nine-in-ten holds |
 | --- | --: | --: | --: |
-| one | Measured distances from cases of one earlier report, finer shape | -2.539 | 88.1% |
-| two | Measured distances from cases of two earlier reports, finer shape | -2.425 | 86.1% |
+| one | Measured distances from cases of one earlier report, finer shape | -2.543 | 87.9% |
+| two | Measured distances from cases of two earlier reports, finer shape | -2.433 | 86.3% |
 | three or more | Filter, tuned to hold | -1.986 | 85.8% |
 
 ### How many reports a published forecast is made from
@@ -213,179 +213,179 @@ The day files replayed every five minutes through the build's rule for which gro
 | year | one | two | three or more | of a species no case scores |
 | --- | --: | --: | --: | --: |
 | tuning | 44.6% | 18.0% | 37.4% | 0.4% |
-| scoring | 47.3% | 17.6% | 35.1% | 0.5% |
+| scoring | 47.3% | 17.5% | 35.1% | 0.5% |
 
 ### From one earlier report
 
-The filter's settings, chosen on the tuning year's 619 headline cases of one earlier report: wander 3, persistence 30 min, radius times 1. On those cases it held 85.8% and scored -2.910. At the edge of the grid: radius multiple. The published settings held 79.2% and scored -2.952 on the same cases.
+The filter's settings, chosen on the tuning year's 619 headline cases of one earlier report: wander 3, persistence 30 min, radius times 1. On those cases it held 85.9% and scored -2.905. At the edge of the grid: radius multiple. The published settings held 79.2% and scored -2.947 on the same cases.
 
-All 655 headline cases of the scoring year:
+All 653 headline cases of the scoring year:
 
 | model | score | against the map's ring (95%) | held 50 | held 80 | held 90 | held 95 | inside the ring | water km² | no water | centre to next, km | no chance |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| The map's ring | -3.689 |  |  |  |  |  | 55% | 27.3 | 24% | 2.9 | 0 |
-| Ring from the last report's radius | -3.438 | +0.252 (+0.128 to +0.371) |  |  |  |  | 77% | 56.3 | 30% | 2.9 | 0 |
-| Ring along water | -3.440 | +0.250 (+0.211 to +0.286) |  |  |  |  | 54% | 25.3 | 0% | 2.9 | 0 |
-| The mockup's circles | -3.578 | +0.111 (-0.056 to +0.288) |  |  |  |  | 85% | 110 | 35% | 2.9 | 0 |
-| The shading mockup's bell curve | -2.739 | +0.950 (+0.845 to +1.067) | 44% | 62% | 72% | 79% |  | 47.5 | 0% | 2.9 | 0 |
-| Measured distances, by water | -2.546 | +1.143 (+1.019 to +1.279) | 45% | 70% | 81% | 87% |  | 63.8 | 0% | 2.9 | 0 |
-| Measured distances, straight line | -2.974 | +0.715 (+0.589 to +0.845) | 46% | 70% | 81% | 87% |  | 68.0 | 27% | 2.9 | 0 |
-| Measured distances, finer shape | -2.539 | +1.150 (+1.027 to +1.283) | 45% | 70% | 81% | 87% |  | 63.8 | 0% | 2.9 | 0 |
-| Measured distances, from other-source reports | -2.635 | +1.054 (+0.913 to +1.209) | 55% | 76% | 85% | 91% |  | 79.3 | 0% | 2.9 | 0 |
-| Filter moved ahead, cut to water | -2.746 | +0.943 (+0.833 to +1.060) | 44% | 63% | 73% | 80% |  | 51.0 | 0% | 2.9 | 0 |
-| Spread over water cells, with drift | -2.807 | +0.882 (+0.773 to +0.999) | 43% | 59% | 68% | 75% |  | 50.0 | 0% | 3.2 | 0 |
-| Spread over water cells, no drift | -2.807 | +0.882 (+0.773 to +0.999) | 43% | 59% | 68% | 75% |  | 50.0 | 0% | 3.2 | 0 |
-| Filter, tuned to hold | -2.682 | +1.008 (+0.878 to +1.146) | 54% | 74% | 82% | 86% |  | 72.5 | 0% | 2.9 | 0 |
-| Spread with drift, tuned to hold | -2.807 | +0.882 (+0.773 to +0.999) | 43% | 59% | 68% | 75% |  | 50.0 | 0% | 3.2 | 0 |
-| Measured distances from cases of one earlier report, finer shape | -2.539 | +1.151 (+1.008 to +1.302) | 56% | 82% | 88% | 95% |  | 101 | 0% | 2.9 | 0 |
-| Filter, tuned to hold on cases of one earlier report | -2.676 | +1.013 (+0.875 to +1.159) | 60% | 80% | 87% | 90% |  | 97.5 | 0% | 2.9 | 0 |
+| The map's ring | -3.699 |  |  |  |  |  | 55% | 27.3 | 24% | 3.0 | 0 |
+| Ring from the last report's radius | -3.442 | +0.256 (+0.136 to +0.373) |  |  |  |  | 77% | 56.3 | 30% | 3.0 | 0 |
+| Ring along water | -3.450 | +0.249 (+0.206 to +0.288) |  |  |  |  | 54% | 25.3 | 0% | 3.0 | 0 |
+| The mockup's circles | -3.581 | +0.118 (-0.059 to +0.279) |  |  |  |  | 85% | 110 | 35% | 3.0 | 0 |
+| The shading mockup's bell curve | -2.745 | +0.953 (+0.830 to +1.062) | 44% | 62% | 72% | 79% |  | 47.5 | 0% | 3.0 | 0 |
+| Measured distances, by water | -2.552 | +1.147 (+0.997 to +1.283) | 45% | 70% | 81% | 87% |  | 63.3 | 0% | 3.0 | 0 |
+| Measured distances, straight line | -2.982 | +0.717 (+0.587 to +0.840) | 45% | 70% | 81% | 87% |  | 67.8 | 27% | 3.0 | 0 |
+| Measured distances, finer shape | -2.546 | +1.153 (+1.002 to +1.286) | 45% | 70% | 81% | 87% |  | 63.3 | 0% | 3.0 | 0 |
+| Measured distances, from other-source reports | -2.637 | +1.062 (+0.898 to +1.210) | 55% | 75% | 85% | 91% |  | 79.3 | 0% | 3.0 | 0 |
+| Filter moved ahead, cut to water | -2.751 | +0.947 (+0.833 to +1.051) | 43% | 63% | 73% | 80% |  | 51.0 | 0% | 3.0 | 0 |
+| Spread over water cells, with drift | -2.814 | +0.885 (+0.756 to +1.015) | 43% | 59% | 68% | 75% |  | 49.8 | 0% | 3.2 | 0 |
+| Spread over water cells, no drift | -2.814 | +0.885 (+0.756 to +1.015) | 43% | 59% | 68% | 75% |  | 49.8 | 0% | 3.2 | 0 |
+| Filter, tuned to hold | -2.685 | +1.014 (+0.878 to +1.142) | 53% | 74% | 81% | 86% |  | 72.5 | 0% | 3.0 | 0 |
+| Spread with drift, tuned to hold | -2.814 | +0.885 (+0.756 to +1.015) | 43% | 59% | 68% | 75% |  | 49.8 | 0% | 3.2 | 0 |
+| Measured distances from cases of one earlier report, finer shape | -2.543 | +1.156 (+0.993 to +1.308) | 55% | 81% | 88% | 95% |  | 98.8 | 0% | 3.0 | 0 |
+| Filter, tuned to hold on cases of one earlier report | -2.677 | +1.021 (+0.873 to +1.161) | 60% | 80% | 87% | 90% |  | 97.3 | 0% | 3.0 | 0 |
 
 | difference in score | by (95%) | nine-in-ten of the first holds |
 | --- | --: | --: |
-| The map's ring less Measured distances, finer shape | -1.150 (-1.283 to -1.027) | 55.1% |
-| Ring from the last report's radius less Measured distances, finer shape | -0.898 (-0.976 to -0.822) | 77.3% |
-| Ring along water less Measured distances, finer shape | -0.900 (-1.044 to -0.773) | 54.0% |
-| The mockup's circles less Measured distances, finer shape | -1.039 (-1.127 to -0.949) | 85.5% |
-| The shading mockup's bell curve less Measured distances, finer shape | -0.200 (-0.253 to -0.148) | 71.9% |
-| Measured distances, by water less Measured distances, finer shape | -0.007 (-0.019 to +0.005) | 81.2% |
-| Measured distances, straight line less Measured distances, finer shape | -0.435 (-0.466 to -0.399) | 81.4% |
-| Measured distances, from other-source reports less Measured distances, finer shape | -0.096 (-0.143 to -0.057) | 85.3% |
-| Filter moved ahead, cut to water less Measured distances, finer shape | -0.207 (-0.262 to -0.155) | 72.5% |
-| Spread over water cells, with drift less Measured distances, finer shape | -0.268 (-0.322 to -0.211) | 67.6% |
-| Spread over water cells, no drift less Measured distances, finer shape | -0.268 (-0.322 to -0.211) | 67.6% |
-| Filter, tuned to hold less Measured distances, finer shape | -0.143 (-0.184 to -0.099) | 81.5% |
-| Spread with drift, tuned to hold less Measured distances, finer shape | -0.268 (-0.322 to -0.211) | 67.6% |
-| Measured distances from cases of one earlier report, finer shape less Measured distances, finer shape | +0.000 (-0.032 to +0.035) | 88.1% |
-| Filter, tuned to hold on cases of one earlier report less Measured distances, finer shape | -0.137 (-0.182 to -0.092) | 86.6% |
-| Filter, tuned to hold on cases of one earlier report less Filter, tuned to hold | +0.006 (-0.019 to +0.034) | 86.6% |
-| Filter, tuned to hold on cases of one earlier report less Measured distances from cases of one earlier report, finer shape | -0.137 (-0.175 to -0.096) | 86.6% |
-| Filter, tuned to hold less Measured distances from cases of one earlier report, finer shape | -0.143 (-0.196 to -0.090) | 81.5% |
+| The map's ring less Measured distances, finer shape | -1.153 (-1.286 to -1.002) | 55.0% |
+| Ring from the last report's radius less Measured distances, finer shape | -0.896 (-0.981 to -0.811) | 77.2% |
+| Ring along water less Measured distances, finer shape | -0.904 (-1.040 to -0.762) | 53.9% |
+| The mockup's circles less Measured distances, finer shape | -1.035 (-1.139 to -0.948) | 85.5% |
+| The shading mockup's bell curve less Measured distances, finer shape | -0.199 (-0.250 to -0.150) | 72.0% |
+| Measured distances, by water less Measured distances, finer shape | -0.006 (-0.016 to +0.005) | 81.2% |
+| Measured distances, straight line less Measured distances, finer shape | -0.436 (-0.470 to -0.399) | 81.3% |
+| Measured distances, from other-source reports less Measured distances, finer shape | -0.091 (-0.134 to -0.048) | 85.3% |
+| Filter moved ahead, cut to water less Measured distances, finer shape | -0.205 (-0.259 to -0.150) | 72.6% |
+| Spread over water cells, with drift less Measured distances, finer shape | -0.268 (-0.330 to -0.210) | 67.5% |
+| Spread over water cells, no drift less Measured distances, finer shape | -0.268 (-0.330 to -0.210) | 67.5% |
+| Filter, tuned to hold less Measured distances, finer shape | -0.139 (-0.188 to -0.094) | 81.5% |
+| Spread with drift, tuned to hold less Measured distances, finer shape | -0.268 (-0.330 to -0.210) | 67.5% |
+| Measured distances from cases of one earlier report, finer shape less Measured distances, finer shape | +0.003 (-0.032 to +0.034) | 87.9% |
+| Filter, tuned to hold on cases of one earlier report less Measured distances, finer shape | -0.131 (-0.176 to -0.087) | 86.5% |
+| Filter, tuned to hold on cases of one earlier report less Filter, tuned to hold | +0.007 (-0.020 to +0.031) | 86.5% |
+| Filter, tuned to hold on cases of one earlier report less Measured distances from cases of one earlier report, finer shape | -0.135 (-0.175 to -0.096) | 86.5% |
+| Filter, tuned to hold less Measured distances from cases of one earlier report, finer shape | -0.142 (-0.196 to -0.092) | 81.5% |
 
 The plan's rule, on all of them:
 
 | model | against the best kept above it | by (95%) | nine-in-ten holds | kept |
 | --- | --: | --: | --: | --: |
-| Ring from the last report's radius | The map's ring | +0.252 (+0.128 to +0.371) | 77.3% | no |
-| Ring along water | The map's ring | +0.250 (+0.211 to +0.286) | 54.0% | no |
-| The mockup's circles | The map's ring | +0.111 (-0.056 to +0.288) | 85.5% | no |
-| The shading mockup's bell curve | The map's ring | +0.950 (+0.845 to +1.067) | 71.9% | no |
-| Measured distances, by water | The map's ring | +1.143 (+1.019 to +1.279) | 81.2% | no |
-| Measured distances, straight line | The map's ring | +0.715 (+0.589 to +0.845) | 81.4% | no |
-| Measured distances, finer shape | The map's ring | +1.150 (+1.027 to +1.283) | 81.2% | no |
-| Measured distances, from other-source reports | The map's ring | +1.054 (+0.913 to +1.209) | 85.3% | yes |
-| Filter moved ahead, cut to water | Measured distances, from other-source reports | -0.111 (-0.189 to -0.048) | 72.5% | no |
-| Spread over water cells, with drift | Measured distances, from other-source reports | -0.172 (-0.243 to -0.098) | 67.6% | no |
-| Spread over water cells, no drift | Measured distances, from other-source reports | -0.172 (-0.243 to -0.098) | 67.6% | no |
-| Filter, tuned to hold | Measured distances, from other-source reports | -0.046 (-0.095 to -0.005) | 81.5% | no |
-| Spread with drift, tuned to hold | Measured distances, from other-source reports | -0.172 (-0.243 to -0.098) | 67.6% | no |
-| Measured distances from cases of one earlier report, finer shape | Measured distances, from other-source reports | +0.096 (+0.067 to +0.128) | 88.1% | yes |
-| Filter, tuned to hold on cases of one earlier report | Measured distances from cases of one earlier report, finer shape | -0.137 (-0.175 to -0.096) | 86.6% | no |
+| Ring from the last report's radius | The map's ring | +0.256 (+0.136 to +0.373) | 77.2% | no |
+| Ring along water | The map's ring | +0.249 (+0.206 to +0.288) | 53.9% | no |
+| The mockup's circles | The map's ring | +0.118 (-0.059 to +0.279) | 85.5% | no |
+| The shading mockup's bell curve | The map's ring | +0.953 (+0.830 to +1.062) | 72.0% | no |
+| Measured distances, by water | The map's ring | +1.147 (+0.997 to +1.283) | 81.2% | no |
+| Measured distances, straight line | The map's ring | +0.717 (+0.587 to +0.840) | 81.3% | no |
+| Measured distances, finer shape | The map's ring | +1.153 (+1.002 to +1.286) | 81.2% | no |
+| Measured distances, from other-source reports | The map's ring | +1.062 (+0.898 to +1.210) | 85.3% | yes |
+| Filter moved ahead, cut to water | Measured distances, from other-source reports | -0.115 (-0.181 to -0.037) | 72.6% | no |
+| Spread over water cells, with drift | Measured distances, from other-source reports | -0.177 (-0.251 to -0.103) | 67.5% | no |
+| Spread over water cells, no drift | Measured distances, from other-source reports | -0.177 (-0.251 to -0.103) | 67.5% | no |
+| Filter, tuned to hold | Measured distances, from other-source reports | -0.048 (-0.093 to -0.001) | 81.5% | no |
+| Spread with drift, tuned to hold | Measured distances, from other-source reports | -0.177 (-0.251 to -0.103) | 67.5% | no |
+| Measured distances from cases of one earlier report, finer shape | Measured distances, from other-source reports | +0.094 (+0.062 to +0.126) | 87.9% | yes |
+| Filter, tuned to hold on cases of one earlier report | Measured distances from cases of one earlier report, finer shape | -0.135 (-0.175 to -0.096) | 86.5% | no |
 
-And on the 120 of them whose next report is from another source than the last:
+And on the 119 of them whose next report is from another source than the last:
 
 | model | against the best kept above it | by (95%) | nine-in-ten holds | kept |
 | --- | --: | --: | --: | --: |
-| Ring from the last report's radius | The map's ring | +0.379 (+0.067 to +0.680) | 77.5% | no |
-| Ring along water | The map's ring | +0.241 (+0.083 to +0.384) | 54.2% | no |
-| The mockup's circles | The map's ring | +0.111 (-0.286 to +0.431) | 80.8% | no |
-| The shading mockup's bell curve | The map's ring | +1.067 (+0.796 to +1.341) | 70.8% | no |
-| Measured distances, by water | The map's ring | +1.148 (+0.821 to +1.478) | 78.3% | no |
-| Measured distances, straight line | The map's ring | +0.658 (+0.347 to +0.940) | 80.0% | no |
-| Measured distances, finer shape | The map's ring | +1.146 (+0.825 to +1.462) | 78.3% | no |
-| Measured distances, from other-source reports | The map's ring | +1.134 (+0.802 to +1.509) | 81.7% | no |
-| Filter moved ahead, cut to water | The map's ring | +1.054 (+0.783 to +1.360) | 69.2% | no |
-| Spread over water cells, with drift | The map's ring | +0.814 (+0.523 to +1.077) | 61.7% | no |
-| Spread over water cells, no drift | The map's ring | +0.814 (+0.523 to +1.077) | 61.7% | no |
-| Filter, tuned to hold | The map's ring | +1.139 (+0.815 to +1.459) | 80.0% | no |
-| Spread with drift, tuned to hold | The map's ring | +0.814 (+0.523 to +1.077) | 61.7% | no |
-| Measured distances from cases of one earlier report, finer shape | The map's ring | +1.179 (+0.840 to +1.536) | 83.3% | no |
-| Filter, tuned to hold on cases of one earlier report | The map's ring | +1.149 (+0.791 to +1.488) | 87.5% | yes |
+| Ring from the last report's radius | The map's ring | +0.384 (+0.080 to +0.757) | 77.3% | no |
+| Ring along water | The map's ring | +0.244 (+0.092 to +0.368) | 54.6% | no |
+| The mockup's circles | The map's ring | +0.121 (-0.269 to +0.563) | 80.7% | no |
+| The shading mockup's bell curve | The map's ring | +1.078 (+0.807 to +1.387) | 71.4% | no |
+| Measured distances, by water | The map's ring | +1.163 (+0.840 to +1.517) | 78.2% | no |
+| Measured distances, straight line | The map's ring | +0.668 (+0.402 to +0.992) | 79.8% | no |
+| Measured distances, finer shape | The map's ring | +1.160 (+0.851 to +1.518) | 78.2% | no |
+| Measured distances, from other-source reports | The map's ring | +1.156 (+0.803 to +1.506) | 81.5% | no |
+| Filter moved ahead, cut to water | The map's ring | +1.071 (+0.788 to +1.383) | 69.7% | no |
+| Spread over water cells, with drift | The map's ring | +0.822 (+0.549 to +1.100) | 61.3% | no |
+| Spread over water cells, no drift | The map's ring | +0.822 (+0.549 to +1.100) | 61.3% | no |
+| Filter, tuned to hold | The map's ring | +1.159 (+0.863 to +1.487) | 79.8% | no |
+| Spread with drift, tuned to hold | The map's ring | +0.822 (+0.549 to +1.100) | 61.3% | no |
+| Measured distances from cases of one earlier report, finer shape | The map's ring | +1.196 (+0.849 to +1.548) | 83.2% | no |
+| Filter, tuned to hold on cases of one earlier report | The map's ring | +1.173 (+0.834 to +1.530) | 87.4% | yes |
 
 ### From two earlier reports
 
-The filter's settings, chosen on the tuning year's 445 headline cases of two earlier reports: wander 0.3, persistence 120 min, radius times 2. On those cases it held 87.0% and scored -2.481. Inside the grid on all three. The published settings held 84.3% and scored -2.484 on the same cases.
+The filter's settings, chosen on the tuning year's 444 headline cases of two earlier reports: wander 0.3, persistence 120 min, radius times 2. On those cases it held 86.9% and scored -2.481. Inside the grid on all three. The published settings held 84.5% and scored -2.476 on the same cases.
 
 All 452 headline cases of the scoring year:
 
 | model | score | against the map's ring (95%) | held 50 | held 80 | held 90 | held 95 | inside the ring | water km² | no water | centre to next, km | no chance |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| The map's ring | -3.569 |  |  |  |  |  | 51% | 22.3 | 25% | 2.9 | 0 |
-| Ring from the last report's radius | -3.225 | +0.344 (+0.186 to +0.485) |  |  |  |  | 79% | 49.0 | 32% | 2.9 | 0 |
-| Ring along water | -3.326 | +0.243 (+0.193 to +0.294) |  |  |  |  | 48% | 20.8 | 0% | 2.9 | 0 |
-| The mockup's circles | -3.412 | +0.156 (-0.072 to +0.353) |  |  |  |  | 91% | 99.1 | 38% | 2.9 | 0 |
-| The shading mockup's bell curve | -2.557 | +1.012 (+0.869 to +1.157) | 39% | 60% | 74% | 81% |  | 40.5 | 0% | 2.9 | 0 |
-| Measured distances, by water | -2.417 | +1.151 (+0.985 to +1.314) | 43% | 74% | 85% | 89% |  | 54.9 | 0% | 2.9 | 0 |
-| Measured distances, straight line | -2.885 | +0.683 (+0.536 to +0.828) | 43% | 74% | 85% | 89% |  | 60.3 | 30% | 2.9 | 0 |
-| Measured distances, finer shape | -2.411 | +1.157 (+0.993 to +1.317) | 43% | 74% | 85% | 89% |  | 54.9 | 0% | 2.9 | 0 |
-| Measured distances, from other-source reports | -2.502 | +1.067 (+0.872 to +1.261) | 53% | 79% | 88% | 94% |  | 70.0 | 0% | 2.9 | 0 |
-| Filter moved ahead, cut to water | -2.517 | +1.052 (+0.891 to +1.201) | 41% | 63% | 72% | 79% |  | 35.0 | 0% | 2.7 | 0 |
-| Spread over water cells, with drift | -2.619 | +0.949 (+0.761 to +1.130) | 43% | 65% | 71% | 79% |  | 43.9 | 0% | 2.9 | 0 |
-| Spread over water cells, no drift | -2.642 | +0.926 (+0.758 to +1.082) | 39% | 62% | 71% | 79% |  | 44.9 | 0% | 3.2 | 0 |
-| Filter, tuned to hold | -2.437 | +1.131 (+0.955 to +1.303) | 51% | 74% | 81% | 87% |  | 51.8 | 0% | 2.7 | 0 |
-| Spread with drift, tuned to hold | -2.619 | +0.949 (+0.761 to +1.130) | 43% | 65% | 71% | 79% |  | 43.9 | 0% | 2.9 | 0 |
-| Measured distances from cases of two earlier reports, finer shape | -2.425 | +1.144 (+0.970 to +1.315) | 47% | 82% | 86% | 88% |  | 64.5 | 0% | 2.9 | 0 |
-| Filter, tuned to hold on cases of two earlier reports | -2.476 | +1.092 (+0.920 to +1.274) | 53% | 76% | 83% | 90% |  | 59.5 | 0% | 2.6 | 0 |
+| The map's ring | -3.584 |  |  |  |  |  | 50% | 22.1 | 25% | 2.9 | 0 |
+| Ring from the last report's radius | -3.244 | +0.340 (+0.183 to +0.486) |  |  |  |  | 79% | 48.9 | 32% | 2.9 | 0 |
+| Ring along water | -3.341 | +0.243 (+0.192 to +0.289) |  |  |  |  | 48% | 20.8 | 0% | 2.9 | 0 |
+| The mockup's circles | -3.416 | +0.168 (-0.053 to +0.364) |  |  |  |  | 91% | 99.1 | 38% | 2.9 | 0 |
+| The shading mockup's bell curve | -2.570 | +1.014 (+0.869 to +1.165) | 39% | 60% | 73% | 81% |  | 40.5 | 0% | 2.9 | 0 |
+| Measured distances, by water | -2.427 | +1.157 (+0.998 to +1.317) | 43% | 73% | 84% | 89% |  | 54.9 | 0% | 2.9 | 0 |
+| Measured distances, straight line | -2.896 | +0.689 (+0.543 to +0.838) | 43% | 73% | 85% | 89% |  | 60.3 | 30% | 2.9 | 0 |
+| Measured distances, finer shape | -2.421 | +1.163 (+1.003 to +1.319) | 43% | 73% | 84% | 89% |  | 54.9 | 0% | 2.9 | 0 |
+| Measured distances, from other-source reports | -2.509 | +1.075 (+0.901 to +1.244) | 53% | 78% | 88% | 94% |  | 70.0 | 0% | 2.9 | 0 |
+| Filter moved ahead, cut to water | -2.535 | +1.049 (+0.887 to +1.199) | 42% | 63% | 72% | 79% |  | 34.9 | 0% | 2.7 | 0 |
+| Spread over water cells, with drift | -2.632 | +0.952 (+0.759 to +1.125) | 43% | 65% | 71% | 79% |  | 43.9 | 0% | 2.9 | 0 |
+| Spread over water cells, no drift | -2.653 | +0.932 (+0.769 to +1.089) | 39% | 62% | 71% | 79% |  | 44.9 | 0% | 3.2 | 0 |
+| Filter, tuned to hold | -2.454 | +1.130 (+0.965 to +1.296) | 51% | 73% | 81% | 86% |  | 51.6 | 0% | 2.7 | 0 |
+| Spread with drift, tuned to hold | -2.632 | +0.952 (+0.759 to +1.125) | 43% | 65% | 71% | 79% |  | 43.9 | 0% | 2.9 | 0 |
+| Measured distances from cases of two earlier reports, finer shape | -2.433 | +1.151 (+0.985 to +1.316) | 47% | 83% | 86% | 88% |  | 64.5 | 0% | 2.9 | 0 |
+| Filter, tuned to hold on cases of two earlier reports | -2.487 | +1.097 (+0.934 to +1.260) | 53% | 76% | 83% | 90% |  | 59.4 | 0% | 2.7 | 0 |
 
 | difference in score | by (95%) | nine-in-ten of the first holds |
 | --- | --: | --: |
-| The map's ring less Measured distances, finer shape | -1.157 (-1.317 to -0.993) | 50.7% |
-| Ring from the last report's radius less Measured distances, finer shape | -0.813 (-0.921 to -0.719) | 79.2% |
-| Ring along water less Measured distances, finer shape | -0.914 (-1.100 to -0.751) | 48.5% |
-| The mockup's circles less Measured distances, finer shape | -1.001 (-1.118 to -0.892) | 91.4% |
-| The shading mockup's bell curve less Measured distances, finer shape | -0.145 (-0.212 to -0.081) | 73.7% |
-| Measured distances, by water less Measured distances, finer shape | -0.006 (-0.019 to +0.006) | 84.5% |
-| Measured distances, straight line less Measured distances, finer shape | -0.474 (-0.517 to -0.430) | 84.7% |
-| Measured distances, from other-source reports less Measured distances, finer shape | -0.090 (-0.150 to -0.041) | 88.1% |
-| Filter moved ahead, cut to water less Measured distances, finer shape | -0.105 (-0.188 to -0.022) | 72.1% |
-| Spread over water cells, with drift less Measured distances, finer shape | -0.208 (-0.295 to -0.102) | 71.5% |
-| Spread over water cells, no drift less Measured distances, finer shape | -0.231 (-0.299 to -0.158) | 71.2% |
-| Filter, tuned to hold less Measured distances, finer shape | -0.026 (-0.094 to +0.044) | 81.2% |
-| Spread with drift, tuned to hold less Measured distances, finer shape | -0.208 (-0.295 to -0.102) | 71.5% |
-| Measured distances from cases of two earlier reports, finer shape less Measured distances, finer shape | -0.014 (-0.049 to +0.021) | 86.1% |
-| Filter, tuned to hold on cases of two earlier reports less Measured distances, finer shape | -0.065 (-0.129 to -0.004) | 83.4% |
-| Filter, tuned to hold on cases of two earlier reports less Filter, tuned to hold | -0.039 (-0.067 to -0.009) | 83.4% |
-| Filter, tuned to hold on cases of two earlier reports less Measured distances from cases of two earlier reports, finer shape | -0.051 (-0.112 to +0.009) | 83.4% |
-| Filter, tuned to hold less Measured distances from cases of two earlier reports, finer shape | -0.012 (-0.076 to +0.056) | 81.2% |
+| The map's ring less Measured distances, finer shape | -1.163 (-1.319 to -1.003) | 50.4% |
+| Ring from the last report's radius less Measured distances, finer shape | -0.823 (-0.928 to -0.726) | 79.0% |
+| Ring along water less Measured distances, finer shape | -0.920 (-1.075 to -0.760) | 48.2% |
+| The mockup's circles less Measured distances, finer shape | -0.995 (-1.117 to -0.882) | 91.4% |
+| The shading mockup's bell curve less Measured distances, finer shape | -0.149 (-0.217 to -0.094) | 73.5% |
+| Measured distances, by water less Measured distances, finer shape | -0.006 (-0.020 to +0.005) | 84.3% |
+| Measured distances, straight line less Measured distances, finer shape | -0.475 (-0.517 to -0.429) | 84.5% |
+| Measured distances, from other-source reports less Measured distances, finer shape | -0.088 (-0.142 to -0.037) | 87.8% |
+| Filter moved ahead, cut to water less Measured distances, finer shape | -0.114 (-0.194 to -0.031) | 71.9% |
+| Spread over water cells, with drift less Measured distances, finer shape | -0.211 (-0.302 to -0.116) | 71.2% |
+| Spread over water cells, no drift less Measured distances, finer shape | -0.232 (-0.305 to -0.160) | 71.0% |
+| Filter, tuned to hold less Measured distances, finer shape | -0.033 (-0.101 to +0.030) | 81.0% |
+| Spread with drift, tuned to hold less Measured distances, finer shape | -0.211 (-0.302 to -0.116) | 71.2% |
+| Measured distances from cases of two earlier reports, finer shape less Measured distances, finer shape | -0.012 (-0.048 to +0.020) | 86.3% |
+| Filter, tuned to hold on cases of two earlier reports less Measured distances, finer shape | -0.067 (-0.125 to -0.007) | 83.2% |
+| Filter, tuned to hold on cases of two earlier reports less Filter, tuned to hold | -0.034 (-0.065 to -0.002) | 83.2% |
+| Filter, tuned to hold on cases of two earlier reports less Measured distances from cases of two earlier reports, finer shape | -0.055 (-0.115 to +0.002) | 83.2% |
+| Filter, tuned to hold less Measured distances from cases of two earlier reports, finer shape | -0.021 (-0.089 to +0.049) | 81.0% |
 
 The plan's rule, on all of them:
 
 | model | against the best kept above it | by (95%) | nine-in-ten holds | kept |
 | --- | --: | --: | --: | --: |
-| Ring from the last report's radius | The map's ring | +0.344 (+0.186 to +0.485) | 79.2% | no |
-| Ring along water | The map's ring | +0.243 (+0.193 to +0.294) | 48.5% | no |
-| The mockup's circles | The map's ring | +0.156 (-0.072 to +0.353) | 91.4% | no |
-| The shading mockup's bell curve | The map's ring | +1.012 (+0.869 to +1.157) | 73.7% | no |
-| Measured distances, by water | The map's ring | +1.151 (+0.985 to +1.314) | 84.5% | no |
-| Measured distances, straight line | The map's ring | +0.683 (+0.536 to +0.828) | 84.7% | no |
-| Measured distances, finer shape | The map's ring | +1.157 (+0.993 to +1.317) | 84.5% | no |
-| Measured distances, from other-source reports | The map's ring | +1.067 (+0.872 to +1.261) | 88.1% | yes |
-| Filter moved ahead, cut to water | Measured distances, from other-source reports | -0.015 (-0.108 to +0.094) | 72.1% | no |
-| Spread over water cells, with drift | Measured distances, from other-source reports | -0.118 (-0.232 to +0.007) | 71.5% | no |
-| Spread over water cells, no drift | Measured distances, from other-source reports | -0.141 (-0.225 to -0.042) | 71.2% | no |
-| Filter, tuned to hold | Measured distances, from other-source reports | +0.064 (-0.007 to +0.138) | 81.2% | no |
-| Spread with drift, tuned to hold | Measured distances, from other-source reports | -0.118 (-0.232 to +0.007) | 71.5% | no |
-| Measured distances from cases of two earlier reports, finer shape | Measured distances, from other-source reports | +0.077 (+0.035 to +0.119) | 86.1% | yes |
-| Filter, tuned to hold on cases of two earlier reports | Measured distances from cases of two earlier reports, finer shape | -0.051 (-0.112 to +0.009) | 83.4% | no |
+| Ring from the last report's radius | The map's ring | +0.340 (+0.183 to +0.486) | 79.0% | no |
+| Ring along water | The map's ring | +0.243 (+0.192 to +0.289) | 48.2% | no |
+| The mockup's circles | The map's ring | +0.168 (-0.053 to +0.364) | 91.4% | no |
+| The shading mockup's bell curve | The map's ring | +1.014 (+0.869 to +1.165) | 73.5% | no |
+| Measured distances, by water | The map's ring | +1.157 (+0.998 to +1.317) | 84.3% | no |
+| Measured distances, straight line | The map's ring | +0.689 (+0.543 to +0.838) | 84.5% | no |
+| Measured distances, finer shape | The map's ring | +1.163 (+1.003 to +1.319) | 84.3% | no |
+| Measured distances, from other-source reports | The map's ring | +1.075 (+0.901 to +1.244) | 87.8% | yes |
+| Filter moved ahead, cut to water | Measured distances, from other-source reports | -0.026 (-0.133 to +0.076) | 71.9% | no |
+| Spread over water cells, with drift | Measured distances, from other-source reports | -0.123 (-0.235 to -0.003) | 71.2% | no |
+| Spread over water cells, no drift | Measured distances, from other-source reports | -0.144 (-0.227 to -0.049) | 71.0% | no |
+| Filter, tuned to hold | Measured distances, from other-source reports | +0.055 (-0.017 to +0.128) | 81.0% | no |
+| Spread with drift, tuned to hold | Measured distances, from other-source reports | -0.123 (-0.235 to -0.003) | 71.2% | no |
+| Measured distances from cases of two earlier reports, finer shape | Measured distances, from other-source reports | +0.076 (+0.033 to +0.117) | 86.3% | yes |
+| Filter, tuned to hold on cases of two earlier reports | Measured distances from cases of two earlier reports, finer shape | -0.055 (-0.115 to +0.002) | 83.2% | no |
 
-And on the 76 of them whose next report is from another source than the last:
+And on the 75 of them whose next report is from another source than the last:
 
 | model | against the best kept above it | by (95%) | nine-in-ten holds | kept |
 | --- | --: | --: | --: | --: |
-| Ring from the last report's radius | The map's ring | +0.336 (-0.013 to +0.723) | 80.3% | no |
-| Ring along water | The map's ring | +0.327 (+0.236 to +0.420) | 47.4% | no |
-| The mockup's circles | The map's ring | +0.359 (-0.187 to +0.930) | 88.2% | no |
-| The shading mockup's bell curve | The map's ring | +1.099 (+0.765 to +1.478) | 75.0% | no |
-| Measured distances, by water | The map's ring | +1.234 (+0.875 to +1.637) | 85.5% | yes |
-| Measured distances, straight line | Measured distances, by water | -0.572 (-0.684 to -0.468) | 85.5% | no |
-| Measured distances, finer shape | Measured distances, by water | -0.006 (-0.041 to +0.033) | 85.5% | no |
-| Measured distances, from other-source reports | Measured distances, by water | -0.094 (-0.221 to +0.018) | 88.2% | no |
-| Filter moved ahead, cut to water | Measured distances, by water | -0.036 (-0.213 to +0.119) | 75.0% | no |
-| Spread over water cells, with drift | Measured distances, by water | -0.184 (-0.458 to +0.065) | 63.2% | no |
-| Spread over water cells, no drift | Measured distances, by water | -0.270 (-0.449 to -0.102) | 61.8% | no |
-| Filter, tuned to hold | Measured distances, by water | +0.033 (-0.109 to +0.175) | 84.2% | no |
-| Spread with drift, tuned to hold | Measured distances, by water | -0.184 (-0.458 to +0.065) | 63.2% | no |
-| Measured distances from cases of two earlier reports, finer shape | Measured distances, by water | -0.014 (-0.089 to +0.066) | 86.8% | no |
-| Filter, tuned to hold on cases of two earlier reports | Measured distances, by water | -0.022 (-0.162 to +0.114) | 85.5% | no |
+| Ring from the last report's radius | The map's ring | +0.305 (-0.019 to +0.706) | 80.0% | no |
+| Ring along water | The map's ring | +0.323 (+0.235 to +0.416) | 46.7% | no |
+| The mockup's circles | The map's ring | +0.332 (-0.116 to +0.873) | 88.0% | no |
+| The shading mockup's bell curve | The map's ring | +1.073 (+0.758 to +1.418) | 74.7% | no |
+| Measured distances, by water | The map's ring | +1.210 (+0.871 to +1.592) | 85.3% | yes |
+| Measured distances, straight line | Measured distances, by water | -0.579 (-0.695 to -0.472) | 85.3% | no |
+| Measured distances, finer shape | Measured distances, by water | -0.007 (-0.047 to +0.032) | 85.3% | no |
+| Measured distances, from other-source reports | Measured distances, by water | -0.088 (-0.221 to +0.029) | 88.0% | no |
+| Filter moved ahead, cut to water | Measured distances, by water | -0.035 (-0.225 to +0.113) | 74.7% | no |
+| Spread over water cells, with drift | Measured distances, by water | -0.187 (-0.441 to +0.030) | 62.7% | no |
+| Spread over water cells, no drift | Measured distances, by water | -0.276 (-0.475 to -0.121) | 61.3% | no |
+| Filter, tuned to hold | Measured distances, by water | +0.037 (-0.125 to +0.189) | 84.0% | no |
+| Spread with drift, tuned to hold | Measured distances, by water | -0.187 (-0.441 to +0.030) | 62.7% | no |
+| Measured distances from cases of two earlier reports, finer shape | Measured distances, by water | -0.010 (-0.085 to +0.063) | 86.7% | no |
+| Filter, tuned to hold on cases of two earlier reports | Measured distances, by water | -0.019 (-0.164 to +0.121) | 85.3% | no |
 
 ### From three or more earlier reports
 
@@ -393,19 +393,19 @@ These are the cases of every other section, with their figures in [the scoring y
 
 | difference in score | by (95%) | nine-in-ten of the first holds |
 | --- | --: | --: |
-| The map's ring less Measured distances, finer shape | -0.855 (-0.949 to -0.776) | 56.6% |
-| Ring from the last report's radius less Measured distances, finer shape | -0.653 (-0.707 to -0.608) | 83.6% |
-| Ring along water less Measured distances, finer shape | -0.647 (-0.734 to -0.566) | 55.4% |
-| The mockup's circles less Measured distances, finer shape | -1.093 (-1.147 to -1.042) | 94.2% |
-| The shading mockup's bell curve less Measured distances, finer shape | -0.063 (-0.090 to -0.039) | 77.9% |
-| Measured distances, by water less Measured distances, finer shape | -0.013 (-0.019 to -0.008) | 89.1% |
-| Measured distances, straight line less Measured distances, finer shape | -0.414 (-0.450 to -0.383) | 89.2% |
-| Measured distances, from other-source reports less Measured distances, finer shape | -0.105 (-0.130 to -0.082) | 92.2% |
-| Filter moved ahead, cut to water less Measured distances, finer shape | +0.138 (+0.085 to +0.179) | 78.0% |
-| Spread over water cells, with drift less Measured distances, finer shape | +0.007 (-0.031 to +0.046) | 86.1% |
-| Spread over water cells, no drift less Measured distances, finer shape | -0.141 (-0.167 to -0.118) | 82.9% |
-| Filter, tuned to hold less Measured distances, finer shape | +0.144 (+0.105 to +0.173) | 85.8% |
-| Spread with drift, tuned to hold less Measured distances, finer shape | +0.007 (-0.031 to +0.046) | 86.1% |
+| The map's ring less Measured distances, finer shape | -0.856 (-0.936 to -0.773) | 56.4% |
+| Ring from the last report's radius less Measured distances, finer shape | -0.654 (-0.709 to -0.605) | 83.5% |
+| Ring along water less Measured distances, finer shape | -0.649 (-0.727 to -0.570) | 55.3% |
+| The mockup's circles less Measured distances, finer shape | -1.095 (-1.154 to -1.039) | 94.2% |
+| The shading mockup's bell curve less Measured distances, finer shape | -0.064 (-0.090 to -0.040) | 77.8% |
+| Measured distances, by water less Measured distances, finer shape | -0.013 (-0.018 to -0.007) | 89.0% |
+| Measured distances, straight line less Measured distances, finer shape | -0.414 (-0.454 to -0.379) | 89.2% |
+| Measured distances, from other-source reports less Measured distances, finer shape | -0.104 (-0.128 to -0.081) | 92.2% |
+| Filter moved ahead, cut to water less Measured distances, finer shape | +0.138 (+0.087 to +0.183) | 78.0% |
+| Spread over water cells, with drift less Measured distances, finer shape | +0.006 (-0.030 to +0.040) | 86.1% |
+| Spread over water cells, no drift less Measured distances, finer shape | -0.142 (-0.168 to -0.121) | 82.8% |
+| Filter, tuned to hold less Measured distances, finer shape | +0.144 (+0.108 to +0.177) | 85.8% |
+| Spread with drift, tuned to hold less Measured distances, finer shape | +0.006 (-0.030 to +0.040) | 86.1% |
 
 ### The measured distances by count
 
@@ -414,17 +414,17 @@ The distance by water, in km, that held the next report 50, 90 and 95 times in 1
 | horizon | one: cases | one: 50% | one: 90% | one: 95% | two: cases | two: 50% | two: 90% | two: 95% | three or more: cases | three or more: 50% | three or more: 90% | three or more: 95% |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
 | 0-10 min | 111 | 1.1 | 3.1 | 3.8 | 64 | 1.0 | 2.8 | 3.0 | 419 | 1.4 | 3.2 | 3.8 |
-| 10-20 min | 117 | 1.8 | 4.8 | 6.2 | 108 | 1.7 | 4.3 | 5.2 | 682 | 1.8 | 4.0 | 4.8 |
-| 20-30 min | 99 | 2.7 | 6.2 | 8.0 | 83 | 2.2 | 4.7 | 5.2 | 544 | 2.3 | 5.1 | 5.9 |
-| 30-45 min | 135 | 3.7 | 8.7 | 11.5 | 106 | 3.3 | 6.7 | 7.8 | 423 | 3.3 | 6.2 | 7.7 |
-| 45-60 min | 112 | 4.6 | 10.6 | 13.5 | 71 | 3.8 | 10.0 | 11.0 | 211 | 4.0 | 8.2 | 10.5 |
+| 10-20 min | 117 | 1.8 | 4.8 | 6.2 | 108 | 1.7 | 4.3 | 5.2 | 678 | 1.8 | 4.0 | 4.9 |
+| 20-30 min | 99 | 2.7 | 6.2 | 8.0 | 83 | 2.2 | 4.7 | 5.2 | 542 | 2.3 | 5.1 | 5.9 |
+| 30-45 min | 134 | 3.7 | 8.5 | 11.5 | 106 | 3.3 | 6.7 | 7.8 | 423 | 3.3 | 6.2 | 7.7 |
+| 45-60 min | 113 | 4.7 | 10.6 | 13.5 | 70 | 3.8 | 10.0 | 11.0 | 211 | 4.0 | 8.2 | 10.5 |
 | 60-90 min | 155 | 5.9 | 13.3 | 15.0 | 75 | 5.0 | 13.4 | 16.6 | 216 | 4.6 | 10.6 | 12.4 |
-| 90-120 min | 81 | 8.6 | 16.3 | 17.6 | 54 | 7.7 | 16.1 | 16.6 | 107 | 7.5 | 14.3 | 16.2 |
+| 90-120 min | 81 | 8.6 | 16.3 | 17.6 | 53 | 8.1 | 16.1 | 16.6 | 107 | 7.5 | 14.3 | 16.2 |
 
 What that does to the comparison, on the scoring year's headline cases:
 
-- From one earlier report, the distances read from that count's cases score +0.000 (-0.032 to +0.035) against those of three or more, and their nine-in-ten water holds 88.1% (median 101 km²) where the others' holds 81.2% (63.8 km²).
-- From two earlier reports, the distances read from that count's cases score -0.014 (-0.049 to +0.021) against those of three or more, and their nine-in-ten water holds 86.1% (median 64.5 km²) where the others' holds 84.5% (54.9 km²).
+- From one earlier report, the distances read from that count's cases score +0.003 (-0.032 to +0.034) against those of three or more, and their nine-in-ten water holds 87.9% (median 98.8 km²) where the others' holds 81.2% (63.3 km²).
+- From two earlier reports, the distances read from that count's cases score -0.012 (-0.048 to +0.020) against those of three or more, and their nine-in-ten water holds 86.3% (median 64.5 km²) where the others' holds 84.3% (54.9 km²).
 
 ### The settings tried for one and for two
 
@@ -436,61 +436,61 @@ Radius times 1:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -4.781 (26%) | -4.750 (27%) | -4.733 (27%) | -4.721 (27%) | -4.714 (27%) |
-| 0.03 | -4.715 (27%) | -4.629 (28%) | -4.583 (28%) | -4.551 (29%) | -4.533 (29%) |
-| 0.1 | -4.508 (30%) | -4.294 (34%) | -4.198 (36%) | -4.139 (36%) | -4.105 (37%) |
-| 0.3 | -4.093 (37%) | -3.747 (43%) | -3.618 (47%) | -3.549 (49%) | -3.513 (49%) |
-| 1 | -3.414 (54%) | -3.133 (66%) | -3.065 (70%) | -3.034 (73%) | -3.019 (74%) |
-| 3 | -2.987 (77%) | -2.910 (86%) | -2.920 (88%) | -2.935 (89%) | -2.945 (90%) |
-| 10 | -2.992 (93%) | -3.162 (98%) | -3.225 (99%) | -3.258 (99%) | -3.275 (99%) |
+| 0.01 | -4.782 (26%) | -4.751 (27%) | -4.734 (27%) | -4.722 (27%) | -4.715 (27%) |
+| 0.03 | -4.716 (27%) | -4.630 (28%) | -4.584 (28%) | -4.552 (29%) | -4.534 (29%) |
+| 0.1 | -4.509 (30%) | -4.294 (34%) | -4.199 (36%) | -4.140 (36%) | -4.106 (37%) |
+| 0.3 | -4.094 (37%) | -3.748 (43%) | -3.619 (47%) | -3.550 (49%) | -3.514 (49%) |
+| 1 | -3.413 (54%) | -3.130 (66%) | -3.060 (70%) | -3.029 (73%) | -3.014 (74%) |
+| 3 | -2.982 (77%) | -2.905 (86%) | -2.916 (88%) | -2.931 (89%) | -2.942 (90%) |
+| 10 | -2.990 (93%) | -3.161 (98%) | -3.224 (99%) | -3.257 (99%) | -3.274 (99%) |
 
 Radius times 1.25:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -4.479 (32%) | -4.439 (33%) | -4.417 (33%) | -4.401 (34%) | -4.392 (34%) |
-| 0.03 | -4.397 (34%) | -4.293 (36%) | -4.241 (36%) | -4.207 (37%) | -4.188 (37%) |
-| 0.1 | -4.162 (38%) | -3.939 (40%) | -3.837 (42%) | -3.775 (44%) | -3.741 (44%) |
-| 0.3 | -3.737 (45%) | -3.416 (54%) | -3.314 (58%) | -3.261 (60%) | -3.235 (60%) |
-| 1 | -3.164 (64%) | -2.989 (77%) | -2.952 (79%) | -2.939 (80%) | -2.934 (82%) |
-| 3 | -2.922 (85%) | -2.958 (91%) | -3.003 (93%) | -3.034 (94%) | -3.050 (94%) |
-| 10 | -3.134 (97%) | -3.313 (99%) | -3.367 (100%) | -3.394 (100%) | -3.408 (100%) |
+| 0.01 | -4.480 (32%) | -4.440 (33%) | -4.418 (33%) | -4.402 (34%) | -4.393 (34%) |
+| 0.03 | -4.398 (34%) | -4.294 (36%) | -4.242 (36%) | -4.208 (37%) | -4.189 (37%) |
+| 0.1 | -4.163 (38%) | -3.940 (40%) | -3.838 (42%) | -3.776 (44%) | -3.742 (44%) |
+| 0.3 | -3.738 (45%) | -3.416 (54%) | -3.313 (58%) | -3.260 (60%) | -3.233 (60%) |
+| 1 | -3.162 (64%) | -2.984 (77%) | -2.947 (79%) | -2.933 (80%) | -2.928 (82%) |
+| 3 | -2.918 (85%) | -2.955 (91%) | -3.001 (94%) | -3.031 (94%) | -3.048 (94%) |
+| 10 | -3.132 (97%) | -3.312 (99%) | -3.367 (100%) | -3.394 (100%) | -3.407 (100%) |
 
 Radius times 1.5:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -4.211 (37%) | -4.167 (38%) | -4.143 (38%) | -4.127 (39%) | -4.118 (39%) |
-| 0.03 | -4.123 (40%) | -4.017 (41%) | -3.964 (42%) | -3.929 (42%) | -3.909 (42%) |
-| 0.1 | -3.885 (44%) | -3.654 (49%) | -3.556 (51%) | -3.501 (53%) | -3.472 (54%) |
-| 0.3 | -3.464 (55%) | -3.206 (63%) | -3.131 (67%) | -3.095 (69%) | -3.077 (70%) |
-| 1 | -3.036 (74%) | -2.930 (83%) | -2.920 (86%) | -2.924 (87%) | -2.929 (88%) |
-| 3 | -2.939 (90%) | -3.057 (94%) | -3.116 (96%) | -3.150 (97%) | -3.168 (98%) |
-| 10 | -3.261 (99%) | -3.421 (100%) | -3.465 (100%) | -3.486 (100%) | -3.497 (100%) |
+| 0.01 | -4.212 (37%) | -4.168 (38%) | -4.144 (38%) | -4.128 (39%) | -4.119 (39%) |
+| 0.03 | -4.124 (40%) | -4.018 (41%) | -3.965 (42%) | -3.930 (42%) | -3.910 (42%) |
+| 0.1 | -3.886 (44%) | -3.655 (49%) | -3.557 (51%) | -3.502 (53%) | -3.473 (54%) |
+| 0.3 | -3.464 (55%) | -3.204 (63%) | -3.128 (67%) | -3.091 (69%) | -3.073 (70%) |
+| 1 | -3.032 (74%) | -2.924 (83%) | -2.915 (86%) | -2.919 (87%) | -2.924 (88%) |
+| 3 | -2.936 (90%) | -3.055 (95%) | -3.114 (96%) | -3.148 (97%) | -3.166 (98%) |
+| 10 | -3.260 (99%) | -3.421 (100%) | -3.465 (100%) | -3.486 (100%) | -3.497 (100%) |
 
 Radius times 2:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -3.801 (49%) | -3.756 (50%) | -3.731 (51%) | -3.714 (51%) | -3.705 (51%) |
-| 0.03 | -3.712 (51%) | -3.602 (53%) | -3.546 (53%) | -3.510 (55%) | -3.490 (55%) |
-| 0.1 | -3.474 (56%) | -3.280 (62%) | -3.211 (64%) | -3.174 (65%) | -3.154 (66%) |
-| 0.3 | -3.158 (67%) | -3.011 (77%) | -2.974 (80%) | -2.958 (81%) | -2.951 (82%) |
-| 1 | -2.947 (86%) | -2.964 (91%) | -3.001 (93%) | -3.028 (94%) | -3.043 (94%) |
-| 3 | -3.082 (95%) | -3.253 (99%) | -3.310 (99%) | -3.340 (99%) | -3.355 (100%) |
+| 0.01 | -3.802 (49%) | -3.757 (50%) | -3.732 (51%) | -3.716 (51%) | -3.706 (51%) |
+| 0.03 | -3.713 (51%) | -3.603 (53%) | -3.547 (53%) | -3.511 (55%) | -3.491 (55%) |
+| 0.1 | -3.475 (56%) | -3.279 (62%) | -3.210 (64%) | -3.172 (65%) | -3.152 (66%) |
+| 0.3 | -3.156 (67%) | -3.006 (77%) | -2.969 (80%) | -2.952 (81%) | -2.946 (82%) |
+| 1 | -2.942 (86%) | -2.961 (92%) | -2.999 (93%) | -3.025 (94%) | -3.040 (94%) |
+| 3 | -3.081 (95%) | -3.252 (99%) | -3.310 (99%) | -3.339 (99%) | -3.354 (100%) |
 | 10 | -3.436 (100%) | -3.551 (100%) | -3.579 (100%) | -3.593 (100%) | -3.600 (100%) |
 
 Radius times 2.5:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -3.527 (57%) | -3.481 (58%) | -3.456 (59%) | -3.438 (59%) | -3.428 (60%) |
-| 0.03 | -3.440 (60%) | -3.336 (61%) | -3.289 (63%) | -3.261 (65%) | -3.246 (65%) |
-| 0.1 | -3.239 (66%) | -3.103 (73%) | -3.058 (75%) | -3.035 (77%) | -3.024 (78%) |
-| 0.3 | -3.035 (78%) | -2.956 (85%) | -2.946 (87%) | -2.948 (89%) | -2.952 (89%) |
-| 1 | -2.978 (90%) | -3.085 (95%) | -3.140 (96%) | -3.172 (98%) | -3.189 (98%) |
-| 3 | -3.235 (98%) | -3.394 (100%) | -3.440 (100%) | -3.463 (100%) | -3.475 (100%) |
-| 10 | -3.538 (100%) | -3.619 (100%) | -3.638 (100%) | -3.648 (100%) | -3.652 (100%) |
+| 0.01 | -3.528 (57%) | -3.482 (58%) | -3.457 (59%) | -3.439 (59%) | -3.429 (60%) |
+| 0.03 | -3.441 (60%) | -3.336 (61%) | -3.289 (63%) | -3.261 (65%) | -3.246 (65%) |
+| 0.1 | -3.239 (66%) | -3.101 (73%) | -3.055 (75%) | -3.031 (77%) | -3.019 (78%) |
+| 0.3 | -3.031 (78%) | -2.951 (85%) | -2.942 (87%) | -2.944 (89%) | -2.947 (89%) |
+| 1 | -2.975 (90%) | -3.083 (95%) | -3.138 (96%) | -3.170 (98%) | -3.187 (98%) |
+| 3 | -3.235 (99%) | -3.394 (100%) | -3.440 (100%) | -3.463 (100%) | -3.474 (100%) |
+| 10 | -3.538 (100%) | -3.619 (100%) | -3.639 (100%) | -3.648 (100%) | -3.653 (100%) |
 
 #### From two earlier reports
 
@@ -498,80 +498,80 @@ Radius times 1:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -5.554 (18%) | -5.408 (18%) | -5.298 (19%) | -5.208 (20%) | -5.138 (20%) |
-| 0.03 | -5.353 (18%) | -5.022 (21%) | -4.769 (24%) | -4.531 (25%) | -4.406 (27%) |
-| 0.1 | -4.823 (24%) | -4.085 (30%) | -3.745 (36%) | -3.549 (39%) | -3.473 (39%) |
-| 0.3 | -3.883 (33%) | -3.117 (48%) | -2.897 (53%) | -2.838 (56%) | -2.861 (53%) |
-| 1 | -2.861 (58%) | -2.539 (72%) | -2.521 (75%) | -2.566 (73%) | -2.647 (67%) |
-| 3 | -2.515 (83%) | -2.520 (89%) | -2.564 (88%) | -2.606 (85%) | -2.651 (81%) |
-| 10 | -2.727 (96%) | -2.870 (97%) | -2.874 (96%) | -2.839 (92%) | -2.801 (90%) |
+| 0.01 | -5.587 (17%) | -5.442 (18%) | -5.333 (19%) | -5.244 (19%) | -5.174 (20%) |
+| 0.03 | -5.388 (18%) | -5.061 (20%) | -4.808 (23%) | -4.571 (25%) | -4.445 (26%) |
+| 0.1 | -4.863 (23%) | -4.122 (29%) | -3.780 (35%) | -3.583 (38%) | -3.506 (38%) |
+| 0.3 | -3.916 (32%) | -3.138 (47%) | -2.909 (52%) | -2.845 (56%) | -2.865 (53%) |
+| 1 | -2.875 (57%) | -2.536 (72%) | -2.512 (75%) | -2.555 (73%) | -2.636 (67%) |
+| 3 | -2.517 (83%) | -2.513 (89%) | -2.551 (89%) | -2.591 (85%) | -2.636 (81%) |
+| 10 | -2.724 (96%) | -2.864 (97%) | -2.865 (96%) | -2.825 (92%) | -2.785 (90%) |
 
 Radius times 1.25:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -5.303 (20%) | -5.136 (22%) | -5.019 (23%) | -4.919 (24%) | -4.841 (25%) |
-| 0.03 | -5.068 (22%) | -4.705 (26%) | -4.408 (29%) | -4.182 (30%) | -4.064 (33%) |
-| 0.1 | -4.479 (29%) | -3.724 (38%) | -3.388 (44%) | -3.216 (47%) | -3.153 (47%) |
-| 0.3 | -3.505 (43%) | -2.826 (58%) | -2.672 (63%) | -2.632 (64%) | -2.652 (64%) |
-| 1 | -2.661 (71%) | -2.477 (83%) | -2.484 (84%) | -2.517 (83%) | -2.565 (79%) |
-| 3 | -2.545 (91%) | -2.624 (93%) | -2.653 (92%) | -2.662 (90%) | -2.667 (87%) |
-| 10 | -2.908 (98%) | -3.041 (99%) | -3.028 (98%) | -2.969 (96%) | -2.893 (93%) |
+| 0.01 | -5.335 (20%) | -5.169 (22%) | -5.052 (23%) | -4.952 (24%) | -4.874 (25%) |
+| 0.03 | -5.102 (22%) | -4.739 (26%) | -4.442 (29%) | -4.216 (30%) | -4.098 (32%) |
+| 0.1 | -4.513 (28%) | -3.755 (37%) | -3.417 (44%) | -3.244 (46%) | -3.180 (46%) |
+| 0.3 | -3.533 (42%) | -2.841 (57%) | -2.680 (63%) | -2.636 (64%) | -2.654 (64%) |
+| 1 | -2.671 (70%) | -2.474 (83%) | -2.476 (84%) | -2.506 (84%) | -2.552 (79%) |
+| 3 | -2.545 (91%) | -2.618 (93%) | -2.643 (92%) | -2.648 (90%) | -2.651 (87%) |
+| 10 | -2.905 (98%) | -3.035 (99%) | -3.020 (98%) | -2.958 (96%) | -2.878 (93%) |
 
 Radius times 1.5:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -5.076 (23%) | -4.892 (25%) | -4.770 (26%) | -4.652 (29%) | -4.560 (30%) |
-| 0.03 | -4.820 (26%) | -4.413 (31%) | -4.101 (33%) | -3.895 (36%) | -3.783 (37%) |
-| 0.1 | -4.167 (34%) | -3.415 (45%) | -3.111 (51%) | -2.968 (53%) | -2.918 (56%) |
-| 0.3 | -3.207 (51%) | -2.659 (68%) | -2.548 (73%) | -2.526 (74%) | -2.543 (73%) |
-| 1 | -2.577 (78%) | -2.492 (89%) | -2.508 (89%) | -2.531 (88%) | -2.553 (87%) |
-| 3 | -2.630 (94%) | -2.752 (96%) | -2.769 (95%) | -2.749 (93%) | -2.723 (90%) |
-| 10 | -3.057 (99%) | -3.169 (99%) | -3.148 (98%) | -3.082 (98%) | -2.992 (95%) |
+| 0.01 | -5.107 (23%) | -4.924 (25%) | -4.801 (26%) | -4.682 (28%) | -4.589 (29%) |
+| 0.03 | -4.851 (25%) | -4.444 (31%) | -4.131 (32%) | -3.924 (36%) | -3.812 (37%) |
+| 0.1 | -4.197 (33%) | -3.442 (45%) | -3.136 (50%) | -2.990 (52%) | -2.938 (55%) |
+| 0.3 | -3.230 (51%) | -2.669 (68%) | -2.554 (73%) | -2.529 (74%) | -2.545 (73%) |
+| 1 | -2.583 (78%) | -2.489 (90%) | -2.501 (89%) | -2.521 (89%) | -2.542 (87%) |
+| 3 | -2.629 (94%) | -2.746 (96%) | -2.761 (95%) | -2.738 (93%) | -2.709 (90%) |
+| 10 | -3.054 (99%) | -3.164 (99%) | -3.142 (99%) | -3.073 (98%) | -2.981 (95%) |
 
 Radius times 2:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -4.685 (30%) | -4.488 (33%) | -4.331 (35%) | -4.175 (36%) | -4.071 (37%) |
-| 0.03 | -4.406 (34%) | -3.908 (39%) | -3.615 (43%) | -3.430 (49%) | -3.335 (51%) |
-| 0.1 | -3.656 (45%) | -2.992 (60%) | -2.774 (66%) | -2.681 (70%) | -2.650 (70%) |
-| 0.3 | -2.856 (67%) | -2.538 (82%) | -2.488 (86%) | -2.481 (87%) | -2.490 (87%) |
-| 1 | -2.584 (92%) | -2.628 (94%) | -2.650 (94%) | -2.648 (93%) | -2.636 (91%) |
-| 3 | -2.845 (98%) | -2.985 (98%) | -2.985 (98%) | -2.940 (96%) | -2.875 (95%) |
-| 10 | -3.255 (100%) | -3.331 (99%) | -3.309 (99%) | -3.248 (99%) | -3.158 (98%) |
+| 0.01 | -4.714 (30%) | -4.515 (33%) | -4.357 (34%) | -4.201 (35%) | -4.097 (36%) |
+| 0.03 | -4.433 (34%) | -3.933 (39%) | -3.640 (42%) | -3.454 (48%) | -3.359 (50%) |
+| 0.1 | -3.681 (44%) | -3.012 (59%) | -2.790 (65%) | -2.694 (70%) | -2.662 (70%) |
+| 0.3 | -2.870 (66%) | -2.544 (82%) | -2.490 (86%) | -2.481 (87%) | -2.489 (87%) |
+| 1 | -2.587 (92%) | -2.625 (94%) | -2.644 (95%) | -2.640 (93%) | -2.628 (92%) |
+| 3 | -2.843 (98%) | -2.980 (98%) | -2.978 (98%) | -2.931 (96%) | -2.864 (95%) |
+| 10 | -3.251 (100%) | -3.326 (99%) | -3.303 (99%) | -3.241 (99%) | -3.150 (98%) |
 
 Radius times 2.5:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -4.365 (38%) | -4.139 (41%) | -3.947 (44%) | -3.789 (45%) | -3.695 (46%) |
-| 0.03 | -4.046 (42%) | -3.526 (50%) | -3.262 (56%) | -3.107 (60%) | -3.031 (62%) |
-| 0.1 | -3.300 (56%) | -2.781 (72%) | -2.642 (78%) | -2.585 (81%) | -2.566 (82%) |
-| 0.3 | -2.717 (78%) | -2.563 (92%) | -2.550 (92%) | -2.548 (92%) | -2.547 (91%) |
-| 1 | -2.690 (96%) | -2.799 (98%) | -2.819 (97%) | -2.802 (96%) | -2.768 (94%) |
-| 3 | -3.030 (99%) | -3.153 (99%) | -3.145 (99%) | -3.095 (98%) | -3.023 (97%) |
-| 10 | -3.367 (100%) | -3.419 (100%) | -3.401 (99%) | -3.352 (99%) | -3.276 (98%) |
+| 0.01 | -4.390 (37%) | -4.163 (41%) | -3.970 (43%) | -3.811 (44%) | -3.717 (46%) |
+| 0.03 | -4.070 (42%) | -3.548 (50%) | -3.283 (56%) | -3.127 (59%) | -3.051 (62%) |
+| 0.1 | -3.321 (56%) | -2.794 (72%) | -2.652 (77%) | -2.593 (81%) | -2.574 (81%) |
+| 0.3 | -2.727 (78%) | -2.566 (92%) | -2.550 (92%) | -2.547 (92%) | -2.546 (91%) |
+| 1 | -2.691 (95%) | -2.796 (98%) | -2.814 (97%) | -2.796 (96%) | -2.760 (95%) |
+| 3 | -3.027 (99%) | -3.149 (99%) | -3.140 (99%) | -3.088 (98%) | -3.014 (97%) |
+| 10 | -3.363 (100%) | -3.415 (100%) | -3.397 (99%) | -3.347 (99%) | -3.269 (99%) |
 
 ## The scoring year, 10 to 90 minutes
 
 | model | score | against the map's ring (95%) | held 50 | held 80 | held 90 | held 95 | inside the ring | water km² | no water | centre to next, km | no chance |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| The map's ring | -2.985 |  |  |  |  |  | 57% | 14.8 | 21% | 2.3 | 0 |
-| Ring from the last report's radius | -2.783 | +0.202 (+0.135 to +0.284) |  |  |  |  | 84% | 36.3 | 29% | 2.3 | 0 |
-| Ring along water | -2.777 | +0.208 (+0.181 to +0.241) |  |  |  |  | 55% | 14.3 | 0% | 2.3 | 0 |
-| The mockup's circles | -3.223 | -0.238 (-0.343 to -0.112) |  |  |  |  | 94% | 83.0 | 39% | 2.3 | 0 |
-| The shading mockup's bell curve | -2.193 | +0.792 (+0.723 to +0.863) | 43% | 67% | 78% | 85% |  | 30.8 | 0% | 2.3 | 0 |
-| Measured distances, by water | -2.143 | +0.842 (+0.760 to +0.939) | 51% | 81% | 89% | 94% |  | 46.0 | 0% | 2.3 | 0 |
-| Measured distances, straight line | -2.544 | +0.441 (+0.368 to +0.521) | 50% | 80% | 89% | 94% |  | 47.8 | 28% | 2.3 | 0 |
-| Measured distances, finer shape | -2.130 | +0.855 (+0.776 to +0.949) | 51% | 81% | 89% | 94% |  | 46.0 | 0% | 2.3 | 0 |
-| Measured distances, from other-source reports | -2.235 | +0.750 (+0.661 to +0.854) | 60% | 85% | 92% | 97% |  | 57.8 | 0% | 2.3 | 0 |
-| Filter moved ahead, cut to water | -1.993 | +0.993 (+0.914 to +1.074) | 47% | 69% | 78% | 83% |  | 22.5 | 0% | 1.9 | 0 |
-| Spread over water cells, with drift | -2.123 | +0.862 (+0.779 to +0.955) | 54% | 77% | 86% | 90% |  | 44.0 | 0% | 2.4 | 0 |
-| Spread over water cells, no drift | -2.271 | +0.715 (+0.638 to +0.799) | 50% | 73% | 83% | 88% |  | 45.3 | 0% | 2.5 | 0 |
-| Filter, tuned to hold | -1.986 | +0.999 (+0.916 to +1.092) | 58% | 79% | 86% | 90% |  | 33.0 | 0% | 1.9 | 0 |
-| Spread with drift, tuned to hold | -2.123 | +0.862 (+0.779 to +0.955) | 54% | 77% | 86% | 90% |  | 44.0 | 0% | 2.4 | 0 |
+| The map's ring | -2.987 |  |  |  |  |  | 56% | 14.8 | 21% | 2.3 | 0 |
+| Ring from the last report's radius | -2.784 | +0.203 (+0.134 to +0.272) |  |  |  |  | 84% | 36.3 | 29% | 2.3 | 0 |
+| Ring along water | -2.779 | +0.207 (+0.177 to +0.244) |  |  |  |  | 55% | 14.3 | 0% | 2.3 | 0 |
+| The mockup's circles | -3.225 | -0.239 (-0.342 to -0.122) |  |  |  |  | 94% | 83.0 | 39% | 2.3 | 0 |
+| The shading mockup's bell curve | -2.194 | +0.792 (+0.723 to +0.865) | 43% | 67% | 78% | 85% |  | 30.8 | 0% | 2.3 | 0 |
+| Measured distances, by water | -2.143 | +0.844 (+0.760 to +0.925) | 51% | 80% | 89% | 94% |  | 45.8 | 0% | 2.3 | 0 |
+| Measured distances, straight line | -2.545 | +0.442 (+0.375 to +0.516) | 51% | 80% | 89% | 94% |  | 47.8 | 28% | 2.3 | 0 |
+| Measured distances, finer shape | -2.130 | +0.856 (+0.773 to +0.936) | 51% | 80% | 89% | 94% |  | 45.8 | 0% | 2.3 | 0 |
+| Measured distances, from other-source reports | -2.234 | +0.752 (+0.663 to +0.849) | 60% | 85% | 92% | 97% |  | 57.8 | 0% | 2.3 | 0 |
+| Filter moved ahead, cut to water | -1.993 | +0.994 (+0.928 to +1.069) | 47% | 69% | 78% | 83% |  | 22.5 | 0% | 1.9 | 0 |
+| Spread over water cells, with drift | -2.124 | +0.863 (+0.786 to +0.956) | 54% | 77% | 86% | 90% |  | 44.0 | 0% | 2.4 | 0 |
+| Spread over water cells, no drift | -2.272 | +0.715 (+0.641 to +0.797) | 49% | 73% | 83% | 88% |  | 45.3 | 0% | 2.5 | 0 |
+| Filter, tuned to hold | -1.986 | +1.001 (+0.924 to +1.080) | 58% | 79% | 86% | 90% |  | 33.0 | 0% | 1.9 | 0 |
+| Spread with drift, tuned to hold | -2.124 | +0.863 (+0.786 to +0.956) | 54% | 77% | 86% | 90% |  | 44.0 | 0% | 2.4 | 0 |
 
 Of the filter's bell curve, a mean 25% lay on no water within reach, and was shared out over the water that is.
 
@@ -579,40 +579,40 @@ The bell curve's "held 90" is measured on its own nine-in-ten water over the cel
 
 | difference in score | by (95%) |
 | --- | --: |
-| Measured distances, by water less Measured distances, straight line | +0.400 (+0.368 to +0.438) |
-| Measured distances, by water less Ring along water | +0.634 (+0.551 to +0.726) |
-| Measured distances, by water less The shading mockup's bell curve | +0.050 (+0.025 to +0.078) |
-| The shading mockup's bell curve less The mockup's circles | +1.030 (+0.959 to +1.092) |
-| The shading mockup's bell curve less Ring from the last report's radius | +0.590 (+0.547 to +0.632) |
-| Ring along water less Ring from the last report's radius | +0.006 (-0.083 to +0.087) |
-| Filter, tuned to hold less Measured distances, finer shape | +0.144 (+0.105 to +0.173) |
-| Spread with drift, tuned to hold less Measured distances, finer shape | +0.007 (-0.031 to +0.046) |
-| Spread with drift, tuned to hold less Filter, tuned to hold | -0.137 (-0.164 to -0.111) |
-| Measured distances, finer shape less Measured distances, by water | +0.013 (+0.008 to +0.019) |
-| Measured distances, from other-source reports less Measured distances, by water | -0.092 (-0.112 to -0.072) |
-| Filter moved ahead, cut to water less Measured distances, finer shape | +0.138 (+0.085 to +0.179) |
-| Spread over water cells, with drift less Spread over water cells, no drift | +0.148 (+0.120 to +0.179) |
-| Spread over water cells, with drift less Measured distances, finer shape | +0.007 (-0.031 to +0.046) |
-| Spread over water cells, with drift less Filter moved ahead, cut to water | -0.131 (-0.162 to -0.097) |
+| Measured distances, by water less Measured distances, straight line | +0.401 (+0.366 to +0.443) |
+| Measured distances, by water less Ring along water | +0.636 (+0.556 to +0.718) |
+| Measured distances, by water less The shading mockup's bell curve | +0.051 (+0.026 to +0.079) |
+| The shading mockup's bell curve less The mockup's circles | +1.031 (+0.960 to +1.098) |
+| The shading mockup's bell curve less Ring from the last report's radius | +0.590 (+0.550 to +0.635) |
+| Ring along water less Ring from the last report's radius | +0.004 (-0.076 to +0.094) |
+| Filter, tuned to hold less Measured distances, finer shape | +0.144 (+0.108 to +0.177) |
+| Spread with drift, tuned to hold less Measured distances, finer shape | +0.006 (-0.030 to +0.040) |
+| Spread with drift, tuned to hold less Filter, tuned to hold | -0.138 (-0.163 to -0.114) |
+| Measured distances, finer shape less Measured distances, by water | +0.013 (+0.007 to +0.018) |
+| Measured distances, from other-source reports less Measured distances, by water | -0.091 (-0.111 to -0.071) |
+| Filter moved ahead, cut to water less Measured distances, finer shape | +0.138 (+0.087 to +0.183) |
+| Spread over water cells, with drift less Spread over water cells, no drift | +0.148 (+0.118 to +0.179) |
+| Spread over water cells, with drift less Measured distances, finer shape | +0.006 (-0.030 to +0.040) |
+| Spread over water cells, with drift less Filter moved ahead, cut to water | -0.131 (-0.162 to -0.099) |
 
 ## On the grid the forecasts file holds
 
-The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the filter, which the build publishes for three or more reports and for a last report that is an area, is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. 2185 headline cases of the scoring year.
+The file (decision 149) holds a fixed grid for the whole Salish Sea, each cell a block of five by five of the water mask's cells, about 450 m. The other sections score on 500 m samples centred on each last report. Here the filter, which the build publishes for three or more reports and for a last report that is an area, is worked out on the mask's cells and summed into the fixed grid's, a cell's chance lies evenly over its water, and the water said to hold the group so often is the densest cells holding that much of the chance. 2176 headline cases of the scoring year.
 
 | model | grid | score | held 50 | held 80 | held 90 | held 95 | water km² |
 | --- | --: | --: | --: | --: | --: | --: | --: |
-| Filter, tuned to hold | the other sections' | -1.986 | 58.0% | 79.1% | 85.8% | 90.2% | 33.0 |
+| Filter, tuned to hold | the other sections' | -1.986 | 58.0% | 79.2% | 85.8% | 90.2% | 33.0 |
 | Filter, tuned to hold | the file's | -1.987 | 58.3% | 79.2% | 86.0% | 90.2% | 33.0 |
-| Measured distances, finer shape | the other sections' | -2.130 | 50.6% | 80.5% | 89.1% | 94.0% | 46.0 |
-| Measured distances, finer shape | the file's | -2.130 | 51.0% | 81.0% | 89.5% | 94.4% | 47.0 |
+| Measured distances, finer shape | the other sections' | -2.130 | 50.6% | 80.5% | 89.0% | 94.2% | 45.8 |
+| Measured distances, finer shape | the file's | -2.131 | 50.9% | 80.9% | 89.4% | 94.5% | 46.8 |
 
 | difference in score | by (95%) |
 | --- | --: |
-| Filter: the file's grid less the other | -0.001 (-0.004 to +0.001) |
-| Measured distances: the file's grid less the other | -0.000 (-0.004 to +0.003) |
-| On the file's grid, the filter less the measured distances | +0.143 (+0.105 to +0.172) |
+| Filter: the file's grid less the other | -0.001 (-0.005 to +0.002) |
+| Measured distances: the file's grid less the other | -0.000 (-0.004 to +0.004) |
+| On the file's grid, the filter less the measured distances | +0.143 (+0.105 to +0.175) |
 
-On the file's grid the plan's rule **still keeps** the filter: its nine-in-ten water held the next report 86.0% of the time, between 85 and 95, and it scores +0.143 (+0.105 to +0.172) against the measured distances, finer shape, on the same grid (which hold 89.5%).
+On the file's grid the plan's rule **still keeps** the filter: its nine-in-ten water held the next report 86.0% of the time, between 85 and 95, and it scores +0.143 (+0.105 to +0.175) against the measured distances, finer shape, on the same grid (which hold 89.4%).
 
 ### Blending between horizons
 
@@ -620,10 +620,10 @@ The file holds the model at set times after the last report, and the browser ble
 
 | horizons (minutes) | all | 10-20 min | 20-30 min | 30-45 min | 45-60 min | 60-90 min |
 | --- | --: | --: | --: | --: | --: | --: |
-| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.003 (+0.001 to +0.007) | +0.001 (-0.004 to +0.006) | +0.005 (+0.001 to +0.008) | +0.007 (+0.002 to +0.012) | +0.005 (+0.001 to +0.011) | +0.003 (+0.000 to +0.007) |
-| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.003 (+0.002 to +0.005) | +0.002 (+0.000 to +0.004) | +0.001 (+0.000 to +0.002) | +0.007 (+0.002 to +0.012) | +0.005 (+0.001 to +0.011) | +0.003 (+0.000 to +0.007) |
-| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.002 (+0.001 to +0.004) | +0.002 (+0.000 to +0.004) | +0.001 (+0.000 to +0.002) | +0.005 (+0.002 to +0.007) | +0.003 (-0.000 to +0.006) | +0.002 (+0.001 to +0.005) |
-| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.003) | +0.002 (+0.000 to +0.004) | +0.001 (+0.000 to +0.002) | +0.001 (+0.000 to +0.002) | +0.001 (+0.000 to +0.001) | +0.000 (+0.000 to +0.001) |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | +0.003 (+0.001 to +0.006) | +0.001 (-0.005 to +0.005) | +0.005 (+0.001 to +0.008) | +0.007 (+0.001 to +0.012) | +0.006 (+0.001 to +0.011) | +0.003 (-0.000 to +0.006) |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | +0.003 (+0.002 to +0.005) | +0.002 (+0.000 to +0.004) | +0.001 (+0.000 to +0.002) | +0.007 (+0.001 to +0.012) | +0.006 (+0.001 to +0.011) | +0.003 (-0.000 to +0.006) |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | +0.002 (+0.001 to +0.004) | +0.002 (+0.000 to +0.004) | +0.001 (+0.000 to +0.002) | +0.004 (+0.002 to +0.007) | +0.003 (-0.000 to +0.006) | +0.002 (+0.001 to +0.004) |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | +0.002 (+0.001 to +0.002) | +0.002 (+0.000 to +0.004) | +0.001 (+0.000 to +0.002) | +0.001 (+0.000 to +0.002) | +0.001 (+0.000 to +0.001) | +0.000 (+0.000 to +0.001) |
 
 The shortest set tried that costs less than 0.01 either way over all the cases is 8: 0, 10, 20, 30, 45, 60, 75, 90. No band by itself costs that much. The build's list (`FILE_HORIZONS_MIN`) is this one.
 
@@ -634,12 +634,12 @@ Each case's forecast written to the file at each set of horizons, cut to the den
 | horizons (minutes) | score | against the exact model (95%) | the same, scaled to sum to one | next report given no chance |
 | --- | --: | --: | --: | --: |
 | the exact model | -1.987 |  |  | 0.0% |
-| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.066 | -0.078 (-0.090 to -0.067) | -0.029 (-0.042 to -0.018) | 2.3% |
-| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.073 | -0.086 (-0.101 to -0.074) | -0.037 (-0.052 to -0.024) | 2.7% |
-| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.079 | -0.092 (-0.109 to -0.078) | -0.043 (-0.060 to -0.029) | 2.9% |
-| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.083 | -0.095 (-0.113 to -0.081) | -0.047 (-0.064 to -0.032) | 3.1% |
+| 8: 0, 10, 20, 30, 45, 60, 75, 90 | -2.066 | -0.079 (-0.091 to -0.067) | -0.030 (-0.042 to -0.018) | 2.3% |
+| 11: 0, 5, 10, 15, 20, 25, 30, 45, 60, 75, 90 | -2.073 | -0.086 (-0.101 to -0.073) | -0.037 (-0.052 to -0.024) | 2.7% |
+| 13: 0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90 | -2.079 | -0.092 (-0.107 to -0.078) | -0.043 (-0.059 to -0.029) | 3.0% |
+| 19: 0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 | -2.082 | -0.095 (-0.111 to -0.080) | -0.046 (-0.062 to -0.031) | 3.2% |
 
-At the build's 8 horizons the file scores -0.078 against the exact model. Of that, -0.049 is only that the kept cells sum to 0.95 of the chance and not to one (the logarithm of 0.95 is -0.051): with its values scaled to sum to one it would score -0.029, which is what cutting, rounding and blending cost beyond that. The file is not scaled. Its values are the model's own chances per km², which the map draws as strengths, and scaling them would overstate them.
+At the build's 8 horizons the file scores -0.079 against the exact model. Of that, -0.049 is only that the kept cells sum to 0.95 of the chance and not to one (the logarithm of 0.95 is -0.051): with its values scaled to sum to one it would score -0.030, which is what cutting, rounding and blending cost beyond that. The file is not scaled. Its values are the model's own chances per km², which the map draws as strengths, and scaling them would overstate them.
 
 ### The size and cost of one group's forecast
 
@@ -652,48 +652,48 @@ The group's entry in the file, over the same cases.
 | 13 | 34.2 | 47.8 | 8.5 | 10.7 |
 | 19 | 59.4 | 83.9 | 13.9 | 17.6 |
 
-Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons; for these cases, of three or more reports, that is the filter) took 145 ms at the median and 367 ms at the 95th percentile on a desktop computer.
+Making one group's forecast as the build will (`makeForecast` and writing the file, at 8 horizons; for these cases, of three or more reports, that is the filter) took 164 ms at the median and 385 ms at the 95th percentile on a desktop computer.
 
-The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was 302 MB, of which 213 MB was there once the mask was loaded.
+The case of any number of reports that reaches farthest, made the same way in a process of its own: its peak size was 305 MB, of which 205 MB was there once the mask was loaded.
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 
-The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. A part of a party (a label with a slash) takes the whole party's earlier reports as its history. **These are not an independent check:** 9 of the 12 days lie inside the scoring year, so they score the same reports again under another grouping; eight days were chosen because the join rule went wrong on them; and the labels are an unreviewed draft. 12 days, 114 headline cases of 192; 1 dropped as repeats. 2 of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.
+The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. A part of a party (a label with a slash) takes the whole party's earlier reports as its history. **These are not an independent check:** 9 of the 12 days lie inside the scoring year, so they score the same reports again under another grouping; eight days were chosen because the join rule went wrong on them; and the labels are an unreviewed draft. 12 days, 113 headline cases of 188; 1 dropped as repeats and 2 for a relayed next report. 2 of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.
 
 | model | score | against the map's ring (95%) | held 50 | held 80 | held 90 | held 95 | inside the ring | water km² | no water | centre to next, km | no chance |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| The map's ring | -2.941 |  |  |  |  |  | 53% | 12.9 | 10% | 2.0 | 0 |
-| Ring from the last report's radius | -2.552 | +0.389 (-0.000 to +0.776) |  |  |  |  | 82% | 35.3 | 18% | 2.0 | 0 |
-| Ring along water | -2.897 | +0.044 (-0.017 to +0.142) |  |  |  |  | 53% | 12.5 | 0% | 2.0 | 0 |
-| The mockup's circles | -3.086 | -0.145 (-0.559 to +0.274) |  |  |  |  | 96% | 85.5 | 30% | 2.0 | 0 |
-| The shading mockup's bell curve | -2.126 | +0.815 (+0.483 to +1.159) | 48% | 68% | 76% | 87% |  | 32.0 | 0% | 2.0 | 0 |
-| Measured distances, by water | -2.114 | +0.827 (+0.439 to +1.211) | 52% | 81% | 90% | 94% |  | 48.4 | 0% | 2.0 | 0 |
-| Measured distances, straight line | -2.348 | +0.593 (+0.268 to +0.905) | 54% | 82% | 90% | 94% |  | 48.4 | 19% | 2.0 | 0 |
-| Measured distances, finer shape | -2.084 | +0.857 (+0.494 to +1.232) | 52% | 81% | 90% | 94% |  | 48.4 | 0% | 2.0 | 0 |
-| Measured distances, from other-source reports | -2.202 | +0.739 (+0.293 to +1.124) | 57% | 87% | 93% | 97% |  | 61.0 | 0% | 2.0 | 0 |
-| Filter moved ahead, cut to water | -1.979 | +0.962 (+0.505 to +1.428) | 48% | 63% | 74% | 80% |  | 21.5 | 0% | 1.8 | 0 |
-| Spread over water cells, with drift | -2.144 | +0.797 (+0.375 to +1.262) | 58% | 79% | 89% | 91% |  | 49.6 | 0% | 2.6 | 0 |
-| Spread over water cells, no drift | -2.205 | +0.736 (+0.340 to +1.137) | 56% | 79% | 88% | 92% |  | 50.1 | 0% | 2.2 | 0 |
-| Filter, tuned to hold | -1.959 | +0.982 (+0.527 to +1.434) | 55% | 75% | 83% | 90% |  | 30.9 | 0% | 1.8 | 0 |
-| Spread with drift, tuned to hold | -2.144 | +0.797 (+0.375 to +1.262) | 58% | 79% | 89% | 91% |  | 49.6 | 0% | 2.6 | 0 |
+| The map's ring | -2.966 |  |  |  |  |  | 52% | 13.5 | 11% | 2.0 | 0 |
+| Ring from the last report's radius | -2.568 | +0.397 (+0.007 to +0.776) |  |  |  |  | 81% | 35.3 | 18% | 2.0 | 0 |
+| Ring along water | -2.921 | +0.045 (-0.017 to +0.142) |  |  |  |  | 52% | 12.5 | 0% | 2.0 | 0 |
+| The mockup's circles | -3.095 | -0.130 (-0.537 to +0.274) |  |  |  |  | 96% | 85.0 | 31% | 2.0 | 0 |
+| The shading mockup's bell curve | -2.142 | +0.824 (+0.499 to +1.159) | 48% | 68% | 76% | 87% |  | 32.0 | 0% | 2.0 | 0 |
+| Measured distances, by water | -2.128 | +0.838 (+0.460 to +1.211) | 51% | 81% | 90% | 94% |  | 48.5 | 0% | 2.0 | 0 |
+| Measured distances, straight line | -2.364 | +0.601 (+0.289 to +0.905) | 53% | 81% | 90% | 94% |  | 48.5 | 19% | 2.0 | 0 |
+| Measured distances, finer shape | -2.098 | +0.867 (+0.504 to +1.232) | 51% | 81% | 90% | 94% |  | 48.5 | 0% | 2.0 | 0 |
+| Measured distances, from other-source reports | -2.218 | +0.748 (+0.301 to +1.124) | 57% | 87% | 93% | 97% |  | 61.0 | 0% | 2.0 | 0 |
+| Filter moved ahead, cut to water | -1.997 | +0.968 (+0.509 to +1.428) | 48% | 63% | 73% | 80% |  | 21.5 | 0% | 1.8 | 0 |
+| Spread over water cells, with drift | -2.154 | +0.811 (+0.395 to +1.262) | 58% | 79% | 89% | 91% |  | 49.5 | 0% | 2.6 | 0 |
+| Spread over water cells, no drift | -2.215 | +0.751 (+0.368 to +1.137) | 56% | 79% | 88% | 92% |  | 49.8 | 0% | 2.2 | 0 |
+| Filter, tuned to hold | -1.975 | +0.991 (+0.547 to +1.434) | 55% | 74% | 83% | 90% |  | 31.0 | 0% | 1.8 | 0 |
+| Spread with drift, tuned to hold | -2.154 | +0.811 (+0.395 to +1.262) | 58% | 79% | 89% | 91% |  | 49.5 | 0% | 2.6 | 0 |
 
 | difference in score | by (95%) |
 | --- | --: |
-| Measured distances, by water less Measured distances, straight line | +0.234 (+0.145 to +0.336) |
-| Measured distances, by water less Ring along water | +0.783 (+0.348 to +1.169) |
-| Measured distances, by water less The shading mockup's bell curve | +0.012 (-0.077 to +0.088) |
-| The shading mockup's bell curve less The mockup's circles | +0.960 (+0.858 to +1.096) |
-| The shading mockup's bell curve less Ring from the last report's radius | +0.426 (+0.341 to +0.552) |
-| Ring along water less Ring from the last report's radius | -0.345 (-0.722 to +0.107) |
-| Filter, tuned to hold less Measured distances, finer shape | +0.125 (+0.001 to +0.249) |
-| Spread with drift, tuned to hold less Measured distances, finer shape | -0.060 (-0.214 to +0.072) |
-| Spread with drift, tuned to hold less Filter, tuned to hold | -0.185 (-0.255 to -0.110) |
-| Measured distances, finer shape less Measured distances, by water | +0.030 (+0.007 to +0.055) |
-| Measured distances, from other-source reports less Measured distances, by water | -0.088 (-0.162 to -0.046) |
-| Filter moved ahead, cut to water less Measured distances, finer shape | +0.105 (-0.059 to +0.238) |
-| Spread over water cells, with drift less Spread over water cells, no drift | +0.061 (-0.063 to +0.163) |
-| Spread over water cells, with drift less Measured distances, finer shape | -0.060 (-0.214 to +0.072) |
-| Spread over water cells, with drift less Filter moved ahead, cut to water | -0.165 (-0.227 to -0.113) |
+| Measured distances, by water less Measured distances, straight line | +0.236 (+0.147 to +0.336) |
+| Measured distances, by water less Ring along water | +0.793 (+0.358 to +1.168) |
+| Measured distances, by water less The shading mockup's bell curve | +0.013 (-0.076 to +0.089) |
+| The shading mockup's bell curve less The mockup's circles | +0.954 (+0.851 to +1.094) |
+| The shading mockup's bell curve less Ring from the last report's radius | +0.427 (+0.341 to +0.552) |
+| Ring along water less Ring from the last report's radius | -0.352 (-0.722 to +0.097) |
+| Filter, tuned to hold less Measured distances, finer shape | +0.124 (+0.001 to +0.249) |
+| Spread with drift, tuned to hold less Measured distances, finer shape | -0.056 (-0.213 to +0.073) |
+| Spread with drift, tuned to hold less Filter, tuned to hold | -0.180 (-0.251 to -0.103) |
+| Measured distances, finer shape less Measured distances, by water | +0.030 (+0.008 to +0.056) |
+| Measured distances, from other-source reports less Measured distances, by water | -0.090 (-0.166 to -0.046) |
+| Filter moved ahead, cut to water less Measured distances, finer shape | +0.101 (-0.059 to +0.238) |
+| Spread over water cells, with drift less Spread over water cells, no drift | +0.061 (-0.063 to +0.164) |
+| Spread over water cells, with drift less Measured distances, finer shape | -0.056 (-0.213 to +0.073) |
+| Spread over water cells, with drift less Filter moved ahead, cut to water | -0.157 (-0.223 to -0.100) |
 
 ## The scoring year, broken down
 
@@ -701,104 +701,104 @@ The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/READM
 
 | horizon | model | score | against the map's ring (95%) | held 50 | held 80 | held 90 | held 95 | inside the ring | water km² | no water | centre to next, km | no chance |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| 0-10 min (635) | The map's ring | -1.764 |  |  |  |  |  | 29% | 1.3 | 6% | 1.2 | 1 |
-|  | Ring from the last report's radius | -1.407 | +0.357 (+0.137 to +0.595) |  |  |  |  | 83% | 12.8 | 18% | 1.1 | 1 |
-|  | Ring along water | -1.682 | +0.082 (+0.052 to +0.122) |  |  |  |  | 29% | 1.3 | 0% | 1.2 | 1 |
-|  | The mockup's circles | -2.598 | -0.834 (-1.090 to -0.560) |  |  |  |  | 100% | 72.3 | 32% | 1.1 | 1 |
-|  | The shading mockup's bell curve | -1.018 | +0.746 (+0.556 to +0.968) | 53% | 73% | 81% | 86% |  | 11.8 | 0% | 1.1 | 0 |
-|  | Measured distances, by water | -1.105 | +0.659 (+0.448 to +0.881) | 62% | 88% | 94% | 97% |  | 26.5 | 0% | 1.1 | 1 |
-|  | Measured distances, straight line | -1.307 | +0.457 (+0.237 to +0.703) | 62% | 88% | 94% | 97% |  | 26.8 | 19% | 1.1 | 1 |
-|  | Measured distances, finer shape | -1.077 | +0.687 (+0.481 to +0.900) | 62% | 88% | 94% | 97% |  | 26.5 | 0% | 1.1 | 1 |
-|  | Measured distances, from other-source reports | -1.124 | +0.640 (+0.424 to +0.862) | 64% | 88% | 94% | 98% |  | 28.0 | 0% | 1.1 | 1 |
-|  | Filter moved ahead, cut to water | -1.014 | +0.750 (+0.531 to +0.975) | 39% | 57% | 67% | 72% |  | 7.5 | 0% | 1.1 | 1 |
-|  | Spread over water cells, with drift | -1.136 | +0.628 (+0.418 to +0.862) | 70% | 91% | 97% | 99% |  | 31.3 | 0% | 1.2 | 1 |
-|  | Spread over water cells, no drift | -1.146 | +0.618 (+0.411 to +0.845) | 69% | 91% | 97% | 98% |  | 31.5 | 0% | 1.2 | 1 |
-|  | Filter, tuned to hold | -0.980 | +0.784 (+0.566 to +1.016) | 50% | 68% | 77% | 81% |  | 10.8 | 0% | 1.1 | 1 |
-|  | Spread with drift, tuned to hold | -1.136 | +0.628 (+0.418 to +0.862) | 70% | 91% | 97% | 99% |  | 31.3 | 0% | 1.2 | 1 |
-| 10-20 min (888) | The map's ring | -2.315 |  |  |  |  |  | 48% | 7.0 | 11% | 1.6 | 0 |
-|  | Ring from the last report's radius | -2.104 | +0.211 (+0.081 to +0.353) |  |  |  |  | 84% | 24.3 | 22% | 1.6 | 0 |
-|  | Ring along water | -2.214 | +0.101 (+0.075 to +0.129) |  |  |  |  | 48% | 6.5 | 0% | 1.6 | 0 |
-|  | The mockup's circles | -2.822 | -0.508 (-0.700 to -0.310) |  |  |  |  | 99% | 72.3 | 36% | 1.6 | 0 |
-|  | The shading mockup's bell curve | -1.630 | +0.684 (+0.577 to +0.799) | 47% | 72% | 81% | 87% |  | 21.3 | 0% | 1.6 | 0 |
-|  | Measured distances, by water | -1.658 | +0.657 (+0.533 to +0.792) | 55% | 84% | 92% | 95% |  | 36.0 | 0% | 1.6 | 0 |
-|  | Measured distances, straight line | -1.907 | +0.408 (+0.287 to +0.543) | 55% | 84% | 92% | 95% |  | 36.9 | 22% | 1.6 | 0 |
-|  | Measured distances, finer shape | -1.639 | +0.676 (+0.553 to +0.816) | 55% | 84% | 92% | 95% |  | 36.0 | 0% | 1.6 | 0 |
-|  | Measured distances, from other-source reports | -1.726 | +0.588 (+0.462 to +0.730) | 61% | 90% | 94% | 99% |  | 45.5 | 0% | 1.6 | 0 |
-|  | Filter moved ahead, cut to water | -1.469 | +0.845 (+0.733 to +0.973) | 46% | 67% | 76% | 81% |  | 14.3 | 0% | 1.4 | 0 |
-|  | Spread over water cells, with drift | -1.625 | +0.690 (+0.552 to +0.845) | 66% | 87% | 94% | 97% |  | 39.4 | 0% | 1.8 | 0 |
-|  | Spread over water cells, no drift | -1.700 | +0.614 (+0.485 to +0.757) | 63% | 86% | 93% | 96% |  | 40.0 | 0% | 1.8 | 0 |
-|  | Filter, tuned to hold | -1.467 | +0.847 (+0.723 to +0.989) | 57% | 77% | 84% | 89% |  | 20.8 | 0% | 1.4 | 0 |
-|  | Spread with drift, tuned to hold | -1.625 | +0.690 (+0.552 to +0.845) | 66% | 87% | 94% | 97% |  | 39.4 | 0% | 1.8 | 0 |
-| 20-30 min (515) | The map's ring | -2.966 |  |  |  |  |  | 59% | 17.0 | 21% | 2.4 | 0 |
-|  | Ring from the last report's radius | -2.766 | +0.199 (+0.043 to +0.342) |  |  |  |  | 83% | 40.0 | 30% | 2.4 | 0 |
-|  | Ring along water | -2.787 | +0.179 (+0.122 to +0.231) |  |  |  |  | 58% | 16.5 | 0% | 2.4 | 0 |
-|  | The mockup's circles | -2.996 | -0.030 (-0.243 to +0.190) |  |  |  |  | 94% | 70.5 | 37% | 2.4 | 0 |
-|  | The shading mockup's bell curve | -2.160 | +0.806 (+0.667 to +0.953) | 43% | 68% | 78% | 85% |  | 33.5 | 0% | 2.4 | 0 |
-|  | Measured distances, by water | -2.113 | +0.852 (+0.685 to +1.023) | 49% | 80% | 89% | 94% |  | 49.5 | 0% | 2.4 | 0 |
-|  | Measured distances, straight line | -2.517 | +0.449 (+0.286 to +0.604) | 49% | 81% | 89% | 94% |  | 51.5 | 28% | 2.4 | 0 |
-|  | Measured distances, finer shape | -2.103 | +0.863 (+0.695 to +1.029) | 49% | 80% | 89% | 94% |  | 49.5 | 0% | 2.4 | 0 |
-|  | Measured distances, from other-source reports | -2.187 | +0.779 (+0.594 to +0.970) | 61% | 86% | 93% | 98% |  | 59.5 | 0% | 2.4 | 0 |
-|  | Filter moved ahead, cut to water | -1.922 | +1.044 (+0.884 to +1.189) | 46% | 70% | 79% | 84% |  | 25.8 | 0% | 1.9 | 0 |
-|  | Spread over water cells, with drift | -2.027 | +0.939 (+0.765 to +1.113) | 56% | 79% | 88% | 91% |  | 44.3 | 0% | 2.3 | 0 |
-|  | Spread over water cells, no drift | -2.172 | +0.794 (+0.632 to +0.951) | 49% | 76% | 86% | 91% |  | 46.0 | 0% | 2.6 | 0 |
-|  | Filter, tuned to hold | -1.912 | +1.054 (+0.889 to +1.217) | 57% | 80% | 86% | 90% |  | 36.5 | 0% | 1.9 | 0 |
-|  | Spread with drift, tuned to hold | -2.027 | +0.939 (+0.765 to +1.113) | 56% | 79% | 88% | 91% |  | 44.3 | 0% | 2.3 | 0 |
-| 30-45 min (404) | The map's ring | -3.465 |  |  |  |  |  | 62% | 34.1 | 28% | 3.2 | 0 |
-|  | Ring from the last report's radius | -3.261 | +0.203 (+0.073 to +0.350) |  |  |  |  | 83% | 60.5 | 34% | 3.2 | 0 |
-|  | Ring along water | -3.156 | +0.309 (+0.256 to +0.353) |  |  |  |  | 61% | 32.6 | 0% | 3.2 | 0 |
-|  | The mockup's circles | -3.602 | -0.137 (-0.350 to +0.073) |  |  |  |  | 96% | 128 | 43% | 3.2 | 0 |
-|  | The shading mockup's bell curve | -2.610 | +0.855 (+0.726 to +0.973) | 40% | 64% | 75% | 83% |  | 49.5 | 0% | 3.2 | 0 |
-|  | Measured distances, by water | -2.510 | +0.955 (+0.797 to +1.110) | 49% | 78% | 86% | 92% |  | 66.3 | 0% | 3.2 | 0 |
-|  | Measured distances, straight line | -2.995 | +0.470 (+0.337 to +0.609) | 49% | 77% | 85% | 92% |  | 71.6 | 33% | 3.2 | 0 |
-|  | Measured distances, finer shape | -2.500 | +0.964 (+0.813 to +1.115) | 49% | 78% | 86% | 92% |  | 66.3 | 0% | 3.2 | 0 |
-|  | Measured distances, from other-source reports | -2.621 | +0.844 (+0.661 to +1.020) | 61% | 82% | 89% | 97% |  | 76.5 | 0% | 3.2 | 0 |
-|  | Filter moved ahead, cut to water | -2.362 | +1.103 (+0.946 to +1.253) | 50% | 70% | 79% | 84% |  | 41.8 | 0% | 2.4 | 0 |
-|  | Spread over water cells, with drift | -2.409 | +1.056 (+0.892 to +1.231) | 47% | 73% | 82% | 87% |  | 52.1 | 0% | 3.1 | 0 |
-|  | Spread over water cells, no drift | -2.631 | +0.834 (+0.696 to +0.961) | 40% | 65% | 79% | 85% |  | 52.6 | 0% | 3.6 | 0 |
-|  | Filter, tuned to hold | -2.346 | +1.118 (+0.955 to +1.290) | 60% | 81% | 85% | 90% |  | 60.0 | 0% | 2.4 | 0 |
-|  | Spread with drift, tuned to hold | -2.409 | +1.056 (+0.892 to +1.231) | 47% | 73% | 82% | 87% |  | 52.1 | 0% | 3.1 | 0 |
-| 45-60 min (191) | The map's ring | -3.847 |  |  |  |  |  | 65% | 59.8 | 37% | 4.3 | 0 |
-|  | Ring from the last report's radius | -3.772 | +0.076 (-0.071 to +0.230) |  |  |  |  | 85% | 94.8 | 42% | 4.2 | 0 |
-|  | Ring along water | -3.484 | +0.363 (+0.241 to +0.470) |  |  |  |  | 62% | 55.0 | 0% | 4.3 | 0 |
-|  | The mockup's circles | -3.946 | -0.099 (-0.309 to +0.117) |  |  |  |  | 89% | 122 | 45% | 4.2 | 0 |
-|  | The shading mockup's bell curve | -2.991 | +0.857 (+0.712 to +0.996) | 40% | 59% | 74% | 85% |  | 71.3 | 0% | 4.2 | 0 |
-|  | Measured distances, by water | -2.731 | +1.117 (+0.945 to +1.325) | 46% | 78% | 88% | 93% |  | 103 | 0% | 4.2 | 0 |
-|  | Measured distances, straight line | -3.403 | +0.444 (+0.283 to +0.617) | 47% | 76% | 88% | 93% |  | 114 | 40% | 4.2 | 0 |
-|  | Measured distances, finer shape | -2.731 | +1.116 (+0.944 to +1.312) | 46% | 78% | 88% | 93% |  | 103 | 0% | 4.2 | 0 |
-|  | Measured distances, from other-source reports | -2.941 | +0.906 (+0.719 to +1.093) | 50% | 70% | 90% | 94% |  | 105 | 0% | 4.2 | 0 |
-|  | Filter moved ahead, cut to water | -2.713 | +1.134 (+0.968 to +1.309) | 49% | 69% | 83% | 88% |  | 68.3 | 0% | 3.2 | 0 |
-|  | Spread over water cells, with drift | -2.802 | +1.046 (+0.865 to +1.211) | 39% | 60% | 74% | 82% |  | 52.8 | 0% | 3.8 | 0 |
-|  | Spread over water cells, no drift | -3.090 | +0.757 (+0.622 to +0.877) | 34% | 50% | 62% | 76% |  | 57.3 | 0% | 4.6 | 0 |
-|  | Filter, tuned to hold | -2.715 | +1.132 (+0.942 to +1.346) | 60% | 83% | 91% | 92% |  | 96.5 | 0% | 3.2 | 0 |
-|  | Spread with drift, tuned to hold | -2.802 | +1.046 (+0.865 to +1.211) | 39% | 60% | 74% | 82% |  | 52.8 | 0% | 3.8 | 0 |
-| 60-90 min (187) | The map's ring | -4.306 |  |  |  |  |  | 68% | 102 | 38% | 5.3 | 0 |
-|  | Ring from the last report's radius | -4.016 | +0.290 (+0.086 to +0.504) |  |  |  |  | 84% | 145 | 41% | 5.3 | 0 |
-|  | Ring along water | -3.884 | +0.422 (+0.304 to +0.517) |  |  |  |  | 66% | 90.5 | 0% | 5.3 | 0 |
-|  | The mockup's circles | -4.192 | +0.114 (-0.072 to +0.304) |  |  |  |  | 73% | 133 | 41% | 5.3 | 0 |
-|  | The shading mockup's bell curve | -3.243 | +1.064 (+0.858 to +1.273) | 36% | 58% | 74% | 86% |  | 110 | 0% | 5.3 | 0 |
-|  | Measured distances, by water | -3.140 | +1.167 (+0.932 to +1.415) | 41% | 73% | 86% | 91% |  | 153 | 0% | 5.3 | 0 |
-|  | Measured distances, straight line | -3.790 | +0.517 (+0.298 to +0.741) | 42% | 72% | 86% | 91% |  | 174 | 39% | 5.3 | 0 |
-|  | Measured distances, finer shape | -3.123 | +1.184 (+0.949 to +1.427) | 41% | 73% | 86% | 91% |  | 153 | 0% | 5.3 | 0 |
-|  | Measured distances, from other-source reports | -3.232 | +1.074 (+0.821 to +1.331) | 56% | 80% | 90% | 93% |  | 179 | 0% | 5.3 | 0 |
-|  | Filter moved ahead, cut to water | -3.139 | +1.168 (+0.926 to +1.443) | 47% | 71% | 79% | 85% |  | 112 | 0% | 4.8 | 0 |
-|  | Spread over water cells, with drift | -3.444 | +0.863 (+0.581 to +1.126) | 27% | 48% | 64% | 69% |  | 66.3 | 0% | 5.1 | 0 |
-|  | Spread over water cells, no drift | -3.638 | +0.669 (+0.484 to +0.871) | 27% | 43% | 56% | 64% |  | 72.8 | 0% | 5.7 | 0 |
-|  | Filter, tuned to hold | -3.127 | +1.179 (+0.925 to +1.477) | 60% | 82% | 88% | 92% |  | 162 | 0% | 4.8 | 0 |
-|  | Spread with drift, tuned to hold | -3.444 | +0.863 (+0.581 to +1.126) | 27% | 48% | 64% | 69% |  | 66.3 | 0% | 5.1 | 0 |
-| 90-120 min (96) | The map's ring | -4.656 |  |  |  |  |  | 79% | 197 | 43% | 7.8 | 0 |
-|  | Ring from the last report's radius | -4.697 | -0.040 (-0.209 to +0.141) |  |  |  |  | 88% | 258 | 44% | 7.8 | 0 |
-|  | Ring along water | -4.086 | +0.570 (+0.328 to +0.763) |  |  |  |  | 76% | 166 | 0% | 7.8 | 0 |
-|  | The mockup's circles | -5.438 | -0.782 (-1.130 to -0.416) |  |  |  |  | 54% | 128 | 40% | 7.8 | 0 |
-|  | The shading mockup's bell curve | -3.789 | +0.867 (+0.665 to +1.116) | 36% | 63% | 81% | 86% |  | 175 | 0% | 7.8 | 0 |
-|  | Measured distances, by water | -3.735 | +0.921 (+0.685 to +1.182) | 57% | 84% | 88% | 88% |  | 248 | 0% | 7.8 | 0 |
-|  | Measured distances, straight line | -4.526 | +0.131 (-0.073 to +0.341) | 60% | 85% | 88% | 90% |  | 275 | 44% | 7.8 | 0 |
-|  | Measured distances, finer shape | -3.735 | +0.921 (+0.703 to +1.193) | 57% | 84% | 88% | 88% |  | 248 | 0% | 7.8 | 0 |
-|  | Measured distances, from other-source reports | -3.815 | +0.842 (+0.641 to +1.074) | 45% | 73% | 86% | 86% |  | 233 | 0% | 7.8 | 0 |
-|  | Filter moved ahead, cut to water | -3.692 | +0.964 (+0.724 to +1.218) | 44% | 69% | 83% | 88% |  | 201 | 0% | 6.8 | 0 |
-|  | Spread over water cells, with drift | -4.258 | +0.399 (+0.073 to +0.699) | 19% | 39% | 45% | 58% |  | 89.0 | 0% | 6.8 | 0 |
-|  | Spread over water cells, no drift | -4.473 | +0.183 (-0.116 to +0.471) | 20% | 34% | 43% | 55% |  | 88.6 | 0% | 8.3 | 0 |
-|  | Filter, tuned to hold | -3.689 | +0.967 (+0.722 to +1.236) | 52% | 85% | 90% | 95% |  | 277 | 0% | 6.8 | 0 |
-|  | Spread with drift, tuned to hold | -4.258 | +0.399 (+0.073 to +0.699) | 19% | 39% | 45% | 58% |  | 89.0 | 0% | 6.8 | 0 |
+| 0-10 min (622) | The map's ring | -1.732 |  |  |  |  |  | 29% | 1.3 | 6% | 1.1 | 1 |
+|  | Ring from the last report's radius | -1.387 | +0.345 (+0.139 to +0.552) |  |  |  |  | 83% | 12.8 | 18% | 1.1 | 1 |
+|  | Ring along water | -1.654 | +0.078 (+0.050 to +0.117) |  |  |  |  | 29% | 1.3 | 0% | 1.1 | 1 |
+|  | The mockup's circles | -2.596 | -0.864 (-1.118 to -0.638) |  |  |  |  | 100% | 71.4 | 33% | 1.1 | 1 |
+|  | The shading mockup's bell curve | -0.992 | +0.739 (+0.546 to +0.934) | 53% | 73% | 82% | 86% |  | 11.8 | 0% | 1.1 | 0 |
+|  | Measured distances, by water | -1.082 | +0.649 (+0.448 to +0.856) | 62% | 88% | 95% | 97% |  | 26.5 | 0% | 1.1 | 1 |
+|  | Measured distances, straight line | -1.284 | +0.448 (+0.232 to +0.647) | 63% | 88% | 95% | 97% |  | 26.5 | 19% | 1.1 | 1 |
+|  | Measured distances, finer shape | -1.053 | +0.678 (+0.481 to +0.881) | 62% | 88% | 95% | 97% |  | 26.5 | 0% | 1.1 | 1 |
+|  | Measured distances, from other-source reports | -1.102 | +0.630 (+0.427 to +0.841) | 65% | 89% | 95% | 98% |  | 28.0 | 0% | 1.1 | 1 |
+|  | Filter moved ahead, cut to water | -0.983 | +0.749 (+0.536 to +0.966) | 40% | 58% | 67% | 72% |  | 7.5 | 0% | 1.1 | 1 |
+|  | Spread over water cells, with drift | -1.118 | +0.613 (+0.398 to +0.823) | 70% | 91% | 97% | 99% |  | 31.3 | 0% | 1.2 | 1 |
+|  | Spread over water cells, no drift | -1.126 | +0.605 (+0.396 to +0.807) | 70% | 91% | 97% | 99% |  | 31.5 | 0% | 1.2 | 1 |
+|  | Filter, tuned to hold | -0.955 | +0.777 (+0.571 to +0.995) | 50% | 69% | 77% | 82% |  | 10.8 | 0% | 1.1 | 1 |
+|  | Spread with drift, tuned to hold | -1.118 | +0.613 (+0.398 to +0.823) | 70% | 91% | 97% | 99% |  | 31.3 | 0% | 1.2 | 1 |
+| 10-20 min (883) | The map's ring | -2.311 |  |  |  |  |  | 48% | 7.0 | 10% | 1.6 | 0 |
+|  | Ring from the last report's radius | -2.104 | +0.207 (+0.083 to +0.345) |  |  |  |  | 84% | 24.3 | 22% | 1.6 | 0 |
+|  | Ring along water | -2.211 | +0.100 (+0.069 to +0.130) |  |  |  |  | 48% | 6.5 | 0% | 1.6 | 0 |
+|  | The mockup's circles | -2.825 | -0.514 (-0.702 to -0.311) |  |  |  |  | 99% | 72.3 | 36% | 1.6 | 0 |
+|  | The shading mockup's bell curve | -1.632 | +0.679 (+0.574 to +0.793) | 47% | 71% | 81% | 87% |  | 21.3 | 0% | 1.6 | 0 |
+|  | Measured distances, by water | -1.658 | +0.653 (+0.527 to +0.791) | 55% | 84% | 92% | 96% |  | 36.0 | 0% | 1.6 | 0 |
+|  | Measured distances, straight line | -1.908 | +0.404 (+0.279 to +0.547) | 55% | 84% | 92% | 95% |  | 37.0 | 22% | 1.6 | 0 |
+|  | Measured distances, finer shape | -1.639 | +0.672 (+0.547 to +0.809) | 55% | 84% | 92% | 96% |  | 36.0 | 0% | 1.6 | 0 |
+|  | Measured distances, from other-source reports | -1.727 | +0.585 (+0.454 to +0.728) | 61% | 90% | 94% | 99% |  | 45.5 | 0% | 1.6 | 0 |
+|  | Filter moved ahead, cut to water | -1.469 | +0.842 (+0.741 to +0.959) | 46% | 67% | 76% | 81% |  | 14.3 | 0% | 1.3 | 0 |
+|  | Spread over water cells, with drift | -1.626 | +0.685 (+0.548 to +0.839) | 66% | 87% | 94% | 96% |  | 39.3 | 0% | 1.8 | 0 |
+|  | Spread over water cells, no drift | -1.701 | +0.610 (+0.480 to +0.752) | 63% | 86% | 93% | 96% |  | 40.0 | 0% | 1.8 | 0 |
+|  | Filter, tuned to hold | -1.468 | +0.843 (+0.728 to +0.976) | 57% | 77% | 84% | 89% |  | 20.8 | 0% | 1.3 | 0 |
+|  | Spread with drift, tuned to hold | -1.626 | +0.685 (+0.548 to +0.839) | 66% | 87% | 94% | 96% |  | 39.3 | 0% | 1.8 | 0 |
+| 20-30 min (515) | The map's ring | -2.979 |  |  |  |  |  | 59% | 17.0 | 21% | 2.4 | 0 |
+|  | Ring from the last report's radius | -2.778 | +0.201 (+0.055 to +0.367) |  |  |  |  | 83% | 40.0 | 30% | 2.4 | 0 |
+|  | Ring along water | -2.800 | +0.179 (+0.120 to +0.231) |  |  |  |  | 58% | 16.5 | 0% | 2.4 | 0 |
+|  | The mockup's circles | -2.998 | -0.019 (-0.236 to +0.220) |  |  |  |  | 94% | 70.5 | 37% | 2.4 | 0 |
+|  | The shading mockup's bell curve | -2.167 | +0.812 (+0.672 to +0.966) | 43% | 68% | 78% | 85% |  | 33.5 | 0% | 2.4 | 0 |
+|  | Measured distances, by water | -2.118 | +0.861 (+0.684 to +1.064) | 49% | 80% | 88% | 94% |  | 49.5 | 0% | 2.4 | 0 |
+|  | Measured distances, straight line | -2.523 | +0.456 (+0.313 to +0.628) | 49% | 80% | 89% | 94% |  | 51.5 | 28% | 2.4 | 0 |
+|  | Measured distances, finer shape | -2.108 | +0.871 (+0.700 to +1.070) | 49% | 80% | 88% | 94% |  | 49.5 | 0% | 2.4 | 0 |
+|  | Measured distances, from other-source reports | -2.191 | +0.788 (+0.596 to +0.998) | 61% | 86% | 93% | 98% |  | 59.5 | 0% | 2.4 | 0 |
+|  | Filter moved ahead, cut to water | -1.935 | +1.044 (+0.878 to +1.208) | 45% | 70% | 79% | 84% |  | 25.8 | 0% | 1.9 | 0 |
+|  | Spread over water cells, with drift | -2.034 | +0.945 (+0.757 to +1.135) | 56% | 79% | 88% | 91% |  | 44.3 | 0% | 2.3 | 0 |
+|  | Spread over water cells, no drift | -2.177 | +0.803 (+0.637 to +0.986) | 49% | 75% | 86% | 90% |  | 46.0 | 0% | 2.6 | 0 |
+|  | Filter, tuned to hold | -1.922 | +1.057 (+0.880 to +1.232) | 57% | 79% | 86% | 90% |  | 36.5 | 0% | 1.9 | 0 |
+|  | Spread with drift, tuned to hold | -2.034 | +0.945 (+0.757 to +1.135) | 56% | 79% | 88% | 91% |  | 44.3 | 0% | 2.3 | 0 |
+| 30-45 min (404) | The map's ring | -3.459 |  |  |  |  |  | 62% | 34.1 | 27% | 3.2 | 0 |
+|  | Ring from the last report's radius | -3.247 | +0.212 (+0.084 to +0.359) |  |  |  |  | 83% | 60.5 | 34% | 3.2 | 0 |
+|  | Ring along water | -3.152 | +0.307 (+0.255 to +0.352) |  |  |  |  | 61% | 32.6 | 0% | 3.2 | 0 |
+|  | The mockup's circles | -3.602 | -0.143 (-0.352 to +0.070) |  |  |  |  | 96% | 128 | 43% | 3.2 | 0 |
+|  | The shading mockup's bell curve | -2.601 | +0.858 (+0.731 to +0.982) | 40% | 64% | 76% | 83% |  | 49.5 | 0% | 3.2 | 0 |
+|  | Measured distances, by water | -2.503 | +0.956 (+0.794 to +1.106) | 50% | 78% | 86% | 93% |  | 66.3 | 0% | 3.2 | 0 |
+|  | Measured distances, straight line | -2.987 | +0.472 (+0.342 to +0.612) | 50% | 77% | 86% | 93% |  | 71.6 | 33% | 3.2 | 0 |
+|  | Measured distances, finer shape | -2.493 | +0.966 (+0.812 to +1.112) | 50% | 78% | 86% | 93% |  | 66.3 | 0% | 3.2 | 0 |
+|  | Measured distances, from other-source reports | -2.616 | +0.844 (+0.661 to +1.018) | 61% | 82% | 90% | 97% |  | 76.5 | 0% | 3.2 | 0 |
+|  | Filter moved ahead, cut to water | -2.347 | +1.112 (+0.956 to +1.259) | 50% | 71% | 80% | 84% |  | 41.8 | 0% | 2.4 | 0 |
+|  | Spread over water cells, with drift | -2.399 | +1.060 (+0.897 to +1.240) | 47% | 73% | 82% | 87% |  | 52.1 | 0% | 3.1 | 0 |
+|  | Spread over water cells, no drift | -2.624 | +0.835 (+0.697 to +0.964) | 40% | 66% | 80% | 85% |  | 52.6 | 0% | 3.6 | 0 |
+|  | Filter, tuned to hold | -2.336 | +1.123 (+0.959 to +1.299) | 61% | 81% | 85% | 91% |  | 60.0 | 0% | 2.4 | 0 |
+|  | Spread with drift, tuned to hold | -2.399 | +1.060 (+0.897 to +1.240) | 47% | 73% | 82% | 87% |  | 52.1 | 0% | 3.1 | 0 |
+| 45-60 min (189) | The map's ring | -3.819 |  |  |  |  |  | 65% | 59.0 | 37% | 4.2 | 0 |
+|  | Ring from the last report's radius | -3.744 | +0.075 (-0.072 to +0.230) |  |  |  |  | 86% | 94.5 | 42% | 4.2 | 0 |
+|  | Ring along water | -3.455 | +0.364 (+0.241 to +0.472) |  |  |  |  | 62% | 54.5 | 0% | 4.2 | 0 |
+|  | The mockup's circles | -3.923 | -0.104 (-0.310 to +0.117) |  |  |  |  | 89% | 121 | 45% | 4.2 | 0 |
+|  | The shading mockup's bell curve | -2.972 | +0.847 (+0.695 to +0.989) | 40% | 59% | 74% | 86% |  | 71.3 | 0% | 4.2 | 0 |
+|  | Measured distances, by water | -2.719 | +1.099 (+0.928 to +1.286) | 46% | 78% | 88% | 94% |  | 101 | 0% | 4.2 | 0 |
+|  | Measured distances, straight line | -3.391 | +0.428 (+0.266 to +0.598) | 47% | 77% | 89% | 93% |  | 113 | 40% | 4.2 | 0 |
+|  | Measured distances, finer shape | -2.719 | +1.099 (+0.925 to +1.285) | 46% | 78% | 88% | 94% |  | 101 | 0% | 4.2 | 0 |
+|  | Measured distances, from other-source reports | -2.929 | +0.890 (+0.700 to +1.071) | 50% | 70% | 90% | 95% |  | 103 | 0% | 4.2 | 0 |
+|  | Filter moved ahead, cut to water | -2.707 | +1.112 (+0.948 to +1.278) | 49% | 69% | 83% | 88% |  | 68.0 | 0% | 3.2 | 0 |
+|  | Spread over water cells, with drift | -2.798 | +1.020 (+0.842 to +1.184) | 39% | 60% | 74% | 82% |  | 52.0 | 0% | 3.8 | 0 |
+|  | Spread over water cells, no drift | -3.071 | +0.747 (+0.608 to +0.872) | 33% | 50% | 62% | 76% |  | 57.0 | 0% | 4.6 | 0 |
+|  | Filter, tuned to hold | -2.709 | +1.110 (+0.915 to +1.313) | 60% | 83% | 90% | 92% |  | 96.5 | 0% | 3.2 | 0 |
+|  | Spread with drift, tuned to hold | -2.798 | +1.020 (+0.842 to +1.184) | 39% | 60% | 74% | 82% |  | 52.0 | 0% | 3.8 | 0 |
+| 60-90 min (185) | The map's ring | -4.350 |  |  |  |  |  | 67% | 101 | 38% | 5.5 | 0 |
+|  | Ring from the last report's radius | -4.051 | +0.299 (+0.098 to +0.523) |  |  |  |  | 83% | 145 | 42% | 5.5 | 0 |
+|  | Ring along water | -3.929 | +0.421 (+0.313 to +0.520) |  |  |  |  | 65% | 89.3 | 0% | 5.5 | 0 |
+|  | The mockup's circles | -4.232 | +0.119 (-0.079 to +0.351) |  |  |  |  | 72% | 131 | 41% | 5.5 | 0 |
+|  | The shading mockup's bell curve | -3.269 | +1.082 (+0.894 to +1.316) | 35% | 57% | 73% | 85% |  | 109 | 0% | 5.5 | 0 |
+|  | Measured distances, by water | -3.153 | +1.198 (+0.976 to +1.459) | 39% | 72% | 85% | 91% |  | 152 | 0% | 5.5 | 0 |
+|  | Measured distances, straight line | -3.813 | +0.538 (+0.333 to +0.750) | 41% | 71% | 85% | 91% |  | 174 | 39% | 5.5 | 0 |
+|  | Measured distances, finer shape | -3.142 | +1.209 (+0.983 to +1.476) | 39% | 72% | 85% | 91% |  | 152 | 0% | 5.5 | 0 |
+|  | Measured distances, from other-source reports | -3.235 | +1.115 (+0.878 to +1.403) | 55% | 79% | 90% | 93% |  | 178 | 0% | 5.5 | 0 |
+|  | Filter moved ahead, cut to water | -3.149 | +1.201 (+0.955 to +1.473) | 45% | 70% | 79% | 85% |  | 112 | 0% | 4.9 | 0 |
+|  | Spread over water cells, with drift | -3.461 | +0.890 (+0.628 to +1.150) | 25% | 47% | 64% | 69% |  | 66.3 | 0% | 5.2 | 0 |
+|  | Spread over water cells, no drift | -3.677 | +0.674 (+0.476 to +0.877) | 25% | 42% | 55% | 63% |  | 71.0 | 0% | 5.7 | 0 |
+|  | Filter, tuned to hold | -3.132 | +1.218 (+0.962 to +1.511) | 59% | 83% | 88% | 92% |  | 160 | 0% | 4.9 | 0 |
+|  | Spread with drift, tuned to hold | -3.461 | +0.890 (+0.628 to +1.150) | 25% | 47% | 64% | 69% |  | 66.3 | 0% | 5.2 | 0 |
+| 90-120 min (97) | The map's ring | -4.650 |  |  |  |  |  | 79% | 200 | 43% | 7.7 | 0 |
+|  | Ring from the last report's radius | -4.693 | -0.042 (-0.198 to +0.150) |  |  |  |  | 88% | 258 | 44% | 7.7 | 0 |
+|  | Ring along water | -4.079 | +0.571 (+0.360 to +0.742) |  |  |  |  | 76% | 167 | 0% | 7.7 | 0 |
+|  | The mockup's circles | -5.416 | -0.766 (-1.105 to -0.431) |  |  |  |  | 55% | 128 | 40% | 7.7 | 0 |
+|  | The shading mockup's bell curve | -3.783 | +0.867 (+0.663 to +1.067) | 37% | 63% | 81% | 87% |  | 177 | 0% | 7.7 | 0 |
+|  | Measured distances, by water | -3.737 | +0.914 (+0.669 to +1.148) | 58% | 85% | 88% | 88% |  | 248 | 0% | 7.7 | 0 |
+|  | Measured distances, straight line | -4.523 | +0.127 (-0.088 to +0.361) | 61% | 86% | 88% | 90% |  | 278 | 45% | 7.7 | 0 |
+|  | Measured distances, finer shape | -3.739 | +0.911 (+0.665 to +1.159) | 58% | 85% | 88% | 88% |  | 248 | 0% | 7.7 | 0 |
+|  | Measured distances, from other-source reports | -3.810 | +0.841 (+0.627 to +1.052) | 45% | 73% | 87% | 87% |  | 234 | 0% | 7.7 | 0 |
+|  | Filter moved ahead, cut to water | -3.691 | +0.959 (+0.723 to +1.191) | 43% | 69% | 84% | 88% |  | 202 | 0% | 6.8 | 0 |
+|  | Spread over water cells, with drift | -4.252 | +0.398 (+0.073 to +0.680) | 19% | 38% | 45% | 59% |  | 89.0 | 0% | 6.8 | 0 |
+|  | Spread over water cells, no drift | -4.457 | +0.194 (-0.117 to +0.455) | 20% | 35% | 43% | 56% |  | 89.0 | 0% | 8.2 | 0 |
+|  | Filter, tuned to hold | -3.689 | +0.962 (+0.714 to +1.200) | 52% | 86% | 90% | 95% |  | 279 | 0% | 6.8 | 0 |
+|  | Spread with drift, tuned to hold | -4.252 | +0.398 (+0.073 to +0.680) | 19% | 38% | 45% | 59% |  | 89.0 | 0% | 6.8 | 0 |
 
 ### By species (10 to 90 minutes)
 
@@ -818,212 +818,212 @@ The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/READM
 |  | Spread over water cells, no drift | -1.561 | +0.653 (+0.407 to +0.895) | 65% | 77% | 86% | 88% |  | 21.3 | 0% | 1.1 | 0 |
 |  | Filter, tuned to hold | -1.640 | +0.574 (+0.301 to +0.873) | 70% | 83% | 86% | 92% |  | 22.9 | 0% | 1.1 | 0 |
 |  | Spread with drift, tuned to hold | -1.630 | +0.584 (+0.311 to +0.871) | 64% | 78% | 83% | 86% |  | 20.0 | 0% | 1.1 | 0 |
-| Megaptera novaeangliae (209) | The map's ring | -3.141 |  |  |  |  |  | 59% | 20.5 | 14% | 2.0 | 0 |
-|  | Ring from the last report's radius | -3.118 | +0.024 (-0.197 to +0.300) |  |  |  |  | 78% | 46.0 | 21% | 2.0 | 0 |
-|  | Ring along water | -2.981 | +0.160 (+0.081 to +0.221) |  |  |  |  | 59% | 18.5 | 0% | 2.0 | 0 |
-|  | The mockup's circles | -3.422 | -0.280 (-0.642 to +0.161) |  |  |  |  | 89% | 110 | 27% | 2.0 | 0 |
-|  | The shading mockup's bell curve | -2.452 | +0.689 (+0.487 to +0.925) | 52% | 71% | 78% | 81% |  | 40.8 | 0% | 2.0 | 0 |
-|  | Measured distances, by water | -2.328 | +0.813 (+0.570 to +1.098) | 49% | 79% | 86% | 90% |  | 76.8 | 0% | 2.0 | 0 |
-|  | Measured distances, straight line | -2.563 | +0.578 (+0.345 to +0.884) | 47% | 78% | 85% | 90% |  | 78.5 | 19% | 2.0 | 0 |
-|  | Measured distances, finer shape | -2.281 | +0.860 (+0.626 to +1.135) | 49% | 79% | 86% | 90% |  | 76.8 | 0% | 2.0 | 0 |
-|  | Measured distances, from other-source reports | -2.527 | +0.614 (+0.331 to +0.956) | 68% | 81% | 88% | 92% |  | 81.8 | 0% | 2.0 | 0 |
-|  | Filter moved ahead, cut to water | -2.518 | +0.624 (+0.411 to +0.849) | 45% | 64% | 72% | 74% |  | 33.3 | 0% | 2.3 | 0 |
-|  | Spread over water cells, with drift | -2.535 | +0.606 (+0.363 to +0.876) | 47% | 67% | 77% | 80% |  | 45.0 | 0% | 2.5 | 0 |
-|  | Spread over water cells, no drift | -2.481 | +0.660 (+0.444 to +0.903) | 54% | 71% | 78% | 81% |  | 44.8 | 0% | 2.3 | 0 |
-|  | Filter, tuned to hold | -2.449 | +0.692 (+0.444 to +0.971) | 56% | 72% | 77% | 81% |  | 49.5 | 0% | 2.3 | 0 |
-|  | Spread with drift, tuned to hold | -2.535 | +0.606 (+0.363 to +0.876) | 47% | 67% | 77% | 80% |  | 45.0 | 0% | 2.5 | 0 |
-| Orcinus orca (1844) | The map's ring | -3.023 |  |  |  |  |  | 55% | 15.0 | 21% | 2.4 | 0 |
-|  | Ring from the last report's radius | -2.762 | +0.261 (+0.176 to +0.339) |  |  |  |  | 84% | 36.3 | 29% | 2.4 | 0 |
-|  | Ring along water | -2.824 | +0.199 (+0.163 to +0.233) |  |  |  |  | 54% | 14.3 | 0% | 2.4 | 0 |
-|  | The mockup's circles | -3.191 | -0.168 (-0.291 to -0.060) |  |  |  |  | 95% | 81.5 | 39% | 2.4 | 0 |
-|  | The shading mockup's bell curve | -2.210 | +0.813 (+0.741 to +0.881) | 40% | 65% | 77% | 86% |  | 30.8 | 0% | 2.4 | 0 |
-|  | Measured distances, by water | -2.176 | +0.847 (+0.753 to +0.932) | 50% | 81% | 89% | 94% |  | 46.0 | 0% | 2.4 | 0 |
-|  | Measured distances, straight line | -2.592 | +0.431 (+0.350 to +0.509) | 50% | 81% | 90% | 94% |  | 47.5 | 29% | 2.4 | 0 |
-|  | Measured distances, finer shape | -2.167 | +0.855 (+0.762 to +0.941) | 50% | 81% | 89% | 94% |  | 46.0 | 0% | 2.4 | 0 |
-|  | Measured distances, from other-source reports | -2.222 | +0.801 (+0.704 to +0.890) | 57% | 85% | 92% | 98% |  | 57.0 | 0% | 2.4 | 0 |
-|  | Filter moved ahead, cut to water | -1.962 | +1.061 (+0.976 to +1.135) | 46% | 69% | 78% | 84% |  | 22.5 | 0% | 1.9 | 0 |
-|  | Spread over water cells, with drift | -2.112 | +0.911 (+0.810 to +1.000) | 55% | 78% | 87% | 91% |  | 45.0 | 0% | 2.4 | 0 |
-|  | Spread over water cells, no drift | -2.298 | +0.725 (+0.643 to +0.806) | 48% | 73% | 83% | 89% |  | 46.5 | 0% | 2.6 | 0 |
-|  | Filter, tuned to hold | -1.958 | +1.065 (+0.969 to +1.145) | 57% | 80% | 87% | 91% |  | 32.8 | 0% | 1.9 | 0 |
-|  | Spread with drift, tuned to hold | -2.112 | +0.911 (+0.810 to +1.000) | 55% | 78% | 87% | 91% |  | 45.0 | 0% | 2.4 | 0 |
+| Megaptera novaeangliae (206) | The map's ring | -3.157 |  |  |  |  |  | 59% | 20.0 | 14% | 2.0 | 0 |
+|  | Ring from the last report's radius | -3.130 | +0.028 (-0.195 to +0.305) |  |  |  |  | 79% | 46.0 | 21% | 2.0 | 0 |
+|  | Ring along water | -2.999 | +0.158 (+0.078 to +0.220) |  |  |  |  | 59% | 18.3 | 0% | 2.0 | 0 |
+|  | The mockup's circles | -3.438 | -0.281 (-0.648 to +0.162) |  |  |  |  | 88% | 110 | 27% | 2.0 | 0 |
+|  | The shading mockup's bell curve | -2.464 | +0.693 (+0.487 to +0.925) | 52% | 71% | 78% | 81% |  | 40.5 | 0% | 2.0 | 0 |
+|  | Measured distances, by water | -2.339 | +0.818 (+0.570 to +1.109) | 50% | 79% | 85% | 90% |  | 77.3 | 0% | 2.0 | 0 |
+|  | Measured distances, straight line | -2.575 | +0.583 (+0.346 to +0.908) | 48% | 78% | 85% | 90% |  | 78.6 | 19% | 2.0 | 0 |
+|  | Measured distances, finer shape | -2.294 | +0.863 (+0.626 to +1.144) | 50% | 79% | 85% | 90% |  | 77.3 | 0% | 2.0 | 0 |
+|  | Measured distances, from other-source reports | -2.538 | +0.620 (+0.337 to +0.973) | 68% | 82% | 88% | 92% |  | 81.8 | 0% | 2.0 | 0 |
+|  | Filter moved ahead, cut to water | -2.536 | +0.621 (+0.408 to +0.849) | 45% | 64% | 72% | 74% |  | 33.1 | 0% | 2.3 | 0 |
+|  | Spread over water cells, with drift | -2.549 | +0.609 (+0.358 to +0.882) | 47% | 67% | 77% | 80% |  | 45.0 | 0% | 2.4 | 0 |
+|  | Spread over water cells, no drift | -2.496 | +0.662 (+0.444 to +0.903) | 54% | 71% | 78% | 81% |  | 44.5 | 0% | 2.3 | 0 |
+|  | Filter, tuned to hold | -2.465 | +0.693 (+0.441 to +0.981) | 55% | 72% | 77% | 82% |  | 49.0 | 0% | 2.3 | 0 |
+|  | Spread with drift, tuned to hold | -2.549 | +0.609 (+0.358 to +0.882) | 47% | 67% | 77% | 80% |  | 45.0 | 0% | 2.4 | 0 |
+| Orcinus orca (1838) | The map's ring | -3.023 |  |  |  |  |  | 55% | 15.0 | 21% | 2.4 | 0 |
+|  | Ring from the last report's radius | -2.762 | +0.261 (+0.190 to +0.337) |  |  |  |  | 84% | 36.3 | 30% | 2.4 | 0 |
+|  | Ring along water | -2.825 | +0.198 (+0.163 to +0.231) |  |  |  |  | 54% | 14.3 | 0% | 2.4 | 0 |
+|  | The mockup's circles | -3.192 | -0.169 (-0.279 to -0.052) |  |  |  |  | 95% | 81.5 | 39% | 2.4 | 0 |
+|  | The shading mockup's bell curve | -2.210 | +0.813 (+0.748 to +0.884) | 40% | 65% | 77% | 86% |  | 30.8 | 0% | 2.4 | 0 |
+|  | Measured distances, by water | -2.175 | +0.848 (+0.764 to +0.936) | 50% | 81% | 89% | 95% |  | 45.8 | 0% | 2.4 | 0 |
+|  | Measured distances, straight line | -2.591 | +0.432 (+0.361 to +0.510) | 50% | 81% | 90% | 95% |  | 47.5 | 29% | 2.4 | 0 |
+|  | Measured distances, finer shape | -2.166 | +0.857 (+0.775 to +0.944) | 50% | 81% | 89% | 95% |  | 45.8 | 0% | 2.4 | 0 |
+|  | Measured distances, from other-source reports | -2.219 | +0.804 (+0.711 to +0.894) | 57% | 85% | 92% | 98% |  | 57.0 | 0% | 2.4 | 0 |
+|  | Filter moved ahead, cut to water | -1.961 | +1.062 (+0.985 to +1.141) | 46% | 69% | 78% | 84% |  | 22.5 | 0% | 1.9 | 0 |
+|  | Spread over water cells, with drift | -2.112 | +0.911 (+0.825 to +1.007) | 55% | 78% | 87% | 91% |  | 45.0 | 0% | 2.4 | 0 |
+|  | Spread over water cells, no drift | -2.298 | +0.725 (+0.652 to +0.806) | 48% | 73% | 83% | 89% |  | 46.5 | 0% | 2.6 | 0 |
+|  | Filter, tuned to hold | -1.957 | +1.066 (+0.982 to +1.161) | 57% | 80% | 87% | 91% |  | 32.8 | 0% | 1.9 | 0 |
+|  | Spread with drift, tuned to hold | -2.112 | +0.911 (+0.825 to +1.007) | 55% | 78% | 87% | 91% |  | 45.0 | 0% | 2.4 | 0 |
 
 ### By area of the last report (10 to 90 minutes)
 
 | area | model | score | against the map's ring (95%) | held 50 | held 80 | held 90 | held 95 | inside the ring | water km² | no water | centre to next, km | no chance |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| San Juans and Haro Strait (112) | The map's ring | -3.749 |  |  |  |  |  | 52% | 30.3 | 27% | 3.3 | 0 |
-|  | Ring from the last report's radius | -3.443 | +0.306 (-0.064 to +0.689) |  |  |  |  | 75% | 58.1 | 30% | 3.2 | 0 |
-|  | Ring along water | -3.560 | +0.189 (+0.037 to +0.311) |  |  |  |  | 51% | 28.6 | 0% | 3.3 | 0 |
-|  | The mockup's circles | -3.444 | +0.305 (-0.160 to +0.780) |  |  |  |  | 90% | 102 | 32% | 3.2 | 0 |
-|  | The shading mockup's bell curve | -2.802 | +0.947 (+0.606 to +1.296) | 42% | 64% | 71% | 79% |  | 52.9 | 0% | 3.2 | 0 |
-|  | Measured distances, by water | -2.697 | +1.052 (+0.671 to +1.461) | 44% | 70% | 79% | 92% |  | 63.4 | 0% | 3.2 | 0 |
-|  | Measured distances, straight line | -3.080 | +0.668 (+0.294 to +1.064) | 44% | 71% | 79% | 91% |  | 65.3 | 29% | 3.2 | 0 |
-|  | Measured distances, finer shape | -2.691 | +1.058 (+0.690 to +1.452) | 44% | 70% | 79% | 92% |  | 63.4 | 0% | 3.2 | 0 |
-|  | Measured distances, from other-source reports | -2.735 | +1.014 (+0.600 to +1.451) | 49% | 71% | 87% | 96% |  | 73.9 | 0% | 3.2 | 0 |
-|  | Filter moved ahead, cut to water | -2.686 | +1.063 (+0.646 to +1.490) | 44% | 63% | 68% | 77% |  | 45.6 | 0% | 2.8 | 0 |
-|  | Spread over water cells, with drift | -2.660 | +1.089 (+0.659 to +1.523) | 45% | 66% | 78% | 87% |  | 56.1 | 0% | 3.0 | 0 |
-|  | Spread over water cells, no drift | -2.819 | +0.930 (+0.573 to +1.299) | 43% | 63% | 74% | 82% |  | 55.1 | 0% | 3.5 | 0 |
-|  | Filter, tuned to hold | -2.609 | +1.140 (+0.695 to +1.633) | 52% | 70% | 81% | 87% |  | 68.8 | 0% | 2.8 | 0 |
-|  | Spread with drift, tuned to hold | -2.660 | +1.089 (+0.659 to +1.523) | 45% | 66% | 78% | 87% |  | 56.1 | 0% | 3.0 | 0 |
-| Admiralty Inlet and Whidbey (533) | The map's ring | -2.811 |  |  |  |  |  | 58% | 13.5 | 19% | 2.1 | 0 |
-|  | Ring from the last report's radius | -2.614 | +0.196 (+0.029 to +0.360) |  |  |  |  | 85% | 34.3 | 28% | 2.1 | 0 |
-|  | Ring along water | -2.618 | +0.193 (+0.138 to +0.244) |  |  |  |  | 57% | 13.0 | 0% | 2.1 | 0 |
-|  | The mockup's circles | -3.190 | -0.379 (-0.626 to -0.115) |  |  |  |  | 95% | 84.8 | 37% | 2.1 | 0 |
-|  | The shading mockup's bell curve | -2.091 | +0.719 (+0.590 to +0.870) | 44% | 68% | 80% | 87% |  | 29.5 | 0% | 2.1 | 0 |
-|  | Measured distances, by water | -2.046 | +0.765 (+0.605 to +0.961) | 51% | 83% | 91% | 95% |  | 43.5 | 0% | 2.1 | 0 |
-|  | Measured distances, straight line | -2.403 | +0.408 (+0.253 to +0.589) | 52% | 83% | 91% | 94% |  | 45.0 | 26% | 2.1 | 0 |
-|  | Measured distances, finer shape | -2.034 | +0.776 (+0.618 to +0.968) | 51% | 83% | 91% | 95% |  | 43.5 | 0% | 2.1 | 0 |
-|  | Measured distances, from other-source reports | -2.209 | +0.602 (+0.420 to +0.814) | 63% | 88% | 94% | 98% |  | 57.5 | 0% | 2.1 | 0 |
-|  | Filter moved ahead, cut to water | -1.816 | +0.995 (+0.839 to +1.167) | 50% | 72% | 81% | 87% |  | 21.5 | 0% | 1.6 | 0 |
-|  | Spread over water cells, with drift | -1.968 | +0.842 (+0.649 to +1.054) | 60% | 82% | 90% | 93% |  | 44.0 | 0% | 2.2 | 0 |
-|  | Spread over water cells, no drift | -2.144 | +0.667 (+0.510 to +0.850) | 51% | 78% | 87% | 91% |  | 44.3 | 0% | 2.4 | 0 |
-|  | Filter, tuned to hold | -1.851 | +0.959 (+0.789 to +1.157) | 62% | 83% | 89% | 92% |  | 30.5 | 0% | 1.6 | 0 |
-|  | Spread with drift, tuned to hold | -1.968 | +0.842 (+0.649 to +1.054) | 60% | 82% | 90% | 93% |  | 44.0 | 0% | 2.2 | 0 |
-| Puget Sound (1364) | The map's ring | -2.908 |  |  |  |  |  | 57% | 14.3 | 22% | 2.3 | 0 |
-|  | Ring from the last report's radius | -2.704 | +0.205 (+0.121 to +0.302) |  |  |  |  | 85% | 34.8 | 31% | 2.3 | 0 |
-|  | Ring along water | -2.684 | +0.225 (+0.188 to +0.272) |  |  |  |  | 56% | 13.6 | 0% | 2.3 | 0 |
-|  | The mockup's circles | -3.174 | -0.266 (-0.403 to -0.115) |  |  |  |  | 96% | 79.8 | 42% | 2.3 | 0 |
-|  | The shading mockup's bell curve | -2.105 | +0.804 (+0.719 to +0.900) | 42% | 67% | 78% | 86% |  | 29.8 | 0% | 2.3 | 0 |
-|  | Measured distances, by water | -2.079 | +0.830 (+0.721 to +0.952) | 51% | 82% | 90% | 95% |  | 45.0 | 0% | 2.3 | 0 |
-|  | Measured distances, straight line | -2.512 | +0.396 (+0.297 to +0.491) | 51% | 82% | 91% | 95% |  | 46.8 | 31% | 2.3 | 0 |
-|  | Measured distances, finer shape | -2.062 | +0.846 (+0.740 to +0.966) | 51% | 82% | 90% | 95% |  | 45.0 | 0% | 2.3 | 0 |
-|  | Measured distances, from other-source reports | -2.149 | +0.759 (+0.642 to +0.891) | 60% | 86% | 93% | 99% |  | 56.3 | 0% | 2.3 | 0 |
-|  | Filter moved ahead, cut to water | -1.889 | +1.019 (+0.925 to +1.130) | 47% | 69% | 79% | 84% |  | 21.8 | 0% | 1.9 | 0 |
-|  | Spread over water cells, with drift | -2.034 | +0.874 (+0.757 to +1.010) | 55% | 77% | 87% | 91% |  | 41.8 | 0% | 2.4 | 0 |
-|  | Spread over water cells, no drift | -2.194 | +0.715 (+0.612 to +0.825) | 50% | 73% | 83% | 89% |  | 44.0 | 0% | 2.5 | 0 |
-|  | Filter, tuned to hold | -1.888 | +1.020 (+0.915 to +1.147) | 58% | 80% | 87% | 91% |  | 31.4 | 0% | 1.9 | 0 |
-|  | Spread with drift, tuned to hold | -2.034 | +0.874 (+0.757 to +1.010) | 55% | 77% | 87% | 91% |  | 41.8 | 0% | 2.4 | 0 |
-| elsewhere (176) | The map's ring | -3.624 |  |  |  |  |  | 54% | 22.3 | 15% | 2.7 | 0 |
-|  | Ring from the last report's radius | -3.492 | +0.132 (-0.115 to +0.414) |  |  |  |  | 74% | 55.8 | 18% | 2.7 | 0 |
-|  | Ring along water | -3.486 | +0.138 (+0.049 to +0.220) |  |  |  |  | 53% | 21.8 | 0% | 2.7 | 0 |
-|  | The mockup's circles | -3.561 | +0.062 (-0.287 to +0.455) |  |  |  |  | 83% | 113 | 19% | 2.7 | 0 |
-|  | The shading mockup's bell curve | -2.802 | +0.822 (+0.567 to +1.095) | 48% | 65% | 72% | 77% |  | 50.9 | 0% | 2.7 | 0 |
-|  | Measured distances, by water | -2.587 | +1.037 (+0.741 to +1.354) | 46% | 70% | 79% | 88% |  | 78.0 | 0% | 2.7 | 0 |
-|  | Measured distances, straight line | -2.872 | +0.751 (+0.444 to +1.063) | 45% | 70% | 79% | 88% |  | 81.0 | 17% | 2.7 | 0 |
-|  | Measured distances, finer shape | -2.590 | +1.033 (+0.739 to +1.348) | 46% | 70% | 79% | 88% |  | 78.0 | 0% | 2.7 | 0 |
-|  | Measured distances, from other-source reports | -2.664 | +0.960 (+0.647 to +1.303) | 56% | 74% | 84% | 89% |  | 93.6 | 0% | 2.7 | 0 |
-|  | Filter moved ahead, cut to water | -2.889 | +0.735 (+0.448 to +1.054) | 42% | 59% | 66% | 69% |  | 38.6 | 0% | 2.9 | 0 |
-|  | Spread over water cells, with drift | -2.942 | +0.681 (+0.398 to +1.001) | 43% | 61% | 70% | 73% |  | 55.6 | 0% | 3.3 | 0 |
-|  | Spread over water cells, no drift | -2.904 | +0.719 (+0.465 to +0.996) | 48% | 63% | 71% | 74% |  | 55.6 | 0% | 2.8 | 0 |
-|  | Filter, tuned to hold | -2.753 | +0.870 (+0.569 to +1.223) | 52% | 67% | 72% | 77% |  | 60.5 | 0% | 2.9 | 0 |
-|  | Spread with drift, tuned to hold | -2.942 | +0.681 (+0.398 to +1.001) | 43% | 61% | 70% | 73% |  | 55.6 | 0% | 3.3 | 0 |
+| San Juans and Haro Strait (106) | The map's ring | -3.801 |  |  |  |  |  | 50% | 29.5 | 27% | 3.3 | 0 |
+|  | Ring from the last report's radius | -3.466 | +0.336 (-0.021 to +0.759) |  |  |  |  | 75% | 56.6 | 30% | 3.3 | 0 |
+|  | Ring along water | -3.626 | +0.175 (-0.006 to +0.312) |  |  |  |  | 49% | 28.0 | 0% | 3.3 | 0 |
+|  | The mockup's circles | -3.483 | +0.319 (-0.137 to +0.885) |  |  |  |  | 90% | 102 | 32% | 3.3 | 0 |
+|  | The shading mockup's bell curve | -2.837 | +0.964 (+0.633 to +1.371) | 40% | 63% | 70% | 78% |  | 50.6 | 0% | 3.3 | 0 |
+|  | Measured distances, by water | -2.715 | +1.087 (+0.734 to +1.545) | 43% | 70% | 78% | 92% |  | 62.6 | 0% | 3.3 | 0 |
+|  | Measured distances, straight line | -3.101 | +0.700 (+0.346 to +1.163) | 43% | 72% | 78% | 92% |  | 65.3 | 29% | 3.3 | 0 |
+|  | Measured distances, finer shape | -2.715 | +1.086 (+0.744 to +1.520) | 43% | 70% | 78% | 92% |  | 62.6 | 0% | 3.3 | 0 |
+|  | Measured distances, from other-source reports | -2.744 | +1.057 (+0.689 to +1.534) | 49% | 72% | 87% | 96% |  | 73.9 | 0% | 3.3 | 0 |
+|  | Filter moved ahead, cut to water | -2.728 | +1.073 (+0.658 to +1.552) | 42% | 62% | 67% | 76% |  | 45.4 | 0% | 2.7 | 0 |
+|  | Spread over water cells, with drift | -2.697 | +1.105 (+0.720 to +1.584) | 43% | 65% | 76% | 86% |  | 55.8 | 0% | 2.9 | 0 |
+|  | Spread over water cells, no drift | -2.867 | +0.935 (+0.581 to +1.378) | 41% | 62% | 73% | 81% |  | 53.9 | 0% | 3.5 | 0 |
+|  | Filter, tuned to hold | -2.635 | +1.166 (+0.735 to +1.711) | 51% | 69% | 81% | 87% |  | 67.1 | 0% | 2.7 | 0 |
+|  | Spread with drift, tuned to hold | -2.697 | +1.105 (+0.720 to +1.584) | 43% | 65% | 76% | 86% |  | 55.8 | 0% | 2.9 | 0 |
+| Admiralty Inlet and Whidbey (532) | The map's ring | -2.803 |  |  |  |  |  | 58% | 13.4 | 19% | 2.1 | 0 |
+|  | Ring from the last report's radius | -2.617 | +0.185 (+0.023 to +0.352) |  |  |  |  | 85% | 34.3 | 28% | 2.1 | 0 |
+|  | Ring along water | -2.610 | +0.193 (+0.138 to +0.244) |  |  |  |  | 57% | 13.0 | 0% | 2.1 | 0 |
+|  | The mockup's circles | -3.191 | -0.389 (-0.637 to -0.126) |  |  |  |  | 95% | 84.9 | 37% | 2.1 | 0 |
+|  | The shading mockup's bell curve | -2.091 | +0.711 (+0.584 to +0.862) | 44% | 68% | 80% | 87% |  | 29.6 | 0% | 2.1 | 0 |
+|  | Measured distances, by water | -2.047 | +0.756 (+0.596 to +0.953) | 51% | 83% | 91% | 95% |  | 43.3 | 0% | 2.1 | 0 |
+|  | Measured distances, straight line | -2.404 | +0.398 (+0.249 to +0.576) | 52% | 83% | 91% | 94% |  | 45.1 | 26% | 2.1 | 0 |
+|  | Measured distances, finer shape | -2.036 | +0.767 (+0.611 to +0.960) | 51% | 83% | 91% | 95% |  | 43.3 | 0% | 2.1 | 0 |
+|  | Measured distances, from other-source reports | -2.208 | +0.594 (+0.411 to +0.804) | 63% | 88% | 94% | 98% |  | 57.5 | 0% | 2.1 | 0 |
+|  | Filter moved ahead, cut to water | -1.811 | +0.992 (+0.838 to +1.167) | 50% | 72% | 81% | 86% |  | 21.5 | 0% | 1.6 | 0 |
+|  | Spread over water cells, with drift | -1.966 | +0.836 (+0.646 to +1.046) | 60% | 82% | 90% | 93% |  | 44.0 | 0% | 2.2 | 0 |
+|  | Spread over water cells, no drift | -2.144 | +0.659 (+0.509 to +0.845) | 51% | 78% | 87% | 91% |  | 44.4 | 0% | 2.4 | 0 |
+|  | Filter, tuned to hold | -1.849 | +0.954 (+0.785 to +1.156) | 62% | 83% | 89% | 92% |  | 30.6 | 0% | 1.6 | 0 |
+|  | Spread with drift, tuned to hold | -1.966 | +0.836 (+0.646 to +1.046) | 60% | 82% | 90% | 93% |  | 44.0 | 0% | 2.2 | 0 |
+| Puget Sound (1361) | The map's ring | -2.910 |  |  |  |  |  | 57% | 14.3 | 22% | 2.3 | 0 |
+|  | Ring from the last report's radius | -2.701 | +0.209 (+0.124 to +0.307) |  |  |  |  | 85% | 34.8 | 32% | 2.3 | 0 |
+|  | Ring along water | -2.685 | +0.225 (+0.188 to +0.272) |  |  |  |  | 56% | 13.5 | 0% | 2.3 | 0 |
+|  | The mockup's circles | -3.175 | -0.265 (-0.403 to -0.116) |  |  |  |  | 96% | 79.8 | 43% | 2.3 | 0 |
+|  | The shading mockup's bell curve | -2.103 | +0.807 (+0.721 to +0.902) | 42% | 67% | 78% | 86% |  | 29.8 | 0% | 2.3 | 0 |
+|  | Measured distances, by water | -2.077 | +0.833 (+0.723 to +0.953) | 51% | 82% | 90% | 95% |  | 44.8 | 0% | 2.3 | 0 |
+|  | Measured distances, straight line | -2.512 | +0.398 (+0.298 to +0.496) | 51% | 81% | 91% | 95% |  | 46.8 | 31% | 2.3 | 0 |
+|  | Measured distances, finer shape | -2.061 | +0.849 (+0.740 to +0.969) | 51% | 82% | 90% | 95% |  | 44.8 | 0% | 2.3 | 0 |
+|  | Measured distances, from other-source reports | -2.148 | +0.762 (+0.643 to +0.895) | 60% | 86% | 93% | 99% |  | 56.3 | 0% | 2.3 | 0 |
+|  | Filter moved ahead, cut to water | -1.887 | +1.023 (+0.927 to +1.135) | 47% | 69% | 79% | 84% |  | 21.8 | 0% | 1.9 | 0 |
+|  | Spread over water cells, with drift | -2.033 | +0.877 (+0.759 to +1.014) | 55% | 77% | 87% | 91% |  | 41.5 | 0% | 2.4 | 0 |
+|  | Spread over water cells, no drift | -2.193 | +0.717 (+0.613 to +0.827) | 50% | 73% | 83% | 89% |  | 44.0 | 0% | 2.5 | 0 |
+|  | Filter, tuned to hold | -1.886 | +1.023 (+0.917 to +1.152) | 58% | 80% | 87% | 91% |  | 31.5 | 0% | 1.9 | 0 |
+|  | Spread with drift, tuned to hold | -2.033 | +0.877 (+0.759 to +1.014) | 55% | 77% | 87% | 91% |  | 41.5 | 0% | 2.4 | 0 |
+| elsewhere (177) | The map's ring | -3.643 |  |  |  |  |  | 54% | 22.3 | 15% | 2.7 | 0 |
+|  | Ring from the last report's radius | -3.512 | +0.131 (-0.114 to +0.413) |  |  |  |  | 74% | 55.3 | 18% | 2.7 | 0 |
+|  | Ring along water | -3.506 | +0.137 (+0.049 to +0.219) |  |  |  |  | 53% | 21.8 | 0% | 2.7 | 0 |
+|  | The mockup's circles | -3.561 | +0.082 (-0.262 to +0.477) |  |  |  |  | 82% | 111 | 19% | 2.7 | 0 |
+|  | The shading mockup's bell curve | -2.818 | +0.825 (+0.570 to +1.097) | 48% | 65% | 72% | 76% |  | 50.8 | 0% | 2.7 | 0 |
+|  | Measured distances, by water | -2.597 | +1.047 (+0.750 to +1.374) | 46% | 70% | 79% | 87% |  | 78.0 | 0% | 2.7 | 0 |
+|  | Measured distances, straight line | -2.884 | +0.759 (+0.453 to +1.065) | 45% | 69% | 79% | 87% |  | 78.8 | 17% | 2.7 | 0 |
+|  | Measured distances, finer shape | -2.599 | +1.044 (+0.750 to +1.365) | 46% | 70% | 79% | 87% |  | 78.0 | 0% | 2.7 | 0 |
+|  | Measured distances, from other-source reports | -2.670 | +0.974 (+0.650 to +1.318) | 56% | 73% | 84% | 89% |  | 93.0 | 0% | 2.7 | 0 |
+|  | Filter moved ahead, cut to water | -2.912 | +0.731 (+0.448 to +1.049) | 42% | 59% | 66% | 68% |  | 38.3 | 0% | 2.9 | 0 |
+|  | Spread over water cells, with drift | -2.953 | +0.690 (+0.398 to +1.008) | 42% | 60% | 69% | 73% |  | 55.5 | 0% | 3.3 | 0 |
+|  | Spread over water cells, no drift | -2.911 | +0.732 (+0.465 to +1.011) | 48% | 62% | 71% | 74% |  | 55.5 | 0% | 2.9 | 0 |
+|  | Filter, tuned to hold | -2.775 | +0.868 (+0.568 to +1.219) | 51% | 67% | 71% | 77% |  | 60.3 | 0% | 2.9 | 0 |
+|  | Spread with drift, tuned to hold | -2.953 | +0.690 (+0.398 to +1.008) | 42% | 60% | 69% | 73% |  | 55.5 | 0% | 3.3 | 0 |
 
 ### By kind of last report (10 to 90 minutes)
 
 | last report | model | score | against the map's ring (95%) | held 50 | held 80 | held 90 | held 95 | inside the ring | water km² | no water | centre to next, km | no chance |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| a bout (5) | The map's ring | -3.348 |  |  |  |  |  | 100% | 147 | 46% | 3.2 | 0 |
-|  | Ring from the last report's radius | -3.710 | -0.363 |  |  |  |  | 100% | 243 | 43% | 3.2 | 0 |
-|  | Ring along water | -2.608 | +0.740 |  |  |  |  | 100% | 137 | 0% | 3.2 | 0 |
-|  | The mockup's circles | -2.784 | +0.564 |  |  |  |  | 100% | 94.3 | 46% | 3.2 | 0 |
-|  | The shading mockup's bell curve | -2.501 | +0.847 | 100% | 100% | 100% | 100% |  | 218 | 0% | 3.2 | 0 |
-|  | Measured distances, by water | -2.370 | +0.978 | 40% | 80% | 80% | 80% |  | 64.3 | 0% | 3.2 | 0 |
-|  | Measured distances, straight line | -3.035 | +0.313 | 40% | 60% | 80% | 80% |  | 64.5 | 47% | 3.2 | 0 |
-|  | Measured distances, finer shape | -2.402 | +0.945 | 40% | 80% | 80% | 80% |  | 64.3 | 0% | 3.2 | 0 |
-|  | Measured distances, from other-source reports | -2.407 | +0.941 | 40% | 60% | 80% | 100% |  | 71.0 | 0% | 3.2 | 0 |
-|  | Filter moved ahead, cut to water | -2.006 | +1.342 | 60% | 80% | 100% | 100% |  | 78.3 | 0% | 2.9 | 0 |
-|  | Spread over water cells, with drift | -2.275 | +1.073 | 60% | 100% | 100% | 100% |  | 103 | 0% | 5.6 | 0 |
-|  | Spread over water cells, no drift | -2.225 | +1.123 | 80% | 100% | 100% | 100% |  | 103 | 0% | 5.6 | 0 |
-|  | Filter, tuned to hold | -2.144 | +1.204 | 60% | 100% | 100% | 100% |  | 135 | 0% | 2.9 | 0 |
-|  | Spread with drift, tuned to hold | -2.275 | +1.073 | 60% | 100% | 100% | 100% |  | 103 | 0% | 5.6 | 0 |
+| a bout (3) | The map's ring | -3.405 |  |  |  |  |  | 100% | 253 | 47% | 2.4 | 0 |
+|  | Ring from the last report's radius | -3.705 | -0.300 |  |  |  |  | 100% | 323 | 45% | 2.4 | 0 |
+|  | Ring along water | -2.601 | +0.805 |  |  |  |  | 100% | 183 | 0% | 2.4 | 0 |
+|  | The mockup's circles | -2.760 | +0.645 |  |  |  |  | 100% | 128 | 45% | 2.4 | 0 |
+|  | The shading mockup's bell curve | -2.366 | +1.040 | 100% | 100% | 100% | 100% |  | 224 | 0% | 2.4 | 0 |
+|  | Measured distances, by water | -1.889 | +1.516 | 67% | 100% | 100% | 100% |  | 97.0 | 0% | 2.4 | 0 |
+|  | Measured distances, straight line | -2.578 | +0.827 | 67% | 67% | 100% | 100% |  | 95.0 | 47% | 2.4 | 0 |
+|  | Measured distances, finer shape | -1.907 | +1.498 | 67% | 100% | 100% | 100% |  | 97.0 | 0% | 2.4 | 0 |
+|  | Measured distances, from other-source reports | -2.111 | +1.295 | 67% | 67% | 100% | 100% |  | 98.0 | 0% | 2.4 | 0 |
+|  | Filter moved ahead, cut to water | -1.872 | +1.533 | 67% | 100% | 100% | 100% |  | 109 | 0% | 2.9 | 0 |
+|  | Spread over water cells, with drift | -2.080 | +1.325 | 67% | 100% | 100% | 100% |  | 121 | 0% | 3.0 | 0 |
+|  | Spread over water cells, no drift | -2.029 | +1.376 | 67% | 100% | 100% | 100% |  | 119 | 0% | 3.0 | 0 |
+|  | Filter, tuned to hold | -2.063 | +1.342 | 67% | 100% | 100% | 100% |  | 145 | 0% | 2.9 | 0 |
+|  | Spread with drift, tuned to hold | -2.080 | +1.325 | 67% | 100% | 100% | 100% |  | 121 | 0% | 3.0 | 0 |
 | a point near shore, taken to be the observer's (153) | The map's ring | -3.319 |  |  |  |  |  | 49% | 15.3 | 36% | 3.1 | 0 |
 |  | Ring from the last report's radius | -3.154 | +0.165 (-0.161 to +0.503) |  |  |  |  | 87% | 57.3 | 50% | 3.1 | 0 |
 |  | Ring along water | -3.044 | +0.275 (+0.155 to +0.385) |  |  |  |  | 47% | 14.0 | 0% | 3.1 | 0 |
 |  | The mockup's circles | -3.350 | -0.031 (-0.396 to +0.329) |  |  |  |  | 89% | 71.0 | 52% | 3.1 | 0 |
 |  | The shading mockup's bell curve | -2.157 | +1.162 (+0.892 to +1.428) | 49% | 71% | 78% | 88% |  | 44.0 | 0% | 3.1 | 0 |
-|  | Measured distances, by water | -2.110 | +1.209 (+0.944 to +1.480) | 42% | 71% | 82% | 88% |  | 42.0 | 0% | 3.1 | 0 |
-|  | Measured distances, straight line | -2.787 | +0.532 (+0.311 to +0.753) | 44% | 71% | 82% | 88% |  | 45.8 | 42% | 3.1 | 0 |
-|  | Measured distances, finer shape | -2.115 | +1.204 (+0.948 to +1.468) | 42% | 71% | 82% | 88% |  | 42.0 | 0% | 3.1 | 0 |
+|  | Measured distances, by water | -2.111 | +1.208 (+0.943 to +1.479) | 42% | 71% | 82% | 88% |  | 42.0 | 0% | 3.1 | 0 |
+|  | Measured distances, straight line | -2.788 | +0.531 (+0.310 to +0.753) | 44% | 71% | 82% | 88% |  | 45.8 | 42% | 3.1 | 0 |
+|  | Measured distances, finer shape | -2.115 | +1.205 (+0.948 to +1.467) | 42% | 71% | 82% | 88% |  | 42.0 | 0% | 3.1 | 0 |
 |  | Measured distances, from other-source reports | -2.202 | +1.118 (+0.838 to +1.391) | 54% | 76% | 88% | 94% |  | 54.8 | 0% | 3.1 | 0 |
 |  | Filter moved ahead, cut to water | -2.039 | +1.280 (+1.018 to +1.517) | 50% | 67% | 78% | 84% |  | 33.0 | 0% | 2.8 | 0 |
 |  | Spread over water cells, with drift | -2.228 | +1.091 (+0.816 to +1.337) | 39% | 62% | 73% | 78% |  | 34.5 | 0% | 2.8 | 0 |
 |  | Spread over water cells, no drift | -2.365 | +0.954 (+0.706 to +1.194) | 40% | 58% | 67% | 76% |  | 34.5 | 0% | 3.1 | 0 |
 |  | Filter, tuned to hold | -2.008 | +1.312 (+1.006 to +1.601) | 59% | 78% | 86% | 92% |  | 48.5 | 0% | 2.8 | 0 |
 |  | Spread with drift, tuned to hold | -2.228 | +1.091 (+0.816 to +1.337) | 39% | 62% | 73% | 78% |  | 34.5 | 0% | 2.8 | 0 |
-| the rest (2027) | The map's ring | -2.959 |  |  |  |  |  | 57% | 14.8 | 20% | 2.3 | 0 |
-|  | Ring from the last report's radius | -2.753 | +0.206 (+0.124 to +0.270) |  |  |  |  | 83% | 35.0 | 28% | 2.2 | 0 |
-|  | Ring along water | -2.757 | +0.202 (+0.172 to +0.235) |  |  |  |  | 56% | 14.3 | 0% | 2.3 | 0 |
-|  | The mockup's circles | -3.214 | -0.255 (-0.377 to -0.142) |  |  |  |  | 95% | 84.0 | 38% | 2.2 | 0 |
-|  | The shading mockup's bell curve | -2.195 | +0.764 (+0.691 to +0.828) | 43% | 67% | 78% | 85% |  | 30.0 | 0% | 2.2 | 0 |
-|  | Measured distances, by water | -2.145 | +0.814 (+0.723 to +0.896) | 51% | 81% | 90% | 94% |  | 46.3 | 0% | 2.2 | 0 |
-|  | Measured distances, straight line | -2.524 | +0.435 (+0.349 to +0.507) | 51% | 81% | 90% | 94% |  | 48.0 | 27% | 2.2 | 0 |
-|  | Measured distances, finer shape | -2.130 | +0.829 (+0.738 to +0.911) | 51% | 81% | 90% | 94% |  | 46.3 | 0% | 2.2 | 0 |
-|  | Measured distances, from other-source reports | -2.238 | +0.722 (+0.621 to +0.814) | 60% | 86% | 93% | 98% |  | 58.0 | 0% | 2.2 | 0 |
-|  | Filter moved ahead, cut to water | -1.989 | +0.970 (+0.885 to +1.047) | 47% | 69% | 78% | 83% |  | 22.3 | 0% | 1.9 | 0 |
-|  | Spread over water cells, with drift | -2.115 | +0.844 (+0.750 to +0.929) | 56% | 78% | 87% | 91% |  | 44.5 | 0% | 2.3 | 0 |
-|  | Spread over water cells, no drift | -2.264 | +0.695 (+0.610 to +0.768) | 50% | 74% | 84% | 89% |  | 46.0 | 0% | 2.5 | 0 |
-|  | Filter, tuned to hold | -1.984 | +0.975 (+0.881 to +1.056) | 58% | 79% | 86% | 90% |  | 32.3 | 0% | 1.9 | 0 |
-|  | Spread with drift, tuned to hold | -2.115 | +0.844 (+0.750 to +0.929) | 56% | 78% | 87% | 91% |  | 44.5 | 0% | 2.3 | 0 |
+| the rest (2020) | The map's ring | -2.961 |  |  |  |  |  | 57% | 14.8 | 20% | 2.3 | 0 |
+|  | Ring from the last report's radius | -2.754 | +0.206 (+0.127 to +0.273) |  |  |  |  | 83% | 34.9 | 28% | 2.3 | 0 |
+|  | Ring along water | -2.760 | +0.201 (+0.171 to +0.234) |  |  |  |  | 56% | 14.3 | 0% | 2.3 | 0 |
+|  | The mockup's circles | -3.216 | -0.256 (-0.377 to -0.140) |  |  |  |  | 95% | 83.9 | 38% | 2.3 | 0 |
+|  | The shading mockup's bell curve | -2.197 | +0.764 (+0.691 to +0.829) | 43% | 66% | 78% | 85% |  | 30.0 | 0% | 2.3 | 0 |
+|  | Measured distances, by water | -2.146 | +0.815 (+0.724 to +0.900) | 51% | 81% | 90% | 95% |  | 46.1 | 0% | 2.3 | 0 |
+|  | Measured distances, straight line | -2.526 | +0.435 (+0.348 to +0.506) | 51% | 81% | 90% | 95% |  | 48.0 | 27% | 2.3 | 0 |
+|  | Measured distances, finer shape | -2.132 | +0.829 (+0.740 to +0.914) | 51% | 81% | 90% | 95% |  | 46.1 | 0% | 2.3 | 0 |
+|  | Measured distances, from other-source reports | -2.237 | +0.724 (+0.622 to +0.815) | 60% | 86% | 93% | 98% |  | 58.0 | 0% | 2.3 | 0 |
+|  | Filter moved ahead, cut to water | -1.989 | +0.972 (+0.888 to +1.046) | 47% | 69% | 78% | 83% |  | 22.3 | 0% | 1.9 | 0 |
+|  | Spread over water cells, with drift | -2.116 | +0.845 (+0.747 to +0.929) | 56% | 78% | 87% | 91% |  | 44.3 | 0% | 2.3 | 0 |
+|  | Spread over water cells, no drift | -2.265 | +0.696 (+0.611 to +0.769) | 50% | 74% | 84% | 89% |  | 45.8 | 0% | 2.5 | 0 |
+|  | Filter, tuned to hold | -1.984 | +0.977 (+0.880 to +1.057) | 58% | 79% | 86% | 90% |  | 32.3 | 0% | 1.9 | 0 |
+|  | Spread with drift, tuned to hold | -2.116 | +0.845 (+0.747 to +0.929) | 56% | 78% | 87% | 91% |  | 44.3 | 0% | 2.3 | 0 |
 
 ### Whether the next report is from the last one's source, its provider and collection (10 to 90 minutes)
 
 | next report | model | score | against the map's ring (95%) | held 50 | held 80 | held 90 | held 95 | inside the ring | water km² | no water | centre to next, km | no chance |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| the same source (1877) | The map's ring | -2.952 |  |  |  |  |  | 58% | 14.5 | 20% | 2.2 | 0 |
-|  | Ring from the last report's radius | -2.767 | +0.185 (+0.092 to +0.271) |  |  |  |  | 84% | 35.0 | 28% | 2.2 | 0 |
-|  | Ring along water | -2.743 | +0.209 (+0.176 to +0.244) |  |  |  |  | 57% | 13.8 | 0% | 2.2 | 0 |
-|  | The mockup's circles | -3.231 | -0.279 (-0.411 to -0.151) |  |  |  |  | 95% | 83.0 | 38% | 2.2 | 0 |
-|  | The shading mockup's bell curve | -2.184 | +0.768 (+0.696 to +0.840) | 44% | 68% | 79% | 86% |  | 30.0 | 0% | 2.2 | 0 |
-|  | Measured distances, by water | -2.141 | +0.811 (+0.716 to +0.906) | 52% | 82% | 90% | 95% |  | 46.0 | 0% | 2.2 | 0 |
-|  | Measured distances, straight line | -2.523 | +0.429 (+0.340 to +0.521) | 52% | 82% | 90% | 95% |  | 47.5 | 27% | 2.2 | 0 |
-|  | Measured distances, finer shape | -2.125 | +0.827 (+0.735 to +0.923) | 52% | 82% | 90% | 95% |  | 46.0 | 0% | 2.2 | 0 |
-|  | Measured distances, from other-source reports | -2.236 | +0.716 (+0.605 to +0.818) | 61% | 86% | 93% | 98% |  | 57.8 | 0% | 2.2 | 0 |
-|  | Filter moved ahead, cut to water | -1.976 | +0.976 (+0.889 to +1.055) | 48% | 70% | 79% | 84% |  | 22.0 | 0% | 1.8 | 0 |
-|  | Spread over water cells, with drift | -2.110 | +0.842 (+0.745 to +0.933) | 57% | 79% | 88% | 91% |  | 44.5 | 0% | 2.3 | 0 |
-|  | Spread over water cells, no drift | -2.256 | +0.697 (+0.611 to +0.783) | 52% | 75% | 84% | 89% |  | 45.5 | 0% | 2.4 | 0 |
-|  | Filter, tuned to hold | -1.975 | +0.977 (+0.881 to +1.057) | 59% | 80% | 86% | 91% |  | 32.0 | 0% | 1.8 | 0 |
-|  | Spread with drift, tuned to hold | -2.110 | +0.842 (+0.745 to +0.933) | 57% | 79% | 88% | 91% |  | 44.5 | 0% | 2.3 | 0 |
-| another source (308) | The map's ring | -3.186 |  |  |  |  |  | 50% | 18.6 | 27% | 3.1 | 0 |
-|  | Ring from the last report's radius | -2.883 | +0.303 (+0.101 to +0.493) |  |  |  |  | 81% | 48.4 | 37% | 3.1 | 0 |
-|  | Ring along water | -2.985 | +0.201 (+0.129 to +0.263) |  |  |  |  | 49% | 17.0 | 0% | 3.1 | 0 |
-|  | The mockup's circles | -3.172 | +0.014 (-0.226 to +0.290) |  |  |  |  | 91% | 83.3 | 43% | 3.1 | 0 |
-|  | The shading mockup's bell curve | -2.251 | +0.935 (+0.748 to +1.115) | 37% | 60% | 71% | 83% |  | 39.1 | 0% | 3.1 | 0 |
-|  | Measured distances, by water | -2.158 | +1.028 (+0.830 to +1.226) | 41% | 71% | 84% | 90% |  | 46.8 | 0% | 3.1 | 0 |
-|  | Measured distances, straight line | -2.670 | +0.516 (+0.324 to +0.712) | 42% | 72% | 83% | 90% |  | 50.8 | 34% | 3.1 | 0 |
-|  | Measured distances, finer shape | -2.161 | +1.025 (+0.833 to +1.220) | 41% | 71% | 84% | 90% |  | 46.8 | 0% | 3.1 | 0 |
-|  | Measured distances, from other-source reports | -2.231 | +0.955 (+0.733 to +1.173) | 51% | 76% | 88% | 96% |  | 58.5 | 0% | 3.1 | 0 |
-|  | Filter moved ahead, cut to water | -2.092 | +1.094 (+0.914 to +1.261) | 40% | 62% | 72% | 81% |  | 29.5 | 0% | 2.7 | 0 |
-|  | Spread over water cells, with drift | -2.204 | +0.982 (+0.791 to +1.180) | 39% | 65% | 76% | 82% |  | 39.8 | 0% | 3.2 | 0 |
-|  | Spread over water cells, no drift | -2.362 | +0.824 (+0.652 to +1.009) | 37% | 63% | 73% | 80% |  | 43.0 | 0% | 3.4 | 0 |
-|  | Filter, tuned to hold | -2.050 | +1.136 (+0.910 to +1.328) | 52% | 74% | 84% | 88% |  | 42.6 | 0% | 2.7 | 0 |
-|  | Spread with drift, tuned to hold | -2.204 | +0.982 (+0.791 to +1.180) | 39% | 65% | 76% | 82% |  | 39.8 | 0% | 3.2 | 0 |
+| the same source (1871) | The map's ring | -2.953 |  |  |  |  |  | 58% | 14.3 | 20% | 2.2 | 0 |
+|  | Ring from the last report's radius | -2.767 | +0.186 (+0.096 to +0.270) |  |  |  |  | 84% | 34.8 | 28% | 2.2 | 0 |
+|  | Ring along water | -2.744 | +0.209 (+0.174 to +0.244) |  |  |  |  | 56% | 13.8 | 0% | 2.2 | 0 |
+|  | The mockup's circles | -3.232 | -0.280 (-0.412 to -0.152) |  |  |  |  | 95% | 83.0 | 38% | 2.2 | 0 |
+|  | The shading mockup's bell curve | -2.184 | +0.768 (+0.697 to +0.839) | 44% | 68% | 79% | 86% |  | 30.0 | 0% | 2.2 | 0 |
+|  | Measured distances, by water | -2.140 | +0.812 (+0.716 to +0.906) | 52% | 82% | 90% | 95% |  | 45.8 | 0% | 2.2 | 0 |
+|  | Measured distances, straight line | -2.524 | +0.429 (+0.342 to +0.521) | 52% | 82% | 90% | 95% |  | 47.3 | 28% | 2.2 | 0 |
+|  | Measured distances, finer shape | -2.125 | +0.827 (+0.735 to +0.921) | 52% | 82% | 90% | 95% |  | 45.8 | 0% | 2.2 | 0 |
+|  | Measured distances, from other-source reports | -2.234 | +0.718 (+0.605 to +0.822) | 61% | 86% | 93% | 98% |  | 57.8 | 0% | 2.2 | 0 |
+|  | Filter moved ahead, cut to water | -1.976 | +0.977 (+0.892 to +1.056) | 48% | 70% | 79% | 83% |  | 22.0 | 0% | 1.8 | 0 |
+|  | Spread over water cells, with drift | -2.111 | +0.842 (+0.746 to +0.933) | 57% | 79% | 88% | 91% |  | 44.3 | 0% | 2.3 | 0 |
+|  | Spread over water cells, no drift | -2.256 | +0.696 (+0.611 to +0.786) | 51% | 75% | 84% | 89% |  | 45.5 | 0% | 2.4 | 0 |
+|  | Filter, tuned to hold | -1.975 | +0.978 (+0.880 to +1.059) | 59% | 80% | 86% | 91% |  | 31.8 | 0% | 1.8 | 0 |
+|  | Spread with drift, tuned to hold | -2.111 | +0.842 (+0.746 to +0.933) | 57% | 79% | 88% | 91% |  | 44.3 | 0% | 2.3 | 0 |
+| another source (305) | The map's ring | -3.196 |  |  |  |  |  | 50% | 18.5 | 27% | 3.1 | 0 |
+|  | Ring from the last report's radius | -2.887 | +0.309 (+0.101 to +0.495) |  |  |  |  | 81% | 48.3 | 37% | 3.1 | 0 |
+|  | Ring along water | -2.997 | +0.199 (+0.118 to +0.276) |  |  |  |  | 49% | 17.0 | 0% | 3.1 | 0 |
+|  | The mockup's circles | -3.182 | +0.014 (-0.234 to +0.267) |  |  |  |  | 91% | 83.3 | 44% | 3.1 | 0 |
+|  | The shading mockup's bell curve | -2.255 | +0.941 (+0.747 to +1.121) | 37% | 60% | 71% | 83% |  | 39.0 | 0% | 3.1 | 0 |
+|  | Measured distances, by water | -2.159 | +1.037 (+0.832 to +1.249) | 41% | 71% | 84% | 90% |  | 47.5 | 0% | 3.1 | 0 |
+|  | Measured distances, straight line | -2.672 | +0.524 (+0.335 to +0.710) | 42% | 72% | 84% | 90% |  | 51.0 | 34% | 3.1 | 0 |
+|  | Measured distances, finer shape | -2.162 | +1.034 (+0.827 to +1.240) | 41% | 71% | 84% | 90% |  | 47.5 | 0% | 3.1 | 0 |
+|  | Measured distances, from other-source reports | -2.234 | +0.962 (+0.744 to +1.177) | 51% | 77% | 88% | 96% |  | 58.8 | 0% | 3.1 | 0 |
+|  | Filter moved ahead, cut to water | -2.096 | +1.100 (+0.895 to +1.298) | 40% | 63% | 73% | 81% |  | 29.5 | 0% | 2.7 | 0 |
+|  | Spread over water cells, with drift | -2.205 | +0.991 (+0.760 to +1.189) | 39% | 65% | 76% | 82% |  | 39.5 | 0% | 3.2 | 0 |
+|  | Spread over water cells, no drift | -2.368 | +0.828 (+0.628 to +1.012) | 37% | 63% | 73% | 80% |  | 43.0 | 0% | 3.3 | 0 |
+|  | Filter, tuned to hold | -2.054 | +1.142 (+0.917 to +1.361) | 52% | 74% | 84% | 88% |  | 42.3 | 0% | 2.7 | 0 |
+|  | Spread with drift, tuned to hold | -2.205 | +0.991 (+0.760 to +1.189) | 39% | 65% | 76% | 82% |  | 39.5 | 0% | 3.2 | 0 |
 
 ### Whether the straight line from the last report to the next crosses land (10 to 90 minutes)
 
 | the line | model | score | against the map's ring (95%) | held 50 | held 80 | held 90 | held 95 | inside the ring | water km² | no water | centre to next, km | no chance |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| crosses land (185) | The map's ring | -4.863 |  |  |  |  |  | 33% | 27.3 | 43% | 5.0 | 0 |
-|  | Ring from the last report's radius | -3.938 | +0.925 (+0.687 to +1.171) |  |  |  |  | 71% | 56.3 | 48% | 5.0 | 0 |
-|  | Ring along water | -4.723 | +0.140 (-0.004 to +0.274) |  |  |  |  | 26% | 25.0 | 0% | 5.0 | 0 |
-|  | The mockup's circles | -3.952 | +0.911 (+0.639 to +1.193) |  |  |  |  | 83% | 85.3 | 52% | 5.0 | 0 |
-|  | The shading mockup's bell curve | -3.369 | +1.494 (+1.262 to +1.754) | 10% | 38% | 54% | 71% |  | 42.3 | 0% | 5.0 | 0 |
-|  | Measured distances, by water | -3.038 | +1.825 (+1.603 to +2.100) | 16% | 57% | 75% | 85% |  | 54.0 | 0% | 5.0 | 0 |
-|  | Measured distances, straight line | -3.850 | +1.013 (+0.805 to +1.246) | 18% | 60% | 77% | 85% |  | 60.3 | 47% | 5.0 | 0 |
-|  | Measured distances, finer shape | -3.084 | +1.779 (+1.557 to +2.055) | 16% | 57% | 75% | 85% |  | 54.0 | 0% | 5.0 | 0 |
-|  | Measured distances, from other-source reports | -2.995 | +1.868 (+1.629 to +2.167) | 25% | 62% | 82% | 92% |  | 65.3 | 0% | 5.0 | 0 |
-|  | Filter moved ahead, cut to water | -3.136 | +1.726 (+1.487 to +2.007) | 26% | 43% | 58% | 71% |  | 40.5 | 0% | 4.3 | 0 |
-|  | Spread over water cells, with drift | -3.561 | +1.302 (+1.044 to +1.586) | 9% | 29% | 53% | 65% |  | 36.5 | 0% | 4.6 | 0 |
-|  | Spread over water cells, no drift | -3.813 | +1.050 (+0.804 to +1.324) | 6% | 25% | 45% | 59% |  | 40.0 | 0% | 4.8 | 0 |
-|  | Filter, tuned to hold | -2.930 | +1.933 (+1.698 to +2.207) | 35% | 62% | 76% | 84% |  | 58.8 | 0% | 4.3 | 0 |
-|  | Spread with drift, tuned to hold | -3.561 | +1.302 (+1.044 to +1.586) | 9% | 29% | 53% | 65% |  | 36.5 | 0% | 4.6 | 0 |
-| stays in water (2000) | The map's ring | -2.812 |  |  |  |  |  | 59% | 14.3 | 19% | 2.1 | 0 |
-|  | Ring from the last report's radius | -2.677 | +0.135 (+0.063 to +0.217) |  |  |  |  | 85% | 35.3 | 28% | 2.1 | 0 |
-|  | Ring along water | -2.597 | +0.214 (+0.183 to +0.250) |  |  |  |  | 58% | 13.5 | 0% | 2.1 | 0 |
-|  | The mockup's circles | -3.156 | -0.344 (-0.450 to -0.233) |  |  |  |  | 95% | 82.8 | 37% | 2.1 | 0 |
-|  | The shading mockup's bell curve | -2.085 | +0.727 (+0.668 to +0.789) | 46% | 70% | 80% | 87% |  | 30.1 | 0% | 2.1 | 0 |
-|  | Measured distances, by water | -2.061 | +0.751 (+0.676 to +0.825) | 54% | 83% | 90% | 95% |  | 45.8 | 0% | 2.1 | 0 |
-|  | Measured distances, straight line | -2.423 | +0.389 (+0.315 to +0.461) | 53% | 82% | 90% | 95% |  | 47.1 | 27% | 2.1 | 0 |
-|  | Measured distances, finer shape | -2.042 | +0.770 (+0.696 to +0.841) | 54% | 83% | 90% | 95% |  | 45.8 | 0% | 2.1 | 0 |
-|  | Measured distances, from other-source reports | -2.165 | +0.646 (+0.560 to +0.728) | 63% | 87% | 93% | 98% |  | 57.5 | 0% | 2.1 | 0 |
-|  | Filter moved ahead, cut to water | -1.887 | +0.925 (+0.852 to +0.992) | 49% | 71% | 80% | 84% |  | 22.0 | 0% | 1.7 | 0 |
-|  | Spread over water cells, with drift | -1.990 | +0.821 (+0.734 to +0.899) | 59% | 81% | 89% | 92% |  | 44.1 | 0% | 2.2 | 0 |
-|  | Spread over water cells, no drift | -2.128 | +0.683 (+0.613 to +0.756) | 54% | 77% | 86% | 91% |  | 45.5 | 0% | 2.4 | 0 |
-|  | Filter, tuned to hold | -1.899 | +0.913 (+0.834 to +0.990) | 60% | 81% | 87% | 91% |  | 31.9 | 0% | 1.7 | 0 |
-|  | Spread with drift, tuned to hold | -1.990 | +0.821 (+0.734 to +0.899) | 59% | 81% | 89% | 92% |  | 44.1 | 0% | 2.2 | 0 |
+| crosses land (186) | The map's ring | -4.875 |  |  |  |  |  | 33% | 27.3 | 42% | 5.0 | 0 |
+|  | Ring from the last report's radius | -3.955 | +0.920 (+0.683 to +1.165) |  |  |  |  | 71% | 55.9 | 48% | 5.0 | 0 |
+|  | Ring along water | -4.735 | +0.139 (-0.004 to +0.273) |  |  |  |  | 26% | 24.9 | 0% | 5.0 | 0 |
+|  | The mockup's circles | -3.950 | +0.925 (+0.662 to +1.206) |  |  |  |  | 83% | 85.3 | 52% | 5.0 | 0 |
+|  | The shading mockup's bell curve | -3.381 | +1.493 (+1.262 to +1.752) | 10% | 38% | 54% | 71% |  | 41.4 | 0% | 5.0 | 0 |
+|  | Measured distances, by water | -3.044 | +1.831 (+1.610 to +2.103) | 16% | 56% | 75% | 85% |  | 54.0 | 0% | 5.0 | 0 |
+|  | Measured distances, straight line | -3.855 | +1.020 (+0.808 to +1.248) | 18% | 60% | 77% | 85% |  | 60.1 | 47% | 5.0 | 0 |
+|  | Measured distances, finer shape | -3.090 | +1.785 (+1.565 to +2.060) | 16% | 56% | 75% | 85% |  | 54.0 | 0% | 5.0 | 0 |
+|  | Measured distances, from other-source reports | -2.999 | +1.876 (+1.639 to +2.174) | 25% | 61% | 81% | 91% |  | 65.0 | 0% | 5.0 | 0 |
+|  | Filter moved ahead, cut to water | -3.158 | +1.717 (+1.479 to +1.997) | 26% | 43% | 58% | 70% |  | 40.1 | 0% | 4.3 | 0 |
+|  | Spread over water cells, with drift | -3.568 | +1.307 (+1.048 to +1.589) | 9% | 28% | 53% | 65% |  | 36.3 | 0% | 4.6 | 0 |
+|  | Spread over water cells, no drift | -3.814 | +1.061 (+0.804 to +1.332) | 6% | 25% | 45% | 59% |  | 40.0 | 0% | 4.9 | 0 |
+|  | Filter, tuned to hold | -2.949 | +1.926 (+1.690 to +2.207) | 34% | 61% | 76% | 83% |  | 57.9 | 0% | 4.3 | 0 |
+|  | Spread with drift, tuned to hold | -3.568 | +1.307 (+1.048 to +1.589) | 9% | 28% | 53% | 65% |  | 36.3 | 0% | 4.6 | 0 |
+| stays in water (1990) | The map's ring | -2.810 |  |  |  |  |  | 59% | 14.3 | 19% | 2.1 | 0 |
+|  | Ring from the last report's radius | -2.674 | +0.136 (+0.046 to +0.210) |  |  |  |  | 85% | 35.3 | 28% | 2.1 | 0 |
+|  | Ring along water | -2.596 | +0.214 (+0.183 to +0.248) |  |  |  |  | 58% | 13.5 | 0% | 2.1 | 0 |
+|  | The mockup's circles | -3.158 | -0.347 (-0.472 to -0.237) |  |  |  |  | 95% | 82.8 | 38% | 2.1 | 0 |
+|  | The shading mockup's bell curve | -2.083 | +0.727 (+0.665 to +0.792) | 46% | 70% | 80% | 87% |  | 30.0 | 0% | 2.1 | 0 |
+|  | Measured distances, by water | -2.059 | +0.751 (+0.667 to +0.828) | 54% | 83% | 90% | 95% |  | 45.5 | 0% | 2.1 | 0 |
+|  | Measured distances, straight line | -2.422 | +0.388 (+0.309 to +0.467) | 54% | 82% | 90% | 95% |  | 47.1 | 27% | 2.1 | 0 |
+|  | Measured distances, finer shape | -2.041 | +0.770 (+0.687 to +0.844) | 54% | 83% | 90% | 95% |  | 45.5 | 0% | 2.1 | 0 |
+|  | Measured distances, from other-source reports | -2.163 | +0.647 (+0.560 to +0.736) | 63% | 87% | 93% | 98% |  | 57.5 | 0% | 2.1 | 0 |
+|  | Filter moved ahead, cut to water | -1.884 | +0.926 (+0.853 to +0.995) | 49% | 71% | 80% | 84% |  | 22.0 | 0% | 1.7 | 0 |
+|  | Spread over water cells, with drift | -1.989 | +0.821 (+0.729 to +0.905) | 59% | 81% | 89% | 92% |  | 44.0 | 0% | 2.2 | 0 |
+|  | Spread over water cells, no drift | -2.128 | +0.682 (+0.602 to +0.756) | 53% | 77% | 86% | 91% |  | 45.5 | 0% | 2.4 | 0 |
+|  | Filter, tuned to hold | -1.896 | +0.914 (+0.836 to +0.992) | 60% | 81% | 87% | 91% |  | 31.8 | 0% | 1.7 | 0 |
+|  | Spread with drift, tuned to hold | -1.989 | +0.821 (+0.729 to +0.905) | 59% | 81% | 89% | 92% |  | 44.0 | 0% | 2.2 | 0 |
 
 ## The settings, chosen on the tuning year
 
-Each setting of a grid was scored on the tuning year's 2076 headline cases, and the highest deciding score taken. The scoring year was not read to choose anything.
+Each setting of a grid was scored on the tuning year's 2070 headline cases, and the highest deciding score taken. The scoring year was not read to choose anything.
 
 - **The filter:** wander 1, persistence 60 min.
 - **Spread with drift:** wander 0.4, trust 1, persistence 60 min. The drift is the velocity of the filter with its settings above.
@@ -1031,7 +1031,7 @@ Each setting of a grid was scored on the tuning year's 2076 headline cases, and 
 
 Two more are chosen among only the settings whose nine-in-ten water held the tuning year's next reports between 85 and 95 times in 100:
 
-- **The filter, tuned to hold:** wander 1, persistence 60 min, radius times 1.25. On the tuning year it held 86.1% and scored -2.093.
+- **The filter, tuned to hold:** wander 1, persistence 60 min, radius times 1.25. On the tuning year it held 86.1% and scored -2.094.
 - **Spread with drift, tuned to hold:** wander 0.4, trust 1, persistence 60 min. On the tuning year it held 85.1% and scored -2.190.
 
 The filter's scores on the tuning year, with in brackets how often the nine-in-ten water held, by wander multiple (rows), persistence time (the research note's grid) and multiple of the forecast's radius:
@@ -1040,72 +1040,72 @@ Radius times 1:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -6.644 (5%) | -6.290 (7%) | -6.002 (9%) | -5.674 (10%) | -5.482 (10%) |
-| 0.03 | -6.233 (7%) | -5.484 (12%) | -4.855 (16%) | -4.423 (19%) | -4.317 (19%) |
-| 0.1 | -5.256 (14%) | -3.847 (28%) | -3.274 (34%) | -3.086 (37%) | -3.179 (34%) |
-| 0.3 | -3.696 (31%) | -2.643 (51%) | -2.414 (57%) | -2.411 (56%) | -2.546 (52%) |
-| 1 | -2.491 (62%) | -2.138 (78%) | -2.094 (79%) | -2.121 (75%) | -2.207 (69%) |
-| 3 | -2.226 (88%) | -2.205 (91%) | -2.182 (90%) | -2.151 (86%) | -2.140 (82%) |
-| 10 | -2.524 (97%) | -2.602 (97%) | -2.542 (95%) | -2.432 (94%) | -2.314 (90%) |
+| 0.01 | -6.646 (4%) | -6.291 (7%) | -6.006 (9%) | -5.679 (10%) | -5.486 (10%) |
+| 0.03 | -6.235 (7%) | -5.488 (12%) | -4.858 (16%) | -4.425 (19%) | -4.318 (19%) |
+| 0.1 | -5.260 (14%) | -3.849 (27%) | -3.275 (34%) | -3.086 (37%) | -3.180 (34%) |
+| 0.3 | -3.697 (31%) | -2.643 (51%) | -2.415 (57%) | -2.412 (56%) | -2.548 (52%) |
+| 1 | -2.491 (62%) | -2.137 (78%) | -2.095 (79%) | -2.122 (75%) | -2.209 (69%) |
+| 3 | -2.226 (88%) | -2.205 (91%) | -2.182 (90%) | -2.151 (86%) | -2.141 (82%) |
+| 10 | -2.524 (97%) | -2.602 (97%) | -2.542 (96%) | -2.433 (94%) | -2.314 (91%) |
 
 Radius times 1.25:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -6.507 (7%) | -6.110 (10%) | -5.772 (11%) | -5.414 (14%) | -5.198 (14%) |
-| 0.03 | -6.044 (10%) | -5.173 (16%) | -4.478 (22%) | -4.052 (26%) | -3.966 (26%) |
-| 0.1 | -4.890 (19%) | -3.435 (36%) | -2.931 (44%) | -2.788 (48%) | -2.879 (46%) |
-| 0.3 | -3.275 (41%) | -2.405 (63%) | -2.238 (68%) | -2.240 (67%) | -2.352 (63%) |
-| 1 | -2.337 (75%) | -2.130 (86%) | -2.093 (86%) | -2.086 (83%) | -2.122 (78%) |
-| 3 | -2.301 (93%) | -2.338 (95%) | -2.300 (94%) | -2.230 (91%) | -2.165 (88%) |
-| 10 | -2.715 (98%) | -2.782 (98%) | -2.711 (97%) | -2.585 (96%) | -2.436 (94%) |
+| 0.01 | -6.508 (7%) | -6.112 (10%) | -5.775 (11%) | -5.418 (13%) | -5.201 (14%) |
+| 0.03 | -6.046 (10%) | -5.177 (16%) | -4.481 (22%) | -4.054 (26%) | -3.967 (26%) |
+| 0.1 | -4.894 (19%) | -3.436 (36%) | -2.932 (44%) | -2.789 (48%) | -2.880 (46%) |
+| 0.3 | -3.276 (41%) | -2.405 (63%) | -2.239 (68%) | -2.241 (67%) | -2.354 (63%) |
+| 1 | -2.338 (75%) | -2.131 (86%) | -2.094 (86%) | -2.087 (83%) | -2.124 (78%) |
+| 3 | -2.301 (93%) | -2.338 (95%) | -2.301 (94%) | -2.231 (91%) | -2.167 (88%) |
+| 10 | -2.715 (98%) | -2.782 (98%) | -2.712 (97%) | -2.586 (96%) | -2.436 (94%) |
 
 Radius times 1.5:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -6.376 (8%) | -5.938 (12%) | -5.545 (14%) | -5.151 (17%) | -4.928 (19%) |
-| 0.03 | -5.864 (12%) | -4.862 (21%) | -4.126 (28%) | -3.724 (32%) | -3.664 (33%) |
-| 0.1 | -4.535 (24%) | -3.109 (43%) | -2.682 (53%) | -2.575 (56%) | -2.666 (54%) |
-| 0.3 | -2.968 (50%) | -2.282 (73%) | -2.156 (77%) | -2.152 (76%) | -2.235 (71%) |
-| 1 | -2.292 (85%) | -2.184 (91%) | -2.149 (91%) | -2.117 (88%) | -2.110 (85%) |
-| 3 | -2.415 (96%) | -2.481 (97%) | -2.433 (96%) | -2.340 (94%) | -2.240 (91%) |
-| 10 | -2.865 (99%) | -2.918 (99%) | -2.848 (98%) | -2.722 (97%) | -2.563 (96%) |
+| 0.01 | -6.378 (8%) | -5.940 (12%) | -5.548 (14%) | -5.155 (17%) | -4.929 (19%) |
+| 0.03 | -5.866 (12%) | -4.866 (21%) | -4.129 (28%) | -3.726 (32%) | -3.665 (33%) |
+| 0.1 | -4.539 (24%) | -3.110 (43%) | -2.683 (53%) | -2.577 (56%) | -2.668 (54%) |
+| 0.3 | -2.969 (50%) | -2.283 (73%) | -2.157 (77%) | -2.153 (76%) | -2.236 (71%) |
+| 1 | -2.292 (85%) | -2.184 (91%) | -2.150 (91%) | -2.118 (88%) | -2.111 (85%) |
+| 3 | -2.415 (96%) | -2.482 (97%) | -2.434 (96%) | -2.341 (94%) | -2.241 (91%) |
+| 10 | -2.866 (99%) | -2.919 (99%) | -2.849 (98%) | -2.723 (97%) | -2.564 (96%) |
 
 Radius times 2:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -6.142 (12%) | -5.616 (17%) | -5.109 (20%) | -4.641 (25%) | -4.429 (27%) |
-| 0.03 | -5.523 (18%) | -4.271 (29%) | -3.540 (39%) | -3.209 (45%) | -3.190 (47%) |
-| 0.1 | -3.909 (35%) | -2.698 (60%) | -2.404 (70%) | -2.335 (71%) | -2.407 (69%) |
-| 0.3 | -2.627 (68%) | -2.228 (87%) | -2.153 (88%) | -2.131 (87%) | -2.156 (83%) |
-| 1 | -2.353 (93%) | -2.361 (96%) | -2.328 (96%) | -2.263 (94%) | -2.199 (92%) |
-| 3 | -2.653 (98%) | -2.732 (99%) | -2.676 (98%) | -2.566 (97%) | -2.433 (96%) |
-| 10 | -3.061 (100%) | -3.094 (99%) | -3.036 (99%) | -2.929 (99%) | -2.783 (98%) |
+| 0.01 | -6.143 (12%) | -5.619 (17%) | -5.113 (20%) | -4.645 (25%) | -4.432 (27%) |
+| 0.03 | -5.526 (18%) | -4.275 (29%) | -3.543 (39%) | -3.211 (45%) | -3.192 (47%) |
+| 0.1 | -3.913 (35%) | -2.699 (60%) | -2.405 (70%) | -2.336 (71%) | -2.408 (69%) |
+| 0.3 | -2.628 (68%) | -2.229 (87%) | -2.154 (88%) | -2.132 (87%) | -2.157 (83%) |
+| 1 | -2.353 (93%) | -2.362 (96%) | -2.328 (96%) | -2.264 (94%) | -2.200 (92%) |
+| 3 | -2.653 (98%) | -2.732 (99%) | -2.677 (98%) | -2.567 (97%) | -2.434 (96%) |
+| 10 | -3.061 (100%) | -3.094 (99%) | -3.036 (99%) | -2.930 (99%) | -2.783 (98%) |
 
 Radius times 2.5:
 
 | wander | 10 min | 30 min | 60 min | 120 min | 240 min |
 | --- | --: | --: | --: | --: | --: |
-| 0.01 | -5.930 (16%) | -5.300 (22%) | -4.687 (26%) | -4.187 (32%) | -3.991 (35%) |
-| 0.03 | -5.185 (23%) | -3.777 (38%) | -3.132 (49%) | -2.870 (56%) | -2.868 (57%) |
-| 0.1 | -3.445 (45%) | -2.512 (75%) | -2.312 (82%) | -2.258 (83%) | -2.299 (80%) |
-| 0.3 | -2.505 (82%) | -2.293 (93%) | -2.246 (94%) | -2.210 (93%) | -2.195 (90%) |
-| 1 | -2.488 (97%) | -2.552 (98%) | -2.518 (98%) | -2.438 (97%) | -2.344 (96%) |
-| 3 | -2.842 (99%) | -2.912 (99%) | -2.859 (99%) | -2.755 (99%) | -2.619 (98%) |
-| 10 | -3.171 (100%) | -3.192 (100%) | -3.148 (99%) | -3.063 (99%) | -2.942 (99%) |
+| 0.01 | -5.931 (16%) | -5.304 (22%) | -4.692 (26%) | -4.190 (32%) | -3.994 (35%) |
+| 0.03 | -5.189 (23%) | -3.781 (38%) | -3.134 (49%) | -2.872 (56%) | -2.870 (57%) |
+| 0.1 | -3.448 (45%) | -2.513 (75%) | -2.312 (82%) | -2.259 (83%) | -2.300 (80%) |
+| 0.3 | -2.506 (82%) | -2.293 (93%) | -2.246 (94%) | -2.211 (93%) | -2.196 (90%) |
+| 1 | -2.489 (97%) | -2.552 (98%) | -2.518 (98%) | -2.439 (97%) | -2.345 (96%) |
+| 3 | -2.842 (99%) | -2.912 (99%) | -2.860 (99%) | -2.755 (99%) | -2.620 (98%) |
+| 10 | -3.171 (100%) | -3.193 (100%) | -3.148 (99%) | -3.064 (99%) | -2.942 (99%) |
 
 The spreading's scores on the tuning year, likewise. The best score of all of them is -2.190.
 
 | wander | no drift | trust 0.5, 10 min | trust 0.5, 30 min | trust 0.5, 60 min | trust 0.5, 120 min | trust 1, 10 min | trust 1, 30 min | trust 1, 60 min | trust 1, 120 min |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: |
-| 0.03 | -2.610 (65%) | -2.494 (67%) | -2.402 (69%) | -2.365 (70%) | -2.346 (69%) | -2.407 (69%) | -2.318 (69%) | -2.312 (69%) | -2.338 (68%) |
-| 0.1 | -2.499 (69%) | -2.401 (71%) | -2.321 (74%) | -2.290 (74%) | -2.274 (74%) | -2.325 (74%) | -2.246 (74%) | -2.241 (75%) | -2.262 (74%) |
-| 0.2 | -2.410 (74%) | -2.329 (76%) | -2.263 (78%) | -2.238 (79%) | -2.225 (79%) | -2.266 (78%) | -2.201 (79%) | -2.199 (79%) | -2.217 (79%) |
-| 0.4 | -2.341 (82%) | -2.282 (83%) | -2.235 (84%) | -2.216 (85%) | -2.207 (85%) | -2.237 (84%) | -2.190 (85%) | -2.190 (85%) | -2.204 (84%) |
-| 0.8 | -2.348 (90%) | -2.310 (91%) | -2.280 (91%) | -2.267 (91%) | -2.261 (91%) | -2.280 (91%) | -2.249 (91%) | -2.249 (91%) | -2.258 (90%) |
-| 1.6 | -2.462 (96%) | -2.439 (96%) | -2.421 (96%) | -2.412 (96%) | -2.409 (96%) | -2.420 (96%) | -2.401 (96%) | -2.400 (96%) | -2.404 (95%) |
+| 0.03 | -2.611 (65%) | -2.495 (67%) | -2.403 (69%) | -2.366 (70%) | -2.347 (69%) | -2.408 (69%) | -2.319 (69%) | -2.313 (69%) | -2.340 (68%) |
+| 0.1 | -2.500 (69%) | -2.402 (71%) | -2.322 (74%) | -2.291 (74%) | -2.275 (74%) | -2.326 (74%) | -2.247 (74%) | -2.242 (75%) | -2.264 (74%) |
+| 0.2 | -2.411 (74%) | -2.330 (76%) | -2.264 (78%) | -2.238 (79%) | -2.226 (79%) | -2.267 (78%) | -2.202 (79%) | -2.199 (79%) | -2.218 (79%) |
+| 0.4 | -2.341 (82%) | -2.282 (83%) | -2.235 (84%) | -2.217 (85%) | -2.207 (85%) | -2.237 (84%) | -2.190 (85%) | -2.190 (85%) | -2.205 (84%) |
+| 0.8 | -2.348 (90%) | -2.310 (90%) | -2.280 (91%) | -2.267 (91%) | -2.261 (91%) | -2.280 (91%) | -2.249 (91%) | -2.249 (91%) | -2.259 (90%) |
+| 1.6 | -2.462 (96%) | -2.439 (96%) | -2.420 (96%) | -2.412 (96%) | -2.409 (96%) | -2.420 (96%) | -2.400 (96%) | -2.400 (96%) | -2.404 (95%) |
 
 ## The measured distances (tuning year), km
 
@@ -1116,8 +1116,8 @@ A band with fewer than 20 cases of a species takes every species' distances. The
 | horizon | cases | water 50% | water 80% | water 90% | water 95% | water 99% | line 50% | line 80% | line 90% | line 95% | line 99% |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
 | 0-10 min | 419 | 1.4 | 2.6 | 3.2 | 3.8 | 4.9 | 1.4 | 2.6 | 3.2 | 3.8 | 4.9 |
-| 10-20 min | 682 | 1.8 | 3.2 | 4.0 | 4.8 | 7.3 | 1.8 | 3.2 | 4.0 | 4.8 | 7.3 |
-| 20-30 min | 544 | 2.3 | 4.0 | 5.1 | 5.9 | 8.1 | 2.2 | 4.0 | 5.0 | 5.9 | 7.8 |
+| 10-20 min | 678 | 1.8 | 3.2 | 4.0 | 4.9 | 7.3 | 1.8 | 3.2 | 4.0 | 4.8 | 7.3 |
+| 20-30 min | 542 | 2.3 | 4.0 | 5.1 | 5.9 | 8.1 | 2.2 | 4.0 | 5.0 | 5.9 | 7.8 |
 | 30-45 min | 423 | 3.3 | 5.2 | 6.2 | 7.7 | 11.3 | 3.2 | 5.1 | 6.1 | 7.6 | 11.2 |
 | 45-60 min | 211 | 4.0 | 6.9 | 8.2 | 10.5 | 13.3 | 3.9 | 6.4 | 8.2 | 10.3 | 13.3 |
 | 60-90 min | 216 | 4.6 | 8.7 | 10.6 | 12.4 | 15.7 | 4.5 | 8.6 | 10.5 | 12.3 | 15.5 |
@@ -1152,8 +1152,8 @@ A band with fewer than 20 cases of a species takes every species' distances. The
 | horizon | cases | water 50% | water 80% | water 90% | water 95% | water 99% | line 50% | line 80% | line 90% | line 95% | line 99% |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
 | 0-10 min | 317 | 1.5 | 2.6 | 3.2 | 4.0 | 5.1 | 1.5 | 2.6 | 3.2 | 3.9 | 5.0 |
-| 10-20 min | 581 | 1.9 | 3.2 | 4.0 | 4.9 | 7.4 | 1.9 | 3.2 | 4.0 | 4.8 | 7.3 |
-| 20-30 min | 442 | 2.4 | 4.2 | 5.1 | 5.9 | 7.8 | 2.4 | 4.2 | 5.0 | 5.8 | 7.7 |
+| 10-20 min | 577 | 1.9 | 3.2 | 4.0 | 4.9 | 7.4 | 1.9 | 3.2 | 4.0 | 4.8 | 7.3 |
+| 20-30 min | 440 | 2.4 | 4.2 | 5.1 | 5.9 | 7.8 | 2.4 | 4.2 | 5.0 | 5.8 | 7.7 |
 | 30-45 min | 339 | 3.5 | 5.2 | 6.2 | 7.8 | 12.9 | 3.5 | 5.2 | 6.1 | 7.6 | 12.8 |
 | 45-60 min | 151 | 4.9 | 7.3 | 8.6 | 10.4 | 11.4 | 4.9 | 7.1 | 8.5 | 9.9 | 11.4 |
 | 60-90 min | 140 | 6.0 | 9.2 | 10.6 | 12.4 | 16.4 | 5.9 | 8.7 | 10.5 | 12.3 | 16.0 |
@@ -1166,8 +1166,8 @@ The finer shape's distances, by water:
 | horizon | cases | water 10% | water 20% | water 30% | water 40% | water 50% | water 60% | water 70% | water 80% | water 90% | water 95% | water 99% |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
 | 0-10 min | 419 | 0.3 | 0.5 | 0.8 | 1.1 | 1.4 | 1.8 | 2.1 | 2.6 | 3.2 | 3.8 | 4.9 |
-| 10-20 min | 682 | 0.6 | 1.0 | 1.2 | 1.5 | 1.8 | 2.2 | 2.6 | 3.2 | 4.0 | 4.8 | 7.3 |
-| 20-30 min | 544 | 0.7 | 1.1 | 1.4 | 1.8 | 2.3 | 2.7 | 3.3 | 4.0 | 5.1 | 5.9 | 8.1 |
+| 10-20 min | 678 | 0.6 | 1.0 | 1.2 | 1.5 | 1.8 | 2.2 | 2.6 | 3.2 | 4.0 | 4.9 | 7.3 |
+| 20-30 min | 542 | 0.7 | 1.1 | 1.4 | 1.8 | 2.3 | 2.8 | 3.3 | 4.0 | 5.1 | 5.9 | 8.1 |
 | 30-45 min | 423 | 1.0 | 1.5 | 2.1 | 2.7 | 3.3 | 3.9 | 4.5 | 5.2 | 6.2 | 7.7 | 11.3 |
 | 45-60 min | 211 | 0.9 | 1.4 | 2.1 | 2.9 | 4.0 | 4.9 | 5.8 | 6.9 | 8.2 | 10.5 | 13.3 |
 | 60-90 min | 216 | 0.9 | 1.7 | 2.6 | 3.4 | 4.6 | 6.1 | 7.5 | 8.7 | 10.6 | 12.4 | 15.7 |
@@ -1202,8 +1202,8 @@ The finer shape's distances, by water:
 | horizon | cases | water 10% | water 20% | water 30% | water 40% | water 50% | water 60% | water 70% | water 80% | water 90% | water 95% | water 99% |
 | --- | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: | --: |
 | 0-10 min | 317 | 0.4 | 0.7 | 0.9 | 1.3 | 1.5 | 1.8 | 2.1 | 2.6 | 3.2 | 4.0 | 5.1 |
-| 10-20 min | 581 | 0.7 | 1.0 | 1.3 | 1.5 | 1.9 | 2.3 | 2.7 | 3.2 | 4.0 | 4.9 | 7.4 |
-| 20-30 min | 442 | 1.0 | 1.3 | 1.6 | 2.1 | 2.4 | 2.9 | 3.5 | 4.2 | 5.1 | 5.9 | 7.8 |
+| 10-20 min | 577 | 0.7 | 1.0 | 1.3 | 1.5 | 1.9 | 2.3 | 2.7 | 3.2 | 4.0 | 4.9 | 7.4 |
+| 20-30 min | 440 | 0.9 | 1.3 | 1.6 | 2.1 | 2.4 | 2.9 | 3.5 | 4.2 | 5.1 | 5.9 | 7.8 |
 | 30-45 min | 339 | 1.1 | 1.8 | 2.4 | 2.9 | 3.5 | 4.1 | 4.6 | 5.2 | 6.2 | 7.8 | 12.9 |
 | 45-60 min | 151 | 1.3 | 2.2 | 3.3 | 4.1 | 4.9 | 5.5 | 6.2 | 7.3 | 8.6 | 10.4 | 11.4 |
 | 60-90 min | 140 | 1.4 | 2.7 | 3.7 | 4.7 | 6.0 | 6.7 | 8.1 | 9.2 | 10.6 | 12.4 | 16.4 |

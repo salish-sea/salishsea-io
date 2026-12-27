@@ -1,24 +1,22 @@
 /**
  * Scores the rule the build publishes by (src/forecast-model.ts): measured distances for a group
  * of one or two reports whose last is not an area, and otherwise the filter, on the grid the forecasts file holds,
- * over the scoring year's cases of every number of reports. Each case's forecast is made from the
- * reports the build would make it from, and set beside the filter alone over the same cases.
+ * over the scoring year's cases of every number of reports, whose earlier reports are those the
+ * build would make a forecast from (cases.ts), and set beside the filter alone over the same cases.
  */
-import { coordOf, forecastSpeedKmph, speciesOf } from '../../src/forecast-head.ts';
 import {
     FILE_HORIZONS_MIN, forecastCells, FULL_STRENGTH_PER_KM2, latestEndOf, measuredCells, measuredReachM, measuredTableFor,
-    publishedCells, publishedReachM, toWater, withinReachM, type PublishedModel,
+    publishedCells, publishedReachM, withinReachM, type PublishedModel,
 } from '../../src/forecast-model.ts';
 import type { WaterDistanceTable } from '../../src/forecast-measured.ts';
 import { shadeOf, UNIT, writeMoment, type CellChance } from '../../src/forecast.ts';
 import { isArea } from '../../src/segments.ts';
 import type { WaterGrid } from '../../src/sea-distance.ts';
-import { isPosition } from '../read-path/forecasts.ts';
 import { countOf, COUNTS, type Case, type Count } from './cases.ts';
 import { blendKey, fileKey, FIXED, HORIZON_SETS, horizonsScored, PEAK_MIN, scaledKey, scoringOf, type FixedScores } from './fixed.ts';
 import { bandName, bandOf, BANDS_MIN, quantile } from './measured.ts';
 import { SHARES } from './models.ts';
-import { difference, HONEST, inHeadline, mean, summarise, type ModelScore, type Scored } from './score.ts';
+import { difference, HONEST, mean, summarise, type ModelScore, type Scored } from './score.ts';
 import { interval, km, score, table } from './tables.ts';
 
 /** The `models` keys of a case scored by the rule; FILTER is the filter alone, at its own time. */
@@ -34,26 +32,6 @@ const BENT_BAND = BANDS_MIN.indexOf(45);
 /** Blending may cost this much in the score, either way, before the file needs more horizons. */
 const MOST_BLEND_COST = 0.01;
 
-/**
- * A case with its earlier reports as the build would have them: those that are not positions, as
- * one that only repeats a hydrophone is not, are left out. The same case where none is, and null
- * where the build would forecast nothing.
- */
-export function caseAsBuilt(grid: WaterGrid, c: Case): Case | null {
-    const earlier = c.earlier.filter(isPosition);
-    if (earlier.length === c.earlier.length) return c;
-    if (earlier.length === 0) return null;
-    const point = coordOf(earlier[earlier.length - 1]!);
-    const lastPoint = grid.contains(...point) ? toWater(grid, point) : null;
-    if (!lastPoint) return null;
-    const name = earlier[0]!.taxon.scientific_name;
-    // The species is the first report's, as in the build (scripts/read-path/forecasts.ts).
-    return {
-        ...c, earlier, lastPoint, species: speciesOf(name), speedKmph: forecastSpeedKmph(name),
-        horizonH: (c.next.observed_at_ms - latestEndOf({earlier})) / 3_600_000,
-    };
-}
-
 export type RuleScored = Pick<Scored, 'track' | 'horizonH' | 'models'> & Pick<FixedScores, 'sizes' | 'peaks'> & {
     count: Count,
     /** Whether the measured distances make the forecast. */
@@ -65,18 +43,13 @@ export type RuleScored = Pick<Scored, 'track' | 'horizonH' | 'models'> & Pick<Fi
 };
 
 /**
- * A case's scores under the rule, from the reports the build would make its forecast from
- * (`caseAsBuilt`), which `head` gives back. Null where the case is left out: the build would
- * forecast nothing, or without the reports it would not use the next one falls past the horizons
- * scored, where the file shades nothing. Where the rule is the filter and the case as it stands
- * was scored by it already (`fixed`, from `scoreFixed` with every list of horizons), those scores
- * are taken. `ofThree` is a table of measured distances to score beside a case of three reports.
+ * A headline case's scores under the rule. Where the rule is the filter and the case was scored by
+ * it already (`fixed`, from `scoreFixed` with every list of horizons), those scores are taken.
+ * `ofThree` is a table of measured distances to score beside a case of three reports.
  */
 export function scoreRule(
-    grid: WaterGrid, model: PublishedModel, asGiven: Case, fixed?: FixedScores, ofThree?: WaterDistanceTable, lists = HORIZON_SETS,
-): {scored: RuleScored, head: Case} | null {
-    const c = caseAsBuilt(grid, asGiven);
-    if (!c || !inHeadline(c)) return null;
+    grid: WaterGrid, model: PublishedModel, c: Case, fixed?: FixedScores, ofThree?: WaterDistanceTable, lists = HORIZON_SETS,
+): RuleScored {
     const count = countOf(c), {track, horizonH} = c;
     const table = measuredTableFor(c, model), area = isArea(c.earlier[c.earlier.length - 1]!);
     const of = {track, horizonH, count, measured: table !== undefined, area};
@@ -88,12 +61,12 @@ export function scoreRule(
         const {cells, centre} = measuredCells(grid, c, at, three, scoring.field);
         return {[OF_THREE]: scoring.score(shaded(cells), centre, cells)};
     };
-    if (count === 'three or more' && fixed && c === asGiven) {
+    if (count === 'three or more' && fixed) {
         const taken: [string, string][] = [[RULE, FIXED], [FILTER, FIXED], [FROM_POINT, FIXED], ...lists.flatMap((_, n): [string, string][] =>
             [[ruleBlend(n), blendKey(n)], [ruleFile(n), fileKey(n)], [ruleScaled(n), scaledKey(n)]])];
         const models = Object.fromEntries(taken.map(([to, from]) => [to, fixed.models[from]!]));
         if (three) Object.assign(models, scoreOfThree(scoringOf(grid, c, measuredReachM(c, at, three))));
-        return {scored: {...of, sizes: fixed.sizes, peaks: fixed.peaks, models}, head: c};
+        return {...of, sizes: fixed.sizes, peaks: fixed.peaks, models};
     }
     // As far as any model scored here asks at any time.
     const times = [at, ...lists.flat().map(h => end + h * 60_000)];
@@ -118,7 +91,7 @@ export function scoreRule(
             return cells.reduce((most, n) => Math.max(most, n), 0) * UNIT;
         });
     }
-    return {scored: {...of, sizes, peaks, models, ...(pointPeaks && {pointPeaks})}, head: c};
+    return {...of, sizes, peaks, models, ...(pointPeaks && {pointPeaks})};
 }
 
 const percent = (x: number) => `${(x * 100).toFixed(1)}%`;
@@ -146,7 +119,7 @@ function blending(cases: readonly RuleScored[]): {text: string, verdict: string}
 }
 
 /** The section, over the headline cases; `times` are the milliseconds each of their forecasts took to make. */
-export function ruleSection(cases: readonly RuleScored[], times: number[], leftOut: number): string {
+export function ruleSection(cases: readonly RuleScored[], times: number[]): string {
     const splits: [string, readonly RuleScored[]][] = [
         ['any number', cases], ...COUNTS.map((count): [string, readonly RuleScored[]] => [count, cases.filter(c => c.count === count)]),
     ];
@@ -236,7 +209,7 @@ export function ruleSection(cases: readonly RuleScored[], times: number[], leftO
 
     return `## The rule as published
 
-The build picks a group's model by the reports its forecast is made from: the measured distances by water read from groups of that number where there are one or two and the last is not an area, and otherwise the filter, tuned to hold. The measured distances claim nothing finer than the last report's own radius, or 1,500 m where that is more: what they put within it by water is spread evenly over that water. A report that only repeats a hydrophone is not one of them. Of the cases below with one or two reports, ${keptByArea.length} end in an area and so are forecast by the filter. Here that rule makes the forecast of each of the scoring year's headline cases of every number of reports, on the grid the file holds, from the reports the build would use, and the filter alone is set beside it. ${leftOut === 0 ? 'The build would forecast every one of them.' : `${leftOut} cases are left out: the build would use none of their earlier reports, or the next report comes 90 minutes or more after the ones it would use, past what the file shades.`}
+The build picks a group's model by the reports its forecast is made from: the measured distances by water read from groups of that number where there are one or two and the last is not an area, and otherwise the filter, tuned to hold. The measured distances claim nothing finer than the last report's own radius, or 1,500 m where that is more: what they put within it by water is spread evenly over that water. A relayed report, one that only repeats what a hydrophone heard, is not one of them (decision 128). Of the cases below with one or two reports, ${keptByArea.length} end in an area and so are forecast by the filter. Here that rule makes the forecast of each of the scoring year's headline cases of every number of reports, on the grid the file holds, and the filter alone is set beside it.
 
 ${rows}
 

@@ -20,7 +20,7 @@ import { fixedSection } from './fixed-tables.ts';
 import { scoreFixed, type Size } from './fixed.ts';
 import { scoreLabelledDays } from './labelled.ts';
 import { builtTableOf, FEWEST_OTHER_SOURCE, pairsOf, QUANTILES, SEARCH_M, tableOf, waterOnly } from './measured.ts';
-import { caseAsBuilt, ruleSection, scoreRule, type RuleScored } from './rule.ts';
+import { ruleSection, scoreRule, type RuleScored } from './rule.ts';
 import { inHeadline, median, scoreCase, summarise } from './score.ts';
 import { breakdowns, distanceTables, filterGrid, keptTable, otherDifferences, overall, poolingOf, spreadGrid } from './tables.ts';
 import { replayShares } from './shares.ts';
@@ -67,16 +67,13 @@ const started = Date.now();
 const sizes: Size[][] = [], times: number[] = [];
 /** Each case's scores by the rule as published, and the milliseconds its forecast took to make. */
 const ruled: RuleScored[] = [], ruleTimes: number[] = [];
-let leftOut = 0;
 /** The measured distances of groups of three reports, scored beside the filter and published nowhere. */
 const ofThree = waterOnly(builtTableOf(grid, tuning.cases.filter(c => c.earlier.length === 3)));
 /** Scores a headline case by the rule; `fixed` is its scores on the grid already made. */
 function addRuled(c: Case, fixed?: Parameters<typeof scoreRule>[3]) {
-    const rule = scoreRule(grid, model, c, fixed, ofThree);
-    if (!rule) { leftOut++; return; }
-    ruled.push(rule.scored);
+    ruled.push(scoreRule(grid, model, c, fixed, ofThree));
     const began = performance.now();
-    forecastsFileText(grid, [makeForecast(grid, rule.head, model)]);
+    forecastsFileText(grid, [makeForecast(grid, c, model)]);
     ruleTimes.push(performance.now() - began);
 }
 const scored = scoring.cases.map((c, i) => {
@@ -104,14 +101,14 @@ const shares = ([['tuning', TUNING], ['scoring', SCORING]] as const)
     .map(([name, dates]) => ({name, shares: replayShares(grid, dates[0], dates[1], readDay)}));
 const headline = scored.filter(inHeadline);
 const farthest = (c: Case) => publishedReachM(c, latestEndOf(c) + 90 * 60_000, model);
-const everyCase = Object.values(scoring.byCount).flat().flatMap(c => caseAsBuilt(grid, c) ?? []);
+const everyCase = Object.values(scoring.byCount).flat();
 const widest = everyCase.reduce((a, b) => farthest(b) > farthest(a) ? b : a);
 const memory = JSON.parse(execFileSync(process.execPath, [path.join(import.meta.dirname, 'memory.ts')], {
     input: JSON.stringify({c: {...widest, notEnd: undefined}}),
     encoding: 'utf8',
 })) as {loadedMb: number, peakMb: number};
 const onFileGrid = fixedSection(headline, sizes, times, memory);
-const asPublished = ruleSection(ruled, ruleTimes, leftOut);
+const asPublished = ruleSection(ruled, ruleTimes);
 const percent = (x: number) => `${Math.round(x * 100)}%`;
 const nominalShare = median(headline.map(s => s.models['bell']!.nominalShare!));
 const sameSourceShare = headline.filter(s => s.sameSource).length / headline.length;
@@ -128,7 +125,7 @@ const wide = (cases: readonly Case[]) => cases.filter(c =>
     [c.earlier[c.earlier.length - 1]!, c.next].some(r => (r.accuracy ?? 0) > MOST_ACCURACY_M)).length;
 
 const counts = (name: string, dates: readonly [string, string], {cases, dropped, missing}: ReturnType<typeof casesIn>) =>
-    `| ${name} | ${dates.join(' to ')} | ${missing.join(', ') || 'none'} | ${cases.length} | ${dropped.repeat} | ${dropped.tooLate} | ${dropped.outsideMask} | ${dropped.lastOnLand} | ${dropped.nextOnLand} | ${wide(cases)} |`;
+    `| ${name} | ${dates.join(' to ')} | ${missing.join(', ') || 'none'} | ${cases.length} | ${dropped.nextRelayed} | ${dropped.repeat} | ${dropped.tooLate} | ${dropped.outsideMask} | ${dropped.lastOnLand} | ${dropped.nextOnLand} | ${wide(cases)} |`;
 const beyondSearch = pairs.filter(p => p.water >= SEARCH_M).length;
 
 const score3 = (x: number) => x.toFixed(3);
@@ -148,12 +145,12 @@ ${sharesSentence(shares[1]!.shares)}
 
 ## Cases
 
-| year | dates | days not read | cases | dropped as repeats | dropped, more than 120 min | outside the water mask | last report on land | next report on land | kept, with a radius read as 20 km |
-|---|---|---|--:|--:|--:|--:|--:|--:|--:|
+| year | dates | days not read | cases | next report relayed | dropped as repeats | dropped, more than 120 min | outside the water mask | last report on land | next report on land | kept, with a radius read as 20 km |
+|---|---|---|--:|--:|--:|--:|--:|--:|--:|--:|
 ${counts('tuning', TUNING, tuning)}
 ${counts('scoring', SCORING, scoring)}
 
-A band of horizons, the headline's 10 to 90 minutes among them, runs from its lower edge up to, but not including, its upper edge; cases 120 minutes on or later are dropped. ${headline.length} cases of the scoring year are the headline. ${scored.filter(s => s.horizonH < 0).length} of its cases have a next report that starts before the latest end of the earlier ones (a bout still being heard); they are in the 0-10 band. In the tuning year, ${beyondSearch} next reports had no route within ${SEARCH_M / 1000} km and are read as that far.
+A band of horizons, the headline's 10 to 90 minutes among them, runs from its lower edge up to, but not including, its upper edge; cases 120 minutes on or later are dropped. A relayed report, one that only repeats what a hydrophone heard, is at a place someone guessed (decision 128): it is not among a case's earlier reports, and a case whose next report is one is dropped. ${headline.length} cases of the scoring year are the headline. ${scored.filter(s => s.horizonH < 0).length} of its cases have a next report that starts before the latest end of the earlier ones (a bout still being heard); they are in the 0-10 band. In the tuning year, ${beyondSearch} next reports had no route within ${SEARCH_M / 1000} km and are read as that far.
 
 ## Kept or not
 
@@ -193,7 +190,7 @@ ${onFileGrid}
 
 ## The twelve hand-labelled days, 10 to 90 minutes
 
-The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. A part of a party (a label with a slash) takes the whole party's earlier reports as its history. **These are not an independent check:** ${inScoringYear} of the ${labelled.days} days lie inside the scoring year, so they score the same reports again under another grouping; eight days were chosen because the join rule went wrong on them; and the labels are an unreviewed draft. ${labelled.days} days, ${labelled.scored.filter(inHeadline).length} headline cases of ${labelled.scored.length}; ${labelled.dropped.repeat} dropped as repeats. ${inTuningYear} of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.
+The parties of [the labelled days](../../scripts/read-path/fixtures/tracks/README.md), grouped by label, which no joining rule made. A part of a party (a label with a slash) takes the whole party's earlier reports as its history. **These are not an independent check:** ${inScoringYear} of the ${labelled.days} days lie inside the scoring year, so they score the same reports again under another grouping; eight days were chosen because the join rule went wrong on them; and the labels are an unreviewed draft. ${labelled.days} days, ${labelled.scored.filter(inHeadline).length} headline cases of ${labelled.scored.length}; ${labelled.dropped.repeat} dropped as repeats and ${labelled.dropped.nextRelayed} for a relayed next report. ${inTuningYear} of the days fall in the tuning year, so the measured distances have seen them. The labelled rows name no collection, so a repeat is judged on the provider alone.
 
 ${overall(labelled.scored.filter(inHeadline))}
 
