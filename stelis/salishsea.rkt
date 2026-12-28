@@ -61,7 +61,9 @@
 ;;                       │               calendar/, ids/, aliases/, the profile
 ;;                       │               pages and the profile index's files; the
 ;;                       │               other files are not among them, and
-;;                       │               fly/build.sh has them written after it)
+;;                       │               fly/build.sh has them written after it,
+;;                       │               except stretches/, which it has written
+;;                       │               before it)
 ;;                       │
 ;;                       └──▶ quiet-days ▶ quiet-days/ (with build.occurrences:
 ;;                                         [] for each recent day with none)
@@ -680,7 +682,8 @@
    ;; taxon is of, and the water mask, which the overlap of two hydrophones' ranges is
    ;; measured on by sea. snapshot-day makes it run at least daily, as the archive does, so
    ;; that the age of stretches/built.json tells the heartbeat the task is failing (it is
-   ;; not a manifest input, because a failure here must not hold the map's files back).
+   ;; not a manifest input, because a failure here must not hold the map's files back;
+   ;; fly/build.sh still orders it before the manifest, with `--first stretches`).
    ;; A day with no file is answered with an empty one by the Fly app's Caddy.
    (make-task 'stretches 'transform
               #:inputs '(build.detections public.hydrophones
@@ -1046,7 +1049,8 @@
    ;; copies of these are not yet in place, and a failure to write one must leave the
    ;; last manifest standing. It reads none of them. The other exports are not inputs,
    ;; so it does not wait for them, and fly/build.sh runs them after it
-   ;; (`--first manifest.json`, salish-1xod).
+   ;; (`--first manifest.json`, salish-1xod), except the stretches, which it runs
+   ;; before it (`--first stretches`).
    (make-task 'manifest 'transform
               #:inputs '(snapshot-meta days calendar ids aliases
                          individual-pages matriline-pages ecotype-pages pod-pages haulout-pages

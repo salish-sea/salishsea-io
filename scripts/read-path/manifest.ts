@@ -20,9 +20,9 @@
  * polls it every minute. It is written after the files its task takes as inputs
  * (stelis/salishsea.rkt: the day files, calendar, id index and aliases, profile
  * pages and profile index), so it never claims a build whose copies of those
- * aren't in place. The other files, such as the stretches and the brief, are
- * written after it (fly/build.sh). It is replaced with a rename, so a reader
- * never sees half of one.
+ * aren't in place. It doesn't depend on the other files. fly/build.sh has the
+ * stretches written before it all the same, and the rest, such as the brief,
+ * after it. It is replaced with a rename, so a reader never sees half of one.
  */
 
 import { DuckDBInstance } from '@duckdb/node-api';
