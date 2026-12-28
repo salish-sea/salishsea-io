@@ -299,7 +299,7 @@ Each month's log line says how many sightings it changed (the restored ones coun
 
 ### After decision 156: photos two observations share
 
-The iNaturalist mirror used to keep a photo that two observations carry on only one of them at a time ([decision 156](../decisions/156-a-photo-on-two-inaturalist-observations-is-kept-on-both.md)). The mirror is rebuilt keyed on (observation_id, id) by itself, in the first iNaturalist ingest run after the deploy that carries the change, which logs `inaturalist: rekeyed observation_photos on (observation_id, id), N rows`. That keeps every row it had. A photo missing from one of its observations returns when that observation is next fetched, and the sampled older months reach all the months known to hold such a photo in a median of about 11 days, so no backfill is needed.
+The iNaturalist mirror used to keep a photo that two observations carry on only one of them at a time ([decision 156](../decisions/156-a-photo-on-two-inaturalist-observations-is-kept-on-both.md)). The mirror is rebuilt keyed on (observation_id, id) by itself, in the first iNaturalist ingest run after the deploy that carries the change, which logs `inaturalist: rekeyed observation_photos on (observation_id, id), N rows`. That keeps every row it had. A photo missing from one of its observations returns when that observation is next fetched, and the sampled older months reach all the months known to hold such a photo in a median of about 11 days, so no backfill is needed. A relicensing or a takedown of such a photo reaches both observations as soon as either is fetched.
 
 ## When the build refuses a register edition
 

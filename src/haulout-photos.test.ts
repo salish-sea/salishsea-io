@@ -10,9 +10,13 @@ const report = (id: string, ...photos: number[]) => ({
   confirmation: 'confirmed', photos: photos.map(n => ({src: `https://example.org/${n}.jpg`, attribution: null})),
 }) as HauloutReport;
 
-test("a picture two reports carry is in the site's strip once, with the first of them (decision 156)", () => {
+test("the site's strip takes each report's first picture not already in it (decision 156)", () => {
   const host = document.createElement('div');
-  render(renderHauloutReports({radius_m: 200} as Haulout, [report('a', 1), report('b', 1), report('c', 2)], 2026), host);
-  expect([...host.querySelectorAll('.strip a')].map(a => a.getAttribute('href'))).toEqual(
-    ['https://example.org/a', 'https://example.org/c']);
+  const reports = [report('a', 1, 2), report('b', 1, 3), report('c', 3, 1), report('d', 4)];
+  render(renderHauloutReports({radius_m: 200} as Haulout, reports, 2026), host);
+  expect([...host.querySelectorAll('.strip a')].map(a => [a.getAttribute('href'), a.querySelector('img')!.getAttribute('src')])).toEqual([
+    ['https://example.org/a', 'https://example.org/1.jpg'],
+    ['https://example.org/b', 'https://example.org/3.jpg'],
+    ['https://example.org/d', 'https://example.org/4.jpg'],
+  ]);
 });

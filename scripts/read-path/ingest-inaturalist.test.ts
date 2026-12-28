@@ -192,6 +192,39 @@ describe('the mirror', () => {
             [[9000000050, 9100000050], [9000000050, 9100000051], [9000000051, 9100000050]]);
     });
 
+    test('what a fetch says of a shared photo reaches the observation it did not return (decision 156)', () => {
+        const db = fresh('relicensed-photo.sqlite');
+        const a = observation({id: 9000000054, photos: [photo({id: 9100000054})]});
+        const b = observation({id: 9000000055, photos: [photo({id: 9100000055}), photo({id: 9100000054, seq: 1})]});
+        applyFetch(db, [a, b], taxa, null);
+        // relicensed, and pointed at iNaturalist's placeholder, as a takedown does (decision 081)
+        const now = {license: null, attribution: '(c) someone else', hidden: true, height: 1, width: 2,
+                     url: 'https://www.inaturalist.org/assets/copyright-infringement-square.png'};
+        const relicensed = {...a, photos: [photo({id: 9100000054, ...now})]};
+        expect(applyFetch(db, [relicensed], [], null).written).toBe(1);
+        const later = {...b, photos: [b.photos[0]!, photo({id: 9100000054, seq: 1, ...now})]};
+        const stored = db.prepare('SELECT * FROM observation_photos ORDER BY observation_id, seq');
+        expect(stored.all()).toEqual([...photoRows(relicensed), ...photoRows(later)]);
+        expect(applyFetch(db, [later], [], null).written).toBe(0);
+        db.close();
+    });
+
+    test("a rewritten observation's photos that stay keep their rowids, so a read in ranges of them misses none", () => {
+        const db = fresh('rowids.sqlite');
+        const first = observation({id: 9000000056, photos: [photo({id: 9100000056}), photo({id: 9100000057, seq: 1})]});
+        applyFetch(db, [first, observation({id: 9000000057, photos: [photo({id: 9100000058})]})], taxa, null);
+        const rowids = () => db.prepare('SELECT id, seq, rowid AS at FROM observation_photos WHERE observation_id = 9000000056 ORDER BY seq').all();
+        expect(rowids()).toEqual([{id: 9100000056, seq: 0, at: 1}, {id: 9100000057, seq: 1, at: 2}]);
+        // reordered and relicensed, with one photo added
+        const later = {...first, photos: [photo({id: 9100000057, license: 'cc0'}), photo({id: 9100000056, seq: 1}), photo({id: 9100000059, seq: 2})]};
+        expect(applyFetch(db, [later], [], null).written).toBe(1);
+        expect(rowids()).toEqual([{id: 9100000057, seq: 0, at: 2}, {id: 9100000056, seq: 1, at: 1}, {id: 9100000059, seq: 2, at: 4}]);
+        // and one removed
+        applyFetch(db, [{...later, photos: later.photos.slice(1)}], [], null);
+        expect(rowids()).toEqual([{id: 9100000056, seq: 1, at: 1}, {id: 9100000059, seq: 2, at: 4}]);
+        db.close();
+    });
+
     test('a photo one observation carries twice is kept once, at its first position', () => {
         const db = fresh('repeated-photo.sqlite');
         const twice = observation({id: 9000000052, photos: [
@@ -218,12 +251,16 @@ describe('the mirror', () => {
             db.prepare('SELECT * FROM observation_photos ORDER BY observation_id, id').all();
         const has = observation({id: 9000000060, photos: [photo({id: 9100000060, license: null, height: null, width: null})]});
         const lacks = observation({id: 9000000061, photos: [photo({id: 9100000061, seq: 1})]});
-        const full = {...lacks, photos: [photo({id: 9100000060}), ...lacks.photos]};
+        const full = {...lacks, photos: [...has.photos, ...lacks.photos]};
 
         const file = path.join(dir, 'old-key.sqlite');
         const old = openMirror(file);
+        // applyFetch writes only a table under the new key, so the photos are inserted by hand
+        applyFetch(old, [{...has, photos: []}, {...lacks, photos: []}], taxa, null);
         old.exec(OLD_PHOTOS);
-        applyFetch(old, [has, lacks], taxa, null);
+        for (const p of [...photoRows(has), ...photoRows(lacks)])
+            old.prepare(`INSERT INTO observation_photos (${Object.keys(p)}) VALUES (${Object.keys(p).map(() => '?')})`)
+                .run(...Object.values(p));
         const before = stored(old);
         expect(before).toHaveLength(2);
         old.close();

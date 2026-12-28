@@ -19,7 +19,6 @@ import { formatDate } from './date-format.ts';
 import { PHOTO_STRIP_LIMIT, renderPresenceTable } from './profile-shared.ts';
 import { renderProfileMap } from './profile-map.ts';
 import { observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
-import { oncePerPicture } from './pictures.ts';
 
 // How many years of presence grid a site draws: its own history, not a constant.
 //
@@ -262,6 +261,17 @@ export function renderHauloutVitals(site: Haulout, reports: HauloutReport[] | nu
   return html`<p class="vitals">${species.join(', ')} · ${plural(reports.length, 'report')} from ${plural(observers, 'observer')}, ${monthYear(first.observed_at)}${first.observed_at !== last.observed_at ? ` to ${monthYear(last.observed_at)}` : ''}</p>`;
 }
 
+/** The strip's photos: each report's first that no report before it has put there (decision 156). */
+function stripPhotos(reports: HauloutReport[]) {
+  const shown = new Set<string>();
+  return reports.flatMap(report => {
+    const photo = report.photos.find(p => p.src && !shown.has(p.src));
+    if (!photo) return [];
+    shown.add(photo.src!);
+    return [{ report, photo }];
+  }).slice(0, PHOTO_STRIP_LIMIT);
+}
+
 /**
  * The Reports section's content once the reports are known. `currentYear` pins the
  * grids' newest year, so a build renders the year of its snapshot, not of the clock.
@@ -274,8 +284,7 @@ export function renderHauloutReports(
   if (!reports?.length)
     return html`<p class="placeholder">No pinniped reports within ${site.radius_m} m of this point. The atlas listed it; nobody on iNaturalist has reported animals here in anything we hold.</p>`;
   const groups = speciesGroups(reports);
-  const photos = oncePerPicture(reports.flatMap(r => r.photos.filter(p => p.src).slice(0, 1).map(p => ({ report: r, photo: p }))),
-    ({ photo }) => photo.src).slice(0, PHOTO_STRIP_LIMIT);
+  const photos = stripPhotos(reports);
   return html`
     ${groups.map(g => {
       // Per SPECIES, not per site: a site whose sea lions go back to
