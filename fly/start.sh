@@ -18,7 +18,7 @@ set -euo pipefail
 # everything as `app`: nothing here needs root, and the database credential
 # lives in this process's environment.
 if [ "$(id -u)" = 0 ]; then
-    mkdir -p "$STELIS_STATE_DIR" "$READ_PATH_EXPORT_DIR"
+    mkdir -p "$STELIS_STATE_DIR" "$READ_PATH_EXPORT_DIR" ${READ_PATH_PRIVATE_DIR:+"$READ_PATH_PRIVATE_DIR"}
     chown -R app:app /data
     exec setpriv --reuid=app --regid=app --init-groups "$0" "$@"
 fi

@@ -1,7 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createServer } from 'vite';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error vite.config.js is plain JavaScript with no declarations
 import { devProfilePage, prerenderedProfiles, vendorChunk } from './vite.config.js';
 
@@ -90,5 +91,52 @@ describe('prerenderedProfiles, in development', () => {
     vi.stubEnv('READ_PATH_DIR', mkdtempSync(join(tmpdir(), 'read-path-')));
     expect(serve('/matrilines/0002163/T065As')).toEqual({body: null, passed: true, url: '/not-published.html'});
     expect(serve('/individuals/T65A')).toEqual({body: null, passed: true, url: '/not-published.html'});
+  });
+});
+
+// A local build writes each contributor's private figures to data/private/ in the checkout
+// (decision 153), and the dev server serves files from the checkout. The config's own
+// deny list is what keeps it from serving them, run here over a checkout of one's own.
+describe('the dev server and data/private', () => {
+  const SECRET = 'invented-private-figures';
+  let root: string, origin: string, close: () => Promise<void>;
+
+  beforeAll(async () => {
+    root = realpathSync(mkdtempSync(join(tmpdir(), 'vite-private-')));
+    for (const dir of ['data/private', 'data/other']) mkdirSync(join(root, dir), {recursive: true});
+    writeFileSync(join(root, 'data/private/contributor-figures.json'), JSON.stringify({secret: SECRET}));
+    writeFileSync(join(root, 'data/other/public.json'), JSON.stringify({secret: 'served'}));
+    const server = await createServer({
+      configFile: join(import.meta.dirname, 'vite.config.js'), root, logLevel: 'silent',
+      cacheDir: join(root, '.vite'), server: {port: 0, strictPort: false, host: '127.0.0.1'},
+    });
+    await server.listen();
+    close = () => server.close();
+    const address = server.httpServer!.address() as {port: number};
+    origin = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterAll(async () => {
+    await close?.();
+    rmSync(root, {recursive: true, force: true});
+  });
+
+  it('serves a file elsewhere under data/, so the checks below mean something', async () => {
+    expect(await (await fetch(`${origin}/data/other/public.json`)).text()).toContain('served');
+  });
+
+  it.each([
+    '/data/private/contributor-figures.json',
+    '/data/private/contributor-figures.json?raw',
+    '/data/private/contributor-figures.json?import',
+    '/data/private/contributor-figures.json?url&inline',
+    '/data/%70rivate/contributor-figures.json',
+    '/data/PRIVATE/contributor-figures.json',
+    '/data/other/..%2fprivate/contributor-figures.json',
+    '/@fs{root}/data/private/contributor-figures.json',
+    '/@fs{root}/data/private/contributor-figures.json?raw',
+  ])('does not serve %s', async path => {
+    const response = await fetch(origin + path.replace('{root}', root));
+    expect(await response.text()).not.toContain(SECRET);
   });
 });

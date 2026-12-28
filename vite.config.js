@@ -371,5 +371,11 @@ ${urls}
     allowedHosts: ['peters-macbook-air.local'],
     port: 3131,
     strictPort: true,
+    fs: {
+      // The dev server serves files from the checkout, and a local build writes what must
+      // stay private to data/private/ there (contributor-figures.ts, decision 153). Setting
+      // `deny` replaces Vite's own list, so that list is repeated here.
+      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/data/private/**'],
+    },
   },
 });

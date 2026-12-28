@@ -58,10 +58,10 @@
                              "report's registered animals (decision 134), the catalogue, its register views, "
                              "the candidates and the profile links; "
                              "the mirrors and the register arrive from the ingest graph"))
-(check-equal? (set-count pruned) 18
+(check-equal? (set-count pruned) 19
               (string-append "the calendar, the id index, the pages, the animals pages, the encounters, the profile index, "
                              "the search index, the quiet days, the stretches, the forecasts, the day in brief, the manifest and the "
-                             "Darwin Core archive with the organisation pages that read it are off the path to days"))
+                             "Darwin Core archive with the organisation pages that read it, and the contributors' figures, are off the path to days"))
 
 ;; The catalogue's views over the register are the build's (salishsea decision 064,
 ;; salish-9uu.2.3): derive-catalogue produces them under the snapshot's names, from the
@@ -340,6 +340,27 @@
 (check-equal? (organization-files-in organizations-dir) '("data/organizations/an-organisation.json")
               "one for each file of content")
 (delete-directory/files organizations-dir)
+;; Each contributor's figures (salishsea decision 153) are private until their contributor
+;; publishes their page, and everything under the export directory is public.
+(check-equal? (sort (inputs-of 'contributor-figures) symbol<?)
+              '(animal-names-snapshot build.ecotype_occurrences build.occurrence_identifier_candidates
+                build.occurrences public.contributors register.ancestor register.classification
+                register.deprecations register.entities register.group_ranks register.names
+                register.taxon_ancestor social-groups-snapshot)
+              "the contributors' figures' inputs are what contributor-figures.ts reads")
+(check-eq? (producer-of salishsea-graph 'contributor-figures.json) 'contributor-figures)
+(check-false (memq 'contributor-figures manifest-plan) "the manifest doesn't wait on the contributors' figures")
+(for ([(name t) (in-hash (graph-tasks salishsea-graph))])
+  (check-false (memq 'contributor-figures.json (task-inputs t)) (format "~a does not read the figures" name)))
+(define (figures-path export-dir)
+  ((project-path salishsea-project) 'contributor-figures.json (string->path export-dir)))
+(check-equal? (figures-path "/data/export") (figures-path "/x")
+              "where the figures go does not follow the export directory")
+(check-false (regexp-match? #rx"^/x/" (path->string (figures-path "/x")))
+             "the figures are not under the export directory")
+;; The script writes where the graph says the artifact is.
+(check-not-false (member (path->string (figures-path "/x"))
+                         (recipe-args (task-invoke (hash-ref (graph-tasks salishsea-graph) 'contributor-figures)))))
 ;; The ecotype's links pooled, and each matriline's for its small map (decision 067).
 (check-equal? (sort (inputs-of 'ecotype-pages) symbol<?)
               '(build.ecotype_occurrences build.group_occurrences group-parents-snapshot snapshot-year
