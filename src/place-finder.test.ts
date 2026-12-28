@@ -192,13 +192,13 @@ describe('finding places in sighting text', () => {
  * they likely placed the point near it, and these shares overstate how close a destination is.
  */
 const STAFF_TODAY = {
-    placed: 1831,
+    placed: 1841,
     farOver20Km: 89,
     byKind: [
-        {kind: 'water', reports: 566, medianKm: 0.3, within1: 0.64, within5: 0.91},
+        {kind: 'water', reports: 565, medianKm: 0.3, within1: 0.64, within5: 0.91},
         {kind: 'island', reports: 419, medianKm: 1.3, within1: 0.41, within5: 0.91},
-        {kind: 'point', reports: 355, medianKm: 1.9, within1: 0.24, within5: 0.82},
-        {kind: 'community', reports: 126, medianKm: 2.2, within1: 0.25, within5: 0.81},
+        {kind: 'point', reports: 367, medianKm: 1.9, within1: 0.25, within5: 0.82},
+        {kind: 'community', reports: 125, medianKm: 2.1, within1: 0.26, within5: 0.82},
         {kind: 'town', reports: 105, medianKm: 2.5, within1: 0.21, within5: 0.79},
         {kind: 'park', reports: 70, medianKm: 1.6, within1: 0.31, within5: 0.86},
         {kind: 'village', reports: 52, medianKm: 2.6, within1: 0.27, within5: 0.67},
@@ -210,12 +210,12 @@ const STAFF_TODAY = {
         {kind: 'neighbourhood', reports: 2, medianKm: 1.6, within1: 0.5, within5: 1},
     ],
     byRole: [
-        {role: 'animals', reports: 993, medianKm: 0.9, within2_5: 0.78, within5: 0.9},
-        {role: 'destination', reports: 473, medianKm: 2, within2_5: 0.59, within5: 0.82},
-        {role: 'offset', reports: 137, medianKm: 1.6, within2_5: 0.66, within5: 0.86},
+        {role: 'animals', reports: 998, medianKm: 0.9, within2_5: 0.78, within5: 0.89},
+        {role: 'destination', reports: 474, medianKm: 2, within2_5: 0.59, within5: 0.82},
+        {role: 'offset', reports: 141, medianKm: 1.6, within2_5: 0.67, within5: 0.87},
         {role: 'origin', reports: 88, medianKm: 0.9, within2_5: 0.73, within5: 0.83},
-        {role: 'observer', reports: 79, medianKm: 3.2, within2_5: 0.38, within5: 0.73},
-        {role: 'extent', reports: 61, medianKm: 2.6, within2_5: 0.46, within5: 0.77},
+        {role: 'observer', reports: 78, medianKm: 3.2, within2_5: 0.38, within5: 0.74},
+        {role: 'extent', reports: 62, medianKm: 2.6, within2_5: 0.45, within5: 0.77},
     ],
 };
 
@@ -227,7 +227,7 @@ const STAFF_TODAY = {
  * off, mostly misreadings. An island counts when it is measured to its outline, and only readings
  * of where the animals were count (salish-i1a.3.13), and a town with a waterfront counts measured
  * to it (decision 131). Nine in ten needs 4 km for an island, 4.5 km for a water and 5.5 km for a
- * town, of which only some have waterfronts yet; 2.5 km holds 85% of islands, 83% of headlands, 85%
+ * town, of which only some have waterfronts yet; 2.5 km holds 85% of islands, 82% of headlands, 85%
  * of waters and 53% of towns (32% before their waterfronts). A headland's margin of 105.5 km is
  * the misreadings among the even years' 102 (Prospect Point, Carlson Point): with destinations
  * left out, more than one in ten of what is left is a misreading, so a margin chosen on so few
@@ -236,7 +236,7 @@ const STAFF_TODAY = {
 const MARGINS_TODAY = [
     {kind: 'water', chosenOn: 196, marginKm: 4.5, testedOn: 110, within: 0.93, within2_5: 0.85, over20: 4},
     {kind: 'island', chosenOn: 196, marginKm: 4, testedOn: 89, within: 0.91, within2_5: 0.85, over20: 1},
-    {kind: 'point', chosenOn: 108, marginKm: 105.5, testedOn: 60, within: 0.97, within2_5: 0.83, over20: 4},
+    {kind: 'point', chosenOn: 111, marginKm: 105.5, testedOn: 62, within: 0.97, within2_5: 0.82, over20: 4},
     {kind: 'town', chosenOn: 37, marginKm: 5.5, testedOn: 18, within: 0.94, within2_5: 0.56, over20: 0},
     {kind: 'community', chosenOn: 38, marginKm: 5, testedOn: 17, within: 1, within2_5: 0.65, over20: 0},
     {kind: 'park', chosenOn: 20, marginKm: 2, testedOn: 13, within: 0.38, within2_5: 0.77, over20: 0},
@@ -263,8 +263,8 @@ describe('placing Orca Network reports', () => {
 /**
  * The finder against the places a person read in the 200 drawn Orca Network reports, by Maplify
  * id, scored as the gold set's labels are above. 41 reports hold 49 labels: 19 position phrases
- * and 30 named places, of which it finds 18 as a listed place, 6 only as a name it can't place
- * (Duwamish Head, Agate Pass, Tillicum Beach among them) and misses 6. Its two finds that no
+ * and 30 named places, of which it finds 20 as a listed place, 4 only as a name it can't place
+ * (Agate Pass and Tillicum Beach among them) and misses 6. Its two finds that no
  * label names are Smith Island for "[Marla Smith]", a credit in square brackets, which are not
  * taken as credits because staff put places in them, and Camano Island, its reading of "Camano
  * state park", which it misses.
@@ -273,10 +273,12 @@ const DRAWN_TODAY = {
     listed: [
         '151034: Narrows bridge',
         '152176: West Point',
+        '153798: Duwamish Head',
         '157534: eastern side of Holmes Harbor',
         '179925: possession sound',
         '181531: Mukilteo Lighthouse',
         '181531: Everett',
+        '185533: Duwamish Head',
         '187894: Upright Channel',
         '195184: Lions Park',
         '204136: Clinton',
@@ -291,9 +293,7 @@ const DRAWN_TODAY = {
         '263726: Golden Gardens',
     ],
     unknown: [
-        '153798: Duwamish Head',
         '179903: Tillicum Beach',
-        '185533: Duwamish Head',
         '224132: Agate Pass',
         '239672: Sunset Bay hydrophone',
         '254615: Moran Beach County Park',

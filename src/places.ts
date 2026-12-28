@@ -16,7 +16,7 @@ import { requireJson } from './read-path.ts';
 import type { SearchEntry } from './search.ts';
 
 /** The lists, as the basemap version in src/basemap-style.json names them; scripts/update-basemap.ts rewrites this line. */
-export const PLACE_LISTS: readonly string[] = ['https://tiles.salishsea.io/places/places-gazetteers-6046fa29ecd0c421.json', 'https://tiles.salishsea.io/places/places-osm-51b5dcc347f13f48.json'];
+export const PLACE_LISTS: readonly string[] = ['https://tiles.salishsea.io/places/places-gazetteers-289543bd233cf714.json', 'https://tiles.salishsea.io/places/places-osm-51b5dcc347f13f48.json'];
 
 /**
  * One list as the basemap writes it: its places as rows of its columns. The OpenStreetMap

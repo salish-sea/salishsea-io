@@ -14,7 +14,7 @@ import { TILE, type Viewport, tilesFor } from './mercator.ts';
  * The same set as `IMAGE_TILES` in src/profile-map.ts, which src/style.test.ts checks;
  * scripts/update-basemap.ts rewrites both.
  */
-export const IMAGE_TILES = 'https://tiles.salishsea.io/images/316e3ac9b2c13c3f/{z}/{x}/{y}.webp';
+export const IMAGE_TILES = 'https://tiles.salishsea.io/images/bfd9a205817f0c7a/{z}/{x}/{y}.webp';
 /** The deepest zoom the image tiles are drawn at; the same as in src/profile-map.ts, which src/style.test.ts checks. */
 export const IMAGE_TILES_MAX_ZOOM = 14;
 
