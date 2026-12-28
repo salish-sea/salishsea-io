@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { dayEncounters, type DayOccurrence } from './encounter.ts';
+import { dayEncounters, type DayOccurrence, type Encounter } from './encounter.ts';
 
 const report = (id: string, observed_at: string, lon: number, lat: number, identifiers: string[], segment = 'a') => ({
   id, observed_at, segment, url: null, body: null, count: null, identifiers, vitality: null, location: {lon, lat}, photos: [],
@@ -49,4 +49,14 @@ test('reports made at the same moment are in the order of their ids, whatever or
     expect(encounters.map(([, e]) => e.ids)).toEqual([['a', 'b'], ['c'], ['d']]);
     expect(encounters[0]![1].identifiers).toEqual([['T65B'], ['T65A']]);
   }
+});
+
+test("a picture two of an encounter's reports carry is one of its photos, with the first report's page (decision 156)", () => {
+  const picture = (n: number) => ({src: `https://example.org/${n}.jpg`, thumb: null, attribution: null});
+  const carrying = (id: string, observed_at: string, ...photos: number[]) =>
+    ({...report(id, observed_at, -122.5, 47.33, []), url: `https://example.org/${id}`, photos: photos.map(picture)}) as unknown as DayOccurrence;
+  const rows = [carrying('b', '2026-10-01T17:30:00+00:00', 1, 2), carrying('a', '2026-10-01T17:00:00+00:00', 1)];
+  const [[, encounter]] = dayEncounters('2026-10-01', rows, () => [{subject: 'x', via_group: null}]) as [[string, Encounter]];
+  expect(encounter.photos.map(p => [p.src, p.href])).toEqual(
+    [['https://example.org/1.jpg', 'https://example.org/a'], ['https://example.org/2.jpg', 'https://example.org/b']]);
 });

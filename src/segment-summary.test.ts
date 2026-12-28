@@ -214,3 +214,18 @@ describe('a short track card (decision 139)', () => {
     expect(opened).toEqual(['heard', 'heard']);
   });
 });
+
+test('a picture two reports carry shows once, with the first of them (decision 156)', async () => {
+  const picture = (n: number) => ({src: `https://example.org/${n}.jpg`, thumb: null, attribution: null, license: 'cc0'});
+  const carrying = (r: Occurrence, url: string, ...photos: number[]) => ({...r, url, photos: photos.map(picture)}) as unknown as Occurrence;
+  const card = await mount([
+    carrying(report('a', 0, null), 'https://example.org/a', 1),
+    carrying(report('b', 30, null), 'https://example.org/b', 1, 2),
+    carrying(report('c', 60, null), 'https://example.org/c', 2, 3),
+  ]);
+  expect([...card.shadowRoot!.querySelectorAll('ul.photos a')].map(a => [a.querySelector('img')!.getAttribute('src'), a.getAttribute('href')])).toEqual([
+    ['https://example.org/1.jpg', 'https://example.org/a'],
+    ['https://example.org/2.jpg', 'https://example.org/b'],
+    ['https://example.org/3.jpg', 'https://example.org/c'],
+  ]);
+});

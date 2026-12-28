@@ -35,6 +35,15 @@ describe('the past 12 months', () => {
 });
 
 describe("a span's summary", () => {
+  test('counts a picture two encounters carry once, the first that carries it (decision 156)', () => {
+    const photo = (n: number, href: string) => ({src: `https://example.org/${n}.jpg`, thumb: null, attribution: null, href});
+    const s = summarizeSpan([
+      encounter('2026-10-25', {photos: [photo(1, 'a')]}),
+      encounter('2026-10-24', {photos: [photo(1, 'b'), photo(2, 'b')]}),
+    ], {placeOf: () => null, ownPaths: OWN, codes: [...codes]});
+    expect(s.photos).toEqual([photo(1, 'a'), photo(2, 'b')]);
+  });
+
   const list = [
     encounter('2026-10-25', {identifiers: [['T65A5', 'T37', 'T137s'], ['T65As', 'T37'], ["Bigg's"]], location: {lon: -122.66, lat: 47.35}}),
     encounter('2026-10-24', {identifiers: [['T65A5', 'T137s?']], location: {lon: -122.5, lat: 48.15}, reports: 2, ids: ['x'], as_self: 0}),

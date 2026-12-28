@@ -1,3 +1,4 @@
+import { oncePerPicture } from './pictures.ts';
 import { mainPlace } from './place.ts';
 import type { Occurrence, OccurrencePhoto, SegmentPlacement } from './types.ts';
 
@@ -40,7 +41,7 @@ export interface Encounter {
   location: {lon: number, lat: number} | null;
   /** The water region most of its reports were in (salish-fwyt.2); null when none was in one, absent from a file written before places. */
   place?: string | null;
-  /** Its reports' photos, oldest first, each with the page of the report it came with. */
+  /** Its reports' photos, oldest first, each picture once, with the page of the first report that carries it. */
   photos: (Pick<OccurrencePhoto, 'src' | 'thumb' | 'attribution'> & {href: string})[];
   /** How many reports came through each channel, busiest first, as a segment's card names them. */
   channels: [channel: string, reports: number][];
@@ -116,8 +117,8 @@ export function dayEncounters<K>(
       identifiers: reports.flatMap(r => r.identifiers?.length ? [r.identifiers] : []),
       location: middle ? {lon: middle.location.lon, lat: middle.location.lat} : null,
       place: mainPlace(reports),
-      photos: reports.flatMap(r => (r.photos ?? []).map(({src, thumb, attribution}) =>
-        ({src, thumb, attribution, href: r.url || src}))),
+      photos: oncePerPicture(reports.flatMap(r => (r.photos ?? []).map(({src, thumb, attribution}) =>
+        ({src, thumb, attribution, href: r.url || src}))), p => p.src),
       // Ties by name, so the same day always writes the same bytes.
       channels: [...channels].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
     };
