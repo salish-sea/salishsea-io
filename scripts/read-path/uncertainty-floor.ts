@@ -19,6 +19,7 @@
  */
 import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
 import { onLandOrWithin } from '../../src/sea-distance.ts';
+import { STAFF_PLACED_M } from '../../src/reading-margins.ts';
 import { seawardOf } from './seaward.ts';
 
 /**
@@ -59,15 +60,7 @@ export const PLACED_MAX_STATED_M = NEAR_SHORE_PLACED_M;
  */
 export const OPEN_WATER_FLOOR_M = 1500;
 
-/**
- * For a Maplify point that the reporting organization's staff placed at the animals
- * (Orca Network's, Cascadia Research Collective's and the small groups'), wherever it is:
- * 1,500 m. This is Peter's judgement (2026-11-30) that Orca Network's staff place points
- * with good judgement and context. It is not a measurement. The 5,000 m it replaces came
- * from how far their points sit from a place the report's text names, which is not
- * their error, and in central Puget Sound a 5 km circle reached both shores.
- */
-export const STAFF_PLACED_M = 1500;
+export {STAFF_PLACED_M};
 
 /**
  * How near land makes a point likely the observer's. The mask counts ground that dries at

@@ -16,7 +16,8 @@ import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
 import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { Protocol } from 'pmtiles';
 
-import { dragPoint, placeByClick, type ClickMap, type DragMap } from './review-drag.ts';
+import { STAFF_PLACED_M } from './reading-margins.ts';
+import { moveByPointer } from './review-drag.ts';
 import { OTHER_COLOUR, SPEED_STEPS, type ReviewDay, type ReviewRow } from './review-day.ts';
 import { BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle } from './style.ts';
 
@@ -66,7 +67,10 @@ export class ReviewMap extends LitElement {
 
   @property({attribute: false}) day: ReviewDay | null = null;
   @property({attribute: false}) selected: string | null = null;
+  /** The row's “Move it on the map” is pressed. */
+  @property({type: Boolean}) armed = false;
   @state() private cannotDraw = false;
+  private gesture: ReturnType<typeof moveByPointer> | undefined;
 
   /** Where a point being dragged is now. */
   private dragging: {id: string, lon: number, lat: number} | null = null;
@@ -120,6 +124,7 @@ export class ReviewMap extends LitElement {
 
   override disconnectedCallback() {
     super.disconnectedCallback();
+    this.gesture?.dispose();
     this.map?.remove();
     this.map = undefined;
     this.loaded = false;
@@ -146,20 +151,26 @@ export class ReviewMap extends LitElement {
         'circle-stroke-width': ['case', ['get', 'selected'], 3, 2],
       },
     });
-    map.on('click', 'review-points', e => {
-      const id = e.features?.[0]?.properties['id'];
-      if (typeof id === 'string') this.emit('review-select', id);
-    });
-    map.on('mouseenter', 'review-points', () => { map.getCanvas().style.cursor = 'pointer'; });
-    map.on('mouseleave', 'review-points', () => { map.getCanvas().style.cursor = ''; });
-    dragPoint(map as unknown as DragMap, 'review-points', {
-      movable: () => this.day?.groups.some(g => g.rows.some(r => r.id === this.selected && r.facebook)) ? this.selected : null,
+    const element = map.getCanvasContainer();
+    this.gesture = moveByPointer({
+      element,
+      pointsAt: ({x, y}, r) => map.queryRenderedFeatures([[x - r, y - r], [x + r, y + r]], {layers: ['review-points']})
+        .flatMap(f => typeof f.properties['id'] === 'string' ? [f.properties['id']] : []),
+      unproject: ({x, y}) => map.unproject([x, y]),
+      pan: on => on ? map.dragPan.enable() : map.dragPan.disable(),
+      cursor: name => { map.getCanvas().style.cursor = name; },
+    }, {
+      selected: () => {
+        const row = this.day?.groups.flatMap(g => g.rows).find(r => r.id === this.selected && r.facebook);
+        return row ? {id: row.id, placed: !!row.place} : null;
+      },
+      armed: () => this.armed,
       moving: at => { this.dragging = at; this.draw(); },
       moved: at => this.emit('review-move', at),
     });
-    placeByClick(map as unknown as ClickMap, 'review-points', {
-      unplaced: () => this.day?.groups.some(g => g.rows.some(r => r.id === this.selected && r.facebook && !r.place)) ? this.selected : null,
-      placed: at => this.emit('review-move', at),
+    map.on('click', 'review-points', e => {
+      const id = e.features?.[0]?.properties['id'];
+      if (typeof id === 'string' && !this.gesture!.consumed()) this.emit('review-select', id);
     });
     this.loaded = true;
     this.draw();
@@ -172,6 +183,7 @@ export class ReviewMap extends LitElement {
   override updated(changed: PropertyValues) {
     const before = changed.get('day') as ReviewDay | null | undefined;
     if (before && before.date !== this.day?.date) this.pendingFit = null;
+    if (changed.has('armed') && this.map) this.map.getCanvas().style.cursor = this.armed ? 'crosshair' : '';
     // A selection that arrives with a new reading of the day came from the page's address,
     // not from a press on the report, and doesn't move the map.
     if (this.loaded && ['day', 'selected'].some(p => changed.has(p))) this.draw(changed.has('selected') && !changed.has('day'));
@@ -200,7 +212,7 @@ export class ReviewMap extends LitElement {
     }
     const put = (id: typeof SOURCES[number], features: Drawn[]) => map.getSource<GeoJSONSource>(id)!.setData(collection(features));
     const dragged = (r: ReviewRow) => r.id === this.dragging?.id && r.place
-      ? {...r, place: {...r.place, lon: this.dragging.lon, lat: this.dragging.lat, line: undefined}} : r;
+      ? {...r, place: {...r.place, lon: this.dragging.lon, lat: this.dragging.lat, line: undefined, radiusKm: STAFF_PLACED_M / 1000}} : r;
     const rows = new Map(day.groups.flatMap(g => g.rows.map(r => [r.id, {row: dragged(r), colour: g.colour}] as const)));
     const point = (r: ReviewRow): [number, number] => [r.place!.lon, r.place!.lat];
     const lineString = (coordinates: [number, number][], properties: Record<string, unknown>): Drawn =>

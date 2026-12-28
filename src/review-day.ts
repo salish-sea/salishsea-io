@@ -13,6 +13,7 @@ import { currentWording, reportsOf, standingTextsOf, type Finder, type LeftOut, 
 import type { SeenPost } from './facebook-merged-post.ts';
 import type { PostTitle } from './facebook-title.ts';
 import type { AnimalName } from './catalog.ts';
+import { correctedPlace } from './review-correction.ts';
 import type { PlaceCorrection } from './review-decision.ts';
 import type { FinderPlace, Found, Role } from './place-finder.ts';
 import { MARGIN_KM, ROUTE_MARGIN_KM } from './reading-margins.ts';
@@ -67,6 +68,8 @@ export type ReviewRow = {
   unknown: string[],
   /** The other places the reader found, or could have meant by the chosen name, numbered from 1 on the map. */
   others: PlaceView[],
+  /** The animals' scientific name, for their usual speed, whether or not the report has a place. */
+  species: string | null,
   /** A curator's correction of the place, which `place` and `others` then show (`correctDay`). */
   correction: PlaceCorrection | null,
   /** The reader's places, its choice first: what a correction chooses among. */
@@ -153,6 +156,9 @@ export function timeSource(time: ReportTime): string {
   if (time.from === 'reply') return "observer's reply";
   return time.clock || time.exact ? 'posted' : "Facebook's rough time";
 }
+
+/** The name a point put by hand shows under. */
+export const BY_HAND = 'put there by hand';
 
 export const ROLE_WORDS: Record<Role, string> = {
   animals: 'where the animals were',
@@ -287,6 +293,7 @@ function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, na
     read: readOf(report, title, names),
     place,
     others,
+    species: names.get(reportEntity(report, title) ?? '')?.inaturalist_scientific_name ?? null,
     correction: null,
     readerPlaces: place ? [place, ...others] : others,
     unknown,
@@ -330,6 +337,7 @@ function otherRow(o: Occurrence, near: Near): ReviewRow {
     },
     unknown: [],
     others: [],
+    species: o.taxon.scientific_name,
     correction: null,
     readerPlaces: [],
     occurrence: lon === null || lat === null ? null : o,
@@ -354,8 +362,7 @@ function hopsOf(rows: readonly ReviewRow[], hops: Map<string, Hop>): void {
   for (let i = 1; i < chain.length; i++) {
     const before = chain[i - 1]!, row = chain[i]!;
     const metres = km(before.place!, row.place!), minutes = (row.at! - before.at!) / 60;
-    const usual = travelSpeedFor(row.occurrence?.taxon.scientific_name ?? null)
-      ?? travelSpeedFor(before.occurrence?.taxon.scientific_name ?? null);
+    const usual = travelSpeedFor(row.species) ?? travelSpeedFor(before.species);
     const approximate = before.approximate || row.approximate;
     // Between a Facebook report and a published one, as when the track was fitted to the post:
     // the Facebook report is placed only as closely as its place's radius.
@@ -496,14 +503,13 @@ export function buildReviewDay({date, reads, others, places, names}: {
 
 /** A row with a curator's correction of its place: the reader's other places are then all but the one shown. */
 function correctRow(row: ReviewRow, correction: PlaceCorrection, near: Near): ReviewRow {
-  const at = correction.kind === 'place' ? correction.place : correction.kind === 'dragged' ? correction : null;
-  const nearby = (name: string) => at && near({name, lon: at.lon, lat: at.lat});
-  const place: PlaceView | null = correction.kind === 'place'
-    ? {...correction.place, near: correction.place.line ? null : nearby(correction.place.name)}
-    : correction.kind === 'dragged'
-      ? {name: 'put there by hand', kind: 'by hand', near: nearby(''), role: ROLE_WORDS.animals, lon: correction.lon,
-        lat: correction.lat, radiusKm: correction.radius_m / 1000}
-      : null;
+  const kept = correctedPlace(correction);
+  let place: PlaceView | null = null;
+  if (kept) {
+    const {byHand, ...at} = kept;
+    const shown = byHand ? {...at, name: BY_HAND, kind: 'by hand', role: ROLE_WORDS.animals} : at;
+    place = {...shown, near: at.line ? null : near({name: shown.name, lon: at.lon, lat: at.lat})};
+  }
   return {...row, place, correction, others: row.readerPlaces.filter(p => !place || !samePoint(p, place))};
 }
 

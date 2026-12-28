@@ -4,6 +4,7 @@
  */
 
 import { inObservationZone, observedDate } from './constants.ts';
+import { correctedPlace } from './review-correction.ts';
 import type { ReportTime, RestsOn } from './facebook-reports.ts';
 import { reportEntity, reportIdentifiers } from './review-occurrence.ts';
 import type { PlaceView, ReviewRow } from './review-day.ts';
@@ -17,13 +18,13 @@ export type Wording = Omit<RestsOn, 'text'> & {text: string | null};
 
 /** A place whole (154), with a ferry route's line. */
 export type ReadingPlace = {name: string, lon: number, lat: number, line?: [number, number][], radiusKm: number | null,
-    kind: string | null, role: string | null};
+    kind: string | null, role: string | null,
+    /** A point a curator put by hand, whose name, kind and role are the page's to word. */
+    byHand?: true};
 
 /** Why a curator moved a point by hand (152). */
 export const REASONS = {text: 'the text says so', context: 'the reports around it', knowledge: 'what I know'} as const;
 export type Reason = keyof typeof REASONS;
-/** How far round a point put by hand the animals may have been, as round a point Orca Network's staff place. */
-export const DRAGGED_RADIUS_M = 1500;
 
 /**
  * A curator's correction of a report's place: another of the reader's places, none, or a point
@@ -123,7 +124,7 @@ export function readingOf(row: ReviewRow): Reading {
     const entity = reportEntity(report, title);
     return {
         time: time && {at: time.at, until: time.until, from: time.from, exact: time.exact},
-        place: place && readingPlace(place),
+        place: row.correction ? correctedPlace(row.correction) : place && readingPlace(place),
         animals: [...reportIdentifiers(report), ...(entity ? [entity] : [])],
         heading: report.reading.direction ?? report.thread?.direction ?? null,
         behaviour: [...report.reading.behaviour],
@@ -161,7 +162,10 @@ export function standing(d: Decision | undefined): Standing {
 export function readDifferently(row: ReviewRow, d: Decision | undefined): boolean {
     // A move still waiting for its reason isn't yet a correction of anything approved.
     if (d?.status !== 'approved' || d.stale || !d.approval || needsReason(row)) return false;
-    return JSON.stringify(sorted(d.approval.reading)) !== JSON.stringify(sorted(readingOf(row)));
+    // A corrected place is the correction's, which an approval always has: rewording how it shows,
+    // or a new area for points put by hand, marks nothing.
+    const compared = (r: Reading) => JSON.stringify(sorted(row.correction ? {...r, place: null} : r));
+    return compared(d.approval.reading) !== compared(readingOf(row));
 }
 
 // The store keeps the reading as it arrived, but not necessarily its keys' order.

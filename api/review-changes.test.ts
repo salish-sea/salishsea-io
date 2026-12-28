@@ -224,14 +224,15 @@ describe('a correction of the place (154)', () => {
     const chosen = {kind: 'place' as const, place: CHOSEN};
     const dragged = (reason: 'knowledge' | null) => ({kind: 'dragged' as const, lon: -122.5, lat: 48.2, radius_m: 1500, reason});
     const reading = (place: object) => ({wordings: WORDINGS, reading: {...READING, place: place as typeof READING.place}, release: 'abc'});
-    const byHand = {name: 'put there by hand', lon: -122.5, lat: 48.2, radiusKm: 1.5, kind: 'by hand', role: 'where the animals were'};
+    const byHand = {name: '', lon: -122.5, lat: 48.2, radiusKm: 1.5, kind: null, role: null, byHand: true as const};
 
     test('is kept whole, as a version with what the reader said', async () => {
         const made = await changed(change({place: chosen}));
         expect(made).toMatchObject({version: 1, status: 'waiting', approval: null, corrections: {place: chosen}});
         expect((await day()).reports[0]!.corrections).toEqual({place: chosen});
         const [logged] = store.prepare('SELECT change, reader_said FROM review_changes').all();
-        expect(JSON.parse(logged!['change'] as string)).toEqual({place: chosen});
+        // where it was put, and none of its words
+        expect(JSON.parse(logged!['change'] as string)).toEqual({place: {kind: 'place', lon: CHOSEN.lon, lat: CHOSEN.lat}});
         expect(JSON.parse(logged!['reader_said'] as string)).toEqual(READER);
     });
 
@@ -249,9 +250,17 @@ describe('a correction of the place (154)', () => {
         expect((await changed(approve(2, {approval: reading(byHand)}))).approval!.reading.place).toEqual(byHand);
     });
 
-    test('422 for an approval with another place than the corrected one', async () => {
+    test('an approval of a corrected report has the stored correction\'s place, whatever it was sent', async () => {
         await changed(change({place: chosen}));
-        expect((await post(approve(1))).status).toBe(422);
+        expect((await changed(approve(1))).approval!.reading.place).toEqual(CHOSEN);
+    });
+
+    test('400 for a place off the earth or an area of no size, in a correction or an approval', async () => {
+        for (const wrong of [{lat: 91}, {lon: -181}, {radiusKm: 0}, {radiusKm: 1000}, {line: [[0, 0], [0, 95]]}, {name: 'x'.repeat(201)}]) {
+            const place = {...CHOSEN, ...wrong} as typeof CHOSEN;
+            expect((await post(change({place: {kind: 'place', place}}))).status).toBe(400);
+            expect((await post(approve(0, {approval: reading(place)}))).status).toBe(400);
+        }
     });
 
     test('on an approved report keeps it approved, recorded again with the new place', async () => {

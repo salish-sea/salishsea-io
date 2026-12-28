@@ -11,7 +11,7 @@ import { repeat } from 'lit/directives/repeat.js';
 import { observationToday, observedZoneName } from './constants.ts';
 import { cannotApprove, changedWhen, needsReason, readDifferently, readingPlace, REASONS, standing, STATUS_WORDS, type Change,
   type Decision, type Reading, type Reason } from './review-decision.ts';
-import { hopText, SPEED_STEPS, type Hop, type Mark, type PlaceView, type ReviewDay, type ReviewGroup, type ReviewRow } from './review-day.ts';
+import { BY_HAND, hopText, SPEED_STEPS, type Hop, type Mark, type PlaceView, type ReviewDay, type ReviewGroup, type ReviewRow } from './review-day.ts';
 import { clockText, excerpt, marked, onTrack, sharedZone, trackLines, type TrackCell } from './review-text.ts';
 
 const SPEED_WORDS = ['', 'up to twice their usual speed', 'up to three times their usual speed', 'beyond what the join rule allows'];
@@ -89,6 +89,7 @@ export class ReviewTable extends LitElement {
       padding: 0 4px;
       width: 100%;
     }
+    td.place button[aria-pressed="true"] { background: var(--color-primary-tint); border-color: var(--color-primary); color: var(--color-primary); }
     /* Unset: it asks to be chosen. */
     td.place select.unset { border: 2px solid var(--color-error); }
     .name { font-weight: 400; }
@@ -144,6 +145,10 @@ export class ReviewTable extends LitElement {
   @property({attribute: false}) me: number | null = null;
   /** While only the waiting reports are shown, the rows to list; null for all. */
   @property({attribute: false}) listed: ReadonlySet<string> | null = null;
+  /** The report whose “Move it on the map” is pressed. */
+  @property({attribute: false}) arming: string | null = null;
+  /** Moves not saved, by row id. */
+  @property({attribute: false}) held: ReadonlyMap<string, {conflicting: boolean, reason: boolean}> = new Map();
   /** Notes typed and not yet saved, by row id. */
   private drafts = new Map<string, string>();
   /** The note each row last sent and hasn't had answered. */
@@ -162,7 +167,7 @@ export class ReviewTable extends LitElement {
     if (top < 80 || top + row.offsetHeight > this.clientHeight) this.scrollTop += top - this.clientHeight / 3;
   }
 
-  private emit(name: 'review-select' | 'review-fit' | 'review-decide' | 'review-undo', detail: unknown) {
+  private emit(name: 'review-select' | 'review-fit' | 'review-decide' | 'review-undo' | 'review-arm' | 'review-keep', detail: unknown) {
     this.dispatchEvent(new CustomEvent(name, {detail, bubbles: true, composed: true}));
   }
 
@@ -243,6 +248,7 @@ export class ReviewTable extends LitElement {
       : pending.place !== undefined ? 'saving place…' : 'saving note…';
     return html`<span class="state-${state}">${word}</span>
       <span class="sub">${d ? this.whoWhen(d) : nothing}</span>
+      ${this.held.has(row.id) ? html`<span class="sub needs-reason">your move isn’t saved</span>` : nothing}
       ${d?.status === 'approved' && d.stale ? html`<span class="sub changed">${this.changedWords(row, d).own
         ? 'the observer edited it since it was approved' : 'what it rests on was edited since it was approved'}</span>` : nothing}
       ${pending?.place === undefined && readDifferently(row, d) ? html`<span class="sub changed">read differently since approved</span>` : nothing}
@@ -258,7 +264,7 @@ export class ReviewTable extends LitElement {
   }
 
   private approvedAs({time, place, animals, heading}: Reading) {
-    return [time && clockText(time.at, time.until, this.namedTimes), place?.name, ...animals.filter(a => !a.startsWith('SSA:')), heading]
+    return [time && clockText(time.at, time.until, this.namedTimes), place?.byHand ? BY_HAND : place?.name, ...animals.filter(a => !a.startsWith('SSA:')), heading]
       .filter(x => !!x).join(' · ');
   }
 
@@ -302,7 +308,7 @@ export class ReviewTable extends LitElement {
         ${button('withheld', 'Withhold', 'w', state === 'withheld')}
         ${button('not_sighting', 'Not a sighting', 'x', state === 'not_sighting')}
         ${button('waiting', 'Back to waiting', '', (d?.status ?? 'waiting') === 'waiting')}
-        ${d?.can_undo ? html`<button type="button" data-act="undo" ?disabled=${this.sending.has(row.id)}
+        ${d?.can_undo || this.held.has(row.id) ? html`<button type="button" data-act="undo" ?disabled=${this.sending.has(row.id)}
             @click=${() => this.emit('review-undo', row.id)}>Undo<kbd>u</kbd></button>` : nothing}
       </div>
       ${no ? html`<p class="why">${no}</p>` : nothing}
@@ -354,15 +360,26 @@ export class ReviewTable extends LitElement {
     const {correction, place} = row;
     const busy = !!this.sending.get(row.id)?.status;
     const current = (p: PlaceView) => !!place && p.name === place.name && p.lon === place.lon && p.lat === place.lat;
+    const hold = this.held.get(row.id);
+    const armed = this.arming === row.id;
+    const button = (act: string, label: string, press: () => void) =>
+      html`<button type="button" data-act=${act} ?disabled=${busy} @click=${press}>${label}</button>`;
     // A press here is not a press on the row.
-    return html`<div @click=${(e: Event) => e.stopPropagation()} @keydown=${(e: Event) => e.stopPropagation()}>
-      ${correction?.kind === 'dragged' ? html`<select class="why ${correction.reason ? '' : 'unset'}" aria-label="Why it moved" ?disabled=${busy}
-          .value=${live(correction.reason ?? '')}
+    return html`<div @click=${(e: Event) => e.stopPropagation()}
+        @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') e.stopPropagation(); }}>
+      ${correction?.kind === 'dragged' && !hold?.conflicting ? html`<select class="why ${correction.reason ? '' : 'unset'}"
+          aria-label="Why it moved" ?disabled=${busy} .value=${live(correction.reason ?? '')}
           @change=${(e: Event) => this.emit('review-decide',
             {id: row.id, change: {place: {...correction, reason: (e.target as HTMLSelectElement).value as Reason}}})}>
         <option value="" disabled ?selected=${!correction.reason}>Why did it move?</option>
         ${Object.entries(REASONS).map(([id, words]) => html`<option value=${id} ?selected=${correction.reason === id}>moved: ${words}</option>`)}
       </select>` : nothing}
+      ${hold?.conflicting ? button('keep-move', 'Keep my move', () => this.emit('review-keep', row.id))
+        : hold?.reason ? button('keep-move', 'Save my move', () => this.emit('review-keep', row.id)) : nothing}
+      ${hold ? button('discard-move', 'Discard my move', () => this.emit('review-decide', {id: row.id, change: {place: null}})) : nothing}
+      <button type="button" data-act="move" aria-pressed=${armed} ?disabled=${busy} @click=${() => this.emit('review-arm', row.id)}
+          title="Or hold Option (Alt) and drag its point, or Option-click the map when it has no place">Move it on the map</button>
+      ${armed ? html`<span class="sub">${place ? 'Drag its point, or click' : 'Click'} the map where it was. Esc cancels.</span>` : nothing}
       <select class="change" aria-label="Change the place" ?disabled=${busy} .value=${live('')}
           @change=${(e: Event) => {
             const menu = e.target as HTMLSelectElement;
@@ -373,9 +390,17 @@ export class ReviewTable extends LitElement {
         ${row.readerPlaces.map((p, i) => html`<option value=${i}>${current(p) ? '✓ ' : ''}${[p.name, p.kind, p.near, p.role].filter(Boolean).join(' · ')}</option>`)}
         <option value="none">${correction?.kind === 'none' ? '✓ ' : ''}No place</option>
       </select>
-      ${correction ? html`<button type="button" data-act="put-back" ?disabled=${busy}
-          @click=${() => this.emit('review-decide', {id: row.id, change: {place: null}})}>Put it back</button>` : nothing}
+      ${correction && !hold ? button('put-back', 'Put it back', () => this.emit('review-decide', {id: row.id, change: {place: null}})) : nothing}
     </div>`;
+  }
+
+  /** That a moved point lacks its reason, or that a move of this curator's isn't saved. */
+  private renderUnsaved(row: ReviewRow) {
+    const hold = this.held.get(row.id);
+    const words = hold?.conflicting ? `Your move isn’t saved: ${this.records.get(row.id)?.changed_by.name} changed this report meanwhile`
+      : hold ? `Your move isn’t saved${hold.reason ? '' : ': say why it moved'}`
+      : needsReason(row) ? 'Say why it moved' : null;
+    return words ? html`<span class="sub needs-reason">${words}</span>` : nothing;
   }
 
   private renderPlace(row: ReviewRow, selected: boolean) {
@@ -386,8 +411,7 @@ export class ReviewTable extends LitElement {
       ? html`<span class="name">${place.name}</span>${detail ? html`<span class="sub">${detail}</span>` : nothing}`
       : html`<span class="sub">${correction ? 'no place' : row.facebook ? 'no place read' : 'no place'}</span>`}
       ${correction ? html`<span class="sub corrected">corrected${moved?.reason ? ` · moved: ${REASONS[moved.reason]}` : ''}</span>` : nothing}
-      ${needsReason(row) ? html`<span class="sub needs-reason">Say why it moved${this.records.get(row.id)?.status === 'approved'
-        && !this.records.get(row.id)?.stale ? ': not saved until you do' : ''}</span>` : nothing}
+      ${this.renderUnsaved(row)}
       ${unknown.map(name => html`<span class="sub">“${name}” is in none of our lists</span>`)}
       ${selected && others.length
         ? html`<ol>${others.map(o => html`<li>${o.name}<span class="sub">${[o.kind, o.near, o.role].filter(Boolean).join(' · ')}</span></li>`)}</ol>`

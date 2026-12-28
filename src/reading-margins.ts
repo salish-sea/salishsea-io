@@ -31,3 +31,14 @@ export const MARGIN_KM: Readonly<Record<string, number>> = {
  * a report "in the Mukilteo/Clinton ferry lanes" places the animals somewhere along the crossing.
  */
 export const ROUTE_MARGIN_KM = 1;
+
+/**
+ * For a Maplify point that the reporting organization's staff placed at the animals
+ * (Orca Network's, Cascadia Research Collective's and the small groups'), wherever it is:
+ * 1,500 m. This is Peter's judgement (2026-11-30) that Orca Network's staff place points
+ * with good judgement and context. It is not a measurement. The 5,000 m it replaces came
+ * from how far their points sit from a place the report's text names, which is not
+ * their error, and in central Puget Sound a 5 km circle reached both shores.
+ * A point a curator puts by hand on the review page claims the same.
+ */
+export const STAFF_PLACED_M = 1500;
