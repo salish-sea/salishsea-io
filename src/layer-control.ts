@@ -72,7 +72,7 @@ const markers = (palette: MapPalette, icons = mapIcons(palette)): Record<Referen
   // an eelgrass bed, with a haul-out site's diamond over them.
   anchorages: marker([[2, 3, 12, 10, basemapColour(palette, 'anchorage_areas', 'fill-color')]], 0.2),
   habitat: marker([[1, 3, 7, 10, basemapColour(palette, 'habitat_kelp', 'fill-color')], [8, 3, 7, 10, basemapColour(palette, 'habitat_eelgrass', 'fill-color')]], 0.45,
-    svg`<path d="M8 4.5 11.5 8 8 11.5 4.5 8Z" fill=${palette.inside} stroke=${palette.haulout.edge} stroke-width="1.6"/>`),
+    svg`<path d="M8 4.5 11.5 8 8 11.5 4.5 8Z" fill=${palette.haulout.fill} stroke=${palette.haulout.edge} stroke-width="1.6"/>`),
   regions: html`<svg viewBox="0 0 16 16" aria-hidden="true">${svg`<path d="M2 3h6v10H2Z" fill=${palette.regions.fills[0]} stroke=${palette.regions.edge} stroke-width="0.7"/><path d="M8 3h6v10H8Z" fill=${palette.regions.fills[1]} stroke=${palette.regions.edge} stroke-width="0.7"/>`}</svg>`,
 });
 

@@ -4,10 +4,10 @@
  * the layers and images in style.ts look the colour up here.
  *
  * MapLibre can't read CSS's custom properties, so the animals' colours are both here and in
- * src/site.css, where the cards and lists get them. src/map-palette.test.ts checks that they agree.
+ * src/site.css, where the cards and lists get them, and so are the reports' of an open matriline. src/map-palette.test.ts checks that they agree.
  */
 import basemap from './basemap-style.json' with { type: 'json' };
-import { KIND_COLOR, type DotKind } from './profile-map.ts';
+import type { DotKind } from './profile-map.ts';
 import type { GroupKey } from './symbology.ts';
 
 /**
@@ -22,7 +22,11 @@ export interface MapPalette {
   basemap: typeof basemap;
   /** Each kind of mark's colour, as `#RRGGBB`. */
   marks: Record<MarkKey, string>;
-  /** Inside an unconfirmed dot (decision 080), and round the head of a track. */
+  /**
+   * The ground a mark is drawn on: inside an unconfirmed dot (decision 080), round the head of a
+   * track, a carcass's bone, a travel arrow and an open subject's dots, in a hydrophone's badge,
+   * and in the form's radius handle.
+   */
   inside: string;
   /** A sighting's label. Its edge is its animal's colour. */
   label: {fill: string, text: string};
@@ -69,7 +73,9 @@ export const LIGHT: MapPalette = {
     sealion: '#D55E00',
     otter: '#CC79A7',
     unknown: '#6B7280',
-    ...KIND_COLOR,
+    own: '#1976d2',
+    sub_lineage: '#5c9fd6',
+    members: '#8e9aab',
     heard: '#475569',
   },
   inside: '#ffffff',

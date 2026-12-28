@@ -62,9 +62,8 @@ describe('the link mark is the same inside and outside a shadow root', () => {
 });
 
 // Colours are named by role in src/site.css (style guide, "Colour"); a component names
-// the role, so a change of palette is one edit and nothing drifts. A colour that
-// encodes data or draws the map's symbols keeps its literal and says so ("data
-// colour"). A module's code is read as well as its styles, because a colour written into an
+// the role, so a change of palette is one edit and nothing drifts. Colours
+// that encode data are named there too, so that they can have a dark value. A module's code is read as well as its styles, because a colour written into an
 // element's style attribute, or handed to the map, is as stuck as one in a rule (decision 155).
 // Left out: the map's palette, the small maps, which are pictures of the light map, and the
 // curators' review page, which stays light.
@@ -83,12 +82,10 @@ describe('interface colours come from src/site.css', () => {
 
   it.each(sources)('%s names its colours by role', file => {
     const text = fs.readFileSync(path.join(process.cwd(), file), 'utf-8');
-    // Comments are blanked rather than cut, so that a match keeps its place in the text. The
-    // words white and black count as literals, but not in white-space or a role's own name.
+    // The words white and black count as literals, but not in white-space or a role's own name.
     const literals = styleText(file, text).flatMap(css =>
-      [...css.replace(/\/\*[\s\S]*?\*\//g, c => ' '.repeat(c.length))
+      [...css.replace(/\/\*[\s\S]*?\*\//g, '')
         .matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d[^)]*\)|(?<![\w-])(?:white|black)(?![\w-])/g)]
-        .filter(m => !/data\s+colour/i.test(css.slice(Math.max(0, m.index! - 400), m.index! + 200)))
         .map(m => m[0]));
     expect(literals).toEqual([]);
   });
@@ -96,7 +93,7 @@ describe('interface colours come from src/site.css', () => {
   it.each(sources.filter(f => f.endsWith('.ts')))('%s has no colour in its code', file => {
     const code = fs.readFileSync(path.join(process.cwd(), file), 'utf-8')
       .replace(/css`[\s\S]*?`|\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm, '');
-    expect(code.match(/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b|(?:rgb|hsl)a?\(\s*\d[^)]*\)|\b(?:fill|stroke|color|background)[=:]\s*["']?(?:white|black|gray)\b/g) ?? []).toEqual([]);
+    expect(code.match(/(?<!&)#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b|(?:rgb|hsl)a?\(\s*\d[^)]*\)|\b(?:fill|stroke|fillStyle|strokeStyle|color|background)\s*[=:]\s*["']?(?:white|black|gray)\b/g) ?? []).toEqual([]);
   });
 });
 

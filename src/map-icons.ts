@@ -11,6 +11,7 @@ import type { MapPalette } from './map-palette.ts';
 
 /** An icon as an image's address, its colours set on its root element. */
 function icon(svg: string, plate: string, ink: string): string {
+  if (!svg.includes('<svg ')) throw new Error('an icon with no <svg> tag to colour');
   const coloured = svg.replace('<svg ', `<svg style="--plate: ${plate}; --ink: ${ink}" `);
   return `data:image/svg+xml,${encodeURIComponent(coloured)}`;
 }

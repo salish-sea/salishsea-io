@@ -84,7 +84,15 @@
   --animal-sealion: #D55E00;
   --animal-otter: #CC79A7;
   --animal-unknown: #6B7280;
-  /* A sighting's dot in a list: inside an unconfirmed one (decision 080), and the hairline
+  /* A matriline's reports by how each reached it (decision 110): its own, a sub-lineage's in a
+     lighter blue, and those naming only members in grey, the quietest for the least direct.
+     Own is also every dot on another profile's map. The main map has them too, as it has the
+     animals'. */
+  --report-own: #1976d2;
+  --report-sub-lineage: #5c9fd6;
+  --report-members: #8e9aab;
+  /* A sighting's dot in a list: inside an unconfirmed one (decision 080)
+     and round a confirmed one, as on the map, and the hairline
      round every one, which darkens under the pointer. */
   --mark-inside: #ffffff;
   --mark-ring: rgba(15, 23, 42, 0.25);
