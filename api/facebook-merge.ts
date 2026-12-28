@@ -126,6 +126,12 @@ export function mergePost(store: DatabaseSync, post: SeenPost): Added {
  */
 const seenInLatest = (lastSeenAt: string, wholeAt: string | null | undefined) => !wholeAt || lastSeenAt >= wholeAt;
 
+/** When a post was first seen, or null when the store has no such post. */
+export function postFirstSeenAt(store: DatabaseSync, postId: string): string | null {
+    const post = store.prepare('SELECT first_seen_at FROM facebook_posts WHERE post_id = ?').get(postId) as {first_seen_at: string} | undefined;
+    return post?.first_seen_at ?? null;
+}
+
 /** Whether the post has this comment, or this line, at all. */
 export function hasReport(store: DatabaseSync, postId: string,
     part: {source: 'comment', comment_id: string} | {source: 'line', line_text: string, line_nth: number}): boolean {

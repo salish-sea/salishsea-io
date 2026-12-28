@@ -14,7 +14,7 @@ import type { DatabaseSync } from 'node:sqlite';
 
 import { isoMicros } from './sightings.ts';
 import { CORRECTED, correctedReading } from '../src/review-correction.ts';
-import { hasReport, isCurrentWording, missingComments } from './facebook-merge.ts';
+import { hasReport, isCurrentWording, missingComments, postFirstSeenAt } from './facebook-merge.ts';
 import type { AnimalsCorrection, Approval, Change, ChangeRequest, CorrectionChange, Corrections, Decision, GivenApproval, GroupCorrection,
     PlaceCorrection, ReaderSaid, Reading, ReadingPlace, Reason, ReportKey, Status, TimeCorrection, Wording } from '../src/review-decision.ts';
 
@@ -362,16 +362,16 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
 }
 
 function checkTime(store: DatabaseSync, postId: string, {at}: TimeCorrection, now: number): void {
-    const post = store.prepare('SELECT first_seen_at FROM facebook_posts WHERE post_id = ?').get(postId) as {first_seen_at: string} | undefined;
-    if (!post) throw new Unacceptable(404, 'no such post');
-    if (at > now + CLOCK_S || at < Date.parse(post.first_seen_at) / 1000 - TIME_BEFORE_POST_S)
+    const seen = postFirstSeenAt(store, postId);
+    if (seen === null) throw new Unacceptable(404, 'no such post');
+    if (at > now + CLOCK_S || at < Date.parse(seen) / 1000 - TIME_BEFORE_POST_S)
         throw new Unacceptable(400, 'send a time near the post’s');
 }
 
 /** A report is moved to another post that the store holds; its own is no correction. */
 function checkGroup(store: DatabaseSync, postId: string, {post_id}: GroupCorrection): void {
     if (post_id === null) return;
-    if (post_id === postId || !store.prepare('SELECT 1 FROM facebook_posts WHERE post_id = ?').get(post_id))
+    if (post_id === postId || postFirstSeenAt(store, post_id) === null)
         throw new Unacceptable(400, 'send another post to move the report to');
 }
 
