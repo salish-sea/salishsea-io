@@ -49,6 +49,16 @@ function saysSighting(row: Row): boolean {
   return !!(row.clock || row.reading.direction || row.reading.behaviour?.length || row.places.length);
 }
 
+/** The animals a post's own lines name, which its reports that name none borrow: none when they are of two kinds. */
+export function postLabels(rows: readonly Row[], standing: ReadonlySet<string> = new Set()): string[] {
+  const names = rows.filter((r) => r.kind === 'line' && !r.gone && !standing.has(r.text)).flatMap(ownNames);
+  return new Set(names.map((n) => n.kind)).size === 1 ? [...new Set(names.map((n) => n.label))] : [];
+}
+
+/** Whether a row can mean these animals: it names none, and no other kind of animal. */
+export const canBorrow = (row: Pick<Row, 'reading'>, labels: readonly string[]): boolean =>
+  !!labels.length && !row.reading.claims?.length && !otherAnimal(row, labels);
+
 /**
  * For one post's rows, the animals each row means but doesn't name, by row key. Only rows
  * that say something a sighting says get one: "Thank you" means no animals. `standing` is the
@@ -60,9 +70,7 @@ function saysSighting(row: Row): boolean {
 export function contextFor(rows: readonly Row[], standing: ReadonlySet<string> = new Set(), eligible: ReadonlySet<string> | null = null,
   thread: ReadonlyMap<string, Pick<ThreadGain, 'animals'>> = new Map()): Map<string, Borrowed> {
   const live = rows.filter((r) => !standing.has(r.text));
-  const postNames = live.filter((r) => r.kind === 'line' && !r.gone).flatMap(ownNames);
-  const kinds = new Set(postNames.map((n) => n.kind));
-  const fromPost = kinds.size === 1 ? [...new Set(postNames.map((n) => n.label))] : [];
+  const fromPost = postLabels(rows, standing);
   const byComment = new Map(live.flatMap((r) => r.commentId ? [[r.commentId, r] as const] : []));
 
   const out = new Map<string, Borrowed>();

@@ -61,7 +61,12 @@ export type Reading = {
 
 /** `by` (a contributor's id) and `at` are the approval's own, which a later note or undo doesn't change. */
 export type Approval = {format: 1, wordings: Wording[], reading: Reading, release: string, by: number, at: string};
-export type GivenApproval = Omit<Approval, 'format' | 'by' | 'at'>;
+/**
+ * An approval as a page sends it: the reader's own reading, to which the API applies the
+ * corrections it stores. `read_in` is the post the reading borrowed from where the report was
+ * moved, null for a group of its own, and absent for its own post.
+ */
+export type GivenApproval = Omit<Approval, 'format' | 'by' | 'at'> & {read_in?: string | null};
 
 /** Which report: its comment's id, or a line's own text. */
 export type ReportKey =
@@ -110,6 +115,8 @@ export type ChangeRequest = {
     change: Change,
     approval?: GivenApproval,
     reader_said: ReaderSaid,
+    /** With a time: the day the report is shown on, which the time must be of. */
+    day?: string,
 };
 
 /** The table's id of the report a decision is about (review-day.ts's row ids). */
@@ -125,8 +132,11 @@ export function reportKeyOf(row: ReviewRow): ReportKey {
     return {post_id: postId, source: 'line', line_text: report.text, line_nth: nth};
 }
 
-/** What the reader made of a Facebook row, whatever a curator has corrected. */
-function readerReading(row: ReviewRow): Reading {
+/**
+ * What the reader makes of a Facebook row, whatever a curator has corrected; for a moved report,
+ * as read in the group it was moved to.
+ */
+export function readerReading(row: ReviewRow): Reading {
     const {report, title} = row.facebookReport!;
     const {time} = report;
     const place = row.readerPlaces[0];
@@ -144,9 +154,11 @@ function readerReading(row: ReviewRow): Reading {
 /** The reading of a Facebook row with its corrections, as an approval keeps it. */
 export const readingOf = (row: ReviewRow): Reading => correctedReading(readerReading(row), row.corrections);
 
+/** What the reader said of the report on its own post. */
 export function readerSaidOf(row: ReviewRow): ReaderSaid {
-    const reading = readerReading(row);
-    const {report} = row.facebookReport!;
+    const own = row.facebookReport!.own;
+    const {report} = own ?? row.facebookReport!;
+    const reading = readerReading(own ? {...row, facebookReport: {...row.facebookReport!, ...own}} : row);
     const places = [...report.places, ...report.thread?.places ?? []].flatMap(p =>
         p.unknown || p.lon == null || p.lat == null ? [] : [{name: p.name, lon: p.lon, lat: p.lat, roles: [...p.roles]}]);
     return {time: reading.time, places, animals: reading.animals};
@@ -155,8 +167,11 @@ export function readerSaidOf(row: ReviewRow): ReaderSaid {
 /** A point moved by hand with no reason yet (152). */
 export const needsReason = (row: ReviewRow) => row.corrections.place?.kind === 'dragged' && row.corrections.place.reason === null;
 
+export const AWAY = 'It was moved to a post not on this day, so it can’t be approved here.';
+
 /** Why a report can't be approved, or null (152: an approval needs a time, a place and a reason for a moved point). */
 export function cannotApprove(row: ReviewRow): string | null {
+    if (row.away) return AWAY;
     if (!row.place) return row.corrections.place ? 'It has no place, so it can’t be approved.' : 'No place was read, so it can’t be approved.';
     if (row.at === null) return 'No time was read, so it can’t be approved.';
     if (needsReason(row)) return 'Say why it moved before approving it.';
@@ -172,7 +187,8 @@ export function standing(d: Decision | undefined): Standing {
 
 /** An approved report that the reader now reads differently from the same words (154). */
 export function readDifferently(row: ReviewRow, d: Decision | undefined): boolean {
-    if (d?.status !== 'approved' || d.stale || !d.approval) return false;
+    // A report moved to a post not on this day can't be read as it was approved.
+    if (d?.status !== 'approved' || d.stale || !d.approval || row.away) return false;
     // A corrected place is the correction's, which an approval always has: rewording how it shows,
     // or a new area for points put by hand, marks nothing.
     const compared = (r: Reading) => JSON.stringify(sorted(row.corrections.place ? {...r, place: null} : r));

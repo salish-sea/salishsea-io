@@ -70,13 +70,13 @@ const refused = async (body: unknown, who: Me = wren) => {
 };
 
 const KEY_101 = {post_id: '900', source: 'comment' as const, comment_id: '101'};
-const READER = {time: {at: 1762971900, until: null, from: 'text' as const, exact: true}, places: [{name: 'Camano Head', lon: -122.37, lat: 48.06, roles: ['animals']}], animals: ['SSA:0000900']};
+const READER = {time: {at: Date.parse('2026-11-12T18:25:00Z') / 1000, until: null, from: 'text' as const, exact: true}, places: [{name: 'Camano Head', lon: -122.37, lat: 48.06, roles: ['animals']}], animals: ['SSA:0000900']};
 const READING = {time: READER.time, place: {name: 'Camano Head', lon: -122.37, lat: 48.06, radiusKm: 3, kind: 'point', role: 'where the animals were'},
     animals: ['SSA:0000900'], heading: 'north', behaviour: [], credit: 'Wren Example'};
 const WORDINGS = [{kind: 'comment' as const, id: '101', text: WORDS}, {kind: 'comment' as const, id: '102', text: 'from Mukilteo'},
     {kind: 'title' as const, id: '0', text: TITLE}];
 const change = (change: ChangeRequest['change'], base_version = 0, more: Partial<ChangeRequest> = {}): ChangeRequest =>
-    ({report: KEY_101, base_version, change, reader_said: READER, ...more});
+    ({report: KEY_101, base_version, change, reader_said: READER, ...(change.time && {day: '2026-11-12'}), ...more});
 const approve = (base_version = 0, more: Partial<ChangeRequest> = {}) => change({status: 'approved'}, base_version,
     {approval: {wordings: WORDINGS, reading: READING, release: 'abc'}, ...more});
 
@@ -322,6 +322,9 @@ describe('a correction of the time, the animals or the group (154)', () => {
         ['group', {post_id: null}, {}],
     ] as const;
 
+    const inGroup = (field: string, value: unknown) =>
+        field === 'group' ? {...approval, read_in: (value as {post_id: string | null}).post_id} : approval;
+
     test.each(each)('%s is stored, logged and shown to another curator', async (field, value) => {
         const made = await changed(change({[field]: value}));
         expect(made).toMatchObject({version: 1, status: 'waiting', approval: null, corrections: {[field]: value}});
@@ -335,7 +338,7 @@ describe('a correction of the time, the animals or the group (154)', () => {
 
     test.each(each)('%s keeps an approved report approved, recorded again with it, and undo reverses it', async (field, value, reading) => {
         const approved = await changed(approve());
-        const made = await changed(change({[field]: value}, 1, {approval}), scott);
+        const made = await changed(change({[field]: value}, 1, {approval: inGroup(field, value)}), scott);
         expect(made).toMatchObject({status: 'approved', stale: false, approved: {by: {name: 'Scott'}}, corrections: {[field]: value}});
         expect(made.approval!.reading).toEqual({...READING, ...reading});
         const undone = await changed(change({undo: true}, 2), scott);
@@ -344,7 +347,7 @@ describe('a correction of the time, the animals or the group (154)', () => {
 
     test.each(each)('%s can be put back, which approves what was read again', async (field, value) => {
         await changed(approve());
-        await changed(change({[field]: value}, 1, {approval}));
+        await changed(change({[field]: value}, 1, {approval: inGroup(field, value)}));
         const made = await changed(change({[field]: null}, 2, {approval}));
         expect(made).toMatchObject({status: 'approved', corrections: {}});
         expect(made.approval!.reading).toEqual(READING);
@@ -365,6 +368,52 @@ describe('a correction of the time, the animals or the group (154)', () => {
             {at: time.at, until: null, from: 'curator', exact: false});
         // and without it, there is no time to keep approving
         expect(await changed(change({time: null}, 2, {approval: none}))).toMatchObject({status: 'waiting', approval: null});
+    });
+
+    const HUMPBACKS = 'Thursday, November 12th - HUMPBACKS (Admiralty Inlet)';
+    const elsewhere = {...approval, read_in: '901', wordings: [...WORDINGS.slice(0, 2), {kind: 'title' as const, id: '0', text: HUMPBACKS, post_id: '901'}]};
+
+    test('a moved report is approved on the words of the post it was moved to, and goes stale with them', async () => {
+        await changed(change({group: {post_id: '901'}}));
+        const made = await changed(approve(1, {approval: elsewhere}));
+        expect(made).toMatchObject({status: 'approved', stale: false});
+        expect(made.approval!.wordings.at(-1)).toEqual(elsewhere.wordings.at(-1));
+        expect(made.approval).not.toHaveProperty('read_in');
+        void mergePost(store, seenOnce({lines: ['Thursday, November 12th - GRAY WHALES (Admiralty Inlet)'], comments: [], media: [],
+            collapsed: 0, cutShort: 0, sort: 'All comments', address: {group: GROUP, post: '901'}},
+        {group: GROUP, post: '901'}, new Date('2026-11-12T21:00:00Z')));
+        expect((await day()).reports[0]!.stale).toBe(true);
+    });
+
+    test('422 for a reading made in another group than the corrections say, as before an undo is saved', async () => {
+        expect((await post(approve(0, {approval: elsewhere}))).status).toBe(422);
+        await changed(change({group: {post_id: '901'}}));
+        expect((await post(approve(1))).status).toBe(422);
+        await changed(change({undo: true}, 1));
+        expect((await post(approve(2, {approval: elsewhere}))).status).toBe(422);
+    });
+
+    test('a time undone before an approval leaves the approval with the reader’s time', async () => {
+        await changed(change({time}));
+        await changed(change({undo: true}, 1));
+        expect((await changed(approve(2))).approval!.reading.time).toEqual(READING.time);
+    });
+
+    test('400 for a sent reading that claims a curator’s time', async () => {
+        const curators = {...READING.time, from: 'curator' as const};
+        expect((await post(approve(0, {approval: {...approval, reading: {...READING, time: curators}}}))).status).toBe(400);
+        expect((await post(change({status: 'withheld'}, 0, {reader_said: {...READER, time: curators}}))).status).toBe(400);
+    });
+
+    test('400 for a time on another day than the report is shown on, or with no day', async () => {
+        // 23:55 on the 11th, Washington's clock, for a report of the 12th
+        const before = {at: epoch('2026-11-12T07:55:00Z'), about: false};
+        expect((await post(change({time: before}))).status).toBe(400);
+        expect((await post(change({time: before}, 0, {day: '2026-11-11'}))).status).toBe(400);
+        expect((await post(change({time}, 0, {day: undefined}))).status).toBe(400);
+        // far from the post, even where the day agrees
+        const old = {at: time.at - 40 * 86_400, about: false};
+        expect((await post(change({time: old}, 0, {day: '2026-10-03', reader_said: {...READER, time: null}}))).status).toBe(400);
     });
 
     test('400 for what is no correction', async () => {

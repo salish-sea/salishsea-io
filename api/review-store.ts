@@ -55,7 +55,8 @@ const MAX_WORDINGS = 100, MAX_TEXT = 10_000, MAX_ALL_TEXT = 200_000;
 export const MAX_CHANGE_BYTES = 1024 * 1024;
 const ERASE_AFTER_MS = 7 * 86_400_000;
 const CHOICES: ReadonlySet<string> = new Set<Status>(['waiting', 'approved', 'withheld', 'not_sighting']);
-const TIME_FROM = ['text', 'reply', 'posted', 'curator'] as const;
+// Where the reader can say a time came from. A curator's own is only ever added here (correctedReading).
+const TIME_FROM = ['text', 'reply', 'posted'] as const;
 const MAX_ANIMALS_TEXT = 200, MAX_IDENTIFIER = 40;
 // How long before its post was first seen a sighting on it can be: a post is made for one day,
 // but may first be sent well after it. And how far this server's clock may be behind a curator's.
@@ -180,7 +181,9 @@ function parseWording(v: unknown): Wording {
     if (kind !== 'comment' && kind !== 'line' && kind !== 'title') throw bad('a wording');
     const id = string(w['id'], 'a wording');
     if (kind !== 'comment' && !/^\d{1,6}$/.test(id)) throw bad('a wording');
-    return {kind, id, text: string(w['text'], 'a wording', MAX_TEXT)};
+    const post_id = w['post_id'] === undefined ? undefined : string(w['post_id'], 'a wording');
+    if (kind === 'comment' && post_id !== undefined) throw bad('a wording');
+    return {kind, id, text: string(w['text'], 'a wording', MAX_TEXT), ...(post_id !== undefined && {post_id})};
 }
 
 function parseKey(v: unknown): string | ReportKey {
@@ -222,9 +225,12 @@ export function parseChange(body: Record<string, unknown>): ChangeRequest {
         const a = object(body['approval'], 'approval');
         const wordings = list(a['wordings'], 'approval.wordings', parseWording, MAX_WORDINGS);
         if (wordings.reduce((n, w) => n + w.text!.length, 0) > MAX_ALL_TEXT) throw bad('approval.wordings');
-        approval = {wordings, reading: parseReading(a['reading']), release: string(a['release'], 'approval.release')};
+        approval = {wordings, reading: parseReading(a['reading']), release: string(a['release'], 'approval.release'),
+            ...(a['read_in'] !== undefined && {read_in: nullable(a['read_in'], x => string(x, 'approval.read_in'))})};
     }
-    return {report: parseKey(body['report']), base_version: base_version as number, change, ...(approval && {approval}),
+    const day = body['day'] === undefined ? undefined : string(body['day'], 'day');
+    if (change.time && !(day && /^\d{4}-\d{2}-\d{2}$/.test(day))) throw bad('the day with a time');
+    return {report: parseKey(body['report']), base_version: base_version as number, change, ...(approval && {approval}), ...(day && {day}),
         reader_said: parseReaderSaid(body['reader_said'])};
 }
 
@@ -252,7 +258,7 @@ function toDecision(store: DatabaseSync, row: Row, viewer: number): Decision {
         changed_by: contributor(row.changed_by), changed_at: row.changed_at,
         approved: approval && {by: contributor(approval.by), at: approval.at},
         gone: row.comment_id !== null && missingComments(store, row.post_id).has(row.comment_id),
-        stale: approval !== null && approval.wordings.some(w => !isCurrentWording(store, row.post_id, w)),
+        stale: approval !== null && approval.wordings.some(w => !isCurrentWording(store, w.post_id ?? row.post_id, w)),
         can_undo: row.changed_by === viewer && earlier.at(-1)?.by === viewer,
     };
 }
@@ -277,7 +283,7 @@ export function makeChange(store: DatabaseSync, by: number, request: ChangeReque
 }
 
 function change(store: DatabaseSync, by: number, request: ChangeRequest, at: string): Decision {
-    const {report: key, base_version, change, reader_said} = request;
+    const {report: key, base_version, change, reader_said, day} = request;
     let row = rowFor(store, key);
     if (row && row.version !== base_version) throw new Conflict('version', toDecision(store, row, by));
     if (!row) {
@@ -305,7 +311,7 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
             if (next.corrections[field] || before.corrections[field]) Object.assign(record, {[field]: next.corrections[field] ?? null});
         }
     } else {
-        if (change.time) checkTime(store, postId, change.time, Date.parse(at) / 1000);
+        if (change.time) checkTime(store, postId, change.time, Date.parse(at) / 1000, [day!, ...reader_said.time ? [dayOf(reader_said.time.at)] : []]);
         if (change.group) checkGroup(store, postId, change.group);
         next = {...before};
         const approve = () => ({...approvalOf(store, postId, row, key, next.corrections, request.approval!, by), by, at});
@@ -326,8 +332,9 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
                 // words have changed counts as waiting already, and is not made again by a
                 // correction; nor can one be without a time and a place. Either is let go, so
                 // that no approval kept says other than the report's.
-                const stands = before.approval.wordings.every(w => isCurrentWording(store, postId, w));
+                const stands = before.approval.wordings.every(w => isCurrentWording(store, w.post_id ?? postId, w));
                 if (stands && !request.approval) throw new Unacceptable(422, 'a correction of an approved report says what is approved');
+                if (stands) checkReadIn(postId, next.corrections, request.approval!);
                 const reading = stands ? correctedReading(request.approval!.reading, next.corrections) : null;
                 if (reading?.time && reading.place) next.approval = approve();
                 else [next.status, next.approval] = ['waiting', null];
@@ -361,7 +368,13 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
     return toDecision(store, row, by);
 }
 
-function checkTime(store: DatabaseSync, postId: string, {at}: TimeCorrection, now: number): void {
+const PACIFIC = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit'});
+/** The day a time is of on Washington's clock, "2026-11-12". */
+const dayOf = (at: number) => PACIFIC.format(at * 1000);
+
+/** A time stays on the day the report is shown on: another day isn't offered. */
+function checkTime(store: DatabaseSync, postId: string, {at}: TimeCorrection, now: number, days: readonly string[]): void {
+    if (days.some(d => d !== dayOf(at))) throw new Unacceptable(400, 'send a time on the day the report is shown');
     const seen = postFirstSeenAt(store, postId);
     if (seen === null) throw new Unacceptable(404, 'no such post');
     if (at > now + CLOCK_S || at < Date.parse(seen) / 1000 - TIME_BEFORE_POST_S)
@@ -384,6 +397,18 @@ function loggedPlace(c: PlaceCorrection | null | undefined) {
 }
 
 /**
+ * A reading is made in the report's group, whose title and ID lines it may borrow from, so it is
+ * approved only in the group the corrections say (154). One made elsewhere is from before a change
+ * of group, such as an undo still being saved.
+ */
+function checkReadIn(postId: string, {group}: Corrections, {read_in, wordings}: GivenApproval): void {
+    const here = group ? group.post_id : postId;
+    const read = read_in === undefined ? postId : read_in;
+    if (read !== here || wordings.some(w => w.post_id !== undefined && w.post_id !== read))
+        throw new Unacceptable(422, 'an approval is read in the report\'s group');
+}
+
+/**
  * The approval to keep, with the corrections in place of what was read (154). Refused
  * unless it then says a time and a place, a moved point has its reason (152), and every wording
  * is current.
@@ -392,17 +417,18 @@ function approvalOf(store: DatabaseSync, postId: string, row: Row | undefined, k
     given: GivenApproval, viewer: number): Omit<Approval, 'by' | 'at'> {
     const moved = corrections.place;
     if (moved?.kind === 'dragged' && moved.reason === null) throw new Unacceptable(422, 'a moved point needs a reason');
+    checkReadIn(postId, corrections, given);
     const reading = correctedReading(given.reading, corrections);
     if (!reading.time || !reading.place) throw new Unacceptable(422, 'an approval needs a time and a place');
     const part = row ? {source: row.source, comment_id: row.comment_id, line_text: row.line_text, line_nth: row.line_nth}
         : key as ReportKey;
     const own = given.wordings.some(w => part.source === 'comment'
         ? w.kind === 'comment' && 'comment_id' in part && w.id === part.comment_id
-        : w.kind === 'line' && 'line_text' in part && w.text === part.line_text && w.id === String(part.line_nth));
+        : w.kind === 'line' && w.post_id === undefined && 'line_text' in part && w.text === part.line_text && w.id === String(part.line_nth));
     if (!own) throw new Unacceptable(422, 'an approval names the report\'s own wording');
-    if (!given.wordings.every(w => isCurrentWording(store, postId, w)))
+    if (!given.wordings.every(w => isCurrentWording(store, w.post_id ?? postId, w)))
         throw new Conflict('wording', row ? toDecision(store, row, viewer) : null);
-    return {format: 1, ...given, reading};
+    return {format: 1, wordings: given.wordings, release: given.release, reading};
 }
 
 function logChange(store: DatabaseSync, id: string, version: number, by: number, at: string,

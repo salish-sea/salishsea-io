@@ -26,9 +26,26 @@ export function clockText(at: number, until: number | null, named = false): stri
   return until === null ? clock(at) : `${clock(at)}–${clock(until)}`;
 }
 
-/** A time of day ("14:05") on a date, on Washington's clock, as epoch seconds. */
-export const timeOn = (date: string, time: string): number =>
-  Temporal.PlainDateTime.from(`${date}T${time}`).toZonedDateTime(OBSERVATION_TIME_ZONE).epochMilliseconds / 1000;
+/**
+ * A time of day ("14:05") on a date, on Washington's clock, as epoch seconds: the first of the
+ * two where the clocks went back, and null where they went forward past it.
+ */
+export function timeOn(date: string, time: string): number | null {
+  const plain = Temporal.PlainDateTime.from(`${date}T${time}`);
+  const zoned = plain.toZonedDateTime(OBSERVATION_TIME_ZONE, {disambiguation: 'earlier'});
+  return zoned.toPlainDateTime().equals(plain) ? zoned.epochMilliseconds / 1000 : null;
+}
+
+/** "13:05" from what a curator types, on the 24-hour clock or with am or pm ("1:05 pm"), or null. */
+export function parseTime(text: string): string | null {
+  const m = /^\s*(\d{1,2})[:.](\d{2})\s*(?:([ap])\.?\s*(?:m\.?)?)?\s*$/i.exec(text);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const half = m[3]?.toLowerCase();
+  if (Number(m[2]) > 59 || (half ? hour < 1 || hour > 12 : hour > 23)) return null;
+  if (half) hour = hour % 12 + (half === 'p' ? 12 : 0);
+  return `${String(hour).padStart(2, '0')}:${m[2]}`;
+}
 
 /** "14:05", as a time field takes it. */
 export const fieldTime = (at: number): string => clock(at);
@@ -57,21 +74,24 @@ export const onTrack = (row: ReviewRow) => row.at !== null && !!row.place;
 export type TrackCell = {up: Hop['step'] | undefined, down: Hop['step'] | undefined};
 
 /**
- * The line down a group's left edge, for rows listed newest first: below a row, to the report it
- * was measured from; above it, from the newer report measured from it. A row off the track has
- * the line pass through.
+ * The line down a group's left edge, for rows listed newest first: between a row and the next one
+ * down that is on the track, when the upper one was measured from it. A row off the track has the
+ * line pass through. Where a row is listed out of time order (another curator corrected its time),
+ * no line is drawn between rows that aren't measured from each other.
  */
 export function trackLines(rows: readonly ReviewRow[], hops: ReadonlyMap<string, Hop>): Map<string, TrackCell> {
   const lines = new Map<string, TrackCell>();
-  let down: Hop['step'] | undefined;
+  const track = rows.filter(onTrack);
+  let down: Hop['step'] | undefined, at = 0;
   for (const row of rows) {
     if (!onTrack(row)) {
       lines.set(row.id, {up: down, down});
       continue;
     }
-    const hop = hops.get(row.id);
-    lines.set(row.id, {up: down, down: hop?.step});
-    down = hop?.step;
+    const hop = hops.get(row.id), below = track[++at];
+    const next = hop && below && hop.from === below.id ? hop.step : undefined;
+    lines.set(row.id, {up: down, down: next});
+    down = next;
   }
   return lines;
 }

@@ -28,10 +28,10 @@ import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { STAFF_PLACED_M } from './reading-margins.ts';
 import { fetchAllAnimalNames, fetchDayOccurrences, fetchManifest, NotBuiltYet } from './read-path.ts';
 import { CORRECTED } from './review-correction.ts';
-import { cannotApprove, readDifferently, readerSaidOf, readingOf, refusal, reportKeyOf, rowIdOf, standing,
+import { AWAY, cannotApprove, readDifferently, readerReading, readerSaidOf, refusal, reportKeyOf, rowIdOf, standing,
   STATUS_WORDS, type Change, type ChangeRequest, type CorrectionChange, type Corrections, type Decision,
   type PlaceCorrection } from './review-decision.ts';
-import { addressId, buildReviewDay, correctDay, mergePosts, readPosts, rowIds, type ReviewDay,
+import { addressId, buildReviewDay, correctDay, groupOf, mergePosts, readPosts, rowIds, type Order, type ReviewDay,
   type ReviewRow } from './review-day.ts';
 import './review-map.ts';
 import './review-table.ts';
@@ -283,10 +283,10 @@ export class ReviewPage extends LitElement {
   /** Corrections sent and not yet answered, which the page already shows; null puts what was read back. */
   @state() private correcting = new Map<string, CorrectionChange>();
   /**
-   * The time each row is put in order by. Set from the day as it is first shown, and afterwards
-   * only by this curator's own saves: a time another curator corrects moves no row.
+   * Where each row is listed. Set from the day as it is first shown, and afterwards only by this
+   * curator's own saves: a time or a group another curator corrects moves no row.
    */
-  @state() private order: ReadonlyMap<string, number | null> = new Map();
+  @state() private order: Order = new Map();
   /**
    * Moves of approved reports not yet saved: an approval can't hold a moved point without a
    * reason (152), so a move is sent when the curator gives one. Kept until the API takes it,
@@ -519,19 +519,25 @@ export class ReviewPage extends LitElement {
     return made;
   }
 
-  /** Puts every row of a reading in order by its time as it now stands. */
+  /** Lists every row of a reading where it now belongs. */
   private takeOrder(day: ReviewDay) {
     this.order = new Map();
-    this.order = new Map(this.withCorrections(day).groups.flatMap(g => g.rows.map(r => [r.id, r.at] as const)));
+    this.order = new Map(this.withCorrections(day).groups.flatMap(g => g.rows.map(r => [r.id, {at: r.at, group: g.id}] as const)));
   }
 
-  /** After this curator's own save of a time, or an undo: the row goes to its place in time order. */
-  private async reorder(id: string, record: Decision) {
-    const read = this.shown?.groups.flatMap(g => g.rows).find(r => r.id === id);
-    if (!read) return;
-    const at = record.corrections.time?.at ?? read.at;
-    if (this.order.get(id) === at) return;
-    this.order = new Map(this.order).set(id, at);
+  /** After this curator's own save of a time or a group, or an undo: the row goes to its place. */
+  private async reorder(id: string, record: Decision, change: Change) {
+    const groups = this.shown?.groups ?? [];
+    const origin = groups.find(g => g.rows.some(r => r.id === id));
+    const read = origin?.rows.find(r => r.id === id), had = this.order.get(id);
+    if (!read || !had) return;
+    const next = {
+      at: change.time !== undefined || change.undo ? record.corrections.time?.at ?? read.at : had.at,
+      group: change.group !== undefined || change.undo
+        ? groupOf(read, record.corrections, origin!.id, new Set(groups.map(g => g.id))) : had.group,
+    };
+    if (next.at === had.at && next.group === had.group) return;
+    this.order = new Map(this.order).set(id, next);
     if (this.selected === id) await this.reveal(id);
   }
 
@@ -570,7 +576,7 @@ export class ReviewPage extends LitElement {
   /** Whether the report has changed since the held move of it was made. */
   private conflicts(id: string) {
     const hold = this.held.get(id);
-    return !!hold && !this.correcting.has(id) && (this.records.get(id)?.version ?? 0) > hold.base;
+    return !!hold && !this.correcting.get(id)?.place && (this.records.get(id)?.version ?? 0) > hold.base;
   }
 
   private hold(id: string, hold: Held | null) {
@@ -622,12 +628,12 @@ export class ReviewPage extends LitElement {
     }
     const corrections = correctionsIn(change);
     const corrects = Object.keys(corrections).length > 0;
-    // What is sent of an approved report is what shows, which must not include an unsaved move.
-    if (hold && corrects && change.place === undefined) {
-      this.say(id, 'Save your move or discard it first.');
+    // What an undo of a group puts back isn't known until it is saved, nor so what a report reads as.
+    if (this.sending.get(id)?.undo && (change.status === 'approved' || corrects) && this.records.get(id)?.corrections.group) {
+      this.say(id, 'Wait until the undo is saved.');
       return;
     }
-    if (hold && change.status !== undefined && !this.correcting.has(id)) {
+    if (hold && change.status !== undefined && !this.correcting.get(id)?.place) {
       if (this.conflicts(id)) { this.say(id, 'Keep your move or discard it first.'); return; }
       if (!hold.place.reason) { this.say(id, 'Say why it moved first, or discard your move.'); return; }
       this.decide(id, {place: hold.place});
@@ -637,28 +643,31 @@ export class ReviewPage extends LitElement {
       if (hold && change.place?.kind === 'dragged') {
         base = hold.base;
         this.hold(id, {place: change.place, base});
-      } else if (hold) this.hold(id, null);
+      } else if (hold && change.place !== undefined) this.hold(id, null);
       this.correcting = new Map(this.correcting).set(id, {...this.correcting.get(id), ...corrections});
       row = this.rowsById().get(id)!;
-      // A move to another group takes the row elsewhere in the table: keep it in view.
-      if (change.group !== undefined && this.selected === id) this.reveal(id);
     }
     const choosing = change.status !== undefined && change.status !== 'waiting';
     if (change.status === 'approved') {
       const no = cannotApprove(row);
       if (no) { this.say(id, no); return; }
     }
+    const held = this.records.get(id);
+    const before = held?.status ?? 'waiting';
+    const wasApproved = before === 'approved' && !held!.stale;
+    // An approved report in a group not on this day can't be read there, so only its group is corrected here.
+    if (wasApproved && corrects && row.away && change.group === undefined) { this.say(id, AWAY); return; }
+    const {report, readIn} = row.facebookReport!;
     // What the curator saw, taken now: a later reading must not slip into an approval.
     const seen = {
       key: reportKeyOf(row),
       reader_said: readerSaidOf(row),
       // With a correction too: the API records an approved report's approval again with it (154).
-      approval: change.status === 'approved' || corrects
-        ? {wordings: row.facebookReport!.report.restsOn, reading: readingOf(row), release: this.loadedRelease} : undefined,
+      // The reading is the reader's: the API applies the corrections it stores.
+      approval: change.status === 'approved' || (corrects && !row.away) ? {wordings: report.restsOn, reading: readerReading(row),
+        release: this.loadedRelease, ...(readIn !== undefined && {read_in: readIn})} : undefined,
+      ...(change.time && {day: this.date}),
     };
-    const held = this.records.get(id);
-    const before = held?.status ?? 'waiting';
-    const wasApproved = before === 'approved' && !held!.stale;
     this.sending = new Map(this.sending).set(id, change);
     this.say(id, null);
     if (this.onlyWaiting) {
@@ -687,17 +696,17 @@ export class ReviewPage extends LitElement {
 
   /** Saves a change made on `date`'s page, wherever the page has gone since; answers what the next is made on. */
   private async send(id: string, date: string, base: Base, change: Change,
-    seen: Pick<ChangeRequest, 'approval' | 'reader_said'>, before: Decision['status'], wasApproved: boolean): Promise<Base | null> {
+    seen: Pick<ChangeRequest, 'approval' | 'reader_said' | 'day'>, before: Decision['status'], wasApproved: boolean): Promise<Base | null> {
     try {
       const record = await sendReviewChange({...base, change,
-        ...(seen.approval && {approval: seen.approval}), reader_said: seen.reader_said});
+        ...(seen.approval && {approval: seen.approval}), ...(seen.day && {day: seen.day}), reader_said: seen.reader_said});
       const hold = this.held.get(id);
       if (hold && change.place === hold.place) this.hold(id, null);
       // This page's own change doesn't make its held move conflict.
       else if (hold && hold.base === base.base_version) this.hold(id, {...hold, base: record.version});
       if (date === this.date) {
         this.takeSaved(record);
-        if (change.time !== undefined || change.undo) this.reorder(id, record);
+        if (change.time !== undefined || change.group !== undefined || change.undo) this.reorder(id, record, change);
         if (Object.keys(correctionsIn(change)).length && wasApproved && record.status === 'waiting')
           this.say(id, 'An approval needs a time, a place and the current words, so this is back to waiting.');
       }
@@ -899,13 +908,13 @@ export class ReviewPage extends LitElement {
           <dt><kbd>n</kbd></dt><dd>show only the waiting reports</dd>
         </dl>
         <h3>Correcting a place</h3>
-        <p>On the selected report, “change…” under the place offers the other places read, and “No place”. To move its point, press “Move it on the map”, then drag the point, or click or tap the map where it was; <kbd>Esc</kbd> or a second press cancels. Holding <kbd>Option</kbd> (<kbd>Alt</kbd> on Windows and Linux) while you drag the point does the same, and so does an <kbd>Option</kbd>-click for a report with no place.</p>
+        <p>Under the selected report, “change…” offers the other places read, and “No place”. To move its point, press “Move it on the map”, then drag the point, or click or tap the map where it was; <kbd>Esc</kbd> or a second press cancels. Holding <kbd>Option</kbd> (<kbd>Alt</kbd> on Windows and Linux) while you drag the point does the same, and so does an <kbd>Option</kbd>-click for a report with no place.</p>
         <p>A moved point needs a reason: it can’t be approved until you say why. “Put it back” returns to the place read.</p>
         <p>An approved report stays approved when you correct it, except that with no place it goes back to waiting. A point you move on an approved report is saved once you say why; until then “Discard my move” or <kbd>u</kbd> drops it.</p>
         <h3>Correcting a time, the animals or the group</h3>
-        <p>The selected report has a time field, an Animals field and a Group menu. A time is on Washington’s clock, on the day shown; tick “about” if it is only roughly known, and no speed is judged from it. Saving a time moves the row to its place in time order.</p>
-        <p>Type the animals as a post would name them (“T137s, T36Bs”, “J pod”, “humpbacks”): the site reads them. The Group menu moves a report under another post’s heading, or gives it a group of its own.</p>
-        <p>A time or the animals are saved on <kbd>Enter</kbd> or when you leave the field. The row says what was read (“was 9:01”, “moved from …”), and “Put it back” returns to it. A corrected report that was approved stays approved.</p>
+        <p>Under the selected report are a time field, an Animals field and a Group menu. A time is on Washington’s clock, written as 13:05 or 1:05 pm, and only on the day shown; in the hour the clocks repeat in November, the first is taken. Tick “about” if it is only roughly known, and no speed is judged from it.</p>
+        <p>Type the animals as a post would name them (“T137s, T36Bs”, “J pod”, “humpbacks”): the site reads them. The Group menu moves a report under another post’s heading, or gives it a group of its own; it then borrows animals from that post, not its old one.</p>
+        <p>A time or the animals are saved on <kbd>Enter</kbd> or when you leave the field. The row says what was read (“was 9:01”, “moved from …”), and “Put it back” returns to it. A corrected report that was approved stays approved. Once your change of a time or a group is saved, the row moves; another curator’s shows where the row is until you next open the day.</p>
         <h3>Sharing and new reports</h3>
         <p>The address names the day and selected report: reload it, or send it to another curator. New reports wait behind a “new reports” bar, so nothing moves while you read.</p>
       </div>` : nothing}

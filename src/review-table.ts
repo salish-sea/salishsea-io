@@ -13,8 +13,8 @@ import { cannotApprove, changedWhen, needsReason, readDifferently, readingPlace,
   type Decision, type Reading, type Reason } from './review-decision.ts';
 import { BY_HAND, hopText, OWN_GROUP_LABEL, ROUGH_TIME, SPEED_STEPS, type Hop, type Mark, type PlaceView, type ReviewDay, type ReviewGroup,
   type ReviewRow } from './review-day.ts';
-import { readAnimals } from './review-occurrence.ts';
-import { clockText, excerpt, fieldTime, marked, onTrack, sharedZone, timeOn, trackLines, type TrackCell } from './review-text.ts';
+import { readAnimals, reportEntity } from './review-occurrence.ts';
+import { clockText, excerpt, fieldTime, marked, onTrack, parseTime, sharedZone, timeOn, trackLines, type TrackCell } from './review-text.ts';
 
 const SPEED_WORDS = ['', 'up to twice their usual speed', 'up to three times their usual speed', 'beyond what the join rule allows'];
 
@@ -76,31 +76,32 @@ export class ReviewTable extends LitElement {
     td.place { max-width: 12rem; min-width: 9.5rem; }
     td.since { min-width: 7rem; }
     .needs-reason { color: var(--color-error); }
-    td.place select, td.place button, .fields select, .fields button, .fields input:not([type=checkbox]) {
+    /* The selected report's corrections, each under its label with room for what it holds. */
+    .edit { align-items: flex-start; display: flex; flex-wrap: wrap; gap: 8px 24px; margin-bottom: 8px; }
+    .field { display: flex; flex-direction: column; gap: 4px; max-width: 100%; }
+    .field > .label { font-size: var(--fs-caption); font-weight: 400; margin-top: 8px; }
+    .field .line { align-items: center; display: flex; flex-wrap: wrap; gap: 8px; }
+    .edit select, .edit button, .edit input:not([type=checkbox]) {
       background: var(--color-surface);
       border: 1px solid var(--color-border-field);
       border-radius: 4px;
       box-sizing: border-box;
       color: var(--color-text);
       cursor: pointer;
-      display: block;
       font: inherit;
-      margin-top: 4px;
       max-width: 100%;
       min-height: 44px;
-      padding: 0 4px;
-      width: 100%;
+      padding: 0 8px;
     }
-    .fields input:not([type=checkbox]) { cursor: text; }
-    /* No wider than the column is without it, so that selecting a row moves no column: the
-       clock button goes, and the time is typed. */
-    .fields input[type=time] { min-width: 0; padding: 0 2px; width: 4.5rem; }
-    .fields input[type=time]::-webkit-calendar-picker-indicator { display: none; }
-    .fields label { display: block; margin-top: 4px; }
-    .fields label.about { align-items: center; cursor: pointer; display: flex; gap: 4px; min-height: 44px; }
-    td.place button[aria-pressed="true"] { background: var(--color-primary-tint); border-color: var(--color-primary); color: var(--color-primary); }
+    .edit button:disabled { color: var(--color-text-secondary); cursor: default; }
+    .edit input:not([type=checkbox]) { cursor: text; }
+    .edit input.time-field { width: 8rem; }
+    .edit input.animals-field { width: 18rem; }
+    .edit select { min-width: 16rem; }
+    .edit label.about { align-items: center; cursor: pointer; display: flex; gap: 4px; margin: 0; min-height: 44px; }
+    .edit button[aria-pressed="true"] { background: var(--color-primary-tint); border-color: var(--color-primary); color: var(--color-primary); }
     /* Unset: it asks to be chosen. */
-    td.place select.unset { border: 2px solid var(--color-error); }
+    .edit select.unset { border: 2px solid var(--color-error); }
     .name { font-weight: 400; }
     mark { background: var(--color-warning-tint); border-bottom: 2px solid var(--color-warning-border); color: inherit; }
     mark.other { background: var(--color-surface-subtle); border-bottom: 2px dotted var(--color-border-field); }
@@ -164,6 +165,9 @@ export class ReviewTable extends LitElement {
   private submitted = new Map<string, string>();
   /** Rows whose note was answered with something else than what was sent. */
   private unsaved = new Set<string>();
+
+  /** The fields, as "row:field", whose typed value was refused and not saved. */
+  private refused = new Set<string>();
 
   /** The clock changes among the day's times, so each names its own. */
   private namedTimes = false;
@@ -233,8 +237,7 @@ export class ReviewTable extends LitElement {
       <td class="when"><span class="time">${row.at === null ? 'no time'
           : `${row.timeFrom === ROUGH_TIME || row.corrections.time?.about ? '~' : ''}${clockText(row.at, row.until, this.namedTimes)}`}</span>
         ${row.timeFrom ? html`<span class="sub">${row.timeFrom}</span>` : nothing}
-        ${this.renderWasTime(row)}
-        ${selected && row.facebook ? this.renderTimeField(row) : nothing}</td>
+        ${this.renderWasTime(row)}</td>
       <td class="decision">${row.facebook ? this.renderDecision(row) : nothing}</td>
       <td class="from">${row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span></td>
       <td class="report">${this.renderText(row.text, row.marks)}
@@ -242,9 +245,7 @@ export class ReviewTable extends LitElement {
         ${row.replies.map(r => html`<span class="said"><span class="name">${r.author}</span>: ${excerpt(r.text)}</span>`)}</td>
       <td class="read">${row.read.join(' · ') || html`<span class="sub">nothing read</span>`}
         ${row.corrections.animals ? html`<span class="sub corrected">corrected · was ${row.was?.animals?.join(' · ') || 'nothing read'}</span>` : nothing}
-        ${row.movedFrom ? html`<span class="sub moved-from">moved from ${row.movedFrom}</span>`
-          : row.corrections.group?.post_id ? html`<span class="sub moved-from">moved to a post not on this day</span>` : nothing}
-        ${selected && row.facebook ? this.renderAnimalsAndGroup(row) : nothing}</td>
+        ${this.renderMoved(row)}</td>
       <td class="place">${this.renderPlace(row, selected)}</td>
       <td class="since">${hop ? this.renderHop(hop, times) : nothing}</td>
     </tr>`;
@@ -256,10 +257,21 @@ export class ReviewTable extends LitElement {
     return html`<span class="sub was">was ${read.rough ? ROUGH_TIME : read.at === null ? 'no time' : clockText(read.at, read.until, this.namedTimes)}</span>`;
   }
 
-  /** A press or a key in a row's fields is not one on the row. */
-  private fields(content: unknown) {
-    return html`<div class="fields" @click=${(e: Event) => e.stopPropagation()}
-        @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') e.stopPropagation(); }}>${content}</div>`;
+  /** That a report is listed under another group than its post, or has been moved to one. */
+  private renderMoved(row: ReviewRow) {
+    const by = this.records.get(row.id)?.changed_by;
+    return html`${row.movedFrom ? html`<span class="sub moved-from">moved from ${row.movedFrom}</span>` : nothing}
+      ${row.movingTo && !this.sending.has(row.id)
+        ? html`<span class="sub moving-to">moved to ${row.movingTo}${by ? ` by ${by.id === this.me ? 'you' : by.name}` : nothing}</span>` : nothing}
+      ${row.away ? html`<span class="sub moving-to">moved to a post not on this day</span>` : nothing}`;
+  }
+
+  /** Says why a field's value was not saved, or takes that back once the field is read again. */
+  private refuse(row: ReviewRow, field: 'time' | 'animals', text: string | null) {
+    const key = `${row.id}:${field}`;
+    if (text) this.refused.add(key);
+    else if (!this.refused.delete(key)) return;
+    this.emit('review-say', {id: row.id, text});
   }
 
   private putBack(row: ReviewRow, field: 'time' | 'animals' | 'group') {
@@ -268,21 +280,22 @@ export class ReviewTable extends LitElement {
   }
 
   /**
-   * Saves what the time field and its box now say, if it differs from what shows. A field reports
-   * a change at each part typed, so this is asked when the field is left or Enter pressed.
+   * Saves what the time field and its box now say, if it differs from what shows: asked when
+   * they are left or Enter is pressed.
    */
   private correctTime(row: ReviewRow, from: Element) {
-    const fields = from.closest('.fields')!;
-    const typed = fields.querySelector<HTMLInputElement>('input[type=time]')!.value;
+    const fields = from.closest('.field')!;
+    const text = fields.querySelector<HTMLInputElement>('input.time-field')!.value.trim();
     const about = fields.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked;
-    if (!typed) return;
+    this.refuse(row, 'time', null);
+    if (!text) return;
+    const typed = parseTime(text);
+    if (!typed) return this.refuse(row, 'time', `“${text}” isn’t read as a time. Write it as 13:05, or 1:05 pm.`);
     const shown = row.at === null ? '' : fieldTime(row.at);
     if (typed === shown && about === (row.corrections.time?.about ?? false)) return;
     const at = typed === shown ? Math.floor(row.at!) : timeOn(this.day!.date, typed);
-    if (at > Date.now() / 1000) {
-      this.emit('review-say', {id: row.id, text: 'That time hasn’t come yet.'});
-      return;
-    }
+    if (at === null) return this.refuse(row, 'time', 'That time didn’t happen on this day: the clocks went forward.');
+    if (at > Date.now() / 1000) return this.refuse(row, 'time', 'That time hasn’t come yet.');
     // The time the report's own words or its observer gave is no correction of them.
     const {time} = row.facebookReport!.report;
     const asRead = !about && !!time && time.from !== 'posted' && time.until === null && fieldTime(time.at) === typed;
@@ -293,32 +306,34 @@ export class ReviewTable extends LitElement {
   // The fields stay enabled while a change saves: a field disabled with the focus in it can report
   // that it was left, and the change would be made twice. A further change waits its turn.
   private renderTimeField(row: ReviewRow) {
-    // To the box, or the box to the field, is still in the pair.
+    // Within the group, from the field to the box or to “Put it back”, is not yet leaving it.
     const left = (e: FocusEvent) => {
-      const field = e.target as HTMLElement;
-      if (!(e.relatedTarget instanceof Node && field.closest('.fields')!.contains(e.relatedTarget))) this.correctTime(row, field);
+      const group = e.currentTarget as HTMLElement;
+      if (!(e.relatedTarget instanceof Node && group.contains(e.relatedTarget))) this.correctTime(row, group);
     };
-    return this.fields(html`<div @focusout=${left}>
-      <input type="time" aria-label="Time of the sighting" .value=${row.at === null ? '' : fieldTime(row.at)}
-          @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') this.correctTime(row, e.target as Element); }}>
-      <label class="about"><input type="checkbox" .checked=${live(row.corrections.time?.about ?? false)}
-          @change=${(e: Event) => this.correctTime(row, e.target as Element)}> about</label></div>
-      ${this.putBack(row, 'time')}`);
+    return html`<div class="field" data-field="time" @focusout=${left}>
+      <span class="label">Time</span>
+      <span class="line">
+        <input type="text" class="time-field" aria-label="Time of the sighting" placeholder="13:05" autocomplete="off"
+            .value=${row.at === null ? '' : fieldTime(row.at)}
+            @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') this.correctTime(row, e.target as Element); }}>
+        <label class="about"><input type="checkbox" .checked=${live(row.corrections.time?.about ?? false)}
+            @change=${(e: Event) => this.correctTime(row, e.target as Element)}> about</label>
+        ${this.putBack(row, 'time')}
+      </span></div>`;
   }
 
   private correctAnimals(row: ReviewRow, field: HTMLInputElement) {
     const typed = field.value.trim(), had = row.corrections.animals;
+    this.refuse(row, 'animals', null);
     if (typed === (had?.text ?? '')) return;
-    this.emit('review-say', {id: row.id, text: null});
     if (!typed) {
       this.emit('review-decide', {id: row.id, change: {animals: null}});
       return;
     }
-    const animals = readAnimals(typed);
-    if (!animals) {
-      this.emit('review-say', {id: row.id, text: `No animal is read in “${typed}”. Try a code, a pod or a kind of whale.`});
-      return;
-    }
+    const {report, title} = row.facebookReport!;
+    const animals = readAnimals(typed, reportEntity(report, title));
+    if (!animals) return this.refuse(row, 'animals', `No animal is read in “${typed}”. Try a code, a pod or a kind of whale.`);
     this.emit('review-decide', {id: row.id, change: {animals}});
   }
 
@@ -331,24 +346,33 @@ export class ReviewTable extends LitElement {
     } else if (!had || had.post_id !== post_id) this.emit('review-decide', {id: row.id, change: {group: {post_id}}});
   }
 
-  private renderAnimalsAndGroup(row: ReviewRow) {
+  private renderAnimalsField(row: ReviewRow) {
+    return html`<div class="field" data-field="animals">
+      <span class="label">Animals</span>
+      <span class="line">
+        <input type="text" class="animals-field" aria-label="Animals" maxlength="200" placeholder="e.g. T137s, J pod" autocomplete="off"
+            .value=${row.corrections.animals?.text ?? ''}
+            @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') this.correctAnimals(row, e.target as HTMLInputElement); }}
+            @focusout=${(e: FocusEvent) => this.correctAnimals(row, e.target as HTMLInputElement)}>
+        ${this.putBack(row, 'animals')}
+      </span></div>`;
+  }
+
+  private renderGroupMenu(row: ReviewRow) {
     const busy = !!this.sending.get(row.id)?.status;
     const moved = row.corrections.group;
     const current = moved ? moved.post_id ?? 'alone' : row.facebookReport!.postId;
     const posts = this.day!.groups.filter(g => g.post);
-    return this.fields(html`
-      <label>Animals
-        <input type="text" maxlength="200" placeholder="e.g. T137s, J pod" .value=${row.corrections.animals?.text ?? ''}
-            @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') this.correctAnimals(row, e.target as HTMLInputElement); }}
-            @focusout=${(e: FocusEvent) => this.correctAnimals(row, e.target as HTMLInputElement)}></label>
-      ${this.putBack(row, 'animals')}
-      <label>Group
-        <select class="group-menu" ?disabled=${busy} .value=${live(current)}
+    return html`<div class="field" data-field="group">
+      <span class="label">Group</span>
+      <span class="line">
+        <select class="group-menu" aria-label="Group" ?disabled=${busy} .value=${live(current)}
             @change=${(e: Event) => this.moveGroup(row, (e.target as HTMLSelectElement).value)}>
           ${posts.map(g => html`<option value=${g.id.slice('post:'.length)} ?selected=${g.id === `post:${current}`}>${g.label}</option>`)}
           <option value="alone" ?selected=${current === 'alone'}>${OWN_GROUP_LABEL}</option>
-        </select></label>
-      ${this.putBack(row, 'group')}`);
+        </select>
+        ${this.putBack(row, 'group')}
+      </span></div>`;
   }
 
   /** Who made a record's latest change, and when; for an approval, who approved it. */
@@ -376,7 +400,7 @@ export class ReviewTable extends LitElement {
   /** The approved wordings the report no longer rests on, and whether its own is one. */
   private changedWords(row: ReviewRow, d: Decision) {
     const now = row.facebookReport!.report.restsOn;
-    const old = d.approval!.wordings.filter(w => !now.some(n => n.kind === w.kind && n.id === w.id && n.text === w.text));
+    const old = d.approval!.wordings.filter(w => !now.some(n => n.kind === w.kind && n.id === w.id && n.text === w.text && n.post_id === w.post_id));
     const {key} = row.facebookReport!.report;
     return {old, own: old.some(w => w.kind === 'comment' && w.id === key)};
   }
@@ -421,6 +445,7 @@ export class ReviewTable extends LitElement {
       html`<button type="button" data-act=${status} ?disabled=${disabled || busy}
           @click=${() => this.emit('review-decide', {id: row.id, change: {status}})}>${label}${key ? html`<kbd>${key}</kbd>` : nothing}</button>`;
     return html`<tr class="controls"><td colspan="8">
+      <div class="edit">${this.renderTimeField(row)}${this.renderAnimalsField(row)}${this.renderGroupMenu(row)}${this.renderCorrecting(row)}</div>
       <div class="buttons">
         ${button('approved', 'Approve', 'a', !!no || (state === 'approved' && !changed))}
         ${button('withheld', 'Withhold', 'w', state === 'withheld')}
@@ -482,9 +507,9 @@ export class ReviewTable extends LitElement {
     const armed = this.arming === row.id;
     const button = (act: string, label: string, press: () => void) =>
       html`<button type="button" data-act=${act} ?disabled=${busy} @click=${press}>${label}</button>`;
-    // A press here is not a press on the row.
-    return html`<div @click=${(e: Event) => e.stopPropagation()}
-        @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') e.stopPropagation(); }}>
+    return html`<div class="field" data-field="place">
+      <span class="label">Place</span>
+      <span class="line">
       ${correction?.kind === 'dragged' && !hold?.conflicting ? html`<select class="why ${correction.reason ? '' : 'unset'}"
           aria-label="Why it moved" ?disabled=${busy} .value=${live(correction.reason ?? '')}
           @change=${(e: Event) => this.emit('review-decide',
@@ -497,7 +522,6 @@ export class ReviewTable extends LitElement {
       ${hold ? button('discard-move', 'Discard my move', () => this.emit('review-undo', row.id)) : nothing}
       <button type="button" data-act="move" aria-pressed=${armed} ?disabled=${busy} @click=${() => this.emit('review-arm', row.id)}
           title="Or hold Option (Alt) and drag its point, or Option-click the map when it has no place">Move it on the map</button>
-      ${armed ? html`<span class="sub">${place ? 'Drag its point, or click' : 'Click'} the map where it was. Esc cancels.</span>` : nothing}
       <select class="change" aria-label="Change the place" ?disabled=${busy} .value=${live('')}
           @change=${(e: Event) => {
             const menu = e.target as HTMLSelectElement;
@@ -509,6 +533,8 @@ export class ReviewTable extends LitElement {
         <option value="none">${correction?.kind === 'none' ? '✓ ' : ''}No place</option>
       </select>
       ${correction && !hold ? button('put-back', 'Put it back', () => this.emit('review-decide', {id: row.id, change: {place: null}})) : nothing}
+      </span>
+      ${armed ? html`<span class="sub">${place ? 'Drag its point, or click' : 'Click'} the map where it was. Esc cancels.</span>` : nothing}
     </div>`;
   }
 
@@ -533,8 +559,7 @@ export class ReviewTable extends LitElement {
       ${unknown.map(name => html`<span class="sub">“${name}” is in none of our lists</span>`)}
       ${selected && others.length
         ? html`<ol>${others.map(o => html`<li>${o.name}<span class="sub">${[o.kind, o.near, o.role].filter(Boolean).join(' · ')}</span></li>`)}</ol>`
-        : others.length ? html`<span class="sub">${others.length} other ${others.length === 1 ? 'place' : 'places'}</span>` : nothing}
-      ${selected && row.facebook ? this.renderCorrecting(row) : nothing}`;
+        : others.length ? html`<span class="sub">${others.length} other ${others.length === 1 ? 'place' : 'places'}</span>` : nothing}`;
   }
 
   private renderHop(hop: Hop, times: ReadonlyMap<string, number | null>) {

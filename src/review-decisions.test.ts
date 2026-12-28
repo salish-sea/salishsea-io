@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { resetRelease } from './release.ts';
 import type { ChangeRequest, Decision } from './review-decision.ts';
+import { correctedReading } from './review-correction.ts';
 import { moveByPointer } from './review-drag.ts';
 import { at, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post } from './review-fixture.ts';
 
@@ -35,6 +36,9 @@ const decision = (over: Partial<Decision> = {}): Decision => ({
 const pick = ({place, time, animals, group}: ChangeRequest['change']) =>
   Object.fromEntries(Object.entries({place, time, animals, group}).filter(([, v]) => v !== undefined));
 
+const madeCorrections = (held: Decision | undefined, change: ChangeRequest) =>
+  Object.fromEntries(Object.entries({...held?.corrections, ...pick(change.change)}).filter(([, v]) => v));
+
 /** The stand-in API's own saving: enough of the real one's rules for the page. */
 function save(change: ChangeRequest): Response {
   const id = typeof change.report === 'string' ? change.report : `new-${sent.length}`;
@@ -51,10 +55,11 @@ function save(change: ChangeRequest): Response {
     status: change.change.undo || (held?.approval && Object.keys(pick(change.change)).length && !change.approval?.reading.place)
       ? 'waiting' : change.change.status ?? held?.status ?? 'waiting',
     note: change.change.note !== undefined ? change.change.note : held?.note ?? null,
-    corrections: Object.fromEntries(Object.entries({...held?.corrections, ...pick(change.change)}).filter(([, v]) => v)),
+    corrections: madeCorrections(held, change),
     // As the API does: an approval stands, recorded again with a correction, unless that leaves no place.
     approval: change.change.status === 'approved' || (Object.keys(pick(change.change)).length && held?.approval && change.approval?.reading.place)
-      ? {format: 1, ...change.approval!, by: ME, at: `${FIXTURE_DAY}T20:00:00.000000Z`} : null,
+      // the corrections are applied to what was sent, as the API applies them
+      ? {format: 1, ...change.approval!, reading: correctedReading(change.approval!.reading, madeCorrections(held, change)), by: ME, at: `${FIXTURE_DAY}T20:00:00.000000Z`} : null,
     approved: change.change.status === 'approved' ? {by: {id: ME, name: 'Curator'}, at: `${FIXTURE_DAY}T20:00:00.000000Z`} : null,
     changed_by: {id: ME, name: 'Curator'}, can_undo: !change.change.undo,
   };
@@ -422,8 +427,8 @@ describe('a curator’s controls', () => {
 
   const placeCell = (page: Element, id: string) => text(row(page, id).querySelector('td.place'));
   const since = (page: Element, id: string) => text(row(page, id).querySelector('td.since'));
-  const menu = (page: Element) => table(page).querySelector<HTMLSelectElement>('tr.selected select.change')!;
-  const why = (page: Element) => table(page).querySelector<HTMLSelectElement>('tr.selected select.why');
+  const menu = (page: Element) => table(page).querySelector<HTMLSelectElement>('tr.controls select.change')!;
+  const why = (page: Element) => table(page).querySelector<HTMLSelectElement>('tr.controls select.why');
   const choose = (select: HTMLSelectElement, starting: string) => {
     select.value = [...select.options].find(o => o.textContent!.trim().replace('✓ ', '').startsWith(starting))!.value;
     select.dispatchEvent(new Event('change'));
@@ -452,7 +457,7 @@ describe('a curator’s controls', () => {
     choose(menu(page), 'Mukilteo');
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toMatchObject({change: {place: {kind: 'place', place: {name: 'Mukilteo', lon: -122.3045, lat: 47.9445, kind: 'city',
-      role: 'where the observer stood', radiusKm: expect.any(Number)}}}, approval: {reading: {place: {name: 'Mukilteo'}}}});
+      role: 'where the observer stood', radiusKm: expect.any(Number)}}}, approval: {reading: {place: {name: 'Camano Head'}}}});
     await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('you,'));
     expect(placeCell(page, 'facebook:1')).toContain('Mukilteo');
     expect(placeCell(page, 'facebook:1')).toContain('corrected');
@@ -462,7 +467,8 @@ describe('a curator’s controls', () => {
 
     button(page, 'approved').click();
     await vi.waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]!.approval!.reading.place).toMatchObject({name: 'Mukilteo'});
+    // the reader's own reading goes: the API puts the stored correction in it
+    expect(sent[1]!.approval!.reading.place).toMatchObject({name: 'Camano Head'});
   });
 
   test('“No place” takes it off the map and can’t be approved', async () => {
@@ -494,6 +500,23 @@ describe('a curator’s controls', () => {
     expect(placeCell(page, 'facebook:4')).toContain('moved: what I know');
   });
 
+  test('another field corrected while a move is held keeps the move, and sends none of it', async () => {
+    const page = await both();
+    button(page, 'approved').click();
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:4')).toContain('approved you,'));
+    row(page, 'facebook:4').click();
+    drag(page, 'facebook:4');
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:4')).toContain('Your move isn’t saved'));
+    const field = table(page).querySelector<HTMLInputElement>('input.animals-field')!;
+    field.value = 'T36Bs';
+    field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter'}));
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.change).toEqual({animals: {text: 'T36Bs', identifiers: ['T36Bs'], entity: 'SSA:0000002'}});
+    expect(sent[1]!.approval!.reading.place).toMatchObject({name: 'Hat Island'});
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:4')).toContain('Your move isn’t saved'));
+    expect(placeCell(page, 'facebook:4')).not.toContain('meanwhile');
+  });
+
   test('“Put it back” returns to the reader’s place', async () => {
     const page = await both();
     drag(page, 'facebook:4');
@@ -521,7 +544,7 @@ describe('a curator’s controls', () => {
     expect(decisionCell(page, 'facebook:4')).not.toContain('read differently');
     choose(why(page)!, 'moved: the text says so');
     await vi.waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]).toMatchObject({base_version: 1, change: {place: {reason: 'text'}}, approval: {reading: {place: {byHand: true, name: '', lon: -122.5}}}});
+    expect(sent[1]).toMatchObject({base_version: 1, change: {place: {reason: 'text'}}, approval: {reading: {place: {name: 'Hat Island'}}}});
     await vi.waitFor(() => expect(decisionCell(page, 'facebook:4')).toContain('approved you,'));
     expect(decisionCell(page, 'facebook:4')).not.toContain('read differently');
   });
@@ -550,7 +573,7 @@ describe('a curator’s controls', () => {
     expect(mapRow(page, 'facebook:7').place).toMatchObject({lon: -122.5, lat: 48.2});
   });
 
-  const act = (page: Element, name: string) => table(page).querySelector<HTMLButtonElement>(`tr.selected button[data-act="${name}"]`);
+  const act = (page: Element, name: string) => table(page).querySelector<HTMLButtonElement>(`tr.controls button[data-act="${name}"]`);
   /** An approved report with its point moved, the move held for its reason. */
   const holding = async () => {
     const page = await both();
@@ -653,7 +676,7 @@ describe('a curator’s controls', () => {
     const tap = () => act(page, 'move')!.dispatchEvent(new MouseEvent('click', {bubbles: true}));
     tap();
     await armed(true);
-    expect(placeCell(page, 'facebook:4')).toContain('Drag its point, or click the map where it was.');
+    expect(text(controls(page))).toContain('Drag its point, or click the map where it was.');
     tap();
     await armed(false);
     tap();
@@ -775,9 +798,9 @@ describe('a curator’s controls', () => {
 describe('correcting a time, the animals and the group', () => {
   const cell = (page: Element, id: string, name: 'read' | 'time-cell') =>
     row(page, id).querySelector<HTMLElement>(name === 'read' ? 'td.read' : 'td.when')!;
-  const timeField = (page: Element) => table(page).querySelector<HTMLInputElement>('input[type=time]')!;
+  const timeField = (page: Element) => table(page).querySelector<HTMLInputElement>('input.time-field')!;
   const aboutBox = (page: Element) => table(page).querySelector<HTMLInputElement>('label.about input')!;
-  const animalsField = (page: Element) => table(page).querySelector<HTMLInputElement>('td.read input[type=text]')!;
+  const animalsField = (page: Element) => table(page).querySelector<HTMLInputElement>('input.animals-field')!;
   const groupMenu = (page: Element) => table(page).querySelector<HTMLSelectElement>('select.group-menu')!;
   const epoch = (clock: string) => Date.parse(at(clock)) / 1000;
   const order = (page: Element) => [...table(page).querySelectorAll<HTMLTableRowElement>('tr.row')].map(r => r.dataset['id']!);
@@ -802,7 +825,7 @@ describe('correcting a time, the animals and the group', () => {
     enter(timeField(page), '12:55');
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.change).toEqual({time: {at: epoch('12:55'), about: false}});
-    expect(sent[0]!.approval!.reading.time).toEqual({at: epoch('12:55'), until: null, from: 'curator', exact: true});
+    expect(sent[0]!.approval!.reading.time).toMatchObject({at: epoch('10:25'), from: 'text'});
     expect(sent[0]!.reader_said.time).toMatchObject({at: epoch('10:25'), from: 'text'});
     await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'time-cell'))).toContain('12:55 corrected was 10:25'));
     expect(order(page)).toEqual(before);
@@ -860,7 +883,7 @@ describe('correcting a time, the animals and the group', () => {
     enter(animalsField(page), 'T36Bs');
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.change).toEqual({animals: {text: 'T36Bs', identifiers: ['T36Bs'], entity: 'SSA:0000002'}});
-    expect(sent[0]!.approval!.reading.animals).toEqual(['T36Bs', 'SSA:0000002']);
+    expect(sent[0]!.approval!.reading.animals).toEqual(['T137s', 'SSA:0000002']);
     expect(sent[0]!.reader_said.animals).not.toContain('T36Bs');
     await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).toContain('T36Bs · heading north · milling'));
     expect(text(cell(page, 'facebook:1', 'read'))).toContain('corrected · was T137s');
@@ -926,5 +949,159 @@ describe('correcting a time, the animals and the group', () => {
     await vi.waitFor(() => expect(text(notice(page))).toContain('Not saved: Scott changed this'));
     await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'time-cell'))).not.toContain('corrected'));
     expect(timeField(page).value).toBe('10:25');
+  });
+
+  test('a time corrected, undone and approved before the undo is saved approves the reader’s time', async () => {
+    const page = await shown();
+    await select(page, 'facebook:1');
+    enter(timeField(page), '12:55');
+    await vi.waitFor(() => expect(button(page, 'undo')?.disabled).toBe(false));
+    let release!: () => void;
+    const held = new Promise<void>(r => { release = r; });
+    answer = async change => { if (change.change.undo) await held; return save(change); };
+    press('u');
+    press('a');
+    release();
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]).toMatchObject({change: {status: 'approved'}, base_version: 2});
+    expect(sent[2]!.approval!.reading.time).toEqual({at: epoch('10:25'), until: null, from: 'text', exact: true});
+  });
+
+  test('a correction of an approved report sends the reader’s reading, and it stays approved', async () => {
+    const page = await shown();
+    await select(page, 'facebook:1');
+    button(page, 'approved').click();
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('approved you'));
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(animalsField(page)).not.toBeNull());
+    enter(animalsField(page), 'T36Bs');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.approval!.reading.animals).toEqual(['T137s', 'SSA:0000002']);
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('approved you'));
+    expect(decisionCell(page, 'facebook:1')).not.toContain('read differently');
+  });
+
+  const move = (page: Element, value: string) => {
+    groupMenu(page).value = value;
+    groupMenu(page).dispatchEvent(new Event('change'));
+  };
+
+  test('a moved report borrows from the post it moved to, or from none', async () => {
+    posts = FIXTURE_POSTS;
+    const page = await shown();
+    await select(page, 'facebook:1');
+    move(page, '902');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.approval!.read_in).toBe('902');
+    expect(sent[0]!.approval!.reading.animals).toEqual(['SSA:0000901']);
+    expect(sent[0]!.approval!.wordings.filter(w => w.post_id === '902').map(w => w.kind)).toEqual(['title']);
+    expect(sent[0]!.approval!.wordings.filter(w => !w.post_id && w.kind !== 'comment')).toEqual([]);
+    expect(sent[0]!.reader_said.animals).toContain('T137s');
+    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).toContain('Humpback whale (from the title)'));
+    expect(text(cell(page, 'facebook:1', 'read'))).not.toContain('T137s');
+    await vi.waitFor(() => expect(groupMenu(page).disabled).toBe(false));
+    move(page, 'alone');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.approval).toMatchObject({read_in: null, reading: {animals: []}});
+    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).not.toMatch(/T137s|whale/));
+  });
+
+  test('one’s own move takes the row only once it is saved', async () => {
+    posts = FIXTURE_POSTS;
+    const page = await shown();
+    await select(page, 'facebook:1');
+    const own = headingOf(page, 'facebook:1');
+    let release!: (r: Response) => void;
+    answer = () => new Promise(r => { release = r; });
+    move(page, '902');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('saving group…'));
+    expect(headingOf(page, 'facebook:1')).toBe(own);
+    release(save(sent[0]!));
+    await vi.waitFor(() => expect(headingOf(page, 'facebook:1')).toContain('Admiralty Inlet'));
+  });
+
+  test('another curator’s move shows where the row is on a poll, and takes it when the day is next opened', async () => {
+    posts = FIXTURE_POSTS;
+    const page = await shown();
+    const before = order(page), own = headingOf(page, 'facebook:1');
+    decisions = [decision({status: 'waiting', corrections: {group: {post_id: '902'}}})];
+    poll();
+    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).toContain('moved to Group two · Humpbacks · Admiralty Inlet by Scott'));
+    expect(order(page)).toEqual(before);
+    expect(headingOf(page, 'facebook:1')).toBe(own);
+    expect(text(row(page, 'facebook:1').querySelector('td.since'))).toBe('');
+    page.remove();
+    const again = await shown();
+    await vi.waitFor(() => expect(headingOf(again, 'facebook:1')).toContain('Admiralty Inlet'));
+    expect(text(cell(again, 'facebook:1', 'read'))).toContain('moved from Orcas · Port Susan');
+  });
+
+  test('a report moved to a post that isn’t on the day says so, can’t be approved, and can be put back', async () => {
+    decisions = [decision({status: 'waiting', corrections: {group: {post_id: '999'}}})];
+    const page = await shown();
+    await select(page, 'facebook:1');
+    expect(text(cell(page, 'facebook:1', 'read'))).toContain('moved to a post not on this day');
+    expect(button(page, 'approved').disabled).toBe(true);
+    expect(text(controls(page))).toContain('It was moved to a post not on this day');
+    act(page, 'put-back-group').click();
+    await vi.waitFor(() => expect(sent[0]!.change).toEqual({group: null}));
+    await vi.waitFor(() => expect(button(page, 'approved').disabled).toBe(false));
+  });
+
+  const message = (page: Element) => text(controls(page)!.querySelector('.message'));
+
+  test('a time is typed on the 24-hour clock or with pm, and what isn’t one is refused until put right', async () => {
+    const page = await shown();
+    await select(page, 'facebook:1');
+    enter(timeField(page), '25:00');
+    await vi.waitFor(() => expect(message(page)).toContain('isn’t read as a time'));
+    enter(timeField(page), '10:25');
+    await vi.waitFor(() => expect(message(page)).toBe(''));
+    enter(timeField(page), '23:00');
+    await vi.waitFor(() => expect(message(page)).toContain('That time hasn’t come yet.'));
+    expect(sent).toEqual([]);
+    enter(timeField(page), '12:55 pm');
+    await vi.waitFor(() => expect(sent[0]).toMatchObject({change: {time: {at: epoch('12:55'), about: false}}, day: FIXTURE_DAY}));
+    await vi.waitFor(() => expect(timeField(page).value).toBe('12:55'));
+    expect(message(page)).toBe('');
+  });
+
+  test('a time the clocks went past is refused', async () => {
+    vi.setSystemTime(new Date('2026-03-08T21:00:00Z'));
+    window.history.replaceState(null, '', '/review?d=2026-03-08');
+    const posted = '2026-03-08T11:00:00.000000Z';
+    posts = [post('901', [line('Sunday, March 8th - ORCAS (Port Susan)', 0)],
+      [comment('1', 'Wren Example', '10:30', '01:30 orcas off Camano Head', {postedAt: posted, firstSeenAt: posted})])];
+    const page = await shown();
+    await select(page, 'facebook:1');
+    enter(timeField(page), '02:30');
+    await vi.waitFor(() => expect(message(page)).toContain('the clocks went forward'));
+    expect(sent).toEqual([]);
+  });
+
+  test('the time is saved when focus leaves its field, box and button together, and not before', async () => {
+    const page = await shown();
+    await select(page, 'facebook:1');
+    enter(timeField(page), '12:55');
+    await vi.waitFor(() => expect(act(page, 'put-back-time')).not.toBeNull());
+    await vi.waitFor(() => expect(act(page, 'put-back-time').disabled).toBe(false));
+    const group = table(page).querySelector('[data-field="time"]')!;
+    const leave = (from: Element, to: Element | null) => from.dispatchEvent(new FocusEvent('focusout', {bubbles: true, relatedTarget: to}));
+    timeField(page).value = '12:40';
+    leave(timeField(page), aboutBox(page));
+    leave(aboutBox(page), act(page, 'put-back-time'));
+    expect(sent).toHaveLength(1);
+    leave(act(page, 'put-back-time'), group.nextElementSibling);
+    await vi.waitFor(() => expect(sent[1]!.change).toEqual({time: {at: epoch('12:40'), about: false}}));
+  });
+
+  test('codes that say no species keep the report’s', async () => {
+    posts = [post('901', [line('Thursday, November 12th - GRAY WHALES (Port Susan)', 0)], [comment('1', 'Wren Example', '10:30', '10:25 gray whale off Camano Head')])];
+    const page = await shown();
+    await select(page, 'facebook:1');
+    enter(animalsField(page), 'CRC53');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.change.animals).toEqual({text: 'CRC53', identifiers: ['CRC53'], entity: 'SSA:0000905'});
   });
 });

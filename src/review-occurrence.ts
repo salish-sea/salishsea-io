@@ -76,11 +76,12 @@ export function reportEntity(report: Pick<Report, 'reading' | 'borrowed' | 'thre
 
 /**
  * What a curator typed for a report's animals, read as a report's text is: the codes, pods and
- * species it names, and the register entity they stand for. Null when it names no animal.
+ * species it names, and the register entity they stand for. Codes that say no species keep
+ * `kept`, the report's. Null when it names no animal.
  */
-export function readAnimals(text: string): AnimalsCorrection | null {
+export function readAnimals(text: string, kept: string | null = null): AnimalsCorrection | null {
   const report = {reading: readText(text), borrowed: null, thread: null};
-  const identifiers = reportIdentifiers(report), entity = reportEntity(report, null);
+  const identifiers = reportIdentifiers(report), entity = reportEntity(report, null) ?? (identifiers.length ? kept : null);
   return identifiers.length || entity ? {text, identifiers, entity} : null;
 }
 
