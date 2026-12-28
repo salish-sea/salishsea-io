@@ -16,7 +16,7 @@ import {
 } from './catalog.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { formatDate } from './date-format.ts';
-import { renderPresenceTable } from './profile-shared.ts';
+import { PHOTO_STRIP_LIMIT, renderPresenceTable } from './profile-shared.ts';
 import { renderProfileMap } from './profile-map.ts';
 import { observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
 
@@ -66,7 +66,6 @@ const NEIGHBOUR_KM = 8;
 const NEIGHBOUR_LIMIT = 6;
 
 const REPORT_LIST_LIMIT = 40;
-const PHOTO_STRIP_LIMIT = 12;
 
 const ATLAS_URL = 'https://github.com/user-attachments/files/31973228/Jeffries%2B2000.pdf';
 

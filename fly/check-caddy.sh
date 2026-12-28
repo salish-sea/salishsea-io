@@ -60,6 +60,7 @@ fs.writeFileSync(d + 'manifest.webmanifest', '{}');
 fs.writeFileSync(d + 'field-guide.html', '<!doctype html><title>animals shell</title>');
 fs.writeFileSync(d + 'bookmarklet.html', '<!doctype html><title>bookmarklet</title>');
 fs.writeFileSync(d + 'review.html', '<!doctype html><title>review</title>');
+fs.writeFileSync(d + 'contributor.html', '<!doctype html><title>contributor shell</title>');
 fs.writeFileSync(d + 'whales.html', '<!doctype html><title>whales shell</title>');
 "
 echo '{"abc123":"2025-06-03"}' > "$work/export/ids/05.json"
@@ -182,7 +183,7 @@ for path in /contributor-figures.json /private/contributor-figures.json /data/pr
     /read-path/..%2fprivate%2fcontributor-figures.json /read-path//data/private/contributor-figures.json \
     /dwca/../../private/contributor-figures.json /status/../../private/contributor-figures.json \
     /sitemap.xml/../../private/contributor-figures.json /assets/../../../data/private/contributor-figures.json \
-    /organizations/../../../private/contributor-figures.json; do
+    /organizations/../../../private/contributor-figures.json /contributors/../private/contributor-figures.json; do
     got=$(curl -s -m 10 --path-as-is -o "$work/a" -w '%{http_code}' "http://127.0.0.1:$port$path")
     if grep -q 'invented-private-figures' "$work/a"; then fail "$path serves the private figures ($got)"; else ok "$path: $got, not the private figures"; fi
 done
@@ -217,6 +218,15 @@ answers "/review" 200 '<title>review' /review
 answers "/review?d=" 200 '<title>review' '/review?d=2025-06-03'
 answers "/review is not for search engines" 200 'X-Robots-Tag: noindex' /review
 answers "/review.html keeps the day" 301 'Location: /review?d=2025-06-03' '/review.html?d=2025-06-03'
+
+# --- a contributor's page (decision 153) --------------------------------------------------
+# One shell for every address under /contributors/; the API decides what it shows.
+for path in /contributors/7/ada-example /contributors/7 /contributors/me; do
+    answers "$path" 200 '<title>contributor shell' "$path"
+    answers "$path is not for search engines" 200 'X-Robots-Tag: noindex' "$path"
+    answers "$path is revalidated" 200 'Cache-Control: no-cache' "$path"
+done
+answers "/contributor.html, the shell's own name" 301 'Location: /contributors/me' /contributor.html
 
 # --- the web app manifest (decision 151) ---------------------------------------------------
 answers "/manifest.webmanifest, under its media type" 200 'Content-Type: application/manifest+json' /manifest.webmanifest
