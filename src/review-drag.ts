@@ -70,7 +70,7 @@ export function moveByPointer(map: GestureMap, {selected, armed, moving, moved}:
   const abandon = () => end();
   const escape = (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
-    e.stopImmediatePropagation(); // the page's Escape would clear the selection
+    e.preventDefault(); // tells the page the drag used it: its Escape disarms, and keeps the selection
     consumed = true;
     end();
   };

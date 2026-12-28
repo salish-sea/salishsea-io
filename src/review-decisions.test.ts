@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { resetRelease } from './release.ts';
 import type { ChangeRequest, Decision } from './review-decision.ts';
+import { moveByPointer } from './review-drag.ts';
 import { at, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post } from './review-fixture.ts';
 
 vi.mock('./review-map.ts', () => ({}));
@@ -660,5 +661,109 @@ describe('a curator’s controls', () => {
     await armed(true);
     drag(page, 'facebook:4');
     await armed(false);
+  });
+
+  test('Escape during an armed drag cancels it and disarms, keeping the selection', async () => {
+    const page = await both();
+    act(page, 'move')!.click();
+    const map = page.shadowRoot!.querySelector('review-map') as unknown as {armed: boolean};
+    await vi.waitFor(() => expect(map.armed).toBe(true));
+    // The map's own gestures, on a stand-in: the page's map is not drawn here.
+    const element = document.createElement('div');
+    const moved = vi.fn();
+    const gesture = moveByPointer({element, pointsAt: () => ['facebook:4'], unproject: () => ({lng: 0, lat: 0}), pan: () => {}, cursor: () => {}},
+      {selected: () => ({id: 'facebook:4', placed: true}), armed: () => map.armed, moving: () => {}, moved});
+    const down = new MouseEvent('pointerdown', {button: 0, buttons: 1});
+    Object.defineProperty(down, 'isPrimary', {value: true});
+    element.dispatchEvent(down);
+    window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}));
+    await vi.waitFor(() => expect(map.armed).toBe(false));
+    expect(selected(page)).toBe('facebook:4');
+    expect(moved).not.toHaveBeenCalled();
+    gesture.dispose();
+  });
+
+  const theirs = {kind: 'dragged', lon: -122.4, lat: 48.1, radius_m: 1500, reason: 'text'} as const;
+
+  test('a failed “Save my move” keeps the move', async () => {
+    const page = await holding();
+    answer = () => new Response('', {status: 500});
+    choose(why(page)!, 'moved: what I know');
+    await vi.waitFor(() => expect(act(page, 'keep-move')?.disabled).toBe(false));
+    act(page, 'keep-move')!.click();
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    await vi.waitFor(() => expect(act(page, 'keep-move')?.disabled).toBe(false));
+    expect(placeCell(page, 'facebook:4')).toContain('Your move isn’t saved');
+    expect(mapRow(page, 'facebook:4').place).toMatchObject({lon: -122.5});
+  });
+
+  test('a failed “Keep my move” on a report no longer approved keeps the move', async () => {
+    const page = await holding();
+    decisions = [{...saved(), version: 2, status: 'waiting', approval: null, approved: null, changed_by: {id: 2, name: 'Scott'},
+      corrections: {place: theirs}}];
+    poll();
+    await vi.waitFor(() => expect(act(page, 'keep-move')).not.toBeNull());
+    answer = () => new Response('', {status: 500});
+    act(page, 'keep-move')!.click();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    await vi.waitFor(() => expect(act(page, 'keep-move')?.disabled).toBe(false));
+    expect(placeCell(page, 'facebook:4')).toContain('Your move isn’t saved');
+    expect(mapRow(page, 'facebook:4').place).toMatchObject({lon: -122.5});
+    answer = save;
+    act(page, 'keep-move')!.click();
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:4')).not.toContain('isn’t saved'));
+    expect(sent[2]).toMatchObject({base_version: 2, change: {place: {lon: -122.5}}});
+  });
+
+  test('a move waiting for its reason doesn’t hide that the report reads differently', async () => {
+    const approved = approval(FIXTURE_POSTS[0]!.comments[0]!.texts[0]!.text); // heading north, without the milling now read
+    decisions = [decision({status: 'approved', approval: approved})];
+    const page = await shown();
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(menu(page)).toBeTruthy());
+    drag(page, 'facebook:1');
+    await vi.waitFor(() => expect(why(page)).not.toBeNull());
+    expect(decisionCell(page, 'facebook:1')).toContain('read differently since approved');
+    expect(text(controls(page))).toContain('Approved as:');
+    expect(button(page, 'approved').disabled).toBe(true);
+  });
+
+  test('choosing the reader’s place while a move is held puts back a saved correction too', async () => {
+    const page = await shown();
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(menu(page)).toBeTruthy());
+    choose(menu(page), 'Mukilteo');
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('you,'));
+    button(page, 'approved').click();
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('approved you,'));
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(menu(page)).toBeTruthy());
+    drag(page, 'facebook:1');
+    await vi.waitFor(() => expect(act(page, 'discard-move')).not.toBeNull());
+    expect(act(page, 'put-back')).toBeNull();
+    choose(menu(page), 'Camano Head');
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]!.change).toEqual({place: null});
+    await vi.waitFor(() => expect(mapRow(page, 'facebook:1').place).toMatchObject({name: 'Camano Head'}));
+  });
+
+  test('a second correction made before the first is answered is sent after it, on its version', async () => {
+    const page = await shown();
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(menu(page)).toBeTruthy());
+    let release!: () => void;
+    answer = change => new Promise(r => { release = () => r(save(change)); });
+    choose(menu(page), 'Mukilteo');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:1')).toContain('corrected'));
+    choose(menu(page), 'No place');
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:1')).toContain('no place'));
+    expect(sent).toHaveLength(1);
+    const first = release;
+    answer = save;
+    first();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toMatchObject({base_version: 1, change: {place: {kind: 'none'}}});
+    expect(placeCell(page, 'facebook:1')).toContain('no place');
   });
 });

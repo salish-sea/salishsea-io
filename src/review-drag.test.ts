@@ -126,14 +126,14 @@ describe('an abandoned drag saves nothing', () => {
     expect(t.map.pan).toHaveBeenLastCalledWith(true);
   });
 
-  test('Escape during a drag goes no further', () => {
-    const heard = vi.fn();
+  test('Escape during a drag is marked as used, and still heard by the page', () => {
+    const heard = vi.fn((e: Event) => e.defaultPrevented);
     const {down} = setup({armed: true});
     window.addEventListener('keydown', heard);
     down(0);
-    window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+    window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', cancelable: true}));
     window.removeEventListener('keydown', heard);
-    expect(heard).not.toHaveBeenCalled();
+    expect(heard).toHaveReturnedWith(true);
   });
 });
 

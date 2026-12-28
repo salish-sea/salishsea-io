@@ -160,8 +160,7 @@ export function standing(d: Decision | undefined): Standing {
 
 /** An approved report that the reader now reads differently from the same words (154). */
 export function readDifferently(row: ReviewRow, d: Decision | undefined): boolean {
-    // A move still waiting for its reason isn't yet a correction of anything approved.
-    if (d?.status !== 'approved' || d.stale || !d.approval || needsReason(row)) return false;
+    if (d?.status !== 'approved' || d.stale || !d.approval) return false;
     // A corrected place is the correction's, which an approval always has: rewording how it shows,
     // or a new area for points put by hand, marks nothing.
     const compared = (r: Reading) => JSON.stringify(sorted(row.correction ? {...r, place: null} : r));

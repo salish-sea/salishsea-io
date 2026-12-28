@@ -148,7 +148,7 @@ export class ReviewTable extends LitElement {
   /** The report whose “Move it on the map” is pressed. */
   @property({attribute: false}) arming: string | null = null;
   /** Moves not saved, by row id. */
-  @property({attribute: false}) held: ReadonlyMap<string, {conflicting: boolean, reason: boolean}> = new Map();
+  @property({attribute: false}) held: ReadonlyMap<string, {conflicting: boolean, reason: boolean, approved: boolean}> = new Map();
   /** Notes typed and not yet saved, by row id. */
   private drafts = new Map<string, string>();
   /** The note each row last sent and hasn't had answered. */
@@ -351,7 +351,7 @@ export class ReviewTable extends LitElement {
     // The reader's own choice is no correction.
     const place = value === 'none' ? {kind: 'none'} as const
       : chosen && chosen !== row.readerPlaces[0] ? {kind: 'place', place: readingPlace(chosen)} as const : null;
-    if (place === null && !row.correction) return;
+    if (place === null && !row.correction && !this.held.has(row.id)) return;
     this.emit('review-decide', {id: row.id, change: {place}});
   }
 
@@ -375,8 +375,8 @@ export class ReviewTable extends LitElement {
         ${Object.entries(REASONS).map(([id, words]) => html`<option value=${id} ?selected=${correction.reason === id}>moved: ${words}</option>`)}
       </select>` : nothing}
       ${hold?.conflicting ? button('keep-move', 'Keep my move', () => this.emit('review-keep', row.id))
-        : hold?.reason ? button('keep-move', 'Save my move', () => this.emit('review-keep', row.id)) : nothing}
-      ${hold ? button('discard-move', 'Discard my move', () => this.emit('review-decide', {id: row.id, change: {place: null}})) : nothing}
+        : hold && (hold.reason || !hold.approved) ? button('keep-move', 'Save my move', () => this.emit('review-keep', row.id)) : nothing}
+      ${hold ? button('discard-move', 'Discard my move', () => this.emit('review-undo', row.id)) : nothing}
       <button type="button" data-act="move" aria-pressed=${armed} ?disabled=${busy} @click=${() => this.emit('review-arm', row.id)}
           title="Or hold Option (Alt) and drag its point, or Option-click the map when it has no place">Move it on the map</button>
       ${armed ? html`<span class="sub">${place ? 'Drag its point, or click' : 'Click'} the map where it was. Esc cancels.</span>` : nothing}

@@ -548,7 +548,8 @@ export class ReviewPage extends LitElement {
     if (!this.rowsById().get(id)?.facebook) return;
     const place = {kind: 'dragged', lon: rounded(lon), lat: rounded(lat), radius_m: STAFF_PLACED_M, reason: null} as const;
     if (!this.isApproved(id)) {
-      this.hold(id, null);
+      // A move that failed to save is replaced by this one, and kept until this one is saved.
+      if (this.held.has(id)) this.hold(id, {place, base: this.records.get(id)?.version ?? 0});
       this.decide(id, {place});
       return;
     }
@@ -562,13 +563,9 @@ export class ReviewPage extends LitElement {
     const hold = this.held.get(id);
     if (!hold) return;
     this.say(id, null);
-    if (this.isApproved(id)) {
-      this.hold(id, {...hold, base: this.records.get(id)?.version ?? 0});
-      if (hold.place.reason) this.decide(id, {place: hold.place});
-    } else {
-      this.hold(id, null);
-      this.decide(id, {place: hold.place});
-    }
+    // Held until the API takes it (send), so that a save that fails loses nothing.
+    this.hold(id, {...hold, base: this.records.get(id)?.version ?? 0});
+    if (hold.place.reason || !this.isApproved(id)) this.decide(id, {place: hold.place});
   }
 
   /** Records a change to a report, shown as pending until the API answers. */
@@ -578,10 +575,12 @@ export class ReviewPage extends LitElement {
     const hold = this.held.get(id);
     let base = this.records.get(id)?.version ?? 0;
     if (hold && (change.undo || change.place === null)) {
-      // Taking back a move that was never saved sends nothing.
       this.hold(id, null);
       this.say(id, null);
-      return;
+      // Undo and “Discard my move” take back only the move. The reader's place, chosen with a
+      // correction saved or on its way, is also sent.
+      if (change.undo || !(this.records.get(id)?.corrections.place || this.placing.get(id))) return;
+      row = this.rowsById().get(id)!;
     }
     if (hold && change.status !== undefined && !this.placing.has(id)) {
       if (this.conflicts(id)) { this.say(id, 'Keep your move or discard it first.'); return; }
@@ -776,9 +775,10 @@ export class ReviewPage extends LitElement {
    * a, w and x: approve, withhold, not a sighting; u: undo; n: only the waiting reports.
    */
   private onKey = (event: KeyboardEvent) => {
+    // Whatever else is held: a drag being abandoned by Escape disarms too, and keeps the selection.
+    if (event.key === 'Escape' && !this.guideOpen && (this.arming || event.defaultPrevented)) { this.arming = null; return; }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Escape' && this.guideOpen) { this.closeGuide(); return; }
-    if (event.key === 'Escape' && this.arming) { this.arming = null; return; }
     if (!this.shown) return;
     const typing = event.composedPath()[0];
     if (typing instanceof HTMLElement && typing.matches('input:not([type=checkbox]), textarea, select, [contenteditable]')) return;
@@ -900,7 +900,7 @@ export class ReviewPage extends LitElement {
           @review-fit=${(e: CustomEvent<string>) => this.map.value?.fit(day?.groups.find(g => g.id === e.detail)?.rows ?? [])}>
         <review-table ${ref(this.table)} .day=${day} .selected=${this.selected} .records=${this.records} .sending=${this.sending}
             .messages=${this.messages} .me=${this.me.contributor.id} .arming=${this.arming}
-            .held=${new Map([...this.held.keys()].map(id => [id, {conflicting: this.conflicts(id), reason: this.held.get(id)!.place.reason !== null}]))} .listed=${this.onlyWaiting ? new Set(this.listed()) : null}></review-table>
+            .held=${new Map([...this.held.keys()].map(id => [id, {conflicting: this.conflicts(id), reason: this.held.get(id)!.place.reason !== null, approved: this.isApproved(id)}]))} .listed=${this.onlyWaiting ? new Set(this.listed()) : null}></review-table>
         <review-map ${ref(this.map)} .day=${day} .selected=${this.selected} .armed=${this.arming !== null && this.arming === this.selected}></review-map>
       </div>
       ${this.notice ? html`<p class="notice" role="status">${this.notice.text}
