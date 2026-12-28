@@ -31,6 +31,10 @@ export function viewerOf(asker: Me | null, page: {contributorId: number, publish
 /**
  * The figures without the name and ORCID iD, which the answer takes from the store: the
  * store has a correction at once, the file only after the next build.
+ *
+ * Every other field of a contributor's entry in the file is sent as it is, to anyone once
+ * the page is public. A field added to ContributorFigures is therefore published unless it
+ * is taken out here too.
  */
 export type PageFigures = Omit<ContributorFigures, 'name' | 'orcid'>;
 
@@ -49,8 +53,9 @@ export type FiguresLookup = (contributorId: number) => ContributorFigures | null
 
 /**
  * A lookup over `<privateDir>/contributor-figures.json`, cached by the file's modification
- * time. A file that can't be read or doesn't parse counts as missing. The log then says
- * only that, never the error, which can quote the file: it names people.
+ * time. A file that can't be read or doesn't parse counts as missing until it is written
+ * again. The log then says so once, never with the error, which can quote the file: it
+ * names people.
  */
 export function contributorFigures(privateDir: string): FiguresLookup {
     const file = join(privateDir, 'contributor-figures.json');
@@ -64,6 +69,8 @@ export function contributorFigures(privateDir: string): FiguresLookup {
             return null;
         }
         if (mtime !== seen) {
+            seen = mtime;
+            contributors = null;
             let text: string;
             try {
                 text = readFileSync(file, 'utf8');
@@ -71,13 +78,11 @@ export function contributorFigures(privateDir: string): FiguresLookup {
                 console.error('api: contributor-figures.json could not be read');
                 return null;
             }
-            seen = mtime;
             try {
                 const parsed = (JSON.parse(text) as Figures | null)?.contributors;
                 if (typeof parsed !== 'object' || parsed === null) throw new Error();
                 contributors = parsed;
             } catch {
-                contributors = null;
                 console.error('api: contributor-figures.json is not the figures the build writes');
             }
         }
@@ -86,14 +91,15 @@ export function contributorFigures(privateDir: string): FiguresLookup {
 }
 
 /**
- * The page of the contributor whose id is `id` (digits), as `asker` may see it, or null:
+ * The page of the contributor whose id is `id` (a number with no leading zero, so each
+ * page has one address), as `asker` may see it, or null:
  * no such contributor, one nobody signs in as, or a private page that isn't theirs to see.
  * The caller can't tell those apart, so neither can whoever asked.
  */
 export function contributorPage(
     store: DatabaseSync, figuresOf: FiguresLookup | undefined, asker: Me | null, id: string,
 ): ContributorPage | null {
-    if (!/^[0-9]+$/.test(id) || !Number.isSafeInteger(Number(id))) return null;
+    if (!/^[1-9][0-9]*$/.test(id) || !Number.isSafeInteger(Number(id))) return null;
     const row = store.prepare(`
         SELECT id, name, orcid, page_published_at FROM contributors c
         WHERE id = ? AND EXISTS (SELECT 1 FROM users u WHERE u.contributor_id = c.id)`).get(Number(id)) as

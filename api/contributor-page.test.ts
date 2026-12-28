@@ -2,7 +2,7 @@
  * A contributor's page over real HTTP (decision 153): who may read it, and the switch that
  * makes it public. Every person and figure here is invented.
  */
-import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { request, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -12,7 +12,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { ContributorFigures } from '../scripts/read-path/contributor-figures.ts';
-import { contributorFigures, viewerOf, type Viewer } from './contributor-page.ts';
+import { contributorFigures, contributorPage, viewerOf, type Viewer } from './contributor-page.ts';
 import { serve } from './server.ts';
 import { mint } from './session.ts';
 import { migrations, openStore } from './store/store.ts';
@@ -126,6 +126,7 @@ describe('GET /api/contributors/<id>', () => {
             if (published) await publish(owner);
             const response = await get(who(), owner.contributor.id);
             expect(response.headers.get('cache-control')).toBe('private, no-store');
+            expect(response.headers.get('x-robots-tag')).toBe('noindex');
             if (viewer === null) {
                 expect(await whole(response)).toEqual(await noSuchPage());
                 continue;
@@ -145,7 +146,7 @@ describe('GET /api/contributors/<id>', () => {
 
     test('the 404 for no page is the same whatever the reason, and is not to be kept', async () => {
         const missing = await noSuchPage();
-        expect(missing).toMatchObject({status: 404, headers: {'cache-control': 'private, no-store'}});
+        expect(missing).toMatchObject({status: 404, headers: {'cache-control': 'private, no-store', 'x-robots-tag': 'noindex'}});
         expect(await whole(await get(null, owner.contributor.id))).toEqual(missing);
         expect(await whole(await get(another, owner.contributor.id))).toEqual(missing);
     });
@@ -177,12 +178,19 @@ describe('GET /api/contributors/<id>', () => {
     test('an id that is not digits is no page, even to a curator', async () => {
         await publish(owner);
         const id = owner.contributor.id;
-        for (const bad of ['', 'abc', '1.5', '-1', `${id}/`, `1/../${id}`, `%2e%2e/contributors/${id}`,
+        for (const bad of ['', 'abc', '1.5', '-1', '0', `000${id}`, `${id}/`, `1/../${id}`, `%2e%2e/contributors/${id}`,
             `${id}/..`, '9'.repeat(400), '9007199254740993']) {
             expect([bad, await raw(`/api/contributors/${bad}`, curator)])
                 .toEqual([bad, {status: 404, cache: 'private, no-store', body: '{"error":"no such page"}'}]);
         }
         expect((await raw(`/api/contributors/${id}?x=1`, curator)).status).toBe(200);
+    });
+
+    test('contributorPage refuses such an id by itself', () => {
+        const id = String(owner.contributor.id);
+        expect(contributorPage(store, undefined, curator, id)).not.toBeNull();
+        for (const bad of ['', 'abc', '0', `0${id}`, `${id}.0`, `+${id}`, ` ${id}`, '0x1', '1e0'])
+            expect([bad, contributorPage(store, undefined, curator, bad)]).toEqual([bad, null]);
     });
 
     describe('without figures', () => {
@@ -220,6 +228,17 @@ describe('GET /api/contributors/<id>', () => {
             // once for the file, however often it is asked for
             expect(log.mock.calls).toEqual([['api: contributor-figures.json is not the figures the build writes']]);
         });
+    });
+
+    test('a file that can\'t be read is logged once, not at every request', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        await rm(file);
+        await mkdir(file); // a directory where the file should be
+        for (let i = 0; i < 3; i++) {
+            const response = await get(owner, owner.contributor.id);
+            expect(await response.json()).toMatchObject({figures: null});
+        }
+        expect(log.mock.calls).toEqual([['api: contributor-figures.json could not be read']]);
     });
 
     test('a file the build has rewritten is read again, after a broken one too', async () => {

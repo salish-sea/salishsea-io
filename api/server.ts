@@ -280,9 +280,10 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
         }
         if (url.pathname.startsWith('/api/contributors/') && method === 'GET') {
             // The id is read from the address as sent: `url` has already resolved `..`.
-            const id = /^\/api\/contributors\/([0-9]+)(?:\?.*)?$/.exec(req.url ?? '')?.[1];
+            const id = /^\/api\/contributors\/([1-9][0-9]*)(?:\?.*)?$/.exec(req.url ?? '')?.[1];
             const page = id === undefined ? null : contributorPage(api.store, api.figures, currentUser(api, req), id);
-            const headers = {'cache-control': 'private, no-store'};
+            // noindex: a public page is for whoever has its address, not for search engines (153).
+            const headers = {'cache-control': 'private, no-store', 'x-robots-tag': 'noindex'};
             // One answer for every page that isn't to be seen, so none shows it exists.
             if (page === null) return send(res, 404, {error: 'no such page'}, headers);
             return send(res, 200, page, headers);
