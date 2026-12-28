@@ -53,6 +53,13 @@
  *                                             401, 403, 400, 404, 413, 422 (approval without a
  *                                             time or place), 409 {error, reason, report} when
  *                                             the version, a wording or the undo is not current
+ *   GET    /api/contributors/<id>              a contributor's page (153, contributor-page.ts):
+ *                                             {name, orcid, published, viewer, figures}, for
+ *                                             its owner and curators, and for anyone once it
+ *                                             is public; otherwise the same 404 as for no
+ *                                             such contributor
+ *   PUT    /api/me/page  {published}           make your own page public or private; answers
+ *                                             {published}; 401 signed out
  *
  * A change to a sighting wakes the build (BUILD_COMMAND: the snapshot and what derives from
  * it, fly/start.sh) at once, so the published files follow within seconds: a running
@@ -77,6 +84,7 @@ import { ownOccurrence } from '../src/own-occurrence.ts';
 import { TERMS_VERSION } from '../src/terms.ts';
 import { BuildCoalescer, commandBuild, SAVE_OPTIONS } from '../scripts/read-path/coalesce.ts';
 import { animalNames, type NamesLookup } from './animal-names.ts';
+import { contributorFigures, contributorPage, publishPage, type FiguresLookup } from './contributor-page.ts';
 import { postsSeenOn } from './facebook-merge.ts';
 import { MAX_SEND_BYTES, MAX_UNZIPPED_SEND_BYTES, parseSend, receiveSend, sweepSends } from './facebook-sends.ts';
 import { parseFeedback, rateLimiter, submitFeedback } from './feedback.ts';
@@ -110,6 +118,8 @@ export type Api = {
     facebookSends?: {dir: string, allowed?: (userId: string) => boolean},
     /** The species names the build published, for a public sighting read; none without it. */
     names?: NamesLookup,
+    /** The figures the build wrote for contributors' pages; without it every page has none. */
+    figures?: FiguresLookup,
     /**
      * The secret CloudFront adds to every request it forwards (an origin custom header,
      * x-origin-verify). Only a request carrying it is believed about the viewer's address.
@@ -267,6 +277,25 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
         if (url.pathname === '/api/me' && method === 'GET') {
             const who = currentUser(api, req);
             return send(res, 200, who);
+        }
+        if (url.pathname.startsWith('/api/contributors/') && method === 'GET') {
+            // The id is read from the address as sent: `url` has already resolved `..`.
+            const id = /^\/api\/contributors\/([0-9]+)(?:\?.*)?$/.exec(req.url ?? '')?.[1];
+            const page = id === undefined ? null : contributorPage(api.store, api.figures, currentUser(api, req), id);
+            const headers = {'cache-control': 'private, no-store'};
+            // One answer for every page that isn't to be seen, so none shows it exists.
+            if (page === null) return send(res, 404, {error: 'no such page'}, headers);
+            return send(res, 200, page, headers);
+        }
+        if (url.pathname === '/api/me/page' && method === 'PUT') {
+            const who = currentUser(api, req);
+            if (who === null) throw new HttpError(401, 'sign in first');
+            const body = await json(req);
+            const {published} = body;
+            if (Object.keys(body).length !== 1 || typeof published !== 'boolean')
+                throw new HttpError(400, 'send {published: true} or {published: false}');
+            publishPage(api.store, who, published);
+            return send(res, 200, {published}, {'cache-control': 'private, no-store'});
         }
         if (url.pathname === '/api/terms' && method === 'POST') {
             // Agreeing to the terms of use apart from a save: asked at sign-in (#739).
@@ -432,6 +461,10 @@ if (import.meta.main) {
     // (animal-names.ts); without it the read still answers, species unnamed.
     const exportDir = process.env['READ_PATH_EXPORT_DIR'] || undefined;
     if (!exportDir) console.warn('api: READ_PATH_EXPORT_DIR is not set, so a public sighting read names no species');
+    // The build's private directory, for the figures of contributors' pages
+    // (contributor-page.ts); without it a page answers with none.
+    const privateDir = process.env['READ_PATH_PRIVATE_DIR'] || undefined;
+    if (!privateDir) console.warn('api: READ_PATH_PRIVATE_DIR is not set, so contributors\' pages have no figures');
     // SAVE_OPTIONS (salish-9uu.6): no quiet period — a save is one signal, and a visitor
     // who has just saved is about to share the link — and a spacing that bounds the
     // machine's work, not forgery.
@@ -457,6 +490,7 @@ if (import.meta.main) {
         // Generous: a search is a few seconds' typing, and a cap only stops a script.
         searchesAllowed: rateLimiter(120, 10 * 60_000),
         names: exportDir ? animalNames(exportDir) : undefined,
+        figures: privateDir ? contributorFigures(privateDir) : undefined,
         edgeSecret,
         // Up to five posts a day, each sent again every few minutes while they grow (117):
         // 300 an hour leaves room for that, and only stops a loop.
