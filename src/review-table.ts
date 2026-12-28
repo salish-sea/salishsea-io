@@ -18,6 +18,10 @@ import { clockText, excerpt, fieldTime, marked, onTrack, parseTime, sharedZone, 
 
 const SPEED_WORDS = ['', 'up to twice their usual speed', 'up to three times their usual speed', 'beyond what the join rule allows'];
 
+/** Whether focus is leaving a field's group: from its input to its box or “Put it back” is not. */
+const leaves = (e: FocusEvent) =>
+  !(e.relatedTarget instanceof Node && (e.currentTarget as HTMLElement).contains(e.relatedTarget));
+
 @customElement('review-table')
 export class ReviewTable extends LitElement {
   static styles = css`
@@ -259,7 +263,8 @@ export class ReviewTable extends LitElement {
 
   /** That a report is listed under another group than its post, or has been moved to one. */
   private renderMoved(row: ReviewRow) {
-    const by = this.records.get(row.id)?.changed_by;
+    // The latest change may be another's note, so it doesn't say who moved it.
+    const by = this.records.get(row.id)?.moved_by;
     return html`${row.movedFrom ? html`<span class="sub moved-from">moved from ${row.movedFrom}</span>` : nothing}
       ${row.movingTo && !this.sending.has(row.id)
         ? html`<span class="sub moving-to">moved to ${row.movingTo}${by ? ` by ${by.id === this.me ? 'you' : by.name}` : nothing}</span>` : nothing}
@@ -306,11 +311,7 @@ export class ReviewTable extends LitElement {
   // The fields stay enabled while a change saves: a field disabled with the focus in it can report
   // that it was left, and the change would be made twice. A further change waits its turn.
   private renderTimeField(row: ReviewRow) {
-    // Within the group, from the field to the box or to “Put it back”, is not yet leaving it.
-    const left = (e: FocusEvent) => {
-      const group = e.currentTarget as HTMLElement;
-      if (!(e.relatedTarget instanceof Node && group.contains(e.relatedTarget))) this.correctTime(row, group);
-    };
+    const left = (e: FocusEvent) => { if (leaves(e)) this.correctTime(row, e.currentTarget as HTMLElement); };
     return html`<div class="field" data-field="time" @focusout=${left}>
       <span class="label">Time</span>
       <span class="line">
@@ -347,13 +348,15 @@ export class ReviewTable extends LitElement {
   }
 
   private renderAnimalsField(row: ReviewRow) {
-    return html`<div class="field" data-field="animals">
+    const left = (e: FocusEvent) => {
+      if (leaves(e)) this.correctAnimals(row, (e.currentTarget as HTMLElement).querySelector('input')!);
+    };
+    return html`<div class="field" data-field="animals" @focusout=${left}>
       <span class="label">Animals</span>
       <span class="line">
         <input type="text" class="animals-field" aria-label="Animals" maxlength="200" placeholder="e.g. T137s, J pod" autocomplete="off"
             .value=${row.corrections.animals?.text ?? ''}
-            @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') this.correctAnimals(row, e.target as HTMLInputElement); }}
-            @focusout=${(e: FocusEvent) => this.correctAnimals(row, e.target as HTMLInputElement)}>
+            @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') this.correctAnimals(row, e.target as HTMLInputElement); }}>
         ${this.putBack(row, 'animals')}
       </span></div>`;
   }

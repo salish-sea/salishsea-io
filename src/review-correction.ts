@@ -17,10 +17,14 @@ export function correctedPlace(correction: PlaceCorrection): ReadingPlace | null
     return {name: '', lon: correction.lon, lat: correction.lat, radiusKm: correction.radius_m / 1000, kind: null, role: null, byHand: true};
 }
 
-/** A move to another group changes nothing of the reading. */
+// A register entity among a reading's animals.
+const ENTITY = /^SSA:\d{7}$/;
+
+/** A move to another group changes nothing of the reading. Codes that name no species keep the reading's. */
 export function correctedReading(reading: Reading, {place, time, animals}: Corrections): Reading {
     return {...reading,
         ...(place && {place: correctedPlace(place)}),
         ...(time && {time: {at: time.at, until: null, from: 'curator' as const, exact: !time.about}}),
-        ...(animals && {animals: [...animals.identifiers, ...animals.entity ? [animals.entity] : []]})};
+        ...(animals && {animals: [...animals.identifiers,
+            ...animals.entity ? [animals.entity] : animals.identifiers.length ? reading.animals.filter(a => ENTITY.test(a)) : []]})};
 }

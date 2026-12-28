@@ -84,6 +84,8 @@ export type Decision = {
     status: Status,
     note: string | null,
     corrections: Corrections,
+    /** Who moved it to the group its corrections say. */
+    moved_by?: {id: number, name: string},
     approval: Approval | null,
     changed_by: {id: number, name: string},
     changed_at: string,

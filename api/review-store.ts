@@ -79,6 +79,13 @@ const number = (v: unknown, what: string): number => {
     if (typeof v !== 'number' || !Number.isFinite(v)) throw bad(what);
     return v;
 };
+// The furthest from 1970 a Date holds, in seconds: a time past it can't be named as a day.
+const MAX_TIME_S = 8.64e12;
+const epochSeconds = (v: unknown, what: string): number => {
+    const n = number(v, what);
+    if (Math.abs(n) > MAX_TIME_S) throw bad(what);
+    return n;
+};
 const list = <T>(v: unknown, what: string, read: (v: unknown) => T, max = MAX_LIST): T[] => {
     if (!Array.isArray(v) || v.length > max) throw bad(what);
     return v.map(read);
@@ -89,7 +96,7 @@ const readTime = (v: unknown): Reading['time'] => nullable(v, v => {
     const t = object(v, 'a time');
     const from = TIME_FROM.find(f => f === t['from']);
     if (!from) throw bad('a time');
-    return {at: number(t['at'], 'a time'), until: nullable(t['until'], x => number(x, 'a time')), from, exact: t['exact'] === true};
+    return {at: epochSeconds(t['at'], 'a time'), until: nullable(t['until'], x => epochSeconds(x, 'a time')), from, exact: t['exact'] === true};
 });
 
 const degrees = (v: unknown, limit: 90 | 180, what: string): number => {
@@ -129,7 +136,7 @@ function parsePlaceCorrection(v: unknown): PlaceCorrection {
 function parseTimeCorrection(v: unknown): TimeCorrection {
     const t = object(v, 'a correction of the time');
     if (typeof t['about'] !== 'boolean' || !Number.isInteger(t['at'])) throw bad('a correction of the time');
-    return {at: t['at'] as number, about: t['about']};
+    return {at: epochSeconds(t['at'], 'a correction of the time'), about: t['about']};
 }
 
 function parseAnimalsCorrection(v: unknown): AnimalsCorrection {
@@ -251,10 +258,13 @@ function toDecision(store: DatabaseSync, row: Row, viewer: number): Decision {
         return {id: found.id, name: found.name};
     };
     const earlier = JSON.parse(row.earlier) as Earlier[];
+    const corrections = JSON.parse(row.corrections) as Corrections & {group?: {by?: number}};
+    const {by: mover, ...group} = corrections.group ?? {};
+    if (corrections.group) corrections.group = group as GroupCorrection;
     return {
         id: row.id, post_id: row.post_id, source: row.source, comment_id: row.comment_id, line_text: row.line_text,
         line_nth: row.line_nth, version: row.version, status: row.status, note: row.note,
-        corrections: JSON.parse(row.corrections) as Corrections, approval,
+        corrections, ...(mover !== undefined && {moved_by: contributor(mover)}), approval,
         changed_by: contributor(row.changed_by), changed_at: row.changed_at,
         approved: approval && {by: contributor(approval.by), at: approval.at},
         gone: row.comment_id !== null && missingComments(store, row.post_id).has(row.comment_id),
@@ -324,7 +334,8 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
         if (fields.length) {
             next.corrections = {...before.corrections};
             for (const field of fields) {
-                if (change[field]) Object.assign(next.corrections, {[field]: change[field]});
+                // Who moved a report is kept with the move: a later note is another curator's.
+                if (change[field]) Object.assign(next.corrections, {[field]: field === 'group' ? {...change.group, by} : change[field]});
                 else delete next.corrections[field];
             }
             if (before.approval) {

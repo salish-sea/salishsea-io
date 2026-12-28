@@ -266,6 +266,9 @@ export class ReviewPage extends LitElement {
     }
   `];
 
+  /** The reports with an undo not yet answered, until nothing of theirs is being saved. */
+  private undoing = new Set<string>();
+
   /** Undefined until the API says; null when signed out. */
   @state() private me: Me | null | undefined;
   @state() private date = dayOf(window.location.search);
@@ -628,11 +631,18 @@ export class ReviewPage extends LitElement {
     }
     const corrections = correctionsIn(change);
     const corrects = Object.keys(corrections).length > 0;
-    // What an undo of a group puts back isn't known until it is saved, nor so what a report reads as.
-    if (this.sending.get(id)?.undo && (change.status === 'approved' || corrects) && this.records.get(id)?.corrections.group) {
+    // What an undo puts back isn't known until it is saved, nor so what a report reads as. A held
+    // move would be sent with any status, so that waits too.
+    if (this.undoing.has(id) && (change.status === 'approved' || corrects || (hold && change.status !== undefined))) {
       this.say(id, 'Wait until the undo is saved.');
       return;
     }
+    const held = this.records.get(id);
+    const before = held?.status ?? 'waiting';
+    const wasApproved = before === 'approved' && !held!.stale;
+    // An approved report in a group not on this day can't be read there, so only its group is
+    // corrected here: refused before anything shows the correction.
+    if (wasApproved && corrects && row.away && change.group === undefined) { this.say(id, AWAY); return; }
     if (hold && change.status !== undefined && !this.correcting.get(id)?.place) {
       if (this.conflicts(id)) { this.say(id, 'Keep your move or discard it first.'); return; }
       if (!hold.place.reason) { this.say(id, 'Say why it moved first, or discard your move.'); return; }
@@ -652,11 +662,6 @@ export class ReviewPage extends LitElement {
       const no = cannotApprove(row);
       if (no) { this.say(id, no); return; }
     }
-    const held = this.records.get(id);
-    const before = held?.status ?? 'waiting';
-    const wasApproved = before === 'approved' && !held!.stale;
-    // An approved report in a group not on this day can't be read there, so only its group is corrected here.
-    if (wasApproved && corrects && row.away && change.group === undefined) { this.say(id, AWAY); return; }
     const {report, readIn} = row.facebookReport!;
     // What the curator saw, taken now: a later reading must not slip into an approval.
     const seen = {
@@ -669,6 +674,7 @@ export class ReviewPage extends LitElement {
       ...(change.time && {day: this.date}),
     };
     this.sending = new Map(this.sending).set(id, change);
+    if (change.undo) this.undoing.add(id);
     this.say(id, null);
     if (this.onlyWaiting) {
       const hidden = new Set(this.leftOff);
@@ -683,6 +689,7 @@ export class ReviewPage extends LitElement {
     turn.finally(() => {
       if (this.queues.get(id) !== turn) return;
       this.queues.delete(id);
+      this.undoing.delete(id);
       const sending = new Map(this.sending);
       sending.delete(id);
       this.sending = sending;

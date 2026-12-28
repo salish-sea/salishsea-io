@@ -310,3 +310,23 @@ describe('a row listed out of time order', () => {
     expect(lines.get(oldest.id)!.down).toBeUndefined();
   });
 });
+
+describe('a report moved to another post', () => {
+  const moved = (post_id: string | null) => {
+    const built = day(), row = built.groups[0]!.rows.find(r => r.id === 'facebook:1')!;
+    return {built, row, after: correctDay(built, new Map([[row.id, {group: {post_id}}]]))};
+  };
+
+  test('still rests on its old title, which its clock time’s day is read from', () => {
+    const {row, after} = moved('902');
+    const report = after.groups.flatMap(g => g.rows).find(r => r.id === row.id)!.facebookReport!.report;
+    expect(report.time!.clock).not.toBeNull();
+    expect(report.restsOn.filter(w => w.kind === 'title').map(w => w.post_id)).toEqual(['902', undefined]);
+  });
+
+  test('has no hop where its new post isn’t on the day', () => {
+    const {row, after} = moved('999');
+    expect(after.hops.has(row.id)).toBe(false);
+    expect([...after.hops.values()].map(h => h.from)).not.toContain(row.id);
+  });
+});

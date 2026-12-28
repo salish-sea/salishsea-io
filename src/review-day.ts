@@ -552,6 +552,8 @@ function movedRow(row: ReviewRow, into: {post_id: string, group: ReviewGroup} | 
     ...own.restsOn.filter((w, i) => i === 0 || w.kind === 'comment'),
     ...(lent ? lends!.lines.map(from) : []),
     ...(lends?.title ? [from(lends.title)] : []),
+    // A clock time's day is read from the old post's title, so the approval still rests on it.
+    ...(own.time?.clock != null ? own.restsOn.filter((w, i) => i > 0 && w.kind === 'title') : []),
   ]};
   return {...row, read: readOf(report, title, names), species: names.get(reportEntity(report, title) ?? '')?.inaturalist_scientific_name ?? null,
     facebookReport: {report, title, postId, wordingFirstSeenAt: row.facebookReport!.wordingFirstSeenAt,
@@ -603,7 +605,7 @@ export function groupOf(row: ReviewRow, corrections: Corrections | undefined, or
  * moved to another post is listed under it, and one in a group of its own just below its post.
  * Where `order` has a row, it is listed by that time and under that group, so that the page says
  * when a correction moves a row; groups keep their order and colour. A row moved but not yet
- * listed there has no hop, being no longer of the group it is under.
+ * listed there, or moved to a post not on this day, has no hop, being no longer of the group it is under.
  */
 export function correctDay(day: ReviewDay, corrections: ReadonlyMap<string, Corrections>, order: Order = new Map()): ReviewDay {
   if (!corrections.size && !order.size) return day;
@@ -638,7 +640,7 @@ export function correctDay(day: ReviewDay, corrections: ReadonlyMap<string, Corr
   const hops = new Map<string, Hop>();
   for (const group of all) {
     group.rows.sort((a, b) => newestFirst(placed(a), placed(b)));
-    hopsOf(group.rows.filter(r => !r.movingTo), hops);
+    hopsOf(group.rows.filter(r => !r.movingTo && !r.away), hops);
   }
   return {...day, groups: all, hops};
 }

@@ -416,6 +416,37 @@ describe('a correction of the time, the animals or the group (154)', () => {
         expect((await post(change({time: old}, 0, {day: '2026-10-03', reader_said: {...READER, time: null}}))).status).toBe(400);
     });
 
+    test('a moved report goes stale when the old title, which dates its clock time, is edited', async () => {
+        await changed(change({group: {post_id: '901'}}));
+        const both = {...elsewhere, wordings: [...elsewhere.wordings, WORDINGS.at(-1)!]};
+        expect(await changed(approve(1, {approval: both}))).toMatchObject({status: 'approved', stale: false});
+        void mergePost(store, seenOnce({lines: ['Friday, November 13th - ORCAS (Port Susan)'], comments: [], media: [],
+            collapsed: 0, cutShort: 0, sort: 'All comments', address: {group: GROUP, post: KEY_101.post_id}},
+        {group: GROUP, post: KEY_101.post_id}, new Date('2026-11-12T21:00:00Z')));
+        expect((await day()).reports[0]!.stale).toBe(true);
+    });
+
+    test('codes that name no species keep the reading’s, whatever the page sends', async () => {
+        await changed(change({animals: {text: 'T99', identifiers: ['T99'], entity: null}}));
+        const made = await changed(approve(1));
+        expect(made.approval!.reading.animals).toEqual(['T99', ...READING.animals.filter(a => a.startsWith('SSA:'))]);
+    });
+
+    test('400, not a failure, for a time no date can hold', async () => {
+        const far = {at: 1e20, about: false};
+        expect((await post(change({time: far}))).status).toBe(400);
+        const reading = {...READING, time: {...READING.time!, at: 1e20}};
+        expect((await post(approve(0, {approval: {wordings: WORDINGS, reading, release: 'abc'}}))).status).toBe(400);
+        expect((await post(change({time}, 0, {reader_said: {...READER, time: {...READING.time!, at: -1e20}}}))).status).toBe(400);
+    });
+
+    test('a move says who made it, after another curator’s note', async () => {
+        await changed(change({group: {post_id: '901'}}), scott);
+        const noted = await changed(change({note: 'n'}, 1));
+        expect(noted).toMatchObject({moved_by: {name: 'Scott'}, changed_by: {name: 'Peter'}, corrections: {group: {post_id: '901'}}});
+        expect(noted.corrections.group).toEqual({post_id: '901'});
+    });
+
     test('400 for what is no correction', async () => {
         for (const wrong of [{time: {at: time.at}}, {time: {at: 1.5, about: false}}, {time: {at: 'noon', about: false}},
             {time: {at: time.at - 40 * 86_400, about: false}}, {time: {at: Math.floor(Date.now() / 1000) + 3600, about: false}},
