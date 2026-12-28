@@ -64,9 +64,12 @@ describe('the link mark is the same inside and outside a shadow root', () => {
 // Colours are named by role in src/site.css (style guide, "Colour"); a component names
 // the role, so a change of palette is one edit and nothing drifts. A colour that
 // encodes data or draws the map's symbols keeps its literal and says so ("data
-// colour"). The modules that draw the maps themselves are left out.
+// colour"). A module's code is read as well as its styles, because a colour written into an
+// element's style attribute, or handed to the map, is as stuck as one in a rule (decision 155).
+// Left out: the map's palette, the small maps, which are pictures of the light map, and the
+// curators' review page, which stays light.
 describe('interface colours come from src/site.css', () => {
-  const mapDrawing = new Set(['style.ts', 'symbology.ts', 'profile-map.ts', 'small-multiples.ts']);
+  const mapDrawing = new Set(['map-palette.ts', 'profile-map.ts', 'small-multiples.ts', 'review-map.ts', 'review-day.ts']);
   const styleText = (file: string, text: string): string[] =>
     file.endsWith('.ts') ? [...text.matchAll(/css`([\s\S]*?)`/g)].map(m => m[1]!)
     : file.endsWith('.html') ? [...text.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]!)
@@ -88,6 +91,12 @@ describe('interface colours come from src/site.css', () => {
         .filter(m => !/data\s+colour/i.test(css.slice(Math.max(0, m.index! - 400), m.index! + 200)))
         .map(m => m[0]));
     expect(literals).toEqual([]);
+  });
+
+  it.each(sources.filter(f => f.endsWith('.ts')))('%s has no colour in its code', file => {
+    const code = fs.readFileSync(path.join(process.cwd(), file), 'utf-8')
+      .replace(/css`[\s\S]*?`|\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm, '');
+    expect(code.match(/#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b|(?:rgb|hsl)a?\(\s*\d[^)]*\)|\b(?:fill|stroke|color|background)[=:]\s*["']?(?:white|black|gray)\b/g) ?? []).toEqual([]);
   });
 });
 

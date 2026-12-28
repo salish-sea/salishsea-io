@@ -73,6 +73,31 @@
   --color-success: #007f48;
   --color-scrim: rgb(0 0 0 / 0.4);
 
+  /* Data colours. Each kind of animal's (decision 029), which the map has too, in
+     src/map-palette.ts, and a test holds the two together. */
+  --animal-orca: #1a1a1a;
+  --animal-baleen: #0072B2;
+  --animal-toothed: #5B2C8D;
+  --animal-dolphin: #56B4E9;
+  --animal-porpoise: #009E73;
+  --animal-seal: #E69F00;
+  --animal-sealion: #D55E00;
+  --animal-otter: #CC79A7;
+  --animal-unknown: #6B7280;
+  /* A sighting's dot in a list: inside an unconfirmed one (decision 080), and the hairline
+     round every one, which darkens under the pointer. */
+  --mark-inside: #ffffff;
+  --mark-ring: rgba(15, 23, 42, 0.25);
+  --mark-ring-hover: rgba(15, 23, 42, 0.55);
+  /* The presence table's steps: the interface's teal over white at 15%, 30% and 50%. */
+  --presence-1: #ddebef;
+  --presence-2: #bcd6df;
+  --presence-3: #8fbcc9;
+  /* The length chart: a typical adult, up to the longest, and a person to compare with. */
+  --length-typical: #334155;
+  --length-up-to: #94a3b8;
+  --length-person: #e65100;
+
   --shadow-popover: 0 4px 12px rgb(0 0 0 / 0.18);
   --shadow-float: 0 2px 8px rgb(0 0 0 / 0.3);
   --shadow-dialog: 0 4px 24px rgb(0 0 0 / 0.35);

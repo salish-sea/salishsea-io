@@ -97,9 +97,9 @@ export const lengthChartStyles = css`
   /* Data colours: a typical adult in a dark slate, and the stretch up to the longest in a
      light one, so the pair reads as one bar whose end is less certain; the person in an
      orange no animal's bar uses, so it stands out as the thing to compare with. */
-  svg.lengths rect.typical { fill: #334155; }
-  svg.lengths rect.up-to { fill: #94a3b8; }
-  svg.lengths rect.person { fill: #e65100; }
+  svg.lengths rect.typical { fill: var(--length-typical); }
+  svg.lengths rect.up-to { fill: var(--length-up-to); }
+  svg.lengths rect.person { fill: var(--length-person); }
   svg.lengths line.grid { stroke: var(--color-border); }
   .lengths-key {
     color: var(--color-text-secondary);
@@ -113,8 +113,8 @@ export const lengthChartStyles = css`
     margin-right: 2px;
     width: 16px;
   }
-  .lengths-key .swatch.typical { background: #334155; }
-  .lengths-key .swatch.up-to { background: #94a3b8; }
+  .lengths-key .swatch.typical { background: var(--length-typical); }
+  .lengths-key .swatch.up-to { background: var(--length-up-to); }
 `;
 
 const ROW = 17, GAP = 9, SEX = 52;

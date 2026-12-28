@@ -318,7 +318,7 @@ describe('a hydrophone\'s mark', () => {
     const [confirmed, unconfirmed] = [...draw().element.querySelectorAll('.hmark-line')];
     expect(confirmed!.classList.contains('unconfirmed')).toBe(false);
     expect(unconfirmed!.classList.contains('unconfirmed')).toBe(true);
-    expect(unconfirmed!.querySelector<HTMLElement>('.hmark-dot')!.getAttribute('style')).toContain('#ffffff');
+    expect(unconfirmed!.querySelector<HTMLElement>('.hmark-dot')!.getAttribute('style')).toContain('var(--mark-inside)');
     expect(unconfirmed!.getAttribute('style')).not.toMatch(/opacity/);
   });
 

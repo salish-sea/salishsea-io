@@ -30,7 +30,7 @@ export const KINDS: readonly DotKind[] = ['own', 'sub_lineage', 'members'];
  * for the least direct (salish-fwyt.7). The main map draws them the same while a matriline
  * is open in the sidebar.
  */
-export const KIND_COLOR: Record<DotKind, string> = { own: 'rgb(25, 118, 210)', sub_lineage: '#5c9fd6', members: '#8e9aab' };
+export const KIND_COLOR: Record<DotKind, string> = { own: '#1976d2', sub_lineage: '#5c9fd6', members: '#8e9aab' };
 
 /** What a dot needs: where, when, which occurrence to open on the main map, and on a matriline's page, how the report reached it. */
 export type MapDot = Pick<OccurrenceLink, 'occurrence_id' | 'observed_at' | 'location'> & { kind?: DotKind };
@@ -236,7 +236,7 @@ export const profileMapStyles = css`
   }
   figure.profile-map svg {
     background: #c3deeb;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--color-border);
     display: block;
     height: auto;
     width: 100%;
@@ -312,7 +312,7 @@ export const profileMapStyles = css`
     stroke-width: 1;
   }
   figure.profile-map figcaption {
-    color: #94a3b8;
+    color: var(--color-text-muted);
     font-size: var(--fs-caption);
     font-weight: 400;
     margin: 0.25rem 0 0;

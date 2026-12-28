@@ -23,25 +23,27 @@ export type GroupKey =
   | 'seal' | 'sealion' | 'otter' | 'unknown';
 
 /**
- * The palette is Okabe–Ito, chosen for separation under the common forms of
- * colour vision deficiency and for holding up against the basemap's pale
- * ocean. Orca is near-black because that is what an orca looks like.
- *
  * `label` is the fallback display name for an animal identified no further than
  * its group, and the accessible name for the marker. It is deliberately a
  * category, not a species: "Baleen Whale" claims less than any species would.
  */
-export const GROUPS: Record<GroupKey, {label: string, color: string}> = {
-  orca:     {label: 'Killer whale',  color: '#1a1a1a'},
-  baleen:   {label: 'Baleen whale',  color: '#0072B2'},
-  toothed:  {label: 'Toothed whale', color: '#5B2C8D'},
-  dolphin:  {label: 'Dolphin',       color: '#56B4E9'},
-  porpoise: {label: 'Porpoise',      color: '#009E73'},
-  seal:     {label: 'Seal',          color: '#E69F00'},
-  sealion:  {label: 'Sea lion',      color: '#D55E00'},
-  otter:    {label: 'Otter',         color: '#CC79A7'},
-  unknown:  {label: 'Marine mammal', color: '#6B7280'},
+export const GROUPS: Record<GroupKey, {label: string}> = {
+  orca:     {label: 'Killer whale'},
+  baleen:   {label: 'Baleen whale'},
+  toothed:  {label: 'Toothed whale'},
+  dolphin:  {label: 'Dolphin'},
+  porpoise: {label: 'Porpoise'},
+  seal:     {label: 'Seal'},
+  sealion:  {label: 'Sea lion'},
+  otter:    {label: 'Otter'},
+  unknown:  {label: 'Marine mammal'},
 };
+
+/**
+ * A group's colour as a page's style names it, a role in src/site.css, so it is right in light and
+ * in dark (decision 155). The map has the same colours in src/map-palette.ts.
+ */
+export const animalColour = (group: GroupKey): string => `var(--animal-${group})`;
 
 /**
  * Exhaustive over the distinct scientific names in the corpus as of 2026-08-26.

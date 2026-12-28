@@ -4,7 +4,7 @@ import type { Feature, Polygon } from 'geojson';
 import { circle } from '@turf/circle';
 import { bearing as getBearing } from '@turf/bearing';
 import { distance as getDistance } from '@turf/distance';
-import { occurrenceProperties, ringColours } from './style.ts';
+import { occurrenceProperties } from './style.ts';
 import type { Occurrence } from './types.ts';
 
 export type LonLat = [number, number];
@@ -387,7 +387,7 @@ function draftFeatures(draft: SightingDraft, handle: LonLat | null): Feature[] {
     const properties = occurrenceProperties(occurrence);
     if (accuracy) {
       const ring = circle(subject, accuracy / 1000, {steps: 64, units: 'kilometers'}) as Feature<Polygon>;
-      features.push({...ring, properties: {id: `${draft.id}/ring`, kind: 'DraftRing', ...ringColours(properties.color)}});
+      features.push({...ring, properties: {id: `${draft.id}/ring`, kind: 'DraftRing', mark: properties.mark}});
     }
     features.push({type: 'Feature', geometry: {type: 'Point', coordinates: subject},
       properties: {...properties, kind: 'Sighting'}});

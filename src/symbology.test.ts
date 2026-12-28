@@ -53,11 +53,8 @@ describe('taxonGroup', () => {
     expect(taxonGroup(null)).toBe('unknown');
   });
 
-  test('every group has a colour and a label', () => {
-    for (const [key, group] of Object.entries(GROUPS)) {
-      expect(group.color, key).toMatch(/^#[0-9a-fA-F]{6}$/);
-      expect(group.label.length, key).toBeGreaterThan(0);
-    }
+  test('every group has a label', () => {
+    for (const [key, group] of Object.entries(GROUPS)) expect(group.label.length, key).toBeGreaterThan(0);
   });
 });
 

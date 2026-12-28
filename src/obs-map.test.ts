@@ -77,7 +77,7 @@ vi.mock('maplibre-gl', async (importOriginal) => ({
 }));
 
 import { markFor, ObsMap, subjectFeatures } from './obs-map.ts';
-import { KIND_COLOR } from './profile-map.ts';
+import { LIGHT } from './map-palette.ts';
 import type { ReferenceLayer } from './reference-layers.ts';
 import { MASK_MAX_ZOOM, SHADE_LAYER, SHADE_SOURCE } from './style.ts';
 import type { ShadePicture } from './shade.ts';
@@ -222,7 +222,7 @@ describe('ObsMap', () => {
 describe('the shade on the water (decision 148)', () => {
   const picture: ShadePicture = {
     coordinates: [[-123.2, 48.3], [-123.1, 48.3], [-123.1, 48.2], [-123.2, 48.2]],
-    width: 1, height: 1, pixels: new Uint8ClampedArray([176, 0, 0, 140]),
+    width: 1, height: 1, opacity: new Uint8ClampedArray([140]),
   };
   // jsdom has no ImageData.
   class FakeImageData {
@@ -231,7 +231,7 @@ describe('the shade on the water (decision 148)', () => {
       this.data = data; this.width = width; this.height = height;
     }
   }
-  const given = {image: new FakeImageData(picture.pixels, 1, 1), coordinates: picture.coordinates};
+  const given = {image: new FakeImageData(new Uint8ClampedArray([...LIGHT.shade, 140]), 1, 1), coordinates: picture.coordinates};
 
   async function mounted() {
     vi.stubGlobal('ImageData', FakeImageData);
@@ -512,8 +512,8 @@ describe("an open subject's sightings on the map (decision 096)", () => {
   ];
 
   it('fade from the newest, larger, to the oldest, and each goes to its own day', () => {
-    const [newest, middle, oldest] = subjectFeatures(sightings, '#1a1a1a').map(f => f.properties!);
-    expect(newest).toMatchObject({id: 'newest', newest: true, opacity: 0.95, color: '#1a1a1a'});
+    const [newest, middle, oldest] = subjectFeatures(sightings, 'orca').map(f => f.properties!);
+    expect(newest).toMatchObject({id: 'newest', newest: true, opacity: 0.95, mark: 'orca'});
     // The day is the Pacific one, as the map's date is: 00:40 UTC on the 25th is the 24th there.
     expect(newest!['date']).toBe('2026-10-24');
     expect(newest!['title']).toBe('Reported Oct 24, 2026');
@@ -523,14 +523,14 @@ describe("an open subject's sightings on the map (decision 096)", () => {
   });
 
   it('are drawn whole when there is only one', () => {
-    expect(subjectFeatures(sightings.slice(0, 1), '#1a1a1a')[0]!.properties).toMatchObject({newest: true, opacity: 0.95});
+    expect(subjectFeatures(sightings.slice(0, 1), 'orca')[0]!.properties).toMatchObject({newest: true, opacity: 0.95});
   });
 
   // salish-fwyt.7: a matriline's, as its page's map draws them.
-  it("on a matriline, take each kind's colour, the most direct over the others and the newest over all", () => {
+  it("on a matriline, are marked by kind, the most direct over the others and the newest over all", () => {
     const kinds = ['members', 'own', 'sub_lineage'] as const;
-    const features = subjectFeatures(sightings.map((s, i) => ({...s, kind: kinds[i]})), '#1a1a1a').map(f => f.properties!);
-    expect(features.map(f => [f['color'], f['sort']])).toEqual([[KIND_COLOR.members, 3], [KIND_COLOR.own, 2], [KIND_COLOR.sub_lineage, 1]]);
+    const features = subjectFeatures(sightings.map((s, i) => ({...s, kind: kinds[i]})), 'orca').map(f => f.properties!);
+    expect(features.map(f => [f['mark'], f['sort']])).toEqual([['members', 3], ['own', 2], ['sub_lineage', 1]]);
   });
 });
 

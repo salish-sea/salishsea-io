@@ -143,9 +143,9 @@ const profileOwnStyles = css`
   }
   /* Data colours: the presence ramp, light to dark with volume, the interface's teal
      (--color-primary) over white at 15%, 30% and 50%. */
-  table.presence td.p1 { background: #ddebef; }
-  table.presence td.p2 { background: #bcd6df; }
-  table.presence td.p3 { background: #8fbcc9; }
+  table.presence td.p1 { background: var(--presence-1); }
+  table.presence td.p2 { background: var(--presence-2); }
+  table.presence td.p3 { background: var(--presence-3); }
   .presence-note, .sightings-note {
     color: var(--color-text-muted);
     font-size: var(--fs-body2);

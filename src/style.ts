@@ -1,15 +1,12 @@
 import type { ExpressionSpecification, LayerSpecification, Map as MapLibreMap, StyleSpecification, SymbolLayerSpecification } from 'maplibre-gl';
 import basemap from './basemap-style.json' with { type: 'json' };
-import travelArrowIcon from './assets/travel-arrow.svg?url';
-import hydrophoneIcon from './assets/hydrophone-default.svg?url';
-import hydrophoneSelectedIcon from './assets/hydrophone-selected.svg?url';
-import salmonCountingSiteIcon from './assets/salmon-counting-site.svg?url';
-import viewingLocationIcon from './assets/viewing-location.svg?url';
+import { mapIcons } from './map-icons.ts';
+import { LIGHT, type MapPalette, type MarkKey } from './map-palette.ts';
 import { directionToRads } from './direction.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import type { Occurrence } from './types.ts';
 import { topMatrilineOf } from './individual-links.ts';
-import { GROUPS, identifiersBeyond, labelFor, labelIdentifiers, taxonGroup, trackSummary } from './symbology.ts';
+import { GROUPS, identifiersBeyond, labelFor, labelIdentifiers, taxonGroup, trackSummary, type GroupKey } from './symbology.ts';
 
 /**
  * What the map draws and how (decision 029, ported to MapLibre by 076).
@@ -23,14 +20,10 @@ import { GROUPS, identifiersBeyond, labelFor, labelIdentifiers, taxonGroup, trac
  * permalinks still use (see map-view.ts).
  */
 
-const yellow = '#ffff00';
 const sans = ['Noto Sans Regular'];
 const sansMedium = ['Noto Sans Medium'];
 
-/**
- * `#RRGGBB` at a given alpha. The palette is authored as hex because that is how
- * Okabe–Ito is published; the map needs it translucent.
- */
+/** `#RRGGBB` at a given alpha. The palettes give the marks' colours as hex; the map needs them translucent. */
 function rgba(hex: string, alpha: number): string {
   const n = parseInt(hex.slice(1), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
@@ -39,10 +32,8 @@ function rgba(hex: string, alpha: number): string {
 /** What an occurrence's dot, label and arrow need, worked out once per feature. */
 export type OccurrenceProperties = {
   id: string;
-  /** The taxon group's colour, which also names its label box and arrow images. */
-  color: string;
-  fill: string;
-  ring: string;
+  /** The taxon group, which the layers look its colour up by, and which names its label box and arrow images. */
+  mark: GroupKey;
   /** The segment's head: larger, ringed in white, and labelled. */
   head: boolean;
   /** Nobody but its reporter has agreed with it yet (decision 080): an outlined dot. */
@@ -88,7 +79,6 @@ export type OccurrenceProperties = {
  */
 export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperties {
   const {direction, headAt, isLast, segmentIdentifiers, segmentIdentity, segmentLength, segmentSpanHours} = occurrence;
-  const {color} = GROUPS[taxonGroup(occurrence.taxon.scientific_name)];
   // A report whose track ends in a tie stays an ordinary dot at its own point; its head is
   // drawn apart, at the tie's end (decision 126, `occurrenceFeatures` in obs-map.ts).
   const head = !!isLast && !headAt;
@@ -98,9 +88,7 @@ export function occurrenceProperties(occurrence: Occurrence): OccurrenceProperti
   const unconfirmed = isUnconfirmed(occurrence);
   const properties: OccurrenceProperties = {
     id: occurrence.id,
-    color,
-    fill: unconfirmed ? '#ffffff' : rgba(color, head ? 0.95 : 0.75),
-    ring: unconfirmed ? color : head ? '#ffffff' : rgba(color, 0.9),
+    mark: taxonGroup(occurrence.taxon.scientific_name),
     head,
     unconfirmed,
     dead: occurrence.vitality === 'dead',
@@ -153,16 +141,10 @@ export function uncertaintyRadius({accuracy, provider_slug}: Pick<Occurrence, 'a
   return accuracy && accuracy > 0 && ANIMAL_POSITION_SOURCES.has(provider_slug ?? '') ? accuracy : null;
 }
 
-/**
- * The colour of a hydrophone's hearing-range ring (decision 125): data colour, the slate
- * of a travel line, because the ring is drawn once for the hydrophone whatever species it
- * heard, and a colour of its own would claim one.
- */
-export const HEARING_RING_COLOUR = '#475569';
-
-/** A ring's fill and edge, in its taxon's colour (decision 077). */
-export function ringColours(color: string) {
-  return {fill: rgba(color, 0.08), edge: rgba(color, 0.6)};
+/** A feature's colour in a palette, by the mark it carries, at a given alpha. */
+function colourOf({marks}: MapPalette, alpha = 1): ExpressionSpecification {
+  const colours = (Object.entries(marks) as [MarkKey, string][]).flatMap(([mark, colour]) => [mark, rgba(colour, alpha)]);
+  return ['match', ['get', 'mark'], ...colours, rgba(marks.unknown, alpha)] as unknown as ExpressionSpecification;
 }
 
 const selected: ExpressionSpecification = ['boolean', ['feature-state', 'selected'], false];
@@ -175,7 +157,8 @@ const dead: ExpressionSpecification = ['boolean', ['get', 'dead'], false];
  * {@link occurrenceProperties}. Used for the day's occurrences and for the
  * sighting being drawn in the form.
  */
-function occurrenceLayers(source: string, prefix: string, filter?: ExpressionSpecification): LayerSpecification[] {
+function occurrenceLayers(palette: MapPalette, source: string, prefix: string, filter?: ExpressionSpecification): LayerSpecification[] {
+  const head: ExpressionSpecification = ['boolean', ['get', 'head'], false];
   const and = (f: ExpressionSpecification): ExpressionSpecification => filter ? ['all', filter, f] : f;
   return [
     {
@@ -190,8 +173,8 @@ function occurrenceLayers(source: string, prefix: string, filter?: ExpressionSpe
         // An unconfirmed dot trades half a pixel of radius for a thicker edge, so the
         // two are the same size overall and the edge still shows its colour.
         'circle-radius': ['case', ['get', 'head'], ['case', outlined, 6.5, 7], ['case', outlined, 4, 4.5]],
-        'circle-color': ['get', 'fill'],
-        'circle-stroke-color': ['get', 'ring'],
+        'circle-color': ['case', outlined, palette.inside, head, colourOf(palette, 0.95), colourOf(palette, 0.75)],
+        'circle-stroke-color': ['case', outlined, colourOf(palette), head, palette.inside, colourOf(palette, 0.9)],
         'circle-stroke-width': ['case', ['get', 'head'], ['case', outlined, 2.5, 2], ['case', outlined, 1.5, 1]],
         // The selected occurrence is drawn again on top, in the selection's style
         // (see selectedLayers), so it isn't covered by its neighbours.
@@ -205,7 +188,7 @@ function occurrenceLayers(source: string, prefix: string, filter?: ExpressionSpe
       id: `${prefix}-bone`, type: 'symbol', source,
       filter: and(dead),
       layout: {
-        'icon-image': ['concat', ['case', outlined, 'bone-outline-', 'bone-'], ['get', 'color']],
+        'icon-image': ['concat', ['case', outlined, 'bone-outline-', 'bone-'], ['get', 'mark']],
         // The 18px image at a head dot's 18px, or scaled to an ordinary dot's 11px. A dead
         // animal is a segment of its own, so in practice it is always a head.
         'icon-size': ['case', ['get', 'head'], 1, 11 / 18],
@@ -239,19 +222,19 @@ function occurrenceLayers(source: string, prefix: string, filter?: ExpressionSpe
         // Near-opaque. At 88% a marker underneath showed through as a pale
         // smudge, which reads as a rendering fault; a label that lands on a
         // neighbour should look like a label.
-        'icon-image': ['concat', 'label-', ['get', 'color']],
+        'icon-image': ['concat', 'label-', ['get', 'mark']],
         'icon-text-fit': 'both',
         // A pixel less above and below than OpenLayers' [2, 4, 1, 4]: MapLibre's
         // line box is taller, and this makes the box the same height.
         'icon-text-fit-padding': [1, 4, 0, 4],
       },
-      paint: {'text-color': '#111827'},
+      paint: {'text-color': palette.label.text},
     },
     {
       id: `${prefix}-arrow`, type: 'symbol', source,
       filter: and(['has', 'directionDeg']),
       layout: {
-        'icon-image': ['concat', 'arrow-', ['get', 'color']],
+        'icon-image': ['concat', 'arrow-', ['get', 'mark']],
         'icon-anchor': 'left',
         'icon-rotate': ['get', 'directionDeg'],
         'icon-rotation-alignment': 'map',
@@ -307,14 +290,11 @@ export const MASK_MAX_ZOOM = 8.001;
  * A colour the basemap's style paints one of its layers with, so a legend matches the map
  * without a copy of the colour; undefined if this basemap version lacks the layer.
  */
-export function basemapColour(layer: string, property: string): string | undefined {
+export function basemapColour({basemap}: MapPalette, layer: string, property: string): string | undefined {
   const found = (basemap.layers as {id: string, paint?: Record<string, unknown>}[]).find(l => l.id === layer);
   const colour = found?.paint?.[property];
   return typeof colour === 'string' ? colour : undefined;
 }
-
-/** A haul-out site (decision 040, GH #453): a hollow slate diamond, so it reads as a place and not a sighting. */
-export const HAULOUT_COLOR = '#334155';
 
 /** Each reference layer's MapLibre layers, so the layer control can show and hide them together. */
 export const REFERENCE_LAYER_IDS = {
@@ -362,9 +342,9 @@ export const BASEMAP_VERSION: string = basemap.metadata['salishsea:basemap-versi
 export const BASEMAP_BOUNDS: [[number, number], [number, number]] = [[-180, 15], [-90, 70]];
 export const BASEMAP_MIN_ZOOM = 3;
 
-/** The style the map starts with: the basemap, and every one of our sources, empty, on top. */
-export function baseStyle(): StyleSpecification {
-  const style = basemap as unknown as StyleSpecification;
+/** The style the map starts with: the palette's basemap, and every one of our sources, empty, on top. */
+export function baseStyle(palette: MapPalette = LIGHT): StyleSpecification {
+  const style = palette.basemap as unknown as StyleSpecification;
   return {
     ...style,
     sources: {
@@ -380,7 +360,7 @@ export function baseStyle(): StyleSpecification {
         ...(id === 'viewpoints' ? {attribution: 'Sighting Viewpoints by Thorsten Lisker and Alisa Lemire Brooks of Orca Network.'} : {}),
       }])),
     },
-    layers: [...belowFlats(style.layers, SHADE_LAYER_SPEC), ...LAYERS],
+    layers: [...belowFlats(style.layers, SHADE_LAYER_SPEC), ...layersFor(palette)],
   };
 }
 
@@ -408,7 +388,7 @@ function belowFlats(layers: LayerSpecification[], layer: LayerSpecification): La
   return layers.toSpliced(flats, 0, layer);
 }
 
-const LAYERS: LayerSpecification[] = [
+const layersFor = (palette: MapPalette): LayerSpecification[] => [
   // Shading for the map outside the active region. Deliberately a wash rather
   // than a heavy scrim: it has to say "we are not showing you data here" while
   // leaving the coastline legible, because the shaded area is still the map you
@@ -418,9 +398,9 @@ const LAYERS: LayerSpecification[] = [
   // Above the basemap, below the occurrences: a sighting that sits just outside
   // the region (a stale ?o= permalink) must stay visible and clickable.
   {id: 'mask-fill', type: 'fill', source: 'mask', maxzoom: MASK_MAX_ZOOM,
-    paint: {'fill-color': 'rgba(15, 23, 42, 0.14)'}},
+    paint: {'fill-color': palette.mask.fill}},
   {id: 'mask-line', type: 'line', source: 'mask', maxzoom: MASK_MAX_ZOOM,
-    paint: {'line-color': 'rgba(15, 23, 42, 0.45)', 'line-width': 1}},
+    paint: {'line-color': palette.mask.edge, 'line-width': 1}},
 
   // Infrastructure under the data. These are places that are always there —
   // context for reading the map, not things anybody saw today — and drawing
@@ -430,7 +410,7 @@ const LAYERS: LayerSpecification[] = [
   // counts for the site, drawn as the site's own page draws it.
   {id: 'haulout-ring', type: 'line', source: 'haulout-rings', minzoom: SITE_LABEL_MIN_ZOOM,
     layout: {visibility: 'none'},
-    paint: {'line-color': rgba(HAULOUT_COLOR, 0.7), 'line-width': 1.25, 'line-dasharray': [3.2, 3.2]}},
+    paint: {'line-color': rgba(palette.haulout.edge, 0.7), 'line-width': 1.25, 'line-dasharray': [3.2, 3.2]}},
   // A report on the site must stay visible, so the marker never hides one.
   {id: 'haulout-marker', type: 'symbol', source: 'haulouts',
     layout: {visibility: 'none', 'icon-image': 'haulout', 'icon-allow-overlap': true}},
@@ -439,7 +419,7 @@ const LAYERS: LayerSpecification[] = [
   {id: 'haulout-label', type: 'symbol', source: 'haulouts', minzoom: SITE_LABEL_MIN_ZOOM,
     layout: {visibility: 'none', 'text-field': ['get', 'name'], 'text-font': sans, 'text-size': 10,
       'text-anchor': 'left', 'text-offset': [1, 0], 'text-max-width': 60},
-    paint: {'text-color': HAULOUT_COLOR}},
+    paint: {'text-color': palette.haulout.edge}},
   {id: 'viewpoint-marker', type: 'symbol', source: 'viewpoints', minzoom: VIEWPOINT_MIN_ZOOM,
     layout: {'icon-image': 'viewpoint', 'icon-allow-overlap': true}},
   // These names give way to the occurrences' labels, which MapLibre places first
@@ -447,7 +427,7 @@ const LAYERS: LayerSpecification[] = [
   {id: 'viewpoint-label', type: 'symbol', source: 'viewpoints', minzoom: SITE_LABEL_MIN_ZOOM,
     layout: {'text-field': ['get', 'name'], 'text-font': sans, 'text-size': 10,
       'text-anchor': 'left', 'text-offset': [1, 0], 'text-max-width': 60},
-    paint: {'text-color': '#000000'}},
+    paint: {'text-color': palette.siteText}},
   // The one whose card is open is drawn solid (salish-9hjz.7): `selected` is set by the map.
   {id: 'hydrophone', type: 'symbol', source: 'hydrophones',
     layout: {'icon-image': ['case', ['boolean', ['get', 'selected'], false], 'hydrophone-selected', 'hydrophone'], 'icon-allow-overlap': true}},
@@ -458,9 +438,9 @@ const LAYERS: LayerSpecification[] = [
   // fill in the taxon's colour with a thin dashed edge, the radius true on the water,
   // under every track, dot and label so it never hides another sighting.
   {id: 'uncertainty-fill', type: 'fill', source: 'uncertainty',
-    paint: {'fill-color': ['get', 'fill']}},
+    paint: {'fill-color': colourOf(palette, 0.08)}},
   {id: 'uncertainty-edge', type: 'line', source: 'uncertainty',
-    paint: {'line-color': ['get', 'edge'], 'line-width': 1, 'line-dasharray': [3, 3]}},
+    paint: {'line-color': colourOf(palette, 0.6), 'line-width': 1, 'line-dasharray': [3, 3]}},
 
   // A casing under the line, not a heavier line. 2px alone disappears into the
   // basemap's coastline (Esri's, when #271 was filed), which is the other half of #271; a white halo
@@ -471,15 +451,15 @@ const LAYERS: LayerSpecification[] = [
   // A track has to be legible without claiming to be one of the categories, so
   // it is the one thing on the map drawn in no hue at all.
   {id: 'travel-casing', type: 'line', source: 'travel',
-    paint: {'line-color': 'rgba(255, 255, 255, 0.9)', 'line-width': 4}},
+    paint: {'line-color': palette.track.casing, 'line-width': 4}},
   {id: 'travel-line', type: 'line', source: 'travel',
-    paint: {'line-color': 'rgba(71, 85, 105, 0.85)', 'line-width': 2}},
+    paint: {'line-color': rgba(palette.track.line, 0.85), 'line-width': 2}},
   // A tie, from a track's last sighting to the edge of the range of the bout that follows it
   // (decision 126): round dots, thinner and quieter than the line, with no casing and no
   // arrow. A dash would read as a ring's edge or a boundary, which the rings already are.
   {id: 'travel-tie', type: 'line', source: 'travel-ties',
     layout: {'line-cap': 'round'},
-    paint: {'line-color': 'rgba(71, 85, 105, 0.6)', 'line-width': 1.75, 'line-dasharray': [0.1, 2.2]}},
+    paint: {'line-color': rgba(palette.track.line, 0.6), 'line-width': 1.75, 'line-dasharray': [0.1, 2.2]}},
   {id: 'travel-arrow', type: 'symbol', source: 'travel-arrows', minzoom: TRAVEL_DETAIL_MIN_ZOOM,
     layout: {'icon-image': 'travel-arrow', 'icon-rotate': ['get', 'rotation'], 'icon-rotation-alignment': 'map',
       // The arrow's tip sits three quarters of the way along it, on the hop's midpoint.
@@ -487,12 +467,13 @@ const LAYERS: LayerSpecification[] = [
       'icon-allow-overlap': true, 'icon-ignore-placement': true}},
   {id: 'travel-now-ring', type: 'line', source: 'travel-now', minzoom: TRAVEL_DETAIL_MIN_ZOOM,
     filter: ['==', ['geometry-type'], 'LineString'],
-    paint: {'line-color': 'rgb(200, 0, 0)', 'line-opacity': ['get', 'opacity'], 'line-width': 1}},
+    paint: {'line-color': palette.reach.line, 'line-opacity': ['get', 'opacity'], 'line-width': 1}},
   {id: 'travel-now-label', type: 'symbol', source: 'travel-now', minzoom: TRAVEL_DETAIL_MIN_ZOOM,
     filter: ['==', ['geometry-type'], 'Point'],
     layout: {'text-field': ['get', 'label'], 'text-font': sans, 'text-size': 10,
       'icon-image': 'now-label', 'icon-text-fit': 'both',
-      'text-allow-overlap': true, 'icon-allow-overlap': true}},
+      'text-allow-overlap': true, 'icon-allow-overlap': true},
+    paint: {'text-color': palette.noteText}},
 
   // Below the zoom where a hydrophone's label shows, a badge on its icon's corner says it
   // heard something that day: a dot for each species, as the label's lines (decision 125,
@@ -501,7 +482,7 @@ const LAYERS: LayerSpecification[] = [
   {id: 'hydrophone-badge', type: 'symbol', source: 'hydrophone-badges', maxzoom: HYDROPHONE_LABEL_MIN_ZOOM,
     layout: {'icon-image': ['get', 'badge'], 'icon-anchor': 'bottom-left', 'icon-offset': [5, -5], 'icon-padding': 0}},
 
-  ...occurrenceLayers('occurrences', 'occurrence'),
+  ...occurrenceLayers(palette, 'occurrences', 'occurrence'),
 
   // An animal's or group's sightings while it is open in the sidebar, in place of the
   // day's (decision 096): an animal's in its species' colour, a matriline's in a colour
@@ -510,58 +491,60 @@ const LAYERS: LayerSpecification[] = [
   // the one subject.
   {id: 'subject-dot', type: 'circle', source: 'subject',
     layout: {'circle-sort-key': ['get', 'sort']},
-    paint: {'circle-color': ['get', 'color'], 'circle-opacity': ['get', 'opacity'],
+    paint: {'circle-color': colourOf(palette), 'circle-opacity': ['get', 'opacity'],
       'circle-radius': ['case', ['get', 'newest'], 7, 4],
-      'circle-stroke-color': '#ffffff', 'circle-stroke-width': ['case', ['get', 'newest'], 2, 0.5],
+      'circle-stroke-color': palette.inside, 'circle-stroke-width': ['case', ['get', 'newest'], 2, 0.5],
       'circle-stroke-opacity': ['get', 'opacity']}},
 
   // The selected occurrence, drawn over everything else so it is never hidden.
   {id: 'selected-dot', type: 'circle', source: 'selected',
-    paint: {'circle-radius': 9, 'circle-color': 'rgba(255, 255, 0, 0.5)',
-      'circle-stroke-color': yellow, 'circle-stroke-width': 3}},
+    paint: {'circle-radius': 9, 'circle-color': palette.halo.fill,
+      'circle-stroke-color': palette.halo.edge, 'circle-stroke-width': 3}},
   // A dead animal's bone on top of the selection's circle, so a picked carcass still looks
   // like one; and its label, which never gives way: the occurrence you just picked keeps its
   // name. The selection's source carries no feature state, so the bone shows in full.
-  ...occurrenceLayers('selected', 'selected').filter(({id}) => id === 'selected-bone' || id === 'selected-label').map(layer => ({
+  ...occurrenceLayers(palette, 'selected', 'selected').filter(({id}) => id === 'selected-bone' || id === 'selected-label').map(layer => ({
     ...layer,
     layout: {...(layer as SymbolLayerSpecification).layout, 'text-allow-overlap': true, 'icon-allow-overlap': true},
   }) as SymbolLayerSpecification),
 
   {id: 'user-location', type: 'circle', source: 'user-location',
-    paint: {'circle-radius': 8, 'circle-color': 'rgba(51, 153, 255, 0.8)',
-      'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2}},
+    paint: {'circle-radius': 8, 'circle-color': palette.observer.fill,
+      'circle-stroke-color': palette.observer.edge, 'circle-stroke-width': 2}},
 
   // The sighting being drawn in the form: how far off its subject may be, as a ring
   // with a handle on its edge to drag it wider or narrower (decision 077)…
   {id: 'draft-ring-fill', type: 'fill', source: 'drawing', filter: ['==', ['get', 'kind'], 'DraftRing'],
-    paint: {'fill-color': ['get', 'fill']}},
+    paint: {'fill-color': colourOf(palette, 0.08)}},
   {id: 'draft-ring-edge', type: 'line', source: 'drawing', filter: ['==', ['get', 'kind'], 'DraftRing'],
-    paint: {'line-color': ['get', 'edge'], 'line-width': 1.5, 'line-dasharray': [3, 3]}},
+    paint: {'line-color': colourOf(palette, 0.6), 'line-width': 1.5, 'line-dasharray': [3, 3]}},
   // …and the bearing from observer to subject, dashed blue with "x km at y°" at its middle.
   {id: 'bearing', type: 'line', source: 'drawing', filter: ['==', ['get', 'kind'], 'Bearing'],
-    paint: {'line-color': '#0000ff', 'line-width': 1.5, 'line-dasharray': [2, 4]}},
+    paint: {'line-color': palette.form.bearing, 'line-width': 1.5, 'line-dasharray': [2, 4]}},
   {id: 'bearing-label', type: 'symbol', source: 'drawing', filter: ['==', ['get', 'kind'], 'BearingLabel'],
     layout: {'text-field': ['get', 'label'], 'text-font': sans, 'text-size': 10,
       'icon-image': 'bearing-label', 'icon-text-fit': 'both',
-      'text-allow-overlap': true, 'icon-allow-overlap': true}},
-  ...occurrenceLayers('drawing', 'draft', ['==', ['get', 'kind'], 'Sighting']),
+      'text-allow-overlap': true, 'icon-allow-overlap': true},
+    paint: {'text-color': palette.noteText}},
+  ...occurrenceLayers(palette, 'drawing', 'draft', ['==', ['get', 'kind'], 'Sighting']),
   // The draft's points take a yellow ring while the pointer is close enough to grab them.
   {id: 'draft-halo', type: 'circle', source: 'drawing',
     filter: ['in', ['get', 'kind'], ['literal', ['Sighter', 'Sighting']]],
-    paint: {'circle-radius': 11, 'circle-color': 'rgba(255, 255, 0, 0.5)', 'circle-stroke-color': yellow,
+    paint: {'circle-radius': 11, 'circle-color': palette.halo.fill, 'circle-stroke-color': palette.halo.edge,
       'circle-stroke-width': 3, 'circle-opacity': ['case', hovered, 1, 0], 'circle-stroke-opacity': ['case', hovered, 1, 0]}},
   {id: 'sighter', type: 'symbol', source: 'drawing', filter: ['==', ['get', 'kind'], 'Sighter'],
     layout: {'icon-image': 'sighter', 'icon-allow-overlap': true, 'icon-ignore-placement': true}},
   // The ring's handle: hollow until a radius is set, with the radius beside it.
   {id: 'radius-handle', type: 'circle', source: 'drawing', filter: ['==', ['get', 'kind'], 'RadiusHandle'],
     paint: {'circle-radius': ['case', hovered, 7, 5],
-      'circle-color': ['case', ['get', 'set'], '#ffffff', 'rgba(255, 255, 255, 0.6)'],
-      'circle-stroke-color': ['case', hovered, yellow, '#1f2937'], 'circle-stroke-width': ['case', hovered, 3, 1.5]}},
+      'circle-color': ['case', ['get', 'set'], palette.inside, palette.form.handleUnset],
+      'circle-stroke-color': ['case', hovered, palette.halo.edge, palette.form.handleEdge], 'circle-stroke-width': ['case', hovered, 3, 1.5]}},
   {id: 'radius-label', type: 'symbol', source: 'drawing', filter: ['all', ['==', ['get', 'kind'], 'RadiusHandle'], ['get', 'set']],
     layout: {'text-field': ['get', 'label'], 'text-font': sans, 'text-size': 10,
       'text-anchor': 'left', 'text-offset': [0.9, 0],
       'icon-image': 'bearing-label', 'icon-text-fit': 'both', 'icon-text-fit-padding': [1, 3, 0, 3],
-      'text-allow-overlap': true, 'icon-allow-overlap': true}},
+      'text-allow-overlap': true, 'icon-allow-overlap': true},
+    paint: {'text-color': palette.noteText}},
 ];
 
 /** The layers whose features a click on the map can select. */
@@ -580,11 +563,6 @@ export const CLICKABLE_REFERENCE_LAYERS = ['hydrophone', 'hydrophone-badge', 'sa
 // drawn here once with the browser's own canvas, so emoji and arrows come out as
 // the browser draws them.
 
-/**
- * Behind an occurrence's label: a pale blue-grey near the water's own colour, because white
- * glared against it (decision 029, amended 2026-12-27).
- */
-const LABEL_FILL = 'rgba(229, 238, 244, 0.95)';
 /** The width of a label's edge, in its taxon's colour at full strength: 1px at half strength was easy to miss. */
 const LABEL_EDGE_PX = 1.5;
 
@@ -604,7 +582,7 @@ const pixels = (element: HTMLCanvasElement) =>
   element.getContext('2d')!.getImageData(0, 0, element.width, element.height);
 
 /** Text drawn by the browser, its left edge at the image's left edge and centred vertically. */
-function glyph(text: string, font: string, color = '#000000') {
+function glyph(text: string, font: string, color: string) {
   const [, probe] = canvas(1, 1);
   probe.font = font;
   const metrics = probe.measureText(text);
@@ -644,15 +622,15 @@ function box(fill: string, stroke?: string, width = 1) {
   }] as const;
 }
 
-/** The haul-out diamond: a square on its point, white inside, slate edge. */
-function diamond() {
+/** The haul-out diamond: a square on its point, hollow, so it reads as a place and not a sighting (decision 040, GH #453). */
+function diamond({haulout}: MapPalette) {
   const [element, context] = canvas(16, 16);
   context.beginPath();
   context.moveTo(8, 2); context.lineTo(14, 8); context.lineTo(8, 14); context.lineTo(2, 8);
   context.closePath();
-  context.fillStyle = 'rgba(255, 255, 255, 0.85)';
+  context.fillStyle = haulout.fill;
   context.fill();
-  context.strokeStyle = HAULOUT_COLOR;
+  context.strokeStyle = haulout.edge;
   context.lineWidth = 2;
   context.stroke();
   return pixels(element);
@@ -688,11 +666,11 @@ export function bone(fill: string, edge: string) {
 const BADGE_PREFIX = 'hydrophone-badge:';
 
 /**
- * The name of the image of a hydrophone's badge with these dots, each a colour and whether
+ * The name of the image of a hydrophone's badge with these dots, each a kind of animal and whether
  * any detection of its species is confirmed. The name carries everything the image needs,
  * so the map can ask for one it lacks (`styleimagemissing`) and get it from {@link badgeImage}.
  */
-export function badgeImageId(dots: [colour: string, confirmed: boolean][]): string {
+export function badgeImageId(dots: [mark: GroupKey, confirmed: boolean][]): string {
   return BADGE_PREFIX + JSON.stringify(dots);
 }
 
@@ -702,26 +680,26 @@ export function badgeImageId(dots: [colour: string, confirmed: boolean][]): stri
  * has, as the label's dots and an unconfirmed report's are (decision 080). Null for an image
  * name that is not a badge's.
  */
-export function badgeImage(id: string) {
+export function badgeImage(id: string, {inside, marks, track}: MapPalette) {
   if (!id.startsWith(BADGE_PREFIX)) return null;
-  const dots = JSON.parse(id.slice(BADGE_PREFIX.length)) as [string, boolean][];
+  const dots = JSON.parse(id.slice(BADGE_PREFIX.length)) as [GroupKey, boolean][];
   const dot = 8, gap = 2, pad = 3, height = dot + 2 * pad;
   const width = 2 * pad + dots.length * dot + (dots.length - 1) * gap;
   const [element, context] = canvas(width, height);
   context.beginPath();
   context.roundRect(0.5, 0.5, width - 1, height - 1, height / 2);
-  context.fillStyle = '#ffffff';
+  context.fillStyle = inside;
   context.fill();
-  context.strokeStyle = 'rgba(71, 85, 105, 0.6)';
+  context.strokeStyle = rgba(track.line, 0.6);
   context.lineWidth = 1;
   context.stroke();
-  dots.forEach(([colour, confirmed], i) => {
+  dots.forEach(([mark, confirmed], i) => {
     context.beginPath();
     context.arc(pad + i * (dot + gap) + dot / 2, height / 2, confirmed ? dot / 2 : dot / 2 - 1, 0, 2 * Math.PI);
-    context.fillStyle = confirmed ? colour : '#ffffff';
+    context.fillStyle = confirmed ? marks[mark] : inside;
     context.fill();
     if (!confirmed) {
-      context.strokeStyle = colour;
+      context.strokeStyle = marks[mark];
       context.lineWidth = 2;
       context.stroke();
     }
@@ -739,26 +717,20 @@ async function svgImage(url: string) {
   return pixels(element);
 }
 
-/** Add every image the layers name. The SVG icons arrive a moment after the rest. */
-export async function addImages(map: MapLibreMap): Promise<void> {
+/** Add every image the layers name, in the palette's colours. The SVG icons arrive a moment after the rest. */
+export async function addImages(map: MapLibreMap, palette: MapPalette): Promise<void> {
   const ratio = pixelRatio();
-  for (const {color} of Object.values(GROUPS)) {
-    map.addImage(`arrow-${color}`, glyph(' ⇢', '15px monospace', color), {pixelRatio: ratio});
-    map.addImage(`label-${color}`, ...box(LABEL_FILL, color, LABEL_EDGE_PX));
-    map.addImage(`bone-${color}`, bone(color, '#ffffff'), {pixelRatio: ratio});
-    map.addImage(`bone-outline-${color}`, bone('#ffffff', color), {pixelRatio: ratio});
+  for (const mark of Object.keys(GROUPS) as GroupKey[]) {
+    const colour = palette.marks[mark];
+    map.addImage(`arrow-${mark}`, glyph(' ⇢', '15px monospace', colour), {pixelRatio: ratio});
+    map.addImage(`label-${mark}`, ...box(palette.label.fill, colour, LABEL_EDGE_PX));
+    map.addImage(`bone-${mark}`, bone(colour, palette.inside), {pixelRatio: ratio});
+    map.addImage(`bone-outline-${mark}`, bone(palette.inside, colour), {pixelRatio: ratio});
   }
-  map.addImage('bearing-label', ...box('rgba(240, 240, 240, 0.85)'));
-  map.addImage('now-label', ...box('rgba(255, 255, 255, 0.4)'));
-  map.addImage('sighter', glyph('👁️‍🗨️', '10px sans-serif'), {pixelRatio: ratio});
-  map.addImage('haulout', diamond(), {pixelRatio: ratio});
-  const icons = {
-    'travel-arrow': travelArrowIcon,
-    hydrophone: hydrophoneIcon,
-    'hydrophone-selected': hydrophoneSelectedIcon,
-    salmon: salmonCountingSiteIcon,
-    viewpoint: viewingLocationIcon,
-  };
-  await Promise.all(Object.entries(icons).map(async ([id, url]) =>
+  map.addImage('bearing-label', ...box(palette.form.fill));
+  map.addImage('now-label', ...box(palette.reach.fill));
+  map.addImage('sighter', glyph('👁️‍🗨️', '10px sans-serif', palette.noteText), {pixelRatio: ratio});
+  map.addImage('haulout', diamond(palette), {pixelRatio: ratio});
+  await Promise.all(Object.entries(mapIcons(palette)).map(async ([id, url]) =>
     map.addImage(id, await svgImage(url), {pixelRatio: ratio})));
 }

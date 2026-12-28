@@ -13,7 +13,7 @@
 import { distanceKm } from './catalog.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { atPlace } from './place.ts';
-import { displayNameFor, GROUPS, identifiersBeyond, inSentence, labelForSegment, pluralName, segmentNoun, taxonGroup } from './symbology.ts';
+import { displayNameFor, identifiersBeyond, inSentence, labelForSegment, pluralName, segmentNoun, taxonGroup, type GroupKey } from './symbology.ts';
 import type { BriefMonth, BriefThing, Occurrence } from './types.ts';
 
 /** A thing is new when it had not been reported in the region for this many days or more (Peter, 2026-12-16). */
@@ -30,8 +30,8 @@ export type BriefLine = {
   key: string,
   /** Its reports, oldest first. */
   ids: string[],
-  /** Its dot's data colour, the map's for its kind of animal (decision 029). */
-  colour: string,
+  /** The kind of animal, whose colour its dot takes (decision 029). */
+  animal: GroupKey,
   /** Whether its newest report is unconfirmed, which draws the dot hollow, as on a card (decision 080). */
   unconfirmed: boolean,
   title: string,
@@ -184,7 +184,7 @@ export function dayBrief(sightings: readonly BriefReport[], month: BriefMonth | 
     // Only heard: a group of Orcasound bouts is at its hydrophone, as a stretch's card says.
     const heard = reports.every(r => r.provider_slug === 'orcasound');
     return {
-      key: `group:${ids[0]}`, ids, colour: GROUPS.orca.color, unconfirmed: isUnconfirmed(newest), title,
+      key: `group:${ids[0]}`, ids, animal: 'orca', unconfirmed: isUnconfirmed(newest), title,
       where: place ? (heard ? `heard ${atPlace(place, 'at')}` : atPlace(place, 'in')) : null,
       reason: news ? `${thingNoun(things[news.thing]!)}: ${since(news.gap)}` : null,
       at: newest.observed_at,
@@ -205,7 +205,7 @@ export function dayBrief(sightings: readonly BriefReport[], month: BriefMonth | 
     const place = lastPlace(reports);
     const several = reports.length > 1;
     const line: BriefLine = {
-      key: `species:${name}`, ids, colour: GROUPS[taxonGroup(newest.taxon.scientific_name)].color,
+      key: `species:${name}`, ids, animal: taxonGroup(newest.taxon.scientific_name),
       unconfirmed: isUnconfirmed(newest), title: several ? capitalised(pluralName(name)) : name,
       where: several ? `${reports.length} reports${place ? `, the latest ${atPlace(place, 'in')}` : ''}` : place ? atPlace(place, 'in') : null,
       reason: news ? since(news.gap) : null, at: newest.observed_at,

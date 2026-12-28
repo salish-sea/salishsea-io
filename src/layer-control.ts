@@ -3,12 +3,12 @@ import { html, LitElement, svg } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { layersIcon } from "./icons.ts";
 import { REFERENCE_LAYERS, type ReferenceLayer } from "./reference-layers.ts";
-import { basemapColour, HAULOUT_COLOR } from "./style.ts";
-import hydrophoneIcon from './assets/hydrophone-default.svg?url';
-import salmonCountingSiteIcon from './assets/salmon-counting-site.svg?url';
-import viewingLocationIcon from './assets/viewing-location.svg?url';
+import { mapIcons } from './map-icons.ts';
+import { LIGHT, type MapPalette } from './map-palette.ts';
+import { basemapColour } from "./style.ts";
 
 type Options = {
+  palette: MapPalette;
   visible: ReadonlySet<ReferenceLayer>;
   onChange: (visible: Set<ReferenceLayer>) => void;
 };
@@ -27,8 +27,9 @@ export default class LayerControl implements IControl {
   readonly #element: LayerControlElement;
   readonly #container = document.createElement('div');
 
-  constructor({visible, onChange}: Options) {
+  constructor({palette, visible, onChange}: Options) {
     const element = document.createElement('layer-control');
+    element.palette = palette;
     element.visible = visible;
     element.onChange = onChange;
     this.#element = element;
@@ -60,22 +61,27 @@ function marker(areas: [number, number, number, number, string | undefined][], o
     svg`<rect x=${x} y=${y} width=${width} height=${height} rx="2" fill=${colour ?? 'gray'} fill-opacity=${opacity} stroke=${colour ?? 'gray'} stroke-width="1.2"/>`)}${over}</svg>`;
 }
 
-const markers: Record<ReferenceLayer, unknown> = {
-  viewpoints: html`<img src=${viewingLocationIcon} alt="">`,
-  hydrophones: html`<img src=${hydrophoneIcon} alt="">`,
-  salmon: html`<img src=${salmonCountingSiteIcon} alt="">`,
+/** Each layer's own marker, in the map's colours, by the layer's name. */
+const markers = (palette: MapPalette, icons = mapIcons(palette)): Record<ReferenceLayer, unknown> => ({
+  viewpoints: html`<img src=${icons.viewpoint} alt="">`,
+  hydrophones: html`<img src=${icons.hydrophone} alt="">`,
+  salmon: html`<img src=${icons.salmon} alt="">`,
   // Two regions side by side, in hues as the basemap draws them: data colours, each region's own.
   // The basemap's own colours (its decisions 032 and 033), a little stronger than on the map
   // so that they show at this size: an anchorage in the lanes' colour; and a kelp bed beside
   // an eelgrass bed, with a haul-out site's diamond over them.
-  anchorages: marker([[2, 3, 12, 10, basemapColour('anchorage_areas', 'fill-color')]], 0.2),
-  habitat: marker([[1, 3, 7, 10, basemapColour('habitat_kelp', 'fill-color')], [8, 3, 7, 10, basemapColour('habitat_eelgrass', 'fill-color')]], 0.45,
-    svg`<path d="M8 4.5 11.5 8 8 11.5 4.5 8Z" fill="white" stroke=${HAULOUT_COLOR} stroke-width="1.6"/>`),
-  regions: html`<svg viewBox="0 0 16 16" aria-hidden="true">${svg`<path d="M2 3h6v10H2Z" fill="hsl(200 65% 55% / 0.45)" stroke="#1f3a5f" stroke-width="0.7"/><path d="M8 3h6v10H8Z" fill="hsl(337 65% 55% / 0.45)" stroke="#1f3a5f" stroke-width="0.7"/>`}</svg>`,
-};
+  anchorages: marker([[2, 3, 12, 10, basemapColour(palette, 'anchorage_areas', 'fill-color')]], 0.2),
+  habitat: marker([[1, 3, 7, 10, basemapColour(palette, 'habitat_kelp', 'fill-color')], [8, 3, 7, 10, basemapColour(palette, 'habitat_eelgrass', 'fill-color')]], 0.45,
+    svg`<path d="M8 4.5 11.5 8 8 11.5 4.5 8Z" fill=${palette.inside} stroke=${palette.haulout.edge} stroke-width="1.6"/>`),
+  regions: html`<svg viewBox="0 0 16 16" aria-hidden="true">${svg`<path d="M2 3h6v10H2Z" fill=${palette.regions.fills[0]} stroke=${palette.regions.edge} stroke-width="0.7"/><path d="M8 3h6v10H8Z" fill=${palette.regions.fills[1]} stroke=${palette.regions.edge} stroke-width="0.7"/>`}</svg>`,
+});
 
 @customElement('layer-control')
 class LayerControlElement extends LitElement {
+  /** The map's colours, which the markers are drawn in. */
+  @property({attribute: false})
+  palette: MapPalette = LIGHT;
+
   @property({attribute: false})
   visible: ReadonlySet<ReferenceLayer> = new Set();
 
@@ -137,6 +143,7 @@ class LayerControlElement extends LitElement {
   }
 
   protected render() {
+    const legend = this.open ? markers(this.palette) : null;
     return html`
       <button type="button" title="Map layers" aria-label="Map layers"
           aria-expanded=${this.open ? 'true' : 'false'} aria-controls="layer-menu"
@@ -150,7 +157,7 @@ class LayerControlElement extends LitElement {
             <label>
               <input type="checkbox" .checked=${this.visible.has(id)}
                   @change=${(e: Event) => this.#toggle(id, (e.target as HTMLInputElement).checked)}>
-              <span class="marker">${markers[id]}</span>
+              <span class="marker">${legend![id]}</span>
               ${label}
             </label>
           `)}

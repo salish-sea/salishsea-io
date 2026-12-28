@@ -6,6 +6,8 @@
 **Depends on:** bd `salish-ayb` — adopting the [animals register](https://github.com/salish-sea/animals). See "Sequencing" below; this record cannot be implemented well before it lands. **Satisfied 2026-08-29**: adoption landed in #398 and its reasoning is [033](033-register-names-the-animals.md).
 **Prototype:** branch `prototype/map-symbology` (four variants behind `?variant=`), retained as the primary source.
 
+*Amended 2026-12-27 ([155](155-the-site-has-dark-colours-that-follow-the-device-with-a-choice-in-the-account-menu.md)):* the colours moved out of `src/symbology.ts`, which keeps the groups and the names, to `src/map-palette.ts` for the map and `src/site.css` for the pages, so that each can have a dark value.
+
 *Amended 2026-12-27, by Peter (bd `salish-2gvv`):* **a label's edge is 1.5 px in its taxon's colour at full strength, on a pale blue-grey.** It was 1 px at half strength on white: the edge, which says in the label what the dot's colour says beside it, was easy to miss, and the white glared against the water. The edge matters most in a crowd, where a label can cover its own dot and sit beside another animal's. The box is the size it was, because the wider edge takes its room from the padding: the first try, 2 px and a bigger box, hid a sea otter's label off Neah Bay on 2026-09-27 (336 reports, the busiest day since May), which is back. In five phone-sized views of three busy days (2026-09-27, 2026-09-04, 2026-12-07), a copy of this map drew as many labels as before. The pictures below in this record show the labels as they were.
 
 ![Before and after, on salishsea.io's map: the western Strait of Juan de Fuca on 27 September 2026, and Haro Strait on 4 September 2026](../images/029-label-edges-before-after.png)

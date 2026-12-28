@@ -11,11 +11,11 @@ import { circle } from '@turf/circle';
 import './obs-panel.ts';
 import './obs-summary.ts';
 
-import { addImages, badgeImage, badgeImageId, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HEARING_RING_COLOUR, HYDROPHONE_LABEL_MIN_ZOOM, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, SHADE_LAYER, SHADE_SOURCE, type SourceId } from './style.ts';
+import { addImages, badgeImage, badgeImageId, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HYDROPHONE_LABEL_MIN_ZOOM, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, SUBJECT_LAYERS, uncertaintyRadius, SHADE_LAYER, SHADE_SOURCE, type SourceId } from './style.ts';
 import { ANCHORAGE_NOTE_LAYER, anchorageNote, HABITAT_NOTE_LAYERS, habitatNote, hauloutNote } from './map-note.ts';
 import type { Occurrence, Stretch, StretchDay } from './types.ts';
 import { renderMark, markStyles } from './hydrophone-mark.ts';
-import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, speciesColour, type Names } from './stretches.ts';
+import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, speciesGroup, type Names } from './stretches.ts';
 import { daySegments, imputedPositions, isArea, placeInSegment, segment2ties, segment2travelLine, travelArrows, type Segment, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
@@ -26,15 +26,17 @@ import { DEFAULT_LAYERS, REFERENCE_LAYERS, type ReferenceLayer } from './referen
 import { hauloutPath, type HauloutSite } from './catalog.ts';
 import { catalogCodes, loadCatalogCodes } from './individual-links.ts';
 import { formatDate } from './date-format.ts';
-import { KIND_COLOR, KINDS, type DotKind } from './profile-map.ts';
+import { LIGHT, type MapPalette, type MarkKey } from './map-palette.ts';
+import { KINDS, type DotKind } from './profile-map.ts';
 import { fetchHauloutSites, NO_STRETCHES } from './read-path.ts';
-import type { ShadePicture } from './shade.ts';
+import { shadePixels, type ShadePicture } from './shade.ts';
 import { reportError } from './report-error.ts';
 import { reportGeolocationError } from './geolocation-message.ts';
 import { fromLonLat, mapZoom, permalinkZoom, toLonLat } from './map-view.ts';
 import { SightingDrafts } from './sighting-drafts.ts';
 import { now } from './clock.ts';
 import { observationToday, observedDate } from './constants.ts';
+import type { GroupKey } from './symbology.ts';
 
 setWorkerUrl(maplibreWorker);
 // The basemap's tiles are read from PMTiles archives on tiles.salishsea.io.
@@ -96,6 +98,8 @@ export class ObsMap extends LitElement {
   #stretchesDate: string | null = null;
   /** The shade's picture, or null for none, kept as the sources' data is, to be given to a new or restored map. */
   #shade: ShadePicture | null = null;
+  /** The colours the map is drawn in. */
+  readonly #palette: MapPalette = LIGHT;
   /** The marks on the map, by hydrophone. */
   readonly #marks = new Map<string, {marker: Marker, side: 'left' | 'right'}>();
 
@@ -104,6 +108,7 @@ export class ObsMap extends LitElement {
   public visibleLayers: ReadonlySet<ReferenceLayer> = DEFAULT_LAYERS;
 
   private layerControl = new LayerControl({
+    palette: this.#palette,
     visible: this.visibleLayers,
     onChange: (detail: LayersChangeDetail) =>
       this.dispatchEvent(new CustomEvent('layers-change', {bubbles: true, composed: true, detail})),
@@ -306,7 +311,7 @@ user-location-control.inactive svg { color: var(--color-text); }
 
     map.on('load', () => {
       this.#loaded = true;
-      addImages(map).catch(err => {
+      addImages(map, this.#palette).catch(err => {
         // An icon that arrived after the map was taken off the page has nowhere to go.
         if (map === this.#map) console.error('Failed to load map icons:', err);
       });
@@ -332,7 +337,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     }));
     // A hydrophone's badge is drawn the first time the map needs it: its name says what it shows.
     map.setMissingStyleImageResolver(id => {
-      const image = badgeImage(id);
+      const image = badgeImage(id, this.#palette);
       if (image && !map.hasImage(id)) map.addImage(id, ...image);
     });
     map.on('click', this.onClick.bind(this));
@@ -361,7 +366,7 @@ user-location-control.inactive svg { color: var(--color-text); }
   #createMap(): MapLibreMap {
     return new MapLibreMap({
       container: this.mapRef.value!,
-      style: baseStyle(),
+      style: baseStyle(this.#palette),
       // Past the basemap's coarse map, and zoomed out further than it goes, it draws
       // nothing, and the map would look broken there.
       maxBounds: BASEMAP_BOUNDS,
@@ -434,7 +439,7 @@ user-location-control.inactive svg { color: var(--color-text); }
     // MapLibre reads an ImageData's bytes itself, and premultiplies them by their alpha.
     if (shade)
       map.getSource<ImageSource>(SHADE_SOURCE)!.updateImage({
-        image: new ImageData(shade.pixels, shade.width, shade.height), coordinates: shade.coordinates});
+        image: new ImageData(shadePixels(shade, this.#palette.shade), shade.width, shade.height), coordinates: shade.coordinates});
     map.setLayoutProperty(SHADE_LAYER, 'visibility', shade ? 'visible' : 'none');
   }
 
@@ -707,7 +712,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       .map(ring => [JSON.stringify([ring.geometry, ring.properties]), ring]));
     for (const {id, location, hearing_range_m} of hydrophones)
       rings.set(`hearing:${id}`, {...circle([location.lon, location.lat], hearing_range_m / 1000, {steps: 64, units: 'kilometers'}),
-        properties: ringColours(HEARING_RING_COLOUR)});
+        properties: {mark: 'heard' satisfies MarkKey}});
     this.#setData('uncertainty', {type: 'FeatureCollection', features: [...rings.values()]});
   }
 
@@ -823,7 +828,7 @@ user-location-control.inactive svg { color: var(--color-text); }
       if (!lines.length || !latest) continue;
       badges.push({type: 'Feature', geometry: {type: 'Point', coordinates: [hydrophone.location.lon, hydrophone.location.lat]},
         properties: {kind: 'Hydrophone', name: hydrophone.name, slug: hydrophone.slug,
-          badge: badgeImageId(lines.map(line => [speciesColour(this.#names, line.species), line.confirmed]))}});
+          badge: badgeImageId(lines.map(line => [speciesGroup(this.#names, line.species), line.confirmed]))}});
       let marker = this.#marks.get(hydrophone.id)?.marker;
       const side = markSide(day, hydrophone);
       // A marker's anchor is fixed when it is made, so one whose side has changed (a neighbour
@@ -925,8 +930,8 @@ user-location-control.inactive svg { color: var(--color-text); }
    * sidebar (decision 096), or null to take them off. Older reports are fainter; the
    * newest is larger. When none of them is in view, the map frames them.
    */
-  public setSubjectSightings(sightings: readonly SubjectSighting[] | null, color: string) {
-    this.#setData('subject', {type: 'FeatureCollection', features: sightings ? subjectFeatures(sightings, color) : []});
+  public setSubjectSightings(sightings: readonly SubjectSighting[] | null, animal: GroupKey) {
+    this.#setData('subject', {type: 'FeatureCollection', features: sightings ? subjectFeatures(sightings, animal) : []});
     const map = this.#map;
     if (!map || !sightings?.length || sightings.some(({lon, lat}) => map.getBounds().contains([lon, lat])))
       return;
@@ -1085,7 +1090,7 @@ function uncertaintyRing(occurrence: Occurrence): Feature | undefined {
   if (!radius || lon == null || lat == null)
     return undefined;
   const ring = circle([lon, lat], radius / 1000, {steps: 64, units: 'kilometers'});
-  return {...ring, properties: ringColours(occurrenceProperties(occurrence).color)};
+  return {...ring, properties: {mark: occurrenceProperties(occurrence).mark}};
 }
 
 /**
@@ -1103,9 +1108,9 @@ export interface SubjectSighting {
 /**
  * The subject's sightings as the map draws them: faded from the newest to the oldest. A
  * matriline's are coloured by kind, as its page's map is, and the most direct are drawn
- * over the others; an animal's take `color`, its species'.
+ * over the others; an animal's take `animal`'s, their species'.
  */
-export function subjectFeatures(sightings: readonly SubjectSighting[], color: string): Feature[] {
+export function subjectFeatures(sightings: readonly SubjectSighting[], animal: GroupKey): Feature[] {
   const times = sightings.map(s => Date.parse(s.observed_at));
   const newest = Math.max(...times), oldest = Math.min(...times);
   const span = newest - oldest;
@@ -1118,7 +1123,7 @@ export function subjectFeatures(sightings: readonly SubjectSighting[], color: st
         id: s.occurrence_id,
         date: date.toString(),
         title: `Reported ${formatDate(date, {day: 'numeric', month: 'short', year: 'numeric'})}`,
-        color: s.kind ? KIND_COLOR[s.kind] : color,
+        mark: (s.kind ?? animal) satisfies MarkKey,
         // From a quarter for the oldest to nearly whole for the newest, so the newest read first.
         opacity: span ? 0.25 + 0.7 * (times[i]! - oldest) / span : 0.95,
         newest: times[i] === newest,
