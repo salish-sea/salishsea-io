@@ -92,6 +92,10 @@ export class ReviewTable extends LitElement {
       width: 100%;
     }
     .fields input:not([type=checkbox]) { cursor: text; }
+    /* No wider than the column is without it, so that selecting a row moves no column: the
+       clock button goes, and the time is typed. */
+    .fields input[type=time] { min-width: 0; padding: 0 2px; width: 4.5rem; }
+    .fields input[type=time]::-webkit-calendar-picker-indicator { display: none; }
     .fields label { display: block; margin-top: 4px; }
     .fields label.about { align-items: center; cursor: pointer; display: flex; gap: 4px; min-height: 44px; }
     td.place button[aria-pressed="true"] { background: var(--color-primary-tint); border-color: var(--color-primary); color: var(--color-primary); }
