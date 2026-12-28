@@ -37,7 +37,7 @@ export class SubjectTimeline extends LitElement {
       margin: 1rem 0 0.25rem;
     }
     .span {
-      background-color: var(--color-surface);
+      background-color: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       margin-bottom: 0.5rem;
@@ -197,7 +197,7 @@ export class SubjectTimeline extends LitElement {
       background: var(--color-chrome);
       border-radius: 999px;
       bottom: 2px;
-      color: var(--color-surface);
+      color: var(--color-on-chrome);
       font-size: var(--fs-caption);
       font-weight: 400;
       line-height: 16px;

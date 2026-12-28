@@ -1,6 +1,7 @@
 import { css, html, nothing, render } from 'lit';
 import { ago, type MarkLine } from './stretches.ts';
-import { speciesColour, type Names } from './stretches.ts';
+import { speciesGroup, type Names } from './stretches.ts';
+import { animalColour } from './symbology.ts';
 import type { Stretch } from './types.ts';
 
 /** What a hydrophone's mark is drawn from (decision 125). */
@@ -46,9 +47,9 @@ export function renderMark(into: HTMLElement, data: MarkData, open: (stretch: St
       </span>
       ${data.lines.map(line => {
         const selected = data.focused?.hydrophone === line.stretch.hydrophone && data.focused.species === line.species;
-        const colour = speciesColour(data.names, line.species);
+        const colour = animalColour(speciesGroup(data.names, line.species));
         return html`<span class="hmark-line ${line.confirmed ? '' : 'unconfirmed'} ${selected ? 'selected' : ''}" style="--species-color: ${colour}" aria-hidden="true">
-          <span class="hmark-dot" style="background-color: ${line.confirmed ? colour : '#ffffff'}"></span>
+          <span class="hmark-dot" style="background-color: ${line.confirmed ? colour : 'var(--mark-inside)'}"></span>
           <span class="hmark-animals">${line.animals}</span>
           <time class="hmark-clock">${line.clock}</time>
         </span>`;
@@ -66,7 +67,7 @@ export function renderMark(into: HTMLElement, data: MarkData, open: (stretch: St
  */
 export const markStyles = css`
 .hmark {
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   border: 1px solid var(--color-border-strong);
   border-radius: 8px;
   box-shadow: var(--shadow-float);
@@ -142,7 +143,7 @@ export const markStyles = css`
   width: 0.75rem;
 }
 .hmark-line:not(.unconfirmed) .hmark-dot {
-  border-color: var(--color-surface);
+  border-color: var(--mark-inside);
   box-shadow: 0 0 0 1px var(--color-border-strong);
 }
 .hmark-animals {

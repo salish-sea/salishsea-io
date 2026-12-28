@@ -57,7 +57,7 @@ export class ShareButton extends LitElement {
       z-index: 1000;
     }
     .note {
-      background: var(--color-surface);
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       box-shadow: var(--shadow-popover);

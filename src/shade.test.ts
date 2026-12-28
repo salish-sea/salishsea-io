@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { FORECAST_VERSION, UNIT, type Forecast, type ForecastFile, type Window } from './forecast.ts';
 import type { NowLine } from './now-list.ts';
-import { FADE_MINUTES, SHADE_COLOUR, SHADE_OPACITY, shadePicture, strengthOf, type ShadePicture } from './shade.ts';
+import { FADE_MINUTES, SHADE_OPACITY, shadePicture, shadePixels, strengthOf, type ShadePicture } from './shade.ts';
 
 const NOW = Date.parse('2026-12-22T15:30:00-08:00');
 const MINUTE = 60_000;
@@ -36,11 +36,11 @@ function opacityAt(picture: ShadePicture, col: number, row: number): number {
   const x = Math.floor((lon - west) / (east - west) * picture.width);
   const y = Math.floor((merc(north) - merc(lat)) / (merc(north) - merc(south)) * picture.height);
   if (x < 0 || y < 0 || x >= picture.width || y >= picture.height) return 0;
-  return picture.pixels[(y * picture.width + x) * 4 + 3]! / 255;
+  return picture.opacity[y * picture.width + x]! / 255;
 }
 
 describe('shadePicture', () => {
-  test('is red, with a clear cell all round, its corners at the cells\' outer edges', () => {
+  test('is in the colour it is given, with a clear cell all round, its corners at the cells\' outer edges', () => {
     const picture = draw([forecast('a', oneCell(10, 20))], [line('a')])!;
     const [topLeft, topRight, bottomRight, bottomLeft] = picture.coordinates;
     // Columns 9 to 11 and rows 19 to 21: the cell and one each side.
@@ -50,11 +50,11 @@ describe('shadePicture', () => {
     }
     expect([picture.width, picture.height]).toEqual([3, 3]);
     const middle = (Math.floor(picture.height / 2) * 3 + 1) * 4;
-    expect([...picture.pixels.slice(middle, middle + 4)]).toEqual([...SHADE_COLOUR, Math.round(SHADE_OPACITY * 255)]);
+    expect([...shadePixels(picture, [1, 2, 3]).slice(middle, middle + 4)]).toEqual([1, 2, 3, Math.round(SHADE_OPACITY * 255)]);
     for (let y = 0; y < picture.height; y++)
       for (let x = 0; x < 3; x++)
         if (x !== 1 || y !== 1)
-          expect(picture.pixels[(y * 3 + x) * 4 + 3]).toBe(0);
+          expect(picture.opacity[y * 3 + x]).toBe(0);
   });
 
   test('places each row by its latitude, which the map stretches by more the further north', () => {
@@ -65,7 +65,7 @@ describe('shadePicture', () => {
     for (let y = 0; y < picture.height; y++) {
       const lat = (2 * Math.atan(Math.exp(merc(north) - (y + 0.5) / picture.height * (merc(north) - merc(south)))) - Math.PI / 2) * 180 / Math.PI;
       const row = Math.floor((GRID.bbox[3] - lat) / GRID.cell[1]);
-      expect(picture.pixels[(y * picture.width + 1) * 4 + 3]! > 0, `pixel row ${y}, grid row ${row}`).toBe(row === 0 || row === 199);
+      expect(picture.opacity[y * picture.width + 1]! > 0, `pixel row ${y}, grid row ${row}`).toBe(row === 0 || row === 199);
     }
     // No grid row is skipped: there are at least as many pixel rows as cell rows.
     expect(picture.height).toBeGreaterThanOrEqual(202);

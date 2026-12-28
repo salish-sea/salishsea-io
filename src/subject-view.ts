@@ -102,8 +102,8 @@ export class SubjectView extends LitElement {
       background: var(--color-surface-subtle);
     }
     .scope button[aria-pressed="true"] {
-      background: var(--color-primary);
-      color: var(--color-surface);
+      background: var(--color-primary-fill);
+      color: var(--color-on-primary);
     }
     .scope button:focus-visible {
       outline: 2px solid var(--color-primary);

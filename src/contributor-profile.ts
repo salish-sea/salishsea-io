@@ -124,13 +124,13 @@ export const contributorProfileStyles = css`
   }
   .fill {
     /* Data colour: a bar's length is a count of reports, in the interface's teal. */
-    background: #1f7893;
+    background: var(--color-primary);
     display: block;
     height: 12px;
   }
   tr.population .fill {
     /* Data colour: a lighter step of the same teal, for a population within a species. */
-    background: #8fbcc9;
+    background: var(--presence-3);
   }
   .sr-only {
     clip-path: inset(50%);

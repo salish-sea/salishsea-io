@@ -152,7 +152,7 @@ export default class SightingForm extends LitElement {
       vertical-align: middle;
       border: 1px solid var(--color-border-strong);
       border-radius: 4px;
-      background: white;
+      background: var(--color-surface-raised);
       font-family: inherit;
       font-size: var(--fs-caption);
       font-weight: 400;
@@ -310,12 +310,12 @@ export default class SightingForm extends LitElement {
       padding: 0.5rem 1rem;
     }
     .actions button[type="submit"] {
-      background: var(--color-primary);
-      color: white;
-      border-color: var(--color-primary);
+      background: var(--color-primary-fill);
+      color: var(--color-on-primary);
+      border-color: var(--color-primary-fill);
     }
     .actions button[type="submit"]:hover:not(:disabled) {
-      background: var(--color-primary-hover);
+      background: var(--color-primary-fill-hover);
     }
     .actions button[type="submit"]:disabled {
       background: var(--color-text-disabled);

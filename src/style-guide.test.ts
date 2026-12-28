@@ -62,11 +62,13 @@ describe('the link mark is the same inside and outside a shadow root', () => {
 });
 
 // Colours are named by role in src/site.css (style guide, "Colour"); a component names
-// the role, so a change of palette is one edit and nothing drifts. A colour that
-// encodes data or draws the map's symbols keeps its literal and says so ("data
-// colour"). The modules that draw the maps themselves are left out.
+// the role, so a change of palette is one edit and nothing drifts. Colours
+// that encode data are named there too, so that they can have a dark value. A module's code is read as well as its styles, because a colour written into an
+// element's style attribute, or handed to the map, is as stuck as one in a rule (decision 155).
+// Left out: the map's palette, the small maps, which are pictures of the light map, and the
+// curators' review page, which stays light.
 describe('interface colours come from src/site.css', () => {
-  const mapDrawing = new Set(['style.ts', 'symbology.ts', 'profile-map.ts', 'small-multiples.ts']);
+  const mapDrawing = new Set(['map-palette.ts', 'profile-map.ts', 'small-multiples.ts', 'review-map.ts', 'review-day.ts']);
   const styleText = (file: string, text: string): string[] =>
     file.endsWith('.ts') ? [...text.matchAll(/css`([\s\S]*?)`/g)].map(m => m[1]!)
     : file.endsWith('.html') ? [...text.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]!)
@@ -80,11 +82,18 @@ describe('interface colours come from src/site.css', () => {
 
   it.each(sources)('%s names its colours by role', file => {
     const text = fs.readFileSync(path.join(process.cwd(), file), 'utf-8');
+    // The words white and black count as literals, but not in white-space or a role's own name.
     const literals = styleText(file, text).flatMap(css =>
-      [...css.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d[^)]*\)/g)]
-        .filter(m => !/data\s+colour/i.test(css.slice(Math.max(0, m.index! - 400), m.index! + 200)))
+      [...css.replace(/\/\*[\s\S]*?\*\//g, '')
+        .matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d[^)]*\)|(?<![\w-])(?:white|black)(?![\w-])/g)]
         .map(m => m[0]));
     expect(literals).toEqual([]);
+  });
+
+  it.each(sources.filter(f => f.endsWith('.ts')))('%s has no colour in its code', file => {
+    const code = fs.readFileSync(path.join(process.cwd(), file), 'utf-8')
+      .replace(/css`[\s\S]*?`|\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm, '');
+    expect(code.match(/(?<!&)#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b|(?:rgb|hsl)a?\(\s*\d[^)]*\)|\b(?:fill|stroke|fillStyle|strokeStyle|color|background)\s*[=:]\s*["']?(?:white|black|gray)\b/g) ?? []).toEqual([]);
   });
 });
 
@@ -134,13 +143,14 @@ describe('the palette passes its contrast rules', () => {
 
   // Every background text can sit on: the page, the pale grey, and the two washes (a
   // highlighted card's teal, the grey behind one's own sightings and the form).
-  const backgrounds = ['--color-surface', '--color-surface-subtle', '--color-primary-tint', '--color-surface-tint'];
+  const backgrounds = ['--color-surface', '--color-surface-raised', '--color-surface-subtle', '--color-primary-tint', '--color-surface-tint'];
   const text = ['--color-text', '--color-text-secondary', '--color-text-muted', '--color-primary',
     '--color-error', '--color-warning', '--color-success'];
   it.each([
     ...text.flatMap(fg => backgrounds.map(bg => [fg, bg])),
-    ['--color-surface', '--color-primary'],
-    ['--color-chrome-accent', '--color-chrome'], ['--color-surface', '--color-chrome'],
+    ['--color-on-primary', '--color-primary-fill'], ['--color-on-primary', '--color-primary-fill-hover'],
+    ['--color-chrome-accent', '--color-chrome'], ['--color-on-chrome', '--color-chrome'],
+    ['--color-on-button', '--color-button'],
   ])('text in %s on %s is at least 4.5:1', (fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });

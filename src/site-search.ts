@@ -119,7 +119,7 @@ export class SiteSearch extends LitElement {
       opacity: 1;
     }
     .popover {
-      background: white;
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       box-shadow: var(--shadow-popover);
@@ -132,7 +132,7 @@ export class SiteSearch extends LitElement {
       z-index: 1000;
     }
     input {
-      background: white;
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border-field);
       border-radius: 4px;
       box-sizing: border-box;

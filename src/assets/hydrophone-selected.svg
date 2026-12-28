@@ -7,12 +7,12 @@
     <defs>
         <style>
             .background {
-                fill: #1f7893
+                fill: var(--ink, #1f7893)
             }
 
             .line {
                 fill: none;
-                stroke: #fff;
+                stroke: var(--plate, #fff);
             }
 
             .cls-1 {

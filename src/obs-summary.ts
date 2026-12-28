@@ -7,7 +7,7 @@ import { contributorContext, userContext, type User } from "./identity.ts";
 import { consume } from "@lit/context";
 import { when } from "lit/directives/when.js";
 import { repeat } from "lit/directives/repeat.js";
-import { GROUPS, displayNameFor, taxonGroup } from "./symbology.ts";
+import { animalColour, displayNameFor, GROUPS, taxonGroup } from "./symbology.ts";
 import { marked, Renderer } from 'marked';
 import createDOMPurify from 'dompurify';
 import { guard } from "lit/directives/guard.js";
@@ -107,7 +107,7 @@ export class ObsSummary extends LitElement {
        as a list of many is: the sidebar is denser than anything Orcasound's design
        system sets, so this extends it (salish-hdhv). */
     :host {
-      background-color: white;
+      background-color: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       display: block;
@@ -301,9 +301,9 @@ export class ObsSummary extends LitElement {
       /* The taxon colour is set inline, per occurrence. The white ring is what
          keeps a near-black orca dot from reading as a hole in the panel: the map's
          symbol, so its colours are data colours, not the interface's. */
-      border: 2px solid #ffffff;
+      border: 2px solid var(--mark-inside);
       border-radius: 50%;
-      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.25);
+      box-shadow: 0 0 0 1px var(--mark-ring);
       display: inline-block;
       flex-shrink: 0;
       height: 0.75rem;
@@ -323,7 +323,7 @@ export class ObsSummary extends LitElement {
     }
     .focus-occurrence:hover {
       /* The symbol's ring, darker: a data colour. */
-      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.55);
+      box-shadow: 0 0 0 2px var(--mark-ring-hover);
     }
     ul.photos {
       display: flex;
@@ -397,7 +397,7 @@ export class ObsSummary extends LitElement {
     }
     /* The account menu's surface (src/account-menu.ts), smaller. */
     .menu {
-      background: white;
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       box-shadow: var(--shadow-popover);
@@ -474,7 +474,7 @@ export class ObsSummary extends LitElement {
     // The same dot, in the same colour, as the marker on the map — which is the
     // whole point of decision 029's palette. It used to be a letter, and the
     // letter was ambiguous: `H` was both humpback and harbour porpoise.
-    const group = GROUPS[taxonGroup(taxon.scientific_name)];
+    const group = taxonGroup(taxon.scientific_name);
     const name = displayNameFor(taxon);
     const namePage = populationPage(taxon.entity_id, populationCodes() ?? new Map());
     const editable = this.contributor && canEdit(this.sighting, this.contributor) || false;
@@ -484,8 +484,8 @@ export class ObsSummary extends LitElement {
       <header>
         <div class="species-info">
           <a class="focus-occurrence ${unconfirmed ? 'unconfirmed' : ''}" @click="${this.focusSighting}" href="#"
-             aria-label="Focus this ${group.label.toLowerCase()} on the map"
-             title="Focus on map" style="background-color: ${unconfirmed ? '#ffffff' : group.color}; --taxon-color: ${group.color}"></a>
+             aria-label="Focus this ${GROUPS[group].label.toLowerCase()} on the map"
+             title="Focus on map" style="background-color: ${unconfirmed ? 'var(--mark-inside)' : animalColour(group)}; --taxon-color: ${animalColour(group)}"></a>
           <span class="title"><b>${namePage ? html`<a href=${namePage}>${name}</a>` : name}</b>${
             when(count && count > 0, () => html` <span class="count">×${count}</span>`)}${
             when(unconfirmed, () => html` <span class="confirmation" title=${confirmationNote(this.sighting)}>${confirmation === 'disputed' ? 'Disputed' : 'Unconfirmed'}</span>`)}${

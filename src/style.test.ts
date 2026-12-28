@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import basemapStyle from './basemap-style.json' with { type: 'json' };
 import { setCatalogCodes } from './individual-links.ts';
 import { PLACE_LISTS } from './places.ts';
+import { LIGHT } from './map-palette.ts';
 import { IMAGE_TILES, IMAGE_TILES_MAX_ZOOM } from './profile-map.ts';
 import { BASEMAP_VERSION, basemapColour, baseStyle, occurrenceProperties, REFERENCE_LAYER_IDS, SHADE_LAYER, SHADE_SOURCE, SOURCES, uncertaintyRadius } from './style.ts';
-import { GROUPS } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 
 const humpback = (extra: Partial<Occurrence> = {}) => ({
@@ -18,9 +18,37 @@ const humpback = (extra: Partial<Occurrence> = {}) => ({
   ...extra,
 }) as unknown as Occurrence;
 
+/** The value of a paint expression for one feature, for the few operators the dots' colours use. */
+function evaluate(expression: unknown, properties: Record<string, unknown>): unknown {
+  if (!Array.isArray(expression)) return expression;
+  const [operator, ...args] = expression as [string, ...unknown[]];
+  const of = (e: unknown) => evaluate(e, properties);
+  switch (operator) {
+    case 'get': return properties[args[0] as string] ?? null;
+    case 'boolean': return args.map(of).find(v => typeof v === 'boolean');
+    case 'case':
+      for (let i = 0; i + 1 < args.length; i += 2) if (of(args[i])) return of(args[i + 1]);
+      return of(args.at(-1));
+    case 'match': {
+      const input = of(args[0]);
+      for (let i = 1; i + 1 < args.length; i += 2) if (args[i] === input) return of(args[i + 1]);
+      return of(args.at(-1));
+    }
+    default: throw new Error(`no ${operator} here yet`);
+  }
+}
+
+/** What a dot layer of the light map fills and edges a feature with. */
+function paintOf(layer: string, properties: Record<string, unknown>) {
+  const {paint} = baseStyle().layers.find(l => l.id === layer) as {paint: Record<string, unknown>};
+  return {fill: evaluate(paint['circle-color'], properties), edge: evaluate(paint['circle-stroke-color'], properties)};
+}
+
 describe('occurrenceProperties', () => {
-  it('colours a dot by its taxon group', () => {
-    expect(occurrenceProperties(humpback()).color).toBe(GROUPS.baleen.color);
+  it('marks a dot with its taxon group, and carries no colour (decision 155)', () => {
+    const properties = occurrenceProperties(humpback());
+    expect(properties.mark).toBe('baleen');
+    expect(JSON.stringify(properties)).not.toMatch(/#[0-9a-f]{6}|rgb/i);
   });
 
   it('labels only the head of a segment', () => {
@@ -124,10 +152,14 @@ describe('occurrenceProperties', () => {
     for (const confirmation of ['unconfirmed', 'disputed'] as const)
       for (const isLast of [undefined, true] as const)
         expect(occurrenceProperties(humpback({confirmation, isLast}))).toMatchObject(
-          {unconfirmed: true, fill: '#ffffff', ring: GROUPS.baleen.color});
-    const confirmed = occurrenceProperties(humpback({confirmation: 'confirmed'}));
-    expect(confirmed.unconfirmed).toBe(false);
-    expect(confirmed.fill).not.toBe('#ffffff');
+          {unconfirmed: true, mark: 'baleen'});
+    expect(occurrenceProperties(humpback({confirmation: 'confirmed'})).unconfirmed).toBe(false);
+    for (const isLast of [undefined, true] as const) {
+      const dot = (confirmation: 'confirmed' | 'unconfirmed') => paintOf('occurrence-dot', occurrenceProperties(humpback({confirmation, isLast})));
+      expect(dot('unconfirmed')).toEqual({fill: '#ffffff', edge: 'rgba(0, 114, 178, 1)'});
+      expect(dot('confirmed')).toEqual(isLast
+        ? {fill: 'rgba(0, 114, 178, 0.95)', edge: '#ffffff'} : {fill: 'rgba(0, 114, 178, 0.75)', edge: 'rgba(0, 114, 178, 0.9)'});
+    }
   });
 
   it('marks a dead animal, and says so in its label (salish-1y8)', () => {
@@ -228,8 +260,8 @@ describe('baseStyle', () => {
 
   it("colours the layer control's markers from the basemap's own paint", () => {
     for (const [layer, property] of [['anchorage_areas', 'fill-color'], ['habitat_kelp', 'fill-color'], ['habitat_eelgrass', 'fill-color']] as const)
-      expect(basemapColour(layer, property), layer).toMatch(/^#[0-9a-f]{6}$/i);
-    expect(basemapColour('no_such_layer', 'fill-color')).toBeUndefined();
+      expect(basemapColour(LIGHT, layer, property), layer).toMatch(/^#[0-9a-f]{6}$/i);
+    expect(basemapColour(LIGHT, 'no_such_layer', 'fill-color')).toBeUndefined();
   });
 
   it('names the basemap version it was copied from', () => {

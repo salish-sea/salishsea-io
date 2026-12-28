@@ -16,12 +16,12 @@
     <defs>
         <style>
             .background {
-                fill: #fff
+                fill: var(--plate, #fff)
             }
 
             .line {
                 fill: none;
-                stroke: #1f7893;
+                stroke: var(--ink, #1f7893);
             }
 
             .cls-1 {

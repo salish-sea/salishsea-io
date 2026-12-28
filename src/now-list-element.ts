@@ -20,6 +20,7 @@ import { fetchListenerCounts, listeningAt, type ListenerCounts } from './listene
 import type { NowLine } from './now-list.ts';
 import { taxonDotStyles } from './segment-summary.ts';
 import { ago } from './stretches.ts';
+import { animalColour } from './symbology.ts';
 
 /** The list's heading: "Now", or the time a link asks for, "At 15:30 PST", since that isn't now. */
 export const headingAt = (linkedMs: number | null): string =>
@@ -77,7 +78,7 @@ export class NowListElement extends LitElement {
       <ul>${repeat(this.lines, line => line.key, line => html`<li>
         <button type="button" @click=${() => this.#open(line)}>
           <span class=${line.unconfirmed ? 'dot unconfirmed' : 'dot'}
-            style="background-color: ${line.unconfirmed ? 'var(--color-surface)' : line.colour}; --taxon-color: ${line.colour}"></span>
+            style="background-color: ${line.unconfirmed ? 'var(--mark-inside)' : animalColour(line.animal)}; --taxon-color: ${animalColour(line.animal)}"></span>
           <span class="what">${line.title}${line.where ? html` <span class="where">${line.where}</span>` : nothing}
             <span class="why">${[line.likely ? 'likely still there' : 'may still be there', this.#listening(line)].filter(Boolean).join(' · ')}</span></span>
           <span class="ago">${line.verb} ${ago(line.atMs, this.nowMs)}</span>
