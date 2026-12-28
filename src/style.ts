@@ -580,6 +580,14 @@ export const CLICKABLE_REFERENCE_LAYERS = ['hydrophone', 'hydrophone-badge', 'sa
 // drawn here once with the browser's own canvas, so emoji and arrows come out as
 // the browser draws them.
 
+/**
+ * Behind an occurrence's label: a pale blue-grey near the water's own colour, because white
+ * glared against it (decision 029, amended 2026-12-27).
+ */
+const LABEL_FILL = 'rgba(229, 238, 244, 0.95)';
+/** The width of a label's edge, in its taxon's colour at full strength: 1px at half strength was easy to miss. */
+const LABEL_EDGE_PX = 1.5;
+
 const pixelRatio = () => Math.min(window.devicePixelRatio || 1, 3);
 
 function canvas(width: number, height: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -610,23 +618,28 @@ function glyph(text: string, font: string, color = '#000000') {
   return pixels(element);
 }
 
-/** A 16px box with a 1px border, stretchable between its corners, for `icon-text-fit`. */
-function box(fill: string, stroke?: string) {
+/**
+ * A 16px box, stretchable between its corners, for `icon-text-fit`. A border wider than 1px
+ * takes its room from the padding (see `content` below), so it never makes a label bigger.
+ */
+function box(fill: string, stroke?: string, width = 1) {
   const [element, context] = canvas(16, 16);
   context.fillStyle = fill;
   context.fillRect(0, 0, 16, 16);
   if (stroke) {
     context.strokeStyle = stroke;
-    context.lineWidth = 1;
-    context.strokeRect(0.5, 0.5, 15, 15);
+    context.lineWidth = width;
+    context.strokeRect(width / 2, width / 2, 16 - width, 16 - width);
   }
   const s = (x: number) => x * pixelRatio();
   return [pixels(element), {
     pixelRatio: pixelRatio(),
     stretchX: [[s(2), s(14)]] as [number, number][],
     stretchY: [[s(2), s(14)]] as [number, number][],
-    // The text area starts just inside the 1px border, so the padding the
+    // The text area starts 1px in, just inside a 1px border, so the padding the
     // layers ask for is all the room the text gets, as OpenLayers' padding was.
+    // It stays there under a wider border: a bigger box would collide with, and
+    // so hide, labels that fit today.
     content: [s(1), s(1), s(15), s(15)] as [number, number, number, number],
   }] as const;
 }
@@ -731,7 +744,7 @@ export async function addImages(map: MapLibreMap): Promise<void> {
   const ratio = pixelRatio();
   for (const {color} of Object.values(GROUPS)) {
     map.addImage(`arrow-${color}`, glyph(' ⇢', '15px monospace', color), {pixelRatio: ratio});
-    map.addImage(`label-${color}`, ...box('rgba(255, 255, 255, 0.96)', rgba(color, 0.5)));
+    map.addImage(`label-${color}`, ...box(LABEL_FILL, color, LABEL_EDGE_PX));
     map.addImage(`bone-${color}`, bone(color, '#ffffff'), {pixelRatio: ratio});
     map.addImage(`bone-outline-${color}`, bone('#ffffff', color), {pixelRatio: ratio});
   }
