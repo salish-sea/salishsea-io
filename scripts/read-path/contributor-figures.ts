@@ -109,6 +109,9 @@ export type Photo = {
 /**
  * One contributor's figures. The animals' `reports` add up to `total`: each report is of one
  * animal (a species, a taxon above species, or none the register knows).
+ *
+ * Every field but name and orcid is published on a public page: see PageFigures
+ * (api/contributor-page.ts).
  */
 export type ContributorFigures = {
     name: string,

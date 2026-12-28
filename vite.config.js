@@ -47,12 +47,14 @@ export function vendorChunk(id) {
 
 // The animals pages' shell, client-rendered until the build has written the pages
 // (decision 136); the archive's page, at its datasetID (decision 104); the page of the Send to
-// SalishSea bookmarklet (decision 117); and the curators' review of a day (decision 152).
+// SalishSea bookmarklet (decision 117); the curators' review of a day (decision 152); and a
+// contributor's page (decision 153).
 function fieldGuideRewrite(req, _res, next) {
   if (/^\/(animals|whales|pinnipeds)\/?(\?.*)?$/.test(req.url ?? '')) req.url = '/field-guide.html';
   else if (/^\/datasets\/occurrences-v1(\?.*)?$/.test(req.url ?? '')) req.url = '/dataset.html';
   else if (/^\/bookmarklet(\?.*)?$/.test(req.url ?? '')) req.url = '/bookmarklet.html';
   else if (/^\/review(\?.*)?$/.test(req.url ?? '')) req.url = req.url.replace('/review', '/review.html');
+  else if (/^\/contributors\//.test(req.url ?? '')) req.url = '/contributor.html';
   next();
 }
 
@@ -188,6 +190,7 @@ export default defineConfig({
         terms: resolve(__dirname, 'terms.html'),
         bookmarklet: resolve(__dirname, 'bookmarklet.html'),
         review: resolve(__dirname, 'review.html'),
+        contributor: resolve(__dirname, 'contributor.html'),
         profile: resolve(__dirname, 'profile.html'),
         'field-guide': resolve(__dirname, 'field-guide.html'),
         'not-published': resolve(__dirname, 'not-published.html'),

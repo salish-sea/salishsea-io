@@ -16,6 +16,8 @@ import { observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
 // CSSResult both pages put first in their `static styles` arrays.
 
 export const PRESENCE_YEARS = 4;
+/** How many photos a page shows of a site's reports, or of a contributor's. */
+export const PHOTO_STRIP_LIMIT = 12;
 const MONTH_INITIALS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 const profileOwnStyles = css`
