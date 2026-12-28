@@ -118,11 +118,19 @@ export function contributorPage(
 }
 
 /**
- * Make the signed-in person's own page public or private; there is no way to name another.
+ * Make the signed-in person's own page public or private; there is no way to change
+ * another's. `contributorId` says whose page the person meant, and when that is not their
+ * own, nothing changes and the answer is false: a tab still showing one contributor's page
+ * after the browser has signed in as another must not change the second's page and report
+ * the first's as changed. It is never looked up, so the refusal says nothing about it.
+ *
  * Publishing a page that is public already keeps the first time and account, the ones
  * from when it stopped being private.
  */
-export function publishPage(store: DatabaseSync, who: Pick<Me, 'user_id' | 'contributor'>, published: boolean, now = new Date()): void {
+export function publishPage(
+    store: DatabaseSync, who: Pick<Me, 'user_id' | 'contributor'>, contributorId: number, published: boolean, now = new Date(),
+): boolean {
+    if (contributorId !== who.contributor.id) return false;
     if (published) {
         store.prepare(`UPDATE contributors SET page_published_at = ?, page_published_by = ?
             WHERE id = ? AND page_published_at IS NULL`).run(now.toISOString(), who.user_id, who.contributor.id);
@@ -130,4 +138,5 @@ export function publishPage(store: DatabaseSync, who: Pick<Me, 'user_id' | 'cont
         store.prepare('UPDATE contributors SET page_published_at = NULL, page_published_by = NULL WHERE id = ?')
             .run(who.contributor.id);
     }
+    return true;
 }

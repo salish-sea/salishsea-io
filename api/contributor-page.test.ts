@@ -78,7 +78,7 @@ const put = (who: Me | null, body: unknown, origin: string | null = ORIGIN) => f
     body: typeof body === 'string' ? body : JSON.stringify(body),
 });
 const publish = async (who: Me, published = true) => {
-    const response = await put(who, {published});
+    const response = await put(who, {published, contributor: who.contributor.id});
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({published});
 };
@@ -289,8 +289,30 @@ describe('PUT /api/me/page', () => {
         await publish(owner, false);
         await publish(curator);
         expect(await seenByOthers()).toBe(404);
-        expect((await put(curator, {published: true, contributor_id: owner.contributor.id})).status).toBe(400);
+        expect((await put(curator, {published: true, contributor: owner.contributor.id})).status).toBe(409);
         expect(columns(owner)).toEqual({at: null, by: null});
+    });
+
+    // A tab still shows the owner's page, and the browser has since signed in as another.
+    test.each([false, true])('409, and neither page changed, for another contributor\'s number (published %s)', async published => {
+        // both pages in the other state, so that a write to either would show
+        if (!published) {
+            await publish(owner);
+            await publish(another);
+        }
+        const before = [columns(owner), columns(another)];
+        const refused = await whole(await put(another, {published, contributor: owner.contributor.id}));
+        expect(refused).toMatchObject({status: 409, body: '{"error":"this account is not that contributor\'s"}'});
+        expect([columns(owner), columns(another)]).toEqual(before);
+        // the same for a number nobody has, so the answer says nothing about any contributor
+        expect(await whole(await put(another, {published, contributor: 999999}))).toEqual(refused);
+        expect([columns(owner), columns(another)]).toEqual(before);
+    });
+
+    test('a second account of the same contributor may use the switch', async () => {
+        expect(second.user_id).not.toBe(owner.user_id);
+        expect((await put(second, {published: true, contributor: owner.contributor.id})).status).toBe(200);
+        expect(await seenByOthers()).toBe(200);
     });
 
     test('needs no agreement to the terms', async () => {
@@ -299,16 +321,23 @@ describe('PUT /api/me/page', () => {
     });
 
     test('401 signed out, and 403 from another site', async () => {
-        expect((await put(null, {published: true})).status).toBe(401);
-        expect((await put(owner, {published: true}, 'https://evil.example')).status).toBe(403);
-        expect((await put(owner, {published: true}, null)).status).toBe(403);
+        const body = {published: true, contributor: owner.contributor.id};
+        expect((await put(null, body)).status).toBe(401);
+        expect((await put(owner, body, 'https://evil.example')).status).toBe(403);
+        expect((await put(owner, body, null)).status).toBe(403);
         expect(columns(owner)).toEqual({at: null, by: null});
     });
 
-    test('400 for anything but {published: true|false}', async () => {
+    test('400 for anything but {published: true|false, contributor: <number>}', async () => {
         await publish(owner);
-        for (const body of [{}, {published: 'false'}, {published: 0}, {published: null}, {Published: false},
-            {published: false, also: 1}, '[false]', 'false', '{']) {
+        const contributor = owner.contributor.id;
+        for (const body of [{}, {published: false}, {contributor}, {published: 'false', contributor},
+            {published: 0, contributor}, {published: null, contributor}, {Published: false, contributor},
+            {published: false, contributor, also: 1}, {published: false, contributor: String(contributor)},
+            {published: false, contributor: 0}, {published: false, contributor: -contributor},
+            {published: false, contributor: contributor + 0.5}, {published: false, contributor: null},
+            {published: false, contributor: 2 ** 53}, {published: false, id: contributor},
+            '[false]', 'false', '{']) {
             expect([body, (await put(owner, body)).status]).toEqual([body, 400]);
         }
         expect(await seenByOthers()).toBe(200);

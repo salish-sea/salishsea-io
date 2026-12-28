@@ -58,8 +58,10 @@
  *                                             its owner and curators, and for anyone once it
  *                                             is public; otherwise the same 404 as for no
  *                                             such contributor
- *   PUT    /api/me/page  {published}           make your own page public or private; answers
- *                                             {published}; 401 signed out
+ *   PUT    /api/me/page  {published, contributor}
+ *                                             make your own page public or private; answers
+ *                                             {published}; 401 signed out, 409 when
+ *                                             `contributor` is not the account's own
  *
  * A change to a sighting wakes the build (BUILD_COMMAND: the snapshot and what derives from
  * it, fly/start.sh) at once, so the published files follow within seconds: a running
@@ -292,10 +294,12 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
             const who = currentUser(api, req);
             if (who === null) throw new HttpError(401, 'sign in first');
             const body = await json(req);
-            const {published} = body;
-            if (Object.keys(body).length !== 1 || typeof published !== 'boolean')
-                throw new HttpError(400, 'send {published: true} or {published: false}');
-            publishPage(api.store, who, published);
+            const {published, contributor} = body;
+            if (Object.keys(body).length !== 2 || typeof published !== 'boolean'
+                || typeof contributor !== 'number' || !Number.isSafeInteger(contributor) || contributor < 1)
+                throw new HttpError(400, 'send {published: true or false, contributor: <number>}');
+            if (!publishPage(api.store, who, contributor, published))
+                throw new HttpError(409, 'this account is not that contributor\'s');
             return send(res, 200, {published}, {'cache-control': 'private, no-store'});
         }
         if (url.pathname === '/api/terms' && method === 'POST') {
