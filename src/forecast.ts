@@ -10,6 +10,11 @@ export const FORECAST_VERSION = 1;
 export const UNIT = 0.0001;
 /** A moment keeps the densest cells holding this share of the chance. */
 export const HOLDS = 0.95;
+/**
+ * Cells whose chance per km² differs by no more than this fraction count as equally dense: an even
+ * spread's cells differ only in how their sums were rounded.
+ */
+export const EQUALLY_DENSE = 1e-9;
 
 export type ForecastGrid = {
     /** West, south, east, north, in degrees; rows run north to south, columns west to east. */
@@ -90,7 +95,8 @@ export function blend(a: Shade, b: Shade, w: number): Shade {
 /**
  * A moment from the chance in each cell of water: the cells at least as dense, per square
  * kilometre of water, as the one where the densest cells reach `holds` of the chance, rounded
- * to whole units, over the smallest window that holds them.
+ * to whole units, over the smallest window that holds them. Equally dense cells are kept or left
+ * out together, so a moment can hold more than `holds`.
  */
 export function writeMoment(chances: readonly CellChance[]): Moment {
     const cells = chances.map(c => ({...c, perKm2: c.chance / c.waterKm2})).sort((a, b) => b.perKm2 - a.perKm2);
@@ -101,7 +107,7 @@ export function writeMoment(chances: readonly CellChance[]): Moment {
         least = c.perKm2;
         if (sum >= HOLDS * total - 1e-12) break;
     }
-    const kept = cells.filter(c => c.perKm2 >= least && Math.round(c.perKm2 / UNIT) > 0);
+    const kept = cells.filter(c => c.perKm2 >= least * (1 - EQUALLY_DENSE) && Math.round(c.perKm2 / UNIT) > 0);
     const {window, perKm2} = shadeOf(kept);
     return {window, cells: Array.from(perKm2, v => Math.round(v / UNIT))};
 }
