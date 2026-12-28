@@ -295,6 +295,8 @@ export class SightingDrafts {
     const source = this.#map?.getSource<GeoJSONSource>('drawing');
     if (!source) return;
     source.setData({type: 'FeatureCollection', features: [...this.#drafts].flatMap(draft => draftFeatures(draft, this.#handleAt(draft)))});
+    // A style that has just replaced another doesn't know which point the pointer is over.
+    if (this.#hover) this.#map!.setFeatureState({source: 'drawing', id: this.#hover}, {hover: true});
   }
 }
 

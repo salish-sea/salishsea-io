@@ -28,7 +28,8 @@ if (!response.ok) {
 }
 const style = await response.json();
 // The dark map (decision 155) is the same map in other colours, and the site switches between the
-// two in place, so a version whose dark style has other tiles or other layers is refused.
+// two in place, so a version whose dark style differs in more than colour is refused. The order in
+// which a layer's shapes are drawn goes with their colours, where two overlap.
 const darkUrl = `https://tiles.salishsea.io/${version}/style-dark.json`;
 const darkResponse = await fetch(darkUrl);
 if (!darkResponse.ok) {
@@ -37,9 +38,9 @@ if (!darkResponse.ok) {
 }
 const dark = await darkResponse.json();
 const drawn = ({sources, layers}: {sources: unknown, layers: Record<string, unknown>[]}) =>
-  ({sources, layers: layers.map(({paint, layout, ...layer}) => layer)});
+  ({sources, layers: layers.map(({paint, layout, ...layer}) => ({...layer, layout: {...layout as object, 'fill-sort-key': null}}))});
 if (!isDeepStrictEqual(drawn(style), drawn(dark))) {
-  console.error(`version ${version}'s dark style draws other tiles or layers than its light one`);
+  console.error(`version ${version}'s dark style draws other tiles or layers than its light one, or lays them out otherwise`);
   process.exit(1);
 }
 // The pictures stitched from tiles use the version's image tiles (its decision 014): the

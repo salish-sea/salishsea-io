@@ -44,7 +44,9 @@ describe('the map palette (decision 155)', () => {
 
   it('draws on the light and the dark style of one version of the basemap, which are the same but for colours', () => {
     const [light, dark] = [lightBasemap, darkBasemap].map(({sources, layers, metadata}) => ({sources, metadata,
-      layers: (layers as Record<string, unknown>[]).map(({paint, layout, ...layer}) => layer)}));
+      layers: (layers as Record<string, unknown>[]).map(({paint, layout, ...layer}) =>
+        // The order a layer's shapes are drawn in goes with their colours.
+        ({...layer, layout: {...layout as object, 'fill-sort-key': null}}))}));
     expect(LIGHT.basemap).toBe(lightBasemap);
     expect(DARK.basemap).toBe(darkBasemap);
     expect(dark).toEqual(light);
