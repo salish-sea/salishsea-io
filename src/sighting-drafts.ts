@@ -259,10 +259,12 @@ export class SightingDrafts {
     }
     const near = this.#nearest(e.point);
     const hover = near ? featureId(near.draft, near.which) : null;
-    // No points to light up while the map changes its style.
-    if (hover !== this.#hover && this.#map!.getSource('drawing')) {
-      if (this.#hover) this.#map!.setFeatureState({source: 'drawing', id: this.#hover}, {hover: false});
-      if (hover) this.#map!.setFeatureState({source: 'drawing', id: hover}, {hover: true});
+    if (hover !== this.#hover) {
+      // No points to light up while the map changes its style: render() lights the one now under the pointer.
+      if (this.#map!.getSource('drawing')) {
+        if (this.#hover) this.#map!.setFeatureState({source: 'drawing', id: this.#hover}, {hover: false});
+        if (hover) this.#map!.setFeatureState({source: 'drawing', id: hover}, {hover: true});
+      }
       this.#hover = hover;
       this.#cursor();
     }

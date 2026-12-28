@@ -13,6 +13,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 
+import { withoutColours } from './basemap-styles.ts';
 import { parseLandmarks, placesOf, resolveLandmarks, type PlaceList } from './read-path/landmarks.ts';
 
 const version = process.argv[2];
@@ -28,8 +29,7 @@ if (!response.ok) {
 }
 const style = await response.json();
 // The dark map (decision 155) is the same map in other colours, and the site switches between the
-// two in place, so a version whose dark style differs in more than colour is refused. The order in
-// which a layer's shapes are drawn goes with their colours, where two overlap.
+// two in place, so a version whose dark style differs in more than colour is refused.
 const darkUrl = `https://tiles.salishsea.io/${version}/style-dark.json`;
 const darkResponse = await fetch(darkUrl);
 if (!darkResponse.ok) {
@@ -37,10 +37,8 @@ if (!darkResponse.ok) {
   process.exit(1);
 }
 const dark = await darkResponse.json();
-const drawn = ({sources, layers}: {sources: unknown, layers: Record<string, unknown>[]}) =>
-  ({sources, layers: layers.map(({paint, layout, ...layer}) => ({...layer, layout: {...layout as object, 'fill-sort-key': null}}))});
-if (!isDeepStrictEqual(drawn(style), drawn(dark))) {
-  console.error(`version ${version}'s dark style draws other tiles or layers than its light one, or lays them out otherwise`);
+if (!isDeepStrictEqual(withoutColours(style), withoutColours(dark))) {
+  console.error(`version ${version}'s dark style differs from its light one in more than colour`);
   process.exit(1);
 }
 // The pictures stitched from tiles use the version's image tiles (its decision 014): the

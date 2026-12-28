@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import lightBasemap from './basemap-style.json' with { type: 'json' };
 import darkBasemap from './basemap-style-dark.json' with { type: 'json' };
+import { withoutColours } from '../scripts/basemap-styles.ts';
 import { mapIcons } from './map-icons.ts';
 import { DARK, LIGHT, PALETTES } from './map-palette.ts';
 import { animalColour, GROUPS, type GroupKey } from './symbology.ts';
@@ -43,13 +44,18 @@ describe('the map palette (decision 155)', () => {
   });
 
   it('draws on the light and the dark style of one version of the basemap, which are the same but for colours', () => {
-    const [light, dark] = [lightBasemap, darkBasemap].map(({sources, layers, metadata}) => ({sources, metadata,
-      layers: (layers as Record<string, unknown>[]).map(({paint, layout, ...layer}) =>
-        // The order a layer's shapes are drawn in goes with their colours.
-        ({...layer, layout: {...layout as object, 'fill-sort-key': null}}))}));
     expect(LIGHT.basemap).toBe(lightBasemap);
     expect(DARK.basemap).toBe(darkBasemap);
-    expect(dark).toEqual(light);
+    expect(darkBasemap.metadata).toEqual(lightBasemap.metadata);
+    expect(withoutColours(darkBasemap)).toEqual(withoutColours(lightBasemap));
+  });
+
+  it('would notice a dark style that draws a line wider, or hides a layer', () => {
+    const style = (paint: object, layout: object) => withoutColours({sources: {}, layers: [{id: 'a', paint, layout}]});
+    const light = style({'line-color': '#ffffff', 'line-width': 1}, {});
+    expect(style({'line-color': '#000000', 'line-width': 1}, {'fill-sort-key': 1})).toEqual(light);
+    expect(style({'line-color': '#ffffff', 'line-width': 2}, {})).not.toEqual(light);
+    expect(style({'line-color': '#ffffff', 'line-width': 1}, {visibility: 'none'})).not.toEqual(light);
   });
 
   it.each(['own', 'sub_lineage', 'members'] as const)("draws a matriline's %s reports as its page's map and legend do", kind => {

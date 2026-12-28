@@ -84,11 +84,12 @@ describe('a point under the pointer', () => {
     vi.stubGlobal('window', new EventTarget());
     const listeners = new Map<string, (event: unknown) => void>();
     let lit = new Map<unknown, boolean>();
+    let loading = false;
     const map = {
       on: (type: string, listener: (event: unknown) => void) => { listeners.set(type, listener); },
       project: ([lon, lat]: LonLat) => ({x: lon * 1000, y: lat * 1000}),
       unproject: ([x, y]: LonLat) => ({toArray: () => [x / 1000, y / 1000]}),
-      getSource: () => ({setData() {}}),
+      getSource: () => (loading ? undefined : {setData() {}}),
       getCanvas: () => ({style: {}}),
       setFeatureState: ({id}: {id: unknown}, {hover}: {hover: boolean}) => { lit.set(id, hover); },
     };
@@ -102,6 +103,15 @@ describe('a point under the pointer', () => {
     lit = new Map();
     drafts.render();
     expect([...lit]).toEqual([[id, true]]);
+
+    // The pointer leaves while the next style is loading, so nothing is lit when it arrives.
+    loading = true;
+    listeners.get('mousemove')!({type: 'mousemove', point: {x: 0, y: 0}, lngLat: {toArray: () => [0, 0]}});
+    expect(drafts.hovering).toBe(false);
+    loading = false;
+    lit = new Map();
+    drafts.render();
+    expect(lit.size).toBe(0);
     drafts.detach();
   });
 });
