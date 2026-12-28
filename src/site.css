@@ -39,76 +39,97 @@
   --kelp-green: #a4d3d1;
   --pacific-teal: #258dad;
 
-  /* Colours, by role, and why each is what it is: docs/style-guide.md, "Colour". */
-  --color-text: var(--orca-black);
-  --color-text-secondary: #475569;
-  --color-text-muted: #607086;
-  --color-text-disabled: #cbd5e1;
-  --color-primary: #1f7893;
-  --color-primary-hover: var(--deep-blue);
-  --color-primary-tint: #eff7f7;
+  /* Colours, by role, and why each is what it is: docs/style-guide.md, "Colour". light-dark()
+     gives the light page's colour, then the dark page's. The build rewrites it for browsers that
+     lack it, but only in this file and only on :root, so it is used nowhere else. */
+  --color-text: light-dark(var(--orca-black), #eceef1);
+  --color-text-secondary: light-dark(#475569, #b6c0cc);
+  --color-text-muted: light-dark(#607086, #94a1b1);
+  --color-text-disabled: light-dark(#cbd5e1, #4a5563);
+  --color-primary: light-dark(#1f7893, #2791b2);
+  --color-primary-hover: light-dark(var(--deep-blue), var(--kelp-green));
+  --color-primary-tint: light-dark(#eff7f7, #0a1f28);
   --color-primary-fill: #1f7893;
   --color-primary-fill-hover: var(--deep-blue);
   --color-on-primary: #ffffff;
-  --color-surface: #ffffff;
-  --color-surface-raised: #ffffff;
-  --color-surface-subtle: #f1f5f9;
-  --color-surface-tint: rgba(128, 128, 128, 0.1);
-  --color-fill: rgba(0, 0, 0, 0.06);
-  --color-fill-strong: rgba(0, 0, 0, 0.09);
-  --color-border: rgba(0, 0, 0, 0.12);
-  --color-border-strong: rgba(0, 0, 0, 0.32);
-  --color-border-field: #7f8ca0;
+  --color-surface: light-dark(#ffffff, #0e1318);
+  --color-surface-raised: light-dark(#ffffff, #161c22);
+  --color-surface-subtle: light-dark(#f1f5f9, #1a2027);
+  --color-surface-tint: light-dark(rgba(128, 128, 128, 0.1), rgba(0, 0, 0, 0.3));
+  --color-fill: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.07));
+  --color-fill-strong: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.11));
+  --color-border: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.13));
+  --color-border-strong: light-dark(rgba(0, 0, 0, 0.32), rgba(255, 255, 255, 0.3));
+  --color-border-field: light-dark(#7f8ca0, #66768a);
   --color-chrome: var(--orca-black);
   --color-chrome-accent: var(--kelp-green);
   --color-on-chrome: #ffffff;
-  --color-button: var(--orca-black);
-  --color-on-button: #ffffff;
-  --color-error: #d81f2b;
+  --color-button: light-dark(var(--orca-black), #eceef1);
+  --color-on-button: light-dark(#ffffff, #000000);
+  --color-error: light-dark(#d81f2b, #ff8087);
   --color-error-border: #e9222f;
-  --color-error-tint: #fdedee;
-  --color-warning: #9f5e22;
+  --color-error-tint: light-dark(#fdedee, #2a1215);
+  --color-warning: light-dark(#9f5e22, #f2a35e);
   --color-warning-border: #f79234;
-  --color-warning-tint: #fef6ef;
-  --color-success: #007f48;
-  --color-scrim: rgb(0 0 0 / 0.4);
+  --color-warning-tint: light-dark(#fef6ef, #27190c);
+  --color-success: light-dark(#007f48, #4cc38a);
+  --color-scrim: light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.65));
 
   /* Data colours. Each kind of animal's (decision 029), which the map has too, in
      src/map-palette.ts, and a test holds the two together. */
-  --animal-orca: #1a1a1a;
-  --animal-baleen: #0072B2;
-  --animal-toothed: #5B2C8D;
-  --animal-dolphin: #56B4E9;
-  --animal-porpoise: #009E73;
-  --animal-seal: #E69F00;
-  --animal-sealion: #D55E00;
-  --animal-otter: #CC79A7;
-  --animal-unknown: #6B7280;
+  --animal-orca: light-dark(#1a1a1a, #f4f1e8);
+  --animal-baleen: light-dark(#0072B2, #008eff);
+  --animal-toothed: light-dark(#5B2C8D, #ceadff);
+  --animal-dolphin: light-dark(#56B4E9, #b1e5f1);
+  --animal-porpoise: light-dark(#009E73, #22c37d);
+  --animal-seal: light-dark(#E69F00, #ffce24);
+  --animal-sealion: light-dark(#D55E00, #e96a3a);
+  --animal-otter: light-dark(#CC79A7, #ff99c1);
+  --animal-unknown: light-dark(#6B7280, #848890);
   /* A matriline's reports by how each reached it (decision 110): its own, a sub-lineage's in a
      lighter blue, and those naming only members in grey, the quietest for the least direct.
      Own is also every dot on another profile's map. The main map has them too, as it has the
-     animals'. */
+     animals'. The same by day and by night, because the profiles' maps are pictures of the light
+     map in both. */
   --report-own: #1976d2;
   --report-sub-lineage: #5c9fd6;
   --report-members: #8e9aab;
   /* A sighting's dot in a list: inside an unconfirmed one (decision 080)
      and round a confirmed one, as on the map, and the hairline
      round every one, which darkens under the pointer. */
-  --mark-inside: #ffffff;
-  --mark-ring: rgba(15, 23, 42, 0.25);
-  --mark-ring-hover: rgba(15, 23, 42, 0.55);
-  /* The presence table's steps: the interface's teal over white at 15%, 30% and 50%. */
-  --presence-1: #ddebef;
-  --presence-2: #bcd6df;
-  --presence-3: #8fbcc9;
+  --mark-inside: light-dark(#ffffff, #0b1117);
+  --mark-ring: light-dark(rgba(15, 23, 42, 0.25), rgba(255, 255, 255, 0.25));
+  --mark-ring-hover: light-dark(rgba(15, 23, 42, 0.55), rgba(255, 255, 255, 0.6));
+  /* The presence table's steps: the interface's teal over the page at 15%, 30% and 50%. */
+  --presence-1: light-dark(#ddebef, #12262f);
+  --presence-2: light-dark(#bcd6df, #163946);
+  --presence-3: light-dark(#8fbcc9, #1b5265);
   /* The length chart: a typical adult, up to the longest, and a person to compare with. */
-  --length-typical: #334155;
-  --length-up-to: #94a3b8;
-  --length-person: #e65100;
+  --length-typical: light-dark(#334155, #94a3b8);
+  --length-up-to: light-dark(#94a3b8, #5b6a80);
+  --length-person: light-dark(#e65100, #ff8a3d);
 
-  --shadow-popover: 0 4px 12px rgb(0 0 0 / 0.18);
-  --shadow-float: 0 2px 8px rgb(0 0 0 / 0.3);
-  --shadow-dialog: 0 4px 24px rgb(0 0 0 / 0.35);
+  /* Over the small maps, which are pictures of the light map, and under their dots. */
+  --picture-map-shade: light-dark(transparent, rgb(14 19 24 / 0.45));
+  /* Behind an organisation's logo, drawn for white paper. */
+  --logo-plate: light-dark(transparent, #ffffff);
+
+  /* A shadow hardly shows on a dark page, so there a hairline goes round what floats. */
+  --shadow-popover: 0 4px 12px light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.6));
+  --shadow-float: 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.13)), 0 2px 8px light-dark(rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.6));
+  --shadow-dialog: 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.13)), 0 4px 24px light-dark(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.8));
+}
+
+/*
+ * Which of each pair above is used (decision 155). Not yet the device's setting: until the whole
+ * site is ready, only a page whose root says data-theme="dark" is dark. The curators' review page
+ * says "light" and stays so.
+ */
+:root {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 /* Emphasis is Regular over Light, never Bold at text size. */

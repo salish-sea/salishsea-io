@@ -6,12 +6,14 @@ import { LIGHT } from './map-palette.ts';
 import { animalColour, GROUPS, type GroupKey } from './symbology.ts';
 
 const siteCss = fs.readFileSync(path.join(process.cwd(), 'src/site.css'), 'utf-8');
+/** A role's colour on the light page. */
+const light = (role: string) => siteCss.match(new RegExp(`${role}: light-dark\\(([^,]+), `))?.[1];
 const animals = Object.keys(GROUPS) as GroupKey[];
 
 describe('the map palette (decision 155)', () => {
   it.each(animals)("%s has the same colour on the map as in the page's style", animal => {
     const role = animalColour(animal).slice(4, -1);
-    expect(siteCss.match(new RegExp(`${role}: ([^;]+);`))?.[1]).toBe(LIGHT.marks[animal]);
+    expect(light(role)).toBe(LIGHT.marks[animal]);
   });
 
   it('gives every mark as #RRGGBB, which the layers make translucent', () => {
@@ -20,7 +22,7 @@ describe('the map palette (decision 155)', () => {
   });
 
   it('draws an unconfirmed dot the same inside on the map as in a list', () => {
-    expect(siteCss).toContain(`--mark-inside: ${LIGHT.inside};`);
+    expect(light('--mark-inside')).toBe(LIGHT.inside);
   });
 
   it.each(['own', 'sub_lineage', 'members'] as const)("draws a matriline's %s reports as its page's map and legend do", kind => {

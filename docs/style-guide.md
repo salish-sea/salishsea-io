@@ -103,7 +103,16 @@ Every colour is a custom property in `src/site.css`, named by its role. A compon
 | `--color-surface`, `-subtle`, `-tint`, `--color-fill`, `--color-scrim` | white; pale greys; black at 40% | Backgrounds, from the page to a hovered row to the shade behind a dialog. |
 | `--color-surface-raised` | white | What stands on the page or floats over it: a card, a menu, a field, a pill. By day a border or shadow sets it apart; on a dark page, where shadows hardly show, it is a step lighter. |
 
-**Data colours** are not interface colours: the map's symbols for each kind of animal ([decision 029](decisions/029-map-symbology.md)), the maps drawn on profile and species pages, and encodings such as the calendar's activity dots and a profile's presence table. Each is named in [`src/site.css`](../src/site.css) or, for the small maps, which are pictures of the light map, kept in place with a comment saying "data colour" and why. Where an encoding echoes the interface, it takes the interface's teal: the calendar's dots, and the presence table's steps (teal over white at 15%, 30% and 50%).
+**Each role has a colour for the light page and one for the dark** ([decision 155](decisions/155-the-site-has-dark-colours-that-follow-the-device-with-a-choice-in-the-account-menu.md)), written side by side in [`src/site.css`](../src/site.css) with `light-dark()`; the table gives the light one. A component names the role and never asks which page it is on. The build rewrites `light-dark()` for older browsers only in that file, on `:root`, so it appears nowhere else. Both palettes are held to the same contrast rules by [`src/style-guide.test.ts`](../src/style-guide.test.ts). What differs in the dark, besides the colours:
+
+- **What stands on the page is lighter than it, not shadowed.** A shadow hardly shows there, so what floats has a hairline round it as well.
+- **One's own sightings, and the form, are a little darker than the page,** where by day they are greyer. A lighter wash looked like every other card.
+- **Pictures drawn for white paper are helped.** The small maps are dimmed (`--picture-map-shade`), and an organisation's logo gets a white plate (`--logo-plate`).
+- **Fade text with a colour, not with `opacity`,** which takes a link below the contrast rule without the test seeing it.
+
+Until the site is ready, a page is dark only if its root says `data-theme="dark"`. To see one, run `localStorage.setItem('theme', 'dark')` in the browser's console and reload; use `vite preview`, because the development server doesn't rewrite `light-dark()`. The curators' review page says `data-theme="light"` itself and stays light.
+
+**Data colours** are not interface colours: the map's symbols for each kind of animal ([decision 029](decisions/029-map-symbology.md)), the maps drawn on profile and species pages, and encodings such as the calendar's activity dots and a profile's presence table. Each is named in [`src/site.css`](../src/site.css) or, for the small maps, which are pictures of the light map, kept in place with a comment saying "data colour" and why. Where an encoding echoes the interface, it takes the interface's teal: the calendar's dots, and the presence table's steps (teal over the page at 15%, 30% and 50%).
 
 Data colours have role names too, such as `--animal-orca` and `--presence-1`, so that they can have a dark value ([decision 155](decisions/155-the-site-has-dark-colours-that-follow-the-device-with-a-choice-in-the-account-menu.md)). Code that makes a sighting's dot carries its kind of animal, never its colour: a page asks `animalColour` in [`src/symbology.ts`](../src/symbology.ts) for the role, and the map, which can't read CSS, looks the kind up in [`src/map-palette.ts`](../src/map-palette.ts). A test checks that the two agree.
 
@@ -120,7 +129,7 @@ A track's line is slate at 85%, 2px, with a white casing, and runs through the s
 An organisation's page ([`src/organization-profile.ts`](../src/organization-profile.ts)) sets the organisation's logo right of its kicker and name, centred on them, 8rem wide and 5.5rem on a phone.
 
 - **The logo is beside the heading, not above it,** so that the name stays the first thing read and the page's words don't start below a picture.
-- **It is shown as the organisation draws it,** with no box, border or tint round it: it is their mark, and our colours are not theirs. Its width and height are written into the page, so nothing moves when it loads.
+- **It is shown as the organisation draws it,** with no box, border or tint round it: it is their mark, and our colours are not theirs. On a dark page it has a white plate behind it, because a logo is drawn for white paper. Its width and height are written into the page, so nothing moves when it loads.
 
 ## A list of an organisation's programs
 

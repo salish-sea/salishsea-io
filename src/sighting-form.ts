@@ -186,7 +186,9 @@ export default class SightingForm extends LitElement {
     input[type="number"],
     select,
     textarea {
+      background: var(--color-surface);
       box-sizing: border-box;
+      color: var(--color-text);
       max-width: 100%;
       padding: 0.375rem 0.5rem;
       border: 1px solid var(--color-border-field);
@@ -223,6 +225,7 @@ export default class SightingForm extends LitElement {
       button.locating svg { animation: none; opacity: 0.5; }
     }
     .inline-icon {
+      fill: currentColor;
       height: 1rem;
       vertical-align: middle;
       width: 1rem;

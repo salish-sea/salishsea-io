@@ -1,5 +1,6 @@
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants as zlib } from 'node:zlib';
@@ -147,6 +148,31 @@ function preloadReadPathManifest() {
       return [{tag: 'link', attrs: {rel: 'preload', href: '/read-path/manifest.json', as: 'fetch', crossorigin: true}, injectTo: 'head'}];
     },
   };
+}
+
+/**
+ * A visitor's choice of light or dark (decision 155), put on the page before anything is drawn, so
+ * that a dark page never opens with a white flash. A classic script, because a module runs after
+ * the page is parsed and the prerendered pages drop the shell's modules. Someone who has made no
+ * choice, or whose browser refuses localStorage, is left to the page's own style.
+ */
+export const THEME_SCRIPT = "try{const t=localStorage.getItem('theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch{}";
+
+/**
+ * A page with the script inlined after its content security policy, which must allow it: the
+ * policy refuses inline scripts but for one whose hash it names. A page that sets its own
+ * data-theme, as the curators' review page does, keeps it and gets no script.
+ */
+export function withThemeScript(html, page) {
+  if (/<html[^>]*\sdata-theme=/.test(html)) return html;
+  const hash = createHash('sha256').update(THEME_SCRIPT).digest('base64');
+  let found = 0;
+  const out = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*?script-src 'self')([^"]*">)/g, (_, before, after) => {
+    found++;
+    return `${before} 'sha256-${hash}'${after}\n    <script>${THEME_SCRIPT}</script>`;
+  });
+  if (found !== 1) throw new Error(`${page}: expected one content security policy with script-src 'self', found ${found}`);
+  return out;
 }
 
 /**
@@ -352,6 +378,10 @@ ${urls}
       },
     },
     preloadReadPathManifest(),
+    {
+      name: 'theme-script',
+      transformIndexHtml: {order: 'post', handler: (html, ctx) => withThemeScript(html, ctx.path)},
+    },
     sentryVitePlugin({
       // The plugin would otherwise write the release into every chunk, which is
       // the per-commit churn release.json exists to avoid. It still names the

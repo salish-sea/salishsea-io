@@ -17,6 +17,14 @@ describe('profileMapSvg', () => {
     expect(svg).not.toMatch(/\/images\/\w+\/11\//);
   });
 
+  it('lays the shade that dims it on a dark page over the picture and under the dots (decision 155)', () => {
+    const svg = profileMapSvg([dot('a', -123, 48.5)], { lon: -122.92, lat: 48.12, radius_m: 50 });
+    const shade = svg.indexOf('class="picture-shade"');
+    expect(shade).toBeGreaterThan(svg.lastIndexOf('<image'));
+    expect(shade).toBeLessThan(svg.indexOf('<circle'));
+    expect(shade).toBeLessThan(svg.indexOf('<path'));
+  });
+
   it('comes in to zoom 15 for a haul-out site, to show its radius, with zoom 14\'s tiles drawn twice as large', () => {
     const svg = profileMapSvg([], { lon: -122.92, lat: 48.12, radius_m: 50 });
     const zooms = [...svg.matchAll(/\/images\/\w+\/(\d+)\//g)].map(m => Number(m[1]));
