@@ -127,6 +127,41 @@ The people who report through an organisation are names alone, in alphabetical o
 - **No counts, no positions, no links.** A number beside a name is a ranking, and a ranking of these names would be led by staff who pass reports on and would reorder on a miscount (decision 153).
 - **Some names carry a mark,** an asterisk after the name, with the key above the list so that it is read before the names it explains. A screen reader hears the words the asterisk stands for ("Orca Network staff") in place of it, so the mark is never the only sign.
 
+## A contributor's page ([decision 153](decisions/153-a-contributors-page-says-which-animals-and-photos-never-which-days-and-stays-private-until-they-publish-it.md))
+
+A contributor's page ([`src/contributor-profile.ts`](../src/contributor-profile.ts), [`src/contributor-page.ts`](../src/contributor-page.ts)) is set as the other profile pages are. What it adds is below. Nothing on it is finer than a year.
+
+### A table of animals, with how often an individual was named
+
+One row for each animal: its name, a bar, its count of reports, and how many of them name an individual, with that as a share. It is a list scanned for one animal, so it is at `--fs-body2` (rule 4), and the counts, which are people's reports and not a machine's values, are in Work Sans with digits of one width (rule 6).
+
+- **The bar is there to compare rows at a glance, and says nothing the count doesn't,** so it is hidden from a screen reader. Its colour is data: the interface's teal for a species and a lighter step of it for a population, with no key, since a population's row is also indented under its species.
+- **A share never rounds to none or to all** ("<1%", "99%"), because "0%" beside a count of 3 reads as a mistake. No individual named is a dash, read aloud as "none".
+- **A cell is left empty when the figure can't be worked out,** never filled with a near one: a report of two populations is counted in both their rows, so their species' row can't say how many of its reports name an individual. A note below the table says why the rows add up to more than the species.
+- **The note says what "Individuals named" counts,** below the table rather than in the heading, because it takes two sentences.
+- On a phone the bars give up width so that a name takes two lines at most, and the last heading takes two.
+
+### A list of water regions with their counts
+
+Each region's name, and its count at the line's end in the secondary grey, with a rule between lines, in as many 14rem columns as fit (one on a phone). Every region is named, however few reports are in it (decision 153). It is a list and not a map, because points would gather off the shore where a person watches.
+
+### A contributor's photos
+
+A grid of 4:3 crops with 4px corners, two to a row on a phone, each with a caption at `--fs-caption` in Regular (rule 5): the animal, the year, and the licence, linked to its deed. A haul-out page's strip is small squares with the credit in a tooltip, because its photos illustrate a place; here they are one person's work, and the licence has to be read. A photo entered with all rights reserved says so. Each photo links to its sighting, loads only when scrolled near, and at most twelve are shown, the number a haul-out page shows, with a sentence counting the rest.
+
+### Who can see a page, said above it
+
+Above the page a block says who can see it, with the button that changes that, as [a page's own notices](#a-pages-own-notices) do: a grey edge while only some can see it, the teal edge once anyone with the link can.
+
+- **The words name the people,** "Only you and SalishSea.io's curators can see this page", rather than a state such as "Private".
+- **The button says what pressing it does,** "Make this page public" or "Make it private again", and is outlined: it is a choice on offer, not something the page asks for.
+- **The line changes only once the API has answered,** and a failure is said in the block, because a page that says it is private and isn't would be the worst thing it could get wrong.
+- **A visitor to a public page sees no block.**
+
+![A contributor's page as its owner sees it while it is private; the person and every figure are invented](images/153-contributor-page-owner-private-1280.png)
+
+![The same page once public, on a phone](images/153-contributor-page-public-390.png)
+
 ## A field guide's photos and sizes ([decision 136](decisions/136-an-animals-page-and-a-page-for-each-group.md))
 
 The animals pages show each species by its photos and its length beside where it has been reported. What they add is a captioned photo and a chart; neither is a new kind of type or colour.
