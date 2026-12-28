@@ -4,13 +4,17 @@
  */
 
 import type { ContributorPage, PageFigures } from '../api/contributor-page.ts';
-import type { AnimalRow, Photo } from '../scripts/read-path/contributor-figures.ts';
+import type { AnimalRow, Photo, PopulationRow } from '../scripts/read-path/contributor-figures.ts';
 
 const ORCA = 'SSA:0000101';
 
 export function row(entity_id: string | null, name: string | null, reports: number, over: Partial<AnimalRow> = {}): AnimalRow {
-  return {entity_id, name, scientific_name: null, species: true, population: null, population_not_given: false,
-    reports, naming_individual: 0, ...over};
+  return {entity_id, name, scientific_name: null, species: true, populations: [], reports, naming_individual: 0, ...over};
+}
+
+/** A population's row under its animal's; with no name, the reports that give none. */
+export function population(id: string | null, name: string | null, reports: number, naming_individual = 0): PopulationRow {
+  return {population: id === null ? null : {entity_id: id, name: name!}, reports, naming_individual};
 }
 
 export function photo(n: number, license = 'cc0', over: Partial<Photo> = {}): Photo {
@@ -26,11 +30,13 @@ export const FIGURES: PageFigures = {
   total: 40,
   years: [{year: 2024, reports: 25}, {year: 2026, reports: 15}],
   animals: [
-    row(ORCA, 'Killer whale', 12, {population: {entity_id: 'SSA:0000201', name: "Bigg's killer whale"}, naming_individual: 6}),
+    row(ORCA, 'Killer whale', 22, {naming_individual: 7, populations: [
+      population('SSA:0000201', "Bigg's killer whale", 12, 6),
+      population('SSA:0000202', 'Southern Resident killer whale', 8, 1),
+      population(null, null, 2),
+    ]}),
     row('SSA:0000103', 'Harbor seal', 11),
-    row(ORCA, 'Killer whale', 8, {population: {entity_id: 'SSA:0000202', name: 'Southern Resident killer whale'}, naming_individual: 1}),
     row('SSA:0000102', 'Humpback whale', 6, {naming_individual: 2}),
-    row(ORCA, 'Killer whale', 2, {population_not_given: true}),
     row('SSA:0000104', 'Whale', 1, {species: false}),
   ],
   reports_in_several_populations: 0,

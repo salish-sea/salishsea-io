@@ -10,7 +10,7 @@
 import { css, html, nothing } from 'lit';
 
 import type { ContributorPage } from '../api/contributor-page.ts';
-import type { AnimalRow, Photo } from '../scripts/read-path/contributor-figures.ts';
+import type { Photo, Population } from '../scripts/read-path/contributor-figures.ts';
 import { slugify } from './catalog.ts';
 import { licenseCodes } from './constants.ts';
 import { PHOTO_STRIP_LIMIT } from './profile-shared.ts';
@@ -38,62 +38,11 @@ function populationLabel(name: string, species: string): string {
   return name.toLowerCase().endsWith(suffix) ? name.slice(0, -suffix.length) : name;
 }
 
-export type SpeciesGroup = {
-  label: string,
-  /** Null where the figures can't say: see `speciesGroups`. */
-  reports: number | null,
-  namingIndividual: number | null,
-  /** The populations, "Population not given" last; empty for a species that has none. */
-  populations: {label: string, href: string | null, reports: number, namingIndividual: number}[],
-};
-
-/**
- * The table's rows, a species with its populations under it.
- *
- * The figures count a report of two populations in both populations' rows, and say only how
- * many such reports there are. A species' own count is therefore worked out as the total less
- * every other animal's, which is exact while one species has populations (the killer whale).
- * How many of its reports name an individual can't be worked out that way, so it is null,
- * and left blank, when any report is counted in two rows.
- */
-export function speciesGroups(figures: Pick<Figures, 'animals' | 'total' | 'reports_in_several_populations'>): SpeciesGroup[] {
-  const byEntity = new Map<string | null, AnimalRow[]>();
-  for (const row of figures.animals) {
-    const rows = byEntity.get(row.entity_id);
-    if (rows) rows.push(row);
-    else byEntity.set(row.entity_id, [row]);
-  }
-  const groups = [...byEntity.values()];
-  const divided = (rows: AnimalRow[]) => rows.some(r => r.population !== null || r.population_not_given);
-  const sum = (rows: AnimalRow[], field: 'reports' | 'naming_individual') => rows.reduce((n, r) => n + r[field], 0);
-  const several = figures.reports_in_several_populations > 0;
-  const onlyOneDivided = groups.filter(divided).length === 1;
-  const undivided = sum(groups.filter(rows => !divided(rows)).flat(), 'reports');
-
-  return groups.map(rows => {
-    const [first] = rows as [AnimalRow, ...AnimalRow[]];
-    const label = animalLabel(first);
-    // One row alone counts no report twice.
-    const exact = !several || rows.length === 1;
-    return {
-      label,
-      reports: exact ? sum(rows, 'reports') : onlyOneDivided ? figures.total - undivided : null,
-      namingIndividual: exact ? sum(rows, 'naming_individual') : null,
-      populations: !divided(rows) ? [] : [...rows]
-        .sort((a, b) => Number(a.population_not_given) - Number(b.population_not_given) || b.reports - a.reports)
-        .map(r => ({
-          label: r.population ? populationLabel(r.population.name, first.name ?? '') : 'Population not given',
-          href: r.population
-            ? `/populations/${r.population.entity_id.replace(/^SSA:/, '')}/${slugify(populationLabel(r.population.name, first.name ?? ''))}`
-            : null,
-          reports: r.reports,
-          namingIndividual: r.naming_individual,
-        })),
-      order: sum(rows, 'reports'),
-    };
-  })
-    .sort((a, b) => (b.reports ?? b.order) - (a.reports ?? a.order) || a.label.localeCompare(b.label, 'en'))
-    .map(({order: _order, ...group}) => group);
+/** A population's row under its animal's: its name, and its page. */
+function populationCell(population: Population | null, species: string) {
+  if (!population) return 'Population not given';
+  const label = populationLabel(population.name, species);
+  return html`<a href=${`/populations/${population.entity_id.replace(/^SSA:/, '')}/${slugify(label)}`}>${label}</a>`;
 }
 
 /** A share in whole percent that never rounds to none or to all. */
@@ -275,16 +224,15 @@ export const contributorProfileStyles = css`
 const bar = (n: number, most: number) =>
   html`<td class="bar" aria-hidden="true">${n ? html`<span class="fill" style="width: ${(100 * n / most).toFixed(1)}%"></span>` : nothing}</td>`;
 
-/** The cell of "Individuals named": a count and its share of the reports; empty when unknown. */
-function renderNamed(named: number | null, reports: number | null) {
-  if (named === null || reports === null) return html`<td class="num named"><span class="sr-only">not counted</span></td>`;
+/** The cell of "Individuals named": a count and its share of the reports. */
+function renderNamed(named: number, reports: number) {
   if (named === 0) return html`<td class="num named"><span class="none" aria-hidden="true">–</span><span class="sr-only">none</span></td>`;
   return html`<td class="num named">${count(named)} <span class="share">${share(named, reports)}</span></td>`;
 }
 
 function renderAnimals(figures: Figures) {
-  const groups = speciesGroups(figures);
-  const most = Math.max(1, ...groups.map(g => g.reports ?? 0), ...groups.flatMap(g => g.populations.map(p => p.reports)));
+  // No population's row can exceed its animal's, so the longest bar is an animal's.
+  const most = Math.max(1, ...figures.animals.map(a => a.reports));
   const {pod_only_reports: pods, reports_in_several_populations: several} = figures;
   return html`
     <section class="animals">
@@ -292,19 +240,19 @@ function renderAnimals(figures: Figures) {
       <table class="animals">
         <thead><tr><th scope="col">Animal</th><td></td><th scope="col" class="num">Reports</th><th scope="col" class="num">Individuals named</th></tr></thead>
         <tbody>
-          ${groups.map(g => html`
+          ${figures.animals.map(a => html`
             <tr class="species">
-              <th scope="row">${g.label}</th>
-              ${bar(g.reports ?? 0, most)}
-              <td class="num">${g.reports === null ? nothing : count(g.reports)}</td>
-              ${renderNamed(g.namingIndividual, g.reports)}
+              <th scope="row">${animalLabel(a)}</th>
+              ${bar(a.reports, most)}
+              <td class="num">${count(a.reports)}</td>
+              ${renderNamed(a.naming_individual, a.reports)}
             </tr>
-            ${g.populations.map(p => html`
+            ${a.populations.map(p => html`
               <tr class="population">
-                <th scope="row">${p.href ? html`<a href=${p.href}>${p.label}</a>` : p.label}</th>
+                <th scope="row">${populationCell(p.population, a.name ?? '')}</th>
                 ${bar(p.reports, most)}
                 <td class="num">${count(p.reports)}</td>
-                ${renderNamed(p.namingIndividual, p.reports)}
+                ${renderNamed(p.naming_individual, p.reports)}
               </tr>
             `)}
           `)}

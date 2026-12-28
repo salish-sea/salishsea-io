@@ -137,7 +137,7 @@ One row for each animal: its name, a bar, its count of reports, and how many of 
 
 - **The bar is there to compare rows at a glance, and says nothing the count doesn't,** so it is hidden from a screen reader. Its colour is data: the interface's teal for a species and a lighter step of it for a population, with no key, since a population's row is also indented under its species.
 - **A share never rounds to none or to all** ("<1%", "99%"), because "0%" beside a count of 3 reads as a mistake. No individual named is a dash, read aloud as "none".
-- **A cell is left empty when the figure can't be worked out,** never filled with a near one: a report of two populations is counted in both their rows, so their species' row can't say how many of its reports name an individual. A note below the table says why the rows add up to more than the species.
+- **A species' row counts each report once,** and a report of two populations is in both their rows, so those can add up to more than the species'. A note below the table says so.
 - **The note says what "Individuals named" counts,** below the table rather than in the heading, because it takes two sentences.
 - On a phone the bars give up width so that a name takes two lines at most, and the last heading takes two.
 

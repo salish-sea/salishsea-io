@@ -4,8 +4,8 @@
 import { render } from 'lit';
 import { describe, expect, test } from 'vitest';
 
-import { FIGURES, PAGE, photo, row } from './contributor-fixture.ts';
-import { contributorPath, photoLicense, renderContributorProfile, share, speciesGroups } from './contributor-profile.ts';
+import { FIGURES, PAGE, photo, population, row } from './contributor-fixture.ts';
+import { contributorPath, photoLicense, renderContributorProfile, share } from './contributor-profile.ts';
 import { licenseCodes } from './constants.ts';
 import { PHOTO_STRIP_LIMIT } from './profile-shared.ts';
 import type { PageFigures } from '../api/contributor-page.ts';
@@ -82,27 +82,24 @@ describe('animals reported', () => {
     expect(none).not.toContain('pod');
   });
 
-  test('a report of two populations: the species is counted once, and how many of its reports name an individual is left blank', () => {
-    // 22 reports in the killer whale rows, one of them in two rows: 21 reports.
-    const host = draw({reports_in_several_populations: 1, total: 39});
-    expect(animals(host)[0]).toEqual(['Killer whale', '21', 'not counted']);
+  test('a report of two populations counts once for its species and once in each population’s row', () => {
+    // 21 killer whale reports, one of them of both populations, and it names an individual.
+    const host = draw({total: 21, reports_in_several_populations: 1, animals: [
+      row(ORCA, 'Killer whale', 21, {naming_individual: 6, populations: [
+        population('SSA:0000201', "Bigg's killer whale", 14, 6),
+        population('SSA:0000202', 'Southern Resident killer whale', 8, 1),
+      ]}),
+    ]});
+    expect(animals(host)).toEqual([
+      ['Killer whale', '21', '6 29%'],
+      ['Bigg\'s', '14', '6 43%'],
+      ['Southern Resident', '8', '1 13%'],
+    ]);
     expect(text(host.querySelector('.note.several')))
       .toBe('1 report was of more than one population, so it is counted in each of those rows.');
-    expect(text(draw({reports_in_several_populations: 2, total: 38}).querySelector('.note.several')))
+    expect(text(draw({reports_in_several_populations: 2}).querySelector('.note.several')))
       .toContain('2 reports were each of more than one population');
     expect(draw().querySelector('.note.several')).toBeNull();
-    // A species with no populations is still exact.
-    expect(animals(host)).toContainEqual(['Humpback whale', '6', '2 33%']);
-  });
-
-  test('two species with populations and a report in two rows: neither count is made up', () => {
-    const groups = speciesGroups({total: 3, reports_in_several_populations: 1, animals: [
-      row(ORCA, 'Killer whale', 2, {population: {entity_id: 'SSA:0000201', name: 'A'}}),
-      row(ORCA, 'Killer whale', 1, {population: {entity_id: 'SSA:0000202', name: 'B'}}),
-      row('SSA:0000102', 'Humpback whale', 1, {population: {entity_id: 'SSA:0000203', name: 'C'}}),
-      row('SSA:0000102', 'Humpback whale', 1, {population_not_given: true}),
-    ]});
-    expect(groups.map(g => [g.label, g.reports])).toEqual([['Killer whale', null], ['Humpback whale', null]]);
   });
 
   test('one report', () => {
