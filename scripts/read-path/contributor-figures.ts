@@ -235,9 +235,9 @@ const TAXA = `
     WHERE e.kind = 'taxon'`;
 
 export async function readInputs(snapshot: string): Promise<Inputs> {
-    // Measured on production's snapshot of 2026-12-27: runs out at 48 MB and completes at
-    // 64. Twice that here, for the reports to grow into.
-    return withSnapshot(snapshot, {memory: '128MB'}, async conn => {
+    // Measured on production's snapshot of 2026-12-27: runs out at 24 MB and completes at
+    // 32. Twice that here, for the reports to grow into.
+    return withSnapshot(snapshot, {memory: '64MB'}, async conn => {
         await attachRegister(conn, registerFile(snapshot));
         await createEcotypeTables(conn);
         await conn.run(`CREATE TEMP TABLE group_taxa AS ${GROUP_TAXA_SQL}`);
