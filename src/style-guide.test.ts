@@ -97,6 +97,26 @@ describe('interface colours come from src/site.css', () => {
   });
 });
 
+// The build rewrites light-dark() for browsers that lack it in src/site.css alone, and settles it
+// at :root, so anywhere else it would be dropped by those browsers (decision 155).
+describe('light and dark are told apart in src/site.css alone', () => {
+  const sources = [
+    ...fs.readdirSync(process.cwd()).filter(f => f.endsWith('.html')),
+    ...fs.readdirSync(path.join(process.cwd(), 'src'))
+      .filter(f => /\.(ts|css)$/.test(f) && !f.endsWith('.test.ts') && f !== 'site.css').map(f => path.join('src', f)),
+  ];
+  it.each(sources)('%s leaves it to the roles', file => {
+    const text = fs.readFileSync(path.join(process.cwd(), file), 'utf-8');
+    expect(text.match(/light-dark\(|color-scheme\s*:|prefers-color-scheme/g) ?? []).toEqual([]);
+  });
+
+  it('src/site.css does so only on :root', () => {
+    const css = fs.readFileSync(path.join(process.cwd(), 'src/site.css'), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /light-dark\(|color-scheme/.test(body!));
+    expect(rules.map(([, selector]) => selector!.split(';').at(-1)!.trim())).toEqual([':root', ':root', ':root[data-theme="dark"]']);
+  });
+});
+
 // A var() naming a custom property nothing defines is dropped by the browser, and the
 // rule with it: the sighting form's fields had no border for that reason (--slate-300).
 describe('every custom property a style uses is defined', () => {
@@ -117,20 +137,26 @@ describe('every custom property a style uses is defined', () => {
 });
 
 // The palette's contrast (style guide, rule 10), from the values src/site.css gives.
-describe('the palette passes its contrast rules', () => {
+// Every rule is held in light and in dark (decision 155).
+describe.each(['light', 'dark'] as const)('the %s palette passes its contrast rules', scheme => {
   const css = fs.readFileSync(path.join(process.cwd(), 'src/site.css'), 'utf-8');
   const vars = Object.fromEntries([...css.matchAll(/(--[\w-]+):\s*([^;]+);/g)].map(m => [m[1]!, m[2]!.trim()]));
   const value = (name: string): string => {
     let v = vars[name]!;
-    while (v.startsWith('var(')) v = vars[v.slice(4, -1)]!;
+    while (/^(?:var|light-dark)\(/.test(v)) {
+      const pair = v.match(/^light-dark\(((?:[^(),]|\([^()]*\))+), (.+)\)$/);
+      v = pair ? pair[scheme === 'light' ? 1 : 2]! : vars[v.slice(4, -1)]!;
+    }
     return v;
   };
-  // An opaque colour as [r, g, b]; a translucent one laid over white.
+  // An opaque colour as [r, g, b]; a translucent one laid over the page.
   const rgb = (colour: string): number[] => {
     const hex = colour.match(/^#([0-9a-f]{6})$/i);
     if (hex) return [0, 2, 4].map(i => parseInt(hex[1]!.slice(i, i + 2), 16));
     const [r, g, b, a = 1] = colour.match(/[\d.]+/g)!.map(Number);
-    return [r!, g!, b!].map(c => c * a + 255 * (1 - a));
+    if (a === 1) return [r!, g!, b!];
+    const page = rgb(value('--color-surface'));
+    return [r!, g!, b!].map((c, i) => c * a + page[i]! * (1 - a));
   };
   const luminance = (colour: string) => {
     const [r, g, b] = rgb(colour).map(c => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; });
@@ -151,12 +177,14 @@ describe('the palette passes its contrast rules', () => {
     ['--color-on-primary', '--color-primary-fill'], ['--color-on-primary', '--color-primary-fill-hover'],
     ['--color-chrome-accent', '--color-chrome'], ['--color-on-chrome', '--color-chrome'],
     ['--color-on-button', '--color-button'],
+    ['--color-text', '--color-error-tint'], ['--color-text', '--color-warning-tint'],
+    ['--color-text', '--presence-1'], ['--color-text', '--presence-2'], ['--color-text', '--presence-3'],
   ])('text in %s on %s is at least 4.5:1', (fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it('a field’s edge is at least 3:1 on white', () => {
-    expect(contrast('--color-border-field', '--color-surface')).toBeGreaterThanOrEqual(3);
+  it.each(['--color-surface', '--color-surface-raised', '--color-surface-tint'])('a field’s edge is at least 3:1 on %s', bg => {
+    expect(contrast('--color-border-field', bg)).toBeGreaterThanOrEqual(3);
   });
 
   it('a link is at least 3:1 against the text around it', () => {

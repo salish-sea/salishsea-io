@@ -1,10 +1,11 @@
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 // @ts-expect-error vite.config.js is plain JavaScript with no declarations
-import { devProfilePage, prerenderedProfiles, vendorChunk } from './vite.config.js';
+import { devProfilePage, prerenderedProfiles, THEME_SCRIPT, vendorChunk, withThemeScript } from './vite.config.js';
 
 // pnpm puts a package at node_modules/.pnpm/<name>@<version>/node_modules/<name>/…,
 // so the name is read after the last node_modules/, not the first.
@@ -41,6 +42,43 @@ describe('vendorChunk', () => {
   it('does not take a package whose name merely starts like a listed one', () => {
     expect(vendorChunk(pnpm('olive'))).toBeNull();
     expect(vendorChunk(pnpm('lit-something'))).toBeNull();
+  });
+});
+
+describe('the script that puts a choice of light or dark on the page (decision 155)', () => {
+  const pages = readdirSync(import.meta.dirname).filter(f => f.endsWith('.html'));
+  const read = (page: string) => readFileSync(join(import.meta.dirname, page), 'utf8');
+
+  it.each(pages.filter(p => p !== 'review.html'))('%s allows it by its hash, after the policy that does', page => {
+    const html: string = withThemeScript(read(page), page);
+    const [, script] = html.match(/<script>([^<]*)<\/script>/)!;
+    const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)!;
+    const scripts = policy[1]!.split(';').find(d => d.trim().startsWith('script-src'))!;
+    expect(scripts).toContain(`'sha256-${createHash('sha256').update(script!).digest('base64')}'`);
+    expect(scripts).not.toContain('unsafe-inline');
+    expect(html.indexOf('<script>')).toBeGreaterThan(policy.index!);
+  });
+
+  it('leaves the review page as it is, which is always light', () => {
+    expect(read('review.html')).toMatch(/<html[^>]* data-theme="light"/);
+    expect(withThemeScript(read('review.html'), 'review.html')).toBe(read('review.html'));
+  });
+
+  it('stops the build for a page whose policy it cannot find', () => {
+    expect(() => withThemeScript('<html><head></head></html>', 'new.html')).toThrow(/new\.html/);
+  });
+
+  const run = (localStorage: unknown) => {
+    const root = {dataset: {} as Record<string, string>};
+    new Function('localStorage', 'document', THEME_SCRIPT)(localStorage, {documentElement: root});
+    return root.dataset['theme'];
+  };
+  it('takes light or dark, and nothing else', () => {
+    const stored = (value: string | null) => run({getItem: () => value});
+    expect([stored('dark'), stored('light'), stored(null), stored('sepia')]).toEqual(['dark', 'light', undefined, undefined]);
+  });
+  it('does nothing in a browser that refuses localStorage', () => {
+    expect(run({getItem: () => { throw new Error('refused'); }})).toBeUndefined();
   });
 });
 

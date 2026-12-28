@@ -165,6 +165,8 @@ export function profileMapSvg(dots: readonly MapDot[], site: MapSite | null = nu
   };
   if (tileZoom > COVERED_ZOOM) layer(COVERED_ZOOM);
   layer(tileZoom);
+  // Dims the picture on a dark page (decision 155); the dots go over it.
+  tiles.push('<rect class="picture-shade" width="100%" height="100%"></rect>');
 
   // Every element is closed explicitly: Lit's server renderer parses this markup
   // as HTML, where a self-closing <circle/> doesn't close (src/small-multiples.ts).
@@ -228,11 +230,14 @@ export const profileMapStyles = css`
     margin: 1.5rem 0 0;
   }
   figure.profile-map svg {
-    background: #c3deeb;
+    background: #c3deeb padding-box;
     border: 1px solid var(--color-border);
     display: block;
     height: auto;
     width: 100%;
+  }
+  figure.profile-map .picture-shade {
+    fill: var(--picture-map-shade);
   }
   figure.profile-map .dot {
     fill: var(--report-own);

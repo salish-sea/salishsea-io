@@ -146,6 +146,8 @@ export default class FeedbackForm extends LitElement {
       color: var(--color-error);
     }
     input, textarea {
+      background: var(--color-surface);
+      color: var(--color-text);
       box-sizing: border-box;
       border: 1px solid var(--color-border-field);
       border-radius: 4px;

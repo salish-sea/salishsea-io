@@ -78,6 +78,8 @@ export const organizationStyles = css`
     justify-content: space-between;
   }
   .masthead .logo {
+    background: var(--logo-plate);
+    box-shadow: 0 0 0 0.5rem var(--logo-plate);
     flex: none;
     height: auto;
     width: 8rem;
