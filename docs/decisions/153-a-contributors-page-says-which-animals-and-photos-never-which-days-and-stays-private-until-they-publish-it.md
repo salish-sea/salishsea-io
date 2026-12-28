@@ -20,6 +20,8 @@ Two mockups of a page for Orca Network were then built as a contributor's page w
 
 ### A contributor page
 
+*The first stage is built (2026-12-27):* the figures ([`contributor-figures.ts`](../../scripts/read-path/contributor-figures.ts)), the API ([`api/contributor-page.ts`](../../api/contributor-page.ts)) and the page ([`src/contributor-page.ts`](../../src/contributor-page.ts), [style guide](../style-guide.md#a-contributors-page-decision-153)). Nothing links to it yet (bd `salish-i1a.4.3`).
+
 **It shows nothing at the resolution of a day.** No dates of sightings, no calendar of active days, no list of recent sightings. The finest grain of time is the year.
 
 **It says which animals the person reported, broadly:** which species, and for which species or populations their reports identify individual animals. It does not list the animals named. Peter: no one cares exactly which animals someone has named; a reader wants to know whether this person can identify a species or population to the individual. Naming a matriline counts as identifying individuals, because a matriline can be identified only by recognising its members.

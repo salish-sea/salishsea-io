@@ -264,6 +264,18 @@
 	redir /review.html /review{?query} permanent
 	redir /review/ /review{?query} permanent
 
+	# A contributor's page (decision 153): the same shell for every address under
+	# /contributors/, which asks the API who may see what. The slug is never read. Nothing
+	# on the site links to it yet.
+	handle /contributors/* {
+		header Cache-Control "no-cache"
+		header X-Robots-Tag "noindex"
+		root * /app/dist
+		rewrite * /contributor.html
+		file_server
+	}
+	redir /contributor.html /contributors/me permanent
+
 	# The sitemap the build writes, with every profile in it; the site's own,
 	# from the image, until the first build has run.
 	handle /sitemap.xml {

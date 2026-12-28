@@ -7,6 +7,7 @@
  */
 
 import { TERMS_VERSION } from './terms.ts';
+import type { ContributorPage } from '../api/contributor-page.ts';
 import type { ChangeRequest, Decision } from './review-decision.ts';
 import type { SeenPost } from './facebook-merged-post.ts';
 import type { Occurrence, UpsertObservationArgs } from './types.ts';
@@ -202,3 +203,17 @@ export const fetchReviewDay = async (day: string) => {
 /** Record a curator's decision; a 409 carries the report as it now stands. */
 export const sendReviewChange = async (change: ChangeRequest) =>
   (await call<{report: Decision}>('POST', '/api/review/changes', {json: change})).report;
+
+/**
+ * A contributor's page (decision 153), if the person asking may see it. A 404 means "no such
+ * page, or not yours to see", and the two can't be told apart.
+ */
+export const fetchContributorPage = (id: string) =>
+  call<ContributorPage>('GET', `/api/contributors/${encodeURIComponent(id)}`);
+
+/**
+ * Make your own contributor page public or private. `contributor` is the number of the page
+ * meant: a 409 means the browser is signed in as someone else by now, and nothing changed.
+ */
+export const publishContributorPage = (contributor: number, published: boolean) =>
+  call<{published: boolean}>('PUT', '/api/me/page', {json: {published, contributor}});

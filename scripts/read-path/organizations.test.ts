@@ -161,9 +161,10 @@ describe('writing the pages', () => {
     });
 });
 
-// Peter wants to show the page to people before the site links to it, so no page, card,
-// menu, sitemap or search index does yet. Take this test out when the links go in.
-describe('nothing on the site links to an organisation page', () => {
+// Peter wants to show the organisation page to people before the site links to it, and links
+// to contributors' pages are their own work (salish-i1a.4.3), so no page, card, menu, sitemap
+// or search index links to either yet. Take out each half of this test when its links go in.
+describe('nothing on the site links to an organisation page or a contributor page', () => {
     const sources = [
         ...readdirSync(root).filter(f => f.endsWith('.html')),
         ...['src', 'scripts/read-path'].flatMap(d => readdirSync(path.join(root, d))
@@ -171,6 +172,21 @@ describe('nothing on the site links to an organisation page', () => {
             .map(f => `${d}/${f}`)),
         'vite.config.js',
     ];
+    // The contributor page's own modules name their own addresses, and the API's address for a
+    // page is not a link to one.
+    const own = ['src/contributor-page.ts', 'src/contributor-profile.ts'];
+
+    test.each(sources.filter(s => !own.includes(s)))('%s names no contributor page', source => {
+        const text = readFileSync(path.join(root, source), 'utf8')
+            .replaceAll(/\/api\/contributors\/|scripts\/read-path\/contributor-figures|api\/contributor-page/g, '');
+        expect(text).not.toMatch(/contributorPath|["'`(=]\/contributors\b|salishsea\.io\/contributors/);
+    });
+
+    // And none takes in the page's own modules, which is how one would come by its address.
+    test.each(sources.filter(s => !own.includes(s)))('%s imports neither contributor page module', source => {
+        expect(readFileSync(path.join(root, source), 'utf8'))
+            .not.toMatch(/(from|import) '(\.\/|(\.\.\/)+src\/)contributor-(page|profile)\.ts'/);
+    });
 
     test.each(sources)('%s names no organisation page', source => {
         const text = readFileSync(path.join(root, source), 'utf8');
