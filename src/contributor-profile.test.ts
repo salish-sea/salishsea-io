@@ -173,6 +173,14 @@ describe('photos', () => {
     expect(photoLicense('cc-nope')).toEqual({label: 'License: cc-nope', url: null});
   });
 
+  test('a picture two sightings carry is shown and counted once, with the newer one (decision 156)', () => {
+    const many = Array.from({length: PHOTO_STRIP_LIMIT + 1}, (_, i) => photo(i));
+    const host = draw({photos: [many[0]!, {...many[0]!, occurrence_id: 'invented-older'}, ...many.slice(1)]});
+    expect([...host.querySelectorAll('figure > a')].map(a => a.getAttribute('href'))).toEqual(
+      many.slice(0, PHOTO_STRIP_LIMIT).map(p => `/?o=${p.occurrence_id}`));
+    expect(text(host.querySelector('section.photographs .note'))).toContain('There is 1 more.');
+  });
+
   test('the newest are shown, and the rest counted', () => {
     const many = Array.from({length: PHOTO_STRIP_LIMIT + 3000}, (_, i) => photo(i));
     const host = draw({photos: many});

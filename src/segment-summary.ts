@@ -6,6 +6,7 @@ import { linkStyles } from './icons.ts';
 import { catalogCodes, catalogLookups, loadCatalogCodes, pooledAnimals, populationCodes, populationPage } from './individual-links.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { channelOf } from './encounter.ts';
+import { oncePerPicture } from './pictures.ts';
 import { segmentMovement, type Links, type SegmentMovement } from './segments.ts';
 import { animalColour, displayNameFor, GROUPS, taxonGroup } from './symbology.ts';
 import type { Occurrence } from './types.ts';
@@ -312,7 +313,7 @@ export class SegmentSummary extends LitElement {
     const missing = pooledAnimals(reports.map(r => r.absent ?? []), ...lookups);
     // The newest report's own words; an older report's would not be "latest" (decision 097).
     const latest = head.body?.trim() ? head : null;
-    const photos = reports.flatMap(r => (r.photos ?? []).map(photo => ({photo, sighting: r})));
+    const photos = oncePerPicture(reports.flatMap(r => (r.photos ?? []).map(photo => ({photo, sighting: r}))), ({photo}) => photo.src);
     const where = placeSpan(reports);
     const spells = behaviourSpells(reports);
     return html`

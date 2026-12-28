@@ -111,8 +111,9 @@ afterAll(async () => { if (dir) await rm(dir, {recursive: true, force: true}); }
 function writeMirror(file: string, observations: number[], photos: MirrorPhoto[]) {
     const db = new DatabaseSync(file);
     db.exec(`CREATE TABLE observations (id INTEGER PRIMARY KEY);
-        CREATE TABLE observation_photos (id INTEGER PRIMARY KEY, observation_id INTEGER NOT NULL, seq INTEGER NOT NULL,
-            attribution TEXT NOT NULL, hidden INTEGER NOT NULL, license TEXT, height INTEGER, width INTEGER, url TEXT NOT NULL)`);
+        CREATE TABLE observation_photos (id INTEGER NOT NULL, observation_id INTEGER NOT NULL, seq INTEGER NOT NULL,
+            attribution TEXT NOT NULL, hidden INTEGER NOT NULL, license TEXT, height INTEGER, width INTEGER, url TEXT NOT NULL,
+            PRIMARY KEY (observation_id, id))`);
     for (const id of observations) db.prepare('INSERT INTO observations VALUES (?)').run(id);
     for (const p of photos) db.prepare('INSERT INTO observation_photos VALUES (?, ?, 0, ?, ?, ?, NULL, NULL, ?)')
         .run(p.photo_id, p.observation_id, p.attribution, p.hidden ? 1 : 0, p.license, p.url);

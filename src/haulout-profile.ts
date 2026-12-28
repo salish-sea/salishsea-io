@@ -19,6 +19,7 @@ import { formatDate } from './date-format.ts';
 import { PHOTO_STRIP_LIMIT, renderPresenceTable } from './profile-shared.ts';
 import { renderProfileMap } from './profile-map.ts';
 import { observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
+import { oncePerPicture } from './pictures.ts';
 
 // How many years of presence grid a site draws: its own history, not a constant.
 //
@@ -273,7 +274,8 @@ export function renderHauloutReports(
   if (!reports?.length)
     return html`<p class="placeholder">No pinniped reports within ${site.radius_m} m of this point. The atlas listed it; nobody on iNaturalist has reported animals here in anything we hold.</p>`;
   const groups = speciesGroups(reports);
-  const photos = reports.flatMap(r => r.photos.filter(p => p.src).slice(0, 1).map(p => ({ report: r, photo: p }))).slice(0, PHOTO_STRIP_LIMIT);
+  const photos = oncePerPicture(reports.flatMap(r => r.photos.filter(p => p.src).slice(0, 1).map(p => ({ report: r, photo: p }))),
+    ({ photo }) => photo.src).slice(0, PHOTO_STRIP_LIMIT);
   return html`
     ${groups.map(g => {
       // Per SPECIES, not per site: a site whose sea lions go back to

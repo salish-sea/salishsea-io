@@ -32,7 +32,9 @@
  * outside the padded fetch (the straddle decision 041 found, closed the other way round).
  * An observation is rewritten when anything about it or its photos differs, unless the copy
  * fetched is older than the mirror's; its photos are replaced with it. (Postgres's persist
- * rewrites only when `updated_at` moved, which a photo's re-licensing doesn't do.) A fetch
+ * rewrites only when `updated_at` moved, which a photo's re-licensing doesn't do.) One photo
+ * can be on two observations, so a photo's row is keyed on the observation and the photo's id,
+ * and each observation keeps its own (decision 156; an older mirror is rebuilt on open). A fetch
  * only ever adds taxa; what changes one is the rolling refresh below (salish-xv35.9.3),
  * which also fetches every taxon the register names, so the derivation needs no copy of
  * Postgres's.
@@ -78,12 +80,14 @@ const SCHEMA = `
         quality_metrics TEXT, annotations TEXT, name TEXT
     );
     CREATE INDEX IF NOT EXISTS observations_observed_ms ON observations (observed_ms);
+    -- id is the photo's, which iNaturalist lets two observations carry, so it names a row only
+    -- with observation_id; the key's own index serves the lookups by observation (decision 156)
     CREATE TABLE IF NOT EXISTS observation_photos (
-        id INTEGER PRIMARY KEY, observation_id INTEGER NOT NULL, seq INTEGER NOT NULL,
+        id INTEGER NOT NULL, observation_id INTEGER NOT NULL, seq INTEGER NOT NULL,
         attribution TEXT NOT NULL, hidden INTEGER NOT NULL, license TEXT, height INTEGER,
-        width INTEGER, url TEXT NOT NULL
+        width INTEGER, url TEXT NOT NULL,
+        PRIMARY KEY (observation_id, id)
     );
-    CREATE INDEX IF NOT EXISTS observation_photos_observation ON observation_photos (observation_id);
     -- Who identified an observation as what, and what anyone wrote on it (decision 075;
     -- rights-policy §5.5): kept to derive a confidence of ours and the animals people
     -- name, never published. taxon_id is not held to the taxa: someone else's
@@ -157,11 +161,15 @@ export function observationRow(o: NormalizedObservation): ObservationRow {
     };
 }
 
+/** The observation's photos. One it carries twice is kept once, at its first position. */
 export function photoRows(o: NormalizedObservation): PhotoRow[] {
-    return o.photos.map(p => ({
-        id: p.id, observation_id: o.id, seq: p.seq, attribution: p.attribution, hidden: Number(p.hidden),
-        license: p.license, height: p.height, width: p.width, url: p.url,
-    }));
+    const byId = new Map<number, PhotoRow>();
+    for (const p of o.photos.toSorted((a, b) => a.seq - b.seq))
+        if (!byId.has(p.id)) byId.set(p.id, {
+            id: p.id, observation_id: o.id, seq: p.seq, attribution: p.attribution, hidden: Number(p.hidden),
+            license: p.license, height: p.height, width: p.width, url: p.url,
+        });
+    return [...byId.values()];
 }
 
 export function identificationRows(o: NormalizedObservation): IdentificationRow[] {
@@ -193,6 +201,34 @@ const insert = (db: DatabaseSync, table: string, row: Record<string, unknown>, v
         .run(...(Object.values(row) as (string | number | null)[]));
 };
 
+/**
+ * Rebuild a mirror whose `observation_photos` is keyed on the photo's id alone into the shape
+ * keyed on (observation_id, id), keeping every row (decision 156). Under the old key a photo two
+ * observations carry had one row, which moved to whichever was written last; the one left without
+ * it gains it back when it is next fetched. Does nothing on a new mirror, on one already in the
+ * new shape, and so on a second run. One transaction: a failure leaves the old table as it was.
+ */
+export function migratePhotosKey(db: DatabaseSync): boolean {
+    const key = (db.prepare(`SELECT name FROM pragma_table_info('observation_photos') WHERE pk > 0 ORDER BY pk`)
+        .all() as {name: string}[]).map(c => c.name);
+    if (key.length !== 1 || key[0] !== 'id') return false;
+    const columns = 'id, observation_id, seq, attribution, hidden, license, height, width, url';
+    db.exec('BEGIN');
+    try {
+        // The index goes first: a rename would carry it along to the old table, and the new key's
+        // own index replaces it.
+        db.exec('DROP INDEX IF EXISTS observation_photos_observation; ALTER TABLE observation_photos RENAME TO observation_photos_old');
+        db.exec(SCHEMA);
+        db.exec(`INSERT INTO observation_photos (${columns}) SELECT ${columns} FROM observation_photos_old;
+                 DROP TABLE observation_photos_old`);
+        db.exec('COMMIT');
+    } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+    }
+    return true;
+}
+
 /** Open (creating if need be) the mirror at `path`. */
 export function openMirror(path: string): DatabaseSync {
     mkdirSync(dirname(path), {recursive: true});
@@ -201,6 +237,10 @@ export function openMirror(path: string): DatabaseSync {
     // last commit rather than waiting out this one: the derive build runs beside the ingest
     // build (salish-uh0y). It stays set in the file.
     db.exec('PRAGMA journal_mode = WAL');
+    if (migratePhotosKey(db)) {
+        const {n} = db.prepare('SELECT count(*) AS n FROM observation_photos').get() as {n: number};
+        console.log(`inaturalist: rekeyed observation_photos on (observation_id, id), ${n} rows`);
+    }
     db.exec(SCHEMA);
     // A mirror from before the rolling refresh (salish-xv35.9.3) has no checked_at; every
     // taxon in it is then due, and the refresh works through them a run at a time.

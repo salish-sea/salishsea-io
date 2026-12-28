@@ -10,6 +10,7 @@ import { fetchDayOccurrences } from './read-path.ts';
 import { SEGMENT_CARD_MIN } from './segment-summary.ts';
 import { daySegments, type Links, type Segment } from './segments.ts';
 import { openAnimalLinkInSidebar } from './subject.ts';
+import { oncePerPicture } from './pictures.ts';
 import type { Occurrence } from './types.ts';
 import './obs-summary.ts';
 import './segment-summary.ts';
@@ -504,7 +505,7 @@ export function summarizeSpan(list: readonly Encounter[], {placeOf, ownPaths, co
     waters: [...waterDays].map(([name, days]) => ({name, days: days.size})).sort((a, b) => b.days - a.days),
     farthest,
     others: [...others.values()].sort((a, b) => b.encounters - a.encounters),
-    photos: list.flatMap(e => e.photos),
+    photos: oncePerPicture(list.flatMap(e => e.photos), p => p.src),
     naming: list.reduce((n, e) => n + e.ids.length, 0),
     asSelf: list.reduce((n, e) => n + e.as_self, 0),
     onlyMembers: list.reduce((n, e) => n + (e.only_members ?? 0), 0),

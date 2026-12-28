@@ -13,6 +13,7 @@ import type { ContributorPage } from '../api/contributor-page.ts';
 import type { Photo, Population } from '../scripts/read-path/contributor-figures.ts';
 import { slugify } from './catalog.ts';
 import { licenseCodes } from './constants.ts';
+import { oncePerPicture } from './pictures.ts';
 import { PHOTO_STRIP_LIMIT } from './profile-shared.ts';
 
 type Figures = NonNullable<ContributorPage['figures']>;
@@ -320,7 +321,8 @@ function renderPhoto(photo: Photo) {
   `;
 }
 
-function renderPhotos(photos: readonly Photo[]) {
+function renderPhotos(all: readonly Photo[]) {
+  const photos = oncePerPicture(all, p => p.src);
   if (!photos.length) return nothing;
   const more = photos.length - PHOTO_STRIP_LIMIT;
   return html`
