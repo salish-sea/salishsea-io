@@ -3,12 +3,12 @@ import { describe, expect, test } from 'vitest';
 
 import { reportsOf, standingTextsOf, type ReportTime } from './facebook-reports.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
-import { buildReviewDay, duration, entitiesOf, GROUP_COLOURS, mergePosts, nearTown, postLabel, readPosts, speedStep, SPEED_STEPS, timeSource } from './review-day.ts';
+import { buildReviewDay, correctDay, duration, GROUP_COLOURS, mergePosts, nearTown, postLabel, readPosts, speedStep, SPEED_STEPS, timeSource } from './review-day.ts';
 import { at, BIGGS, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post, published } from './review-fixture.ts';
 import type { SeenPost } from './facebook-merged-post.ts';
 import type { Occurrence } from './types.ts';
 import { chosenPlace, reportEntity, reportToOccurrence } from './review-occurrence.ts';
-import { clockText, excerpt, marked, sharedZone, trackLines } from './review-text.ts';
+import { clockText, excerpt, marked, onTrack, parseTime, sharedZone, timeOn, trackLines } from './review-text.ts';
 
 const place = (name: string, kind: string, lon: number, lat: number): FinderPlace => ({name, kind, lon, lat, zoom: 11, otherNames: []});
 const places = [
@@ -211,11 +211,6 @@ describe('the API’s two answers', () => {
     expect(mergePosts([newer], [older])).toEqual([newer]);
   });
 
-  test('give the entities whose names the day needs', () => {
-    const seal = orcas('a', ['1', '10:00 harbor seal off Camano Head']);
-    expect(entitiesOf(readPosts([seal], finder)).length).toBeGreaterThan(0);
-  });
-
   test('a row keeps what the reader made and when its wording was first seen', () => {
     const row = day().groups.flatMap(g => g.rows).find(r => r.id === 'facebook:1')!;
     expect(row.facebookReport?.report.key).toBe('1');
@@ -277,5 +272,61 @@ describe('speeds, times and text', () => {
     expect(lines.get('c')).toEqual({up: undefined, down: 2});
     expect(lines.get('b')).toEqual({up: 2, down: 2});
     expect(lines.get('a')).toEqual({up: 2, down: undefined});
+  });
+});
+
+describe('times a curator types', () => {
+  test.each([['13:05', '13:05'], ['9.30', '09:30'], ['1:05 pm', '13:05'], ['1:05PM', '13:05'], ['12:00 a.m.', '00:00'], ['12:10 p', '12:10'],
+    ['24:00', null], ['13:00 pm', null], ['10:60', null], ['ten', null]])('%s is %s', (typed, read) => {
+    expect(parseTime(typed)).toBe(read);
+  });
+
+  test('on the days the clocks change', () => {
+    expect(timeOn('2026-03-08', '02:30')).toBeNull();
+    expect(timeOn('2026-03-08', '03:30')).toBe(Date.parse('2026-03-08T10:30:00Z') / 1000);
+    // 01:30 comes twice on the first of November: the first is taken, still on summer time
+    expect(timeOn('2026-11-01', '01:30')).toBe(Date.parse('2026-11-01T08:30:00Z') / 1000);
+  });
+});
+
+describe('a row listed out of time order', () => {
+  test('is measured by time, and no line joins it to a row it isn’t measured from', () => {
+    const built = day();
+    const group = built.groups[0]!;
+    const oldest = group.rows.findLast(r => r.facebook && r.place && r.at !== null)!;
+    const listed = new Map(built.groups.flatMap(g => g.rows.map(r => [r.id, {at: r.at, group: g.id}] as const)));
+    const later = correctDay(built, new Map([[oldest.id, {time: {at: group.rows[0]!.at! + 60, about: false}}]]), listed);
+    const rows = later.groups[0]!.rows;
+    expect(rows.map(r => r.id)).toEqual(group.rows.map(r => r.id));
+    // no hop runs backwards, and the row now newest is measured from the one that was
+    for (const hop of later.hops.values()) expect(hop.minutes).toBeGreaterThanOrEqual(0);
+    expect(later.hops.get(oldest.id)!.from).toBe(group.rows[0]!.id);
+    const lines = trackLines(rows, later.hops);
+    const track = rows.filter(onTrack);
+    for (const [i, r] of track.entries()) {
+      const joined = later.hops.get(r.id)?.from === track[i + 1]?.id && i + 1 < track.length;
+      expect(lines.get(r.id)!.down === undefined).toBe(!joined);
+    }
+    expect(lines.get(oldest.id)!.down).toBeUndefined();
+  });
+});
+
+describe('a report moved to another post', () => {
+  const moved = (post_id: string | null) => {
+    const built = day(), row = built.groups[0]!.rows.find(r => r.id === 'facebook:1')!;
+    return {built, row, after: correctDay(built, new Map([[row.id, {group: {post_id}}]]))};
+  };
+
+  test('still rests on its old title, which its clock time’s day is read from', () => {
+    const {row, after} = moved('902');
+    const report = after.groups.flatMap(g => g.rows).find(r => r.id === row.id)!.facebookReport!.report;
+    expect(report.time!.clock).not.toBeNull();
+    expect(report.restsOn.filter(w => w.kind === 'title').map(w => w.post_id)).toEqual(['902', undefined]);
+  });
+
+  test('has no hop where its new post isn’t on the day', () => {
+    const {row, after} = moved('999');
+    expect(after.hops.has(row.id)).toBe(false);
+    expect([...after.hops.values()].map(h => h.from)).not.toContain(row.id);
   });
 });

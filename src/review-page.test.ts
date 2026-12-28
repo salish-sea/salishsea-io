@@ -222,7 +222,7 @@ describe('the review page', () => {
       return guide(page)!;
     });
     expect(page.shadowRoot!.getElementById(open.getAttribute('aria-labelledby')!)!.textContent).toBe('How this page works');
-    expect([...open.querySelectorAll('kbd')].map(k => k.textContent)).toEqual(['j', 'k', 'Esc', 'a', 'w', 'x', 'u', 'n', 'Esc', 'Option', 'Alt', 'Option', 'u']);
+    expect([...open.querySelectorAll('kbd')].map(k => k.textContent)).toEqual(['j', 'k', 'Esc', 'a', 'w', 'x', 'u', 'n', 'Esc', 'Option', 'Alt', 'Option', 'u', 'Enter']);
     escape();
     await vi.waitFor(() => expect(guide(page)).toBeNull());
     expect(page.shadowRoot!.activeElement).toBe(guideButton(page));

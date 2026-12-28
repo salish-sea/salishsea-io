@@ -9,12 +9,13 @@ import { distance } from '@turf/distance';
 
 import { observedDate, travelSpeedFor } from './constants.ts';
 import { channelOf } from './encounter.ts';
+import { canBorrow } from './facebook-context.ts';
 import { currentWording, reportsOf, standingTextsOf, type Finder, type LeftOut, type PostReports, type Report, type ReportTime } from './facebook-reports.ts';
 import type { SeenPost } from './facebook-merged-post.ts';
 import type { PostTitle } from './facebook-title.ts';
 import type { AnimalName } from './catalog.ts';
 import { correctedPlace } from './review-correction.ts';
-import type { PlaceCorrection } from './review-decision.ts';
+import type { Corrections, PlaceCorrection } from './review-decision.ts';
 import type { FinderPlace, Found, Role } from './place-finder.ts';
 import { MARGIN_KM, ROUTE_MARGIN_KM } from './reading-margins.ts';
 import { chosenPlace, placed, reportEntity, reportIdentifiers, reportPlaces, reportToOccurrence } from './review-occurrence.ts';
@@ -70,8 +71,16 @@ export type ReviewRow = {
   others: PlaceView[],
   /** The animals' scientific name, for their usual speed, whether or not the report has a place. */
   species: string | null,
-  /** A curator's correction of the place, which `place` and `others` then show (`correctDay`). */
-  correction: PlaceCorrection | null,
+  /** A curator's corrections, which the fields above then show (`correctDay`). */
+  corrections: Corrections,
+  /** What was read, where a correction shows in its stead: the time, and the animals' words. */
+  was?: {at?: {at: number | null, until: number | null, rough: boolean}, animals?: string[]},
+  /** For a report listed under another group than its post, the heading of the post it is on. */
+  movedFrom?: string,
+  /** The group it has been moved to, where it isn't listed there yet. */
+  movingTo?: string,
+  /** Its group is a post that isn't on this day. */
+  away?: true,
   /** The reader's places, its choice first: what a correction chooses among. */
   readerPlaces: PlaceView[],
   /** What the join takes, for a report with a time of sighting and a place. */
@@ -83,7 +92,9 @@ export type ReviewRow = {
    * seen: what an approval keeps (decisions 152 and 154), with the post it is on and that
    * post's title, which the animals may come from.
    */
-  facebookReport: {report: Report, wordingFirstSeenAt: string, postId: string, title: PostTitle | null} | null,
+  facebookReport: {report: Report, wordingFirstSeenAt: string, postId: string, title: PostTitle | null,
+    /** For a moved report, which `report` and `title` then read as of its new group: that group, and both as on its post. */
+    readIn?: string | null, own?: {report: Report, title: PostTitle | null}} | null,
 };
 
 /** From a report to the one before it in its group, in a straight line. */
@@ -111,9 +122,12 @@ export type ReviewGroup = {
   otherDay: {key: string, author: string | null, text: string}[],
   /** For a post, every report the reader makes of it, of any day, by row id: a decision about another is listed apart. */
   reportIds: string[],
+  /** For a post, its title and what it lends a report that names no animals. */
+  title?: PostTitle | null,
+  lends?: PostReports['lends'],
 };
 
-export type ReviewDay = {date: string, groups: ReviewGroup[], hops: Map<string, Hop>, near: Near};
+export type ReviewDay = {date: string, groups: ReviewGroup[], hops: Map<string, Hop>, near: Near, names: Names};
 
 /** A colour for each post, in turn (data colours: greens, purple, pink and brown, none a speed's). */
 export const GROUP_COLOURS = ['#009E73', '#7B3294', '#E377C2', '#8C564B', '#808000'];
@@ -154,8 +168,11 @@ export const hopText = (hop: Pick<Hop, 'km' | 'minutes'>) => `${hop.km} km in ${
 export function timeSource(time: ReportTime): string {
   if (time.from === 'text') return 'in the text';
   if (time.from === 'reply') return "observer's reply";
-  return time.clock || time.exact ? 'posted' : "Facebook's rough time";
+  return time.clock || time.exact ? 'posted' : ROUGH_TIME;
 }
+
+/** What a time only roughly known by Facebook's age of the comment shows as coming from. */
+export const ROUGH_TIME = "Facebook's rough time";
 
 /** The name a point put by hand shows under. */
 export const BY_HAND = 'put there by hand';
@@ -238,8 +255,8 @@ const animalName = (names: Names, entity: string | null) => {
   return name?.common_name ?? name?.taxon_common_name ?? null;
 };
 
-/** The animals, heading and behaviour a report is read as, each borrowed one saying where from. */
-export function readOf(report: Report, title: PostTitle | null, names: Names): string[] {
+/** The animals a report is read as, each borrowed one saying where from. */
+function animalsOf(report: Report, title: PostTitle | null, names: Names): string[] {
   const own = report.reading.claims.filter(c => c.presence !== 'absent');
   const identifiers = reportIdentifiers(report);
   // A code is the report's own, borrowed, or one the observer added in a reply.
@@ -249,10 +266,19 @@ export function readOf(report: Report, title: PostTitle | null, names: Names): s
     : report.reading.taxa.map(t => animalName(names, t.taxon)).filter((n): n is string => !!n);
   const fallback = animals.length ? animals
     : [animalName(names, reportEntity(report, title))].flatMap(n => n ? [`${n} (from the title)`] : []);
+  return [...new Set(fallback)];
+}
+
+/** The heading and behaviour. */
+function doingOf(report: Report): string[] {
   const direction = report.reading.direction ? heading(report.reading.direction)
     : report.thread?.direction ? `${heading(report.thread.direction)} (from a reply)` : null;
-  return [...new Set(fallback), ...(direction ? [direction] : []), ...report.reading.behaviour];
+  return [...(direction ? [direction] : []), ...report.reading.behaviour];
 }
+
+/** The animals, heading and behaviour a report is read as. */
+export const readOf = (report: Report, title: PostTitle | null, names: Names): string[] =>
+  [...new Set([...animalsOf(report, title, names), ...doingOf(report)])];
 
 const marksOf = (report: Report): Mark[] => report.places
   .flatMap(p => p.spans.map(([start, end], i) => {
@@ -294,7 +320,7 @@ function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, na
     place,
     others,
     species: names.get(reportEntity(report, title) ?? '')?.inaturalist_scientific_name ?? null,
-    correction: null,
+    corrections: {},
     readerPlaces: place ? [place, ...others] : others,
     unknown,
     occurrence: reportToOccurrence(report, title, names),
@@ -338,7 +364,7 @@ function otherRow(o: Occurrence, near: Near): ReviewRow {
     unknown: [],
     others: [],
     species: o.taxon.scientific_name,
-    correction: null,
+    corrections: {},
     readerPlaces: [],
     occurrence: lon === null || lat === null ? null : o,
     approximate: false,
@@ -383,12 +409,6 @@ export type ReadPost = {post: SeenPost, read: PostReports};
 export function readPosts(posts: readonly SeenPost[], finder: Finder): ReadPost[] {
   const standing = standingTextsOf(posts);
   return posts.map(post => ({post, read: reportsOf(post, finder, standing)}));
-}
-
-/** The register entities the posts' reports are of or name: the ones whose names a day needs. */
-export function entitiesOf(reads: readonly ReadPost[]): string[] {
-  return [...new Set(reads.flatMap(({read}) => read.reports.flatMap(r =>
-    [reportEntity(r, read.title), ...r.reading.taxa.map(t => t.taxon)].filter((e): e is string => !!e))))];
 }
 
 /**
@@ -453,6 +473,8 @@ export function buildReviewDay({date, reads, others, places, names}: {
       leftOut: read.others.map(({key, kind, author, text}) => ({key, kind, author, text})),
       otherDay: read.reports.filter(r => !ofDay(r)).map(({key, author, text}) => ({key, author, text})),
       reportIds: read.reports.map(r => `facebook:${r.key}`),
+      title: read.title,
+      lends: read.lends,
     }];
   });
 
@@ -498,11 +520,11 @@ export function buildReviewDay({date, reads, others, places, names}: {
   const all = [...groups, ...trackGroups.sort(byNewest)];
   const hops = new Map<string, Hop>();
   for (const group of all) hopsOf(group.rows, hops);
-  return {date, groups: all, hops, near};
+  return {date, groups: all, hops, near, names};
 }
 
 /** A row with a curator's correction of its place: the reader's other places are then all but the one shown. */
-function correctRow(row: ReviewRow, correction: PlaceCorrection, near: Near): ReviewRow {
+function correctPlace(row: ReviewRow, correction: PlaceCorrection, near: Near): ReviewRow {
   const kept = correctedPlace(correction);
   let place: PlaceView | null = null;
   if (kept) {
@@ -510,22 +532,117 @@ function correctRow(row: ReviewRow, correction: PlaceCorrection, near: Near): Re
     const shown = byHand ? {...at, name: BY_HAND, kind: 'by hand', role: ROLE_WORDS.animals} : at;
     place = {...shown, near: at.line ? null : near({name: shown.name, lon: at.lon, lat: at.lat})};
   }
-  return {...row, place, correction, others: row.readerPlaces.filter(p => !place || !samePoint(p, place))};
+  return {...row, place, others: row.readerPlaces.filter(p => !place || !samePoint(p, place))};
 }
 
 /**
- * The day with these corrections of place, by row id, and each hop worked out again from the
- * corrected places. Rows and groups keep their order and colour, so nothing moves in the table.
+ * A report as read in another group (decision 154): the animals it took from its own post's
+ * lines and title it takes from the new post's instead, and in a group of its own from none.
+ * What it took from its thread goes with it.
  */
-export function correctDay(day: ReviewDay, corrections: ReadonlyMap<string, PlaceCorrection>): ReviewDay {
-  if (!corrections.size) return day;
-  const groups = day.groups.map(g => ({...g, rows: g.rows.map(r => {
-    const correction = r.facebook ? corrections.get(r.id) : undefined;
-    return correction ? correctRow(r, correction, day.near) : r;
-  })}));
+function movedRow(row: ReviewRow, into: {post_id: string, group: ReviewGroup} | null, names: Names): ReviewRow {
+  const {report: own, title: ownTitle, postId} = row.facebookReport!;
+  const threads = own.borrowed && own.borrowed.from !== 'post' ? own.borrowed : null;
+  const lends = into?.group.lends;
+  const lent = !threads && lends && canBorrow(own, lends.labels) ? {labels: lends.labels, from: 'post' as const} : null;
+  const title = into?.group.title ?? null;
+  const from = (w: Report['restsOn'][number]) => ({...w, post_id: into!.post_id});
+  const report: Report = {...own, borrowed: threads ?? lent, restsOn: [
+    // Its own wording, and its thread's; the other lines were its old post's.
+    ...own.restsOn.filter((w, i) => i === 0 || w.kind === 'comment'),
+    ...(lent ? lends!.lines.map(from) : []),
+    ...(lends?.title ? [from(lends.title)] : []),
+    // A clock time's day is read from the old post's title, so the approval still rests on it.
+    ...(own.time?.clock != null ? own.restsOn.filter((w, i) => i > 0 && w.kind === 'title') : []),
+  ]};
+  return {...row, read: readOf(report, title, names), species: names.get(reportEntity(report, title) ?? '')?.inaturalist_scientific_name ?? null,
+    facebookReport: {report, title, postId, wordingFirstSeenAt: row.facebookReport!.wordingFirstSeenAt,
+      readIn: into?.post_id ?? null, own: {report: own, title: ownTitle}}};
+}
+
+/** A row with its corrections; `posts` are the day's groups by id, for the post it was moved to. */
+function correctRow(row: ReviewRow, corrections: Corrections, day: ReviewDay, posts: ReadonlyMap<string, ReviewGroup>): ReviewRow {
+  const {place, time, animals, group} = corrections;
+  let out = row;
+  if (group) {
+    const post = group.post_id === null ? null : posts.get(`post:${group.post_id}`);
+    if (group.post_id === null) out = movedRow(out, null, day.names);
+    else if (!post) out = {...out, away: true};
+    else if (group.post_id !== row.facebookReport!.postId) out = movedRow(out, {post_id: group.post_id, group: post}, day.names);
+  }
+  if (place) out = correctPlace(out, place, day.near);
+  const was: NonNullable<ReviewRow['was']> = {};
+  if (time) {
+    was.at = {at: row.at, until: row.until, rough: row.timeFrom === ROUGH_TIME};
+    out = {...out, at: time.at, until: null, approximate: time.about, timeFrom: time.about ? 'corrected, about' : 'corrected'};
+  }
+  if (animals) {
+    const {report, title} = out.facebookReport!;
+    was.animals = animalsOf(report, title, day.names);
+    const words = animals.identifiers.length ? animals.identifiers : [animalName(day.names, animals.entity) ?? animals.text];
+    // Codes that say no species keep the report's.
+    const species = animals.entity ? day.names.get(animals.entity)?.inaturalist_scientific_name ?? null : out.species;
+    out = {...out, read: [...words, ...doingOf(report)], species};
+  }
+  return {...out, corrections, was};
+}
+
+export const OWN_GROUP_LABEL = 'A group of its own';
+
+/** Where each row is listed: the time it is put in order by, and its group. */
+export type Order = ReadonlyMap<string, {at: number | null, group: string}>;
+
+/** The group a row's corrections put it in, `origin` being its post's or track's. */
+export function groupOf(row: ReviewRow, corrections: Corrections | undefined, origin: string, groups: ReadonlySet<string>): string {
+  const moved = row.facebook ? corrections?.group : undefined;
+  if (!moved) return origin;
+  if (moved.post_id === null) return `own:${row.id}`;
+  return groups.has(`post:${moved.post_id}`) ? `post:${moved.post_id}` : origin;
+}
+
+/**
+ * The day with these corrections, by row id, and each hop worked out again from them. A report
+ * moved to another post is listed under it, and one in a group of its own just below its post.
+ * Where `order` has a row, it is listed by that time and under that group, so that the page says
+ * when a correction moves a row; groups keep their order and colour. A row moved but not yet
+ * listed there, or moved to a post not on this day, has no hop, being no longer of the group it is under.
+ */
+export function correctDay(day: ReviewDay, corrections: ReadonlyMap<string, Corrections>, order: Order = new Map()): ReviewDay {
+  if (!corrections.size && !order.size) return day;
+  const groups = day.groups.map(g => ({...g, rows: [] as ReviewRow[]}));
+  const byId = new Map(groups.map(g => [g.id, g]));
+  const posts = new Map(day.groups.map(g => [g.id, g]));
+  const ids = new Set(byId.keys());
+  const alone = new Map<string, ReviewGroup[]>();
+  let own = 0;
+  const colours = day.groups.filter(g => g.post).length;
+  for (const group of day.groups) {
+    for (const before of group.rows) {
+      const correction = before.facebook ? corrections.get(before.id) : undefined;
+      let row = correction ? correctRow(before, correction, day, posts) : before;
+      const target = groupOf(before, correction, group.id, ids);
+      let listed = order.get(row.id)?.group ?? target;
+      if (!listed.startsWith('own:') && !byId.has(listed)) listed = target;
+      let into = byId.get(listed);
+      if (!into) {
+        into = {id: listed, label: OWN_GROUP_LABEL, colour: GROUP_COLOURS[(colours + own++) % GROUP_COLOURS.length]!,
+          post: false, rows: [], leftOut: [], otherDay: [], reportIds: []};
+        byId.set(listed, into);
+        alone.set(group.id, [...alone.get(group.id) ?? [], into]);
+      }
+      if (listed !== group.id) row = {...row, movedFrom: group.label};
+      if (listed !== target) row = {...row, movingTo: posts.get(target)?.label ?? OWN_GROUP_LABEL};
+      into.rows.push(row);
+    }
+  }
+  const all = groups.flatMap(g => [g, ...alone.get(g.id) ?? []]);
+  const placed = (r: ReviewRow) => ({...r, at: order.has(r.id) ? order.get(r.id)!.at : r.at});
   const hops = new Map<string, Hop>();
-  for (const group of groups) hopsOf(group.rows, hops);
-  return {...day, groups, hops};
+  for (const group of all) {
+    group.rows.sort((a, b) => newestFirst(placed(a), placed(b)));
+    hopsOf(group.rows.filter(r => !r.movingTo && !r.away), hops);
+  }
+  return {...day, groups: all, hops};
 }
 
 /**

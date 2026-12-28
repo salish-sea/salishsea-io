@@ -13,7 +13,7 @@ import { Temporal } from 'temporal-polyfill/implementation';
 import { clockTime, readClock, type ClockRead } from './clock-time.ts';
 import { OBSERVATION_TIME_ZONE } from './constants.ts';
 import { classifyPost, mentionOf, staffTimes, standingTexts, REPORT_KINDS, type RowKind } from './facebook-classify.ts';
-import { contextFor, ownNames, type Borrowed } from './facebook-context.ts';
+import { contextFor, ownNames, postLabels, type Borrowed } from './facebook-context.ts';
 import { CLOCK_ALLOWANCE, currentWording, isGone, type SeenComment, type SeenPost } from './facebook-merged-post.ts';
 import { isPersonName, loneName, nameMasker, namedIn } from './facebook-names.ts';
 import type { Row } from './facebook-rows.ts';
@@ -77,8 +77,12 @@ export type Report = {
     restsOn: RestsOn[],
 };
 
-/** A comment's wording, by the comment's id, or a line's, by its place among identical lines. */
-export type RestsOn = {kind: 'comment' | 'line' | 'title', id: string, text: string};
+/**
+ * A comment's wording, by the comment's id, or a line's, by its place among identical lines.
+ * `post_id` is the line's or title's post when it is another than the report's own: a report a
+ * curator moved there borrows from it (decision 154).
+ */
+export type RestsOn = {kind: 'comment' | 'line' | 'title', id: string, text: string, post_id?: string};
 
 /** A place a reply names; its spans are into `reply.read`, the reply's text as it was read. */
 export type ReplyPlace = Found & {reply: {key: string, read: string}};
@@ -102,6 +106,8 @@ export type PostReports = {
     date: string,
     reports: Report[],
     others: LeftOut[],
+    /** What the post lends a report that names no animals: its lines' animals, the lines naming them, and its title. */
+    lends: {labels: string[], lines: RestsOn[], title: RestsOn | null},
 };
 
 /** The standing texts among some merged posts, for reportsOf. */
@@ -266,11 +272,16 @@ export function reportsOf(post: SeenPost, finder: Finder, standing: ReadonlySet<
     const reworded = new Set(post.lines.filter(l => post.lines.some(o => o.position === l.position && o.lastSeenAt > l.lastSeenAt))
         .map(l => `${post.postId}:${l.nth}:${l.text}`));
 
+    const labels = postLabels(rows, standing);
+    const namingLines = lines.filter(l => !l.gone && !standing.has(l.text) && ownNames(l).some(n => labels.includes(n.label)));
+    const wordingOf = (kind: 'line' | 'title', r: PostRow): RestsOn => ({kind, id: String(lineNth.get(r.key)), text: r.text});
+
     // Deleted comments are not among `rows`; put each back in its place for the list of what was left out.
     const everything = [...lines, ...comments];
     return {
         title,
         date,
+        lends: {labels, lines: namingLines.map(l => wordingOf('line', l)), title: titleRow ? wordingOf('title', titleRow) : null},
         others: everything.filter(r => joined.has(r.key) || !reports.has(r.key) || (r.comment && r.gone)).map(r => ({
             key: r.key, row: r.kind, replyTo: r.replyTo, author: r.author, text: r.text,
             kind: r.comment && r.gone ? 'deleted' as const : joined.has(r.key) ? 'folded' as const : kinds.get(r.key)!,
