@@ -288,7 +288,7 @@
                (format "the snapshot no longer reads Postgres's ~a" unread)))
 
 (check-equal? (last manifest-plan) 'manifest
-              "the manifest comes after every export, so it never claims a build whose files aren't in place")
+              "the manifest comes after every export it waits for, so it never claims a build whose files aren't in place")
 (for ([export (in-list '(calendar ecotype-pages haulout-pages individual-pages matriline-pages pod-pages
                          occurrence-days occurrence-ids profile-index))])
   (check-not-false (memq export manifest-plan) (format "the manifest waits on ~a" export)))

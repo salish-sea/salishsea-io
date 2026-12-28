@@ -74,9 +74,10 @@ export async function fetchManifest(): Promise<Manifest | null> {
  * because which build it came from is unknown.
  *
  * The manifest is written after a build's day files and animal names, so a check after a new
- * manifest gets that build's copy or a newer one. The stretches are written beside the manifest
- * rather than before it (stelis/salishsea.rkt), so a check just after a new manifest can get the
- * build before's: a detection can reach a day gone back to one build late.
+ * manifest gets that build's copy or a newer one. The stretches are written before it too
+ * (fly/build.sh), but the manifest does not depend on them (stelis/salishsea.rkt): when their
+ * task fails, the new manifest is still written, and a check gets the stretches of the last
+ * build where it succeeded.
  *
  * The text is kept, not what it parses to, so no caller can change another's copy; at most
  * `KEPT_FILES`, the least recently read going first.
@@ -325,7 +326,8 @@ export function prefetchDay(date: string): void {
  * The day in brief's file for the month of `date` (`brief/<YYYY-MM>.json`, decision 138): what
  * each day's reports name, and in each region the days since each was last reported. An
  * addition, as the stretches are: a month with no file reads as null, and the brief then gives
- * no reasons. Any other failure throws.
+ * no reasons. Any other failure throws. The build writes it after the manifest, so a read soon
+ * after a new manifest can get the build before's.
  */
 export async function fetchBriefMonth(date: string): Promise<BriefMonth | null> {
   const month = await readJson<unknown>(`${READ_PATH_BASE}brief/${date.slice(0, 7)}.json`);
