@@ -81,14 +81,19 @@ export type Animal = {
 };
 export type Population = {entity_id: string, name: string};
 
-export type AnimalRow = Animal & {
-    /** The killer whale ecotype; null for a species with none, and for a report that gives none. */
-    population: Population | null,
-    /** True for the row of a species that has ecotypes, holding the reports that give none. */
-    population_not_given: boolean,
-    reports: number,
-    /** How many of them name an individual or a matriline. */
-    naming_individual: number,
+/** How many reports, and how many of them name an individual or a matriline. */
+export type Counts = {reports: number, naming_individual: number};
+
+/** An animal's reports of one population; `population` is null for those that give none. */
+export type PopulationRow = Counts & {population: Population | null};
+
+/** One animal, each of its reports counted once, and those reports by population. */
+export type AnimalRow = Animal & Counts & {
+    /**
+     * Empty for an animal whose species has no ecotypes. A report of two populations is in
+     * two of these rows, so their counts can add up to more than the animal's.
+     */
+    populations: PopulationRow[],
 };
 
 export type Photo = {
@@ -101,6 +106,10 @@ export type Photo = {
     population_not_given: boolean,
 };
 
+/**
+ * One contributor's figures. The animals' `reports` add up to `total`: each report is of one
+ * animal (a species, a taxon above species, or none the register knows).
+ */
 export type ContributorFigures = {
     name: string,
     orcid: string | null,
@@ -108,7 +117,7 @@ export type ContributorFigures = {
     total: number,
     years: {year: number, reports: number}[],
     animals: AnimalRow[],
-    /** Reports counted in more than one of the rows above, each a report of two populations. */
+    /** Reports of two populations, so counted in two population rows of their animal. */
     reports_in_several_populations: number,
     /** Reports that name a pod and no individual or matriline. */
     pod_only_reports: number,
@@ -121,6 +130,15 @@ export type ContributorFigures = {
 export type Figures = {contributors: Record<string, ContributorFigures>};
 
 const text = (a: string | null, b: string | null) => (a ?? '').localeCompare(b ?? '', 'en');
+
+/** Most reported first, then by name. */
+const animalOrder = (a: AnimalRow, b: AnimalRow) =>
+    b.reports - a.reports || text(a.name, b.name) || text(a.entity_id, b.entity_id);
+/** Most reported first; among equals the reports that give no population last, then by name. */
+const populationOrder = (a: PopulationRow, b: PopulationRow) =>
+    b.reports - a.reports || Number(!a.population) - Number(!b.population)
+    || text(a.population?.name ?? null, b.population?.name ?? null)
+    || text(a.population?.entity_id ?? null, b.population?.entity_id ?? null);
 
 /**
  * Every contributor's figures. The result depends on the rows alone, not on the order they
@@ -175,7 +193,8 @@ export function assembleContributors(inputs: Inputs): Figures {
         const own = reports.map(r => ({r, at: Date.parse(r.observed_at), year: observedDate(r.observed_at).year}))
             .sort((a, b) => b.at - a.at || text(a.r.occurrence_id, b.r.occurrence_id));
 
-        const years = new Map<number, number>(), regions = new Map<string, number>(), rows = new Map<string, AnimalRow>();
+        const years = new Map<number, number>(), regions = new Map<string, number>();
+        const animals = new Map<string | null, Animal & Counts & {populations: Map<string | null, PopulationRow>}>();
         const photos: Photo[] = [];
         let several = 0, pods = 0, nowhere = 0;
         for (const {r, year} of own) {
@@ -186,12 +205,18 @@ export function assembleContributors(inputs: Inputs): Figures {
             if (populations.length > 1) several++;
             const named = individual.has(r.occurrence_id);
             if (!named && pod.has(r.occurrence_id)) pods++;
-            for (const population of populations.length ? populations : [null]) {
-                const key = `${animal.entity_id}|${population?.entity_id ?? ''}`;
-                let row = rows.get(key);
-                if (!row) rows.set(key, row = {...animal, population, population_not_given, reports: 0, naming_individual: 0});
-                row.reports++;
-                if (named) row.naming_individual++;
+            let row = animals.get(animal.entity_id);
+            if (!row) animals.set(animal.entity_id, row = {...animal, reports: 0, naming_individual: 0, populations: new Map()});
+            row.reports++;
+            if (named) row.naming_individual++;
+            // An animal with ecotypes has a row for each one reported, and one for the
+            // reports that give none; any other has no population rows.
+            for (const population of population_not_given ? [null] : populations) {
+                const key = population?.entity_id ?? null;
+                let of = row.populations.get(key);
+                if (!of) row.populations.set(key, of = {population, reports: 0, naming_individual: 0});
+                of.reports++;
+                if (named) of.naming_individual++;
             }
             for (const {src, license} of r.photos) {
                 photos.push({src, license, occurrence_id: r.occurrence_id, year, animal, populations, population_not_given});
@@ -204,10 +229,9 @@ export function assembleContributors(inputs: Inputs): Figures {
             first_year: Math.min(...years.keys()),
             total: own.length,
             years: [...years].sort(([a], [b]) => a - b).map(([year, n]) => ({year, reports: n})),
-            // Most reported first; of a species' equal rows, the one giving no population last.
-            animals: [...rows.values()].sort((a, b) => b.reports - a.reports || text(a.name, b.name)
-                || Number(a.population_not_given) - Number(b.population_not_given)
-                || text(a.population?.name ?? null, b.population?.name ?? null) || text(a.entity_id, b.entity_id)),
+            animals: [...animals.values()]
+                .map(row => ({...row, populations: [...row.populations.values()].sort(populationOrder)}))
+                .sort(animalOrder),
             reports_in_several_populations: several,
             pod_only_reports: pods,
             regions: [...regions].sort(([a, m], [b, n]) => n - m || text(a, b)).map(([name, n]) => ({name, reports: n})),

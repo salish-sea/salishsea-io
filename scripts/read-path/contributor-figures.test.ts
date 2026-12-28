@@ -44,52 +44,73 @@ const inputs = (reports: Report[], over: Partial<Inputs> = {}): Inputs => ({
 });
 
 const of = (i: Inputs, id = 1): ContributorFigures => assembleContributors(i).contributors[String(id)]!;
+/** Each animal's row, with its population rows as [name or 'not given', reports, naming an individual]. */
 const rows = (f: ContributorFigures) => f.animals.map(a =>
-    [a.name, a.population?.name ?? (a.population_not_given ? 'not given' : null), a.species, a.reports, a.naming_individual]);
+    [a.name, a.species, a.reports, a.naming_individual,
+        a.populations.map(p => [p.population?.name ?? 'not given', p.reports, p.naming_individual])]);
+/** The candidate that makes a report one naming an individual. */
+const naming = (occurrence_id: string): Candidate => ({occurrence_id, individual_id: 7, group_kind: null, is_present: true});
 
 describe('which animals', () => {
     test('any species has a row, a river otter too; a report identified above species has its own', () => {
         const f = of(inputs([report('a', OTTER), report('b', CETACEA), report('c', HUMPBACK), report('d', HUMPBACK)]));
         expect(rows(f)).toEqual([
-            ['Humpback whale', null, true, 2, 0], ['River otter', null, true, 1, 0], ['Whale', null, false, 1, 0]]);
-        expect(f.animals.reduce((n, a) => n + a.reports, 0)).toBe(f.total);
+            ['Humpback whale', true, 2, 0, []], ['River otter', true, 1, 0, []], ['Whale', false, 1, 0, []]]);
     });
 
     test('a report the register has no taxon for is still counted', () => {
-        expect(rows(of(inputs([report('a', null)])))).toEqual([[null, null, false, 1, 0]]);
+        expect(rows(of(inputs([report('a', null)])))).toEqual([[null, false, 1, 0, []]]);
     });
 
     test('killer whales divide by population; a report of neither has a row of its own', () => {
         const f = of(inputs([
             report('a', ORCA, {ecotype_entity_id: BIGGS}), report('b', ORCA), report('c', ORCA),
         ], {ecotype_links: [link(RESIDENT, 3, 'c')]}));
-        expect(rows(f)).toEqual([
-            ['Killer whale', "Bigg's killer whale", true, 1, 0],
-            ['Killer whale', 'Resident killer whale', true, 1, 0],
-            ['Killer whale', 'not given', true, 1, 0],
-        ]);
+        expect(rows(f)).toEqual([['Killer whale', true, 3, 0,
+            [["Bigg's killer whale", 1, 0], ['Resident killer whale', 1, 0], ['not given', 1, 0]]]]);
         expect(f.reports_in_several_populations).toBe(0);
     });
 
     test('a claim of absence or a rejected link gives no population', () => {
         const f = of(inputs([report('a', ORCA), report('b', ORCA)], {ecotype_links: [
             link(BIGGS, 2, 'a', {is_present: false}), link(BIGGS, 2, 'b', {status: 'rejected'})]}));
-        expect(rows(f)).toEqual([['Killer whale', 'not given', true, 2, 0]]);
+        expect(rows(f)).toEqual([['Killer whale', true, 2, 0, [['not given', 2, 0]]]]);
     });
 
-    test('a report of two populations counts in both rows, and the figures say how many such reports', () => {
-        const f = of(inputs([report('a', ORCA, {ecotype_entity_id: BIGGS})], {ecotype_links: [link(RESIDENT, 3, 'a')]}));
-        expect(rows(f)).toEqual([
-            ['Killer whale', "Bigg's killer whale", true, 1, 0], ['Killer whale', 'Resident killer whale', true, 1, 0]]);
-        expect(f.total).toBe(1);
+    test('a report of two populations counts once for its animal and once in each population row', () => {
+        const f = of(inputs([report('a', ORCA, {ecotype_entity_id: BIGGS}), report('b', ORCA)],
+            {ecotype_links: [link(RESIDENT, 3, 'a')], candidates: [naming('a')]}));
+        expect(rows(f)).toEqual([['Killer whale', true, 2, 1,
+            [["Bigg's killer whale", 1, 1], ['Resident killer whale', 1, 1], ['not given', 1, 0]]]]);
+        expect(f.total).toBe(2);
         expect(f.reports_in_several_populations).toBe(1);
+    });
+
+    test('animals and their populations are most reported first; those giving no population last among equals', () => {
+        const f = of(inputs([
+            report('a', ORCA), report('b', ORCA, {ecotype_entity_id: RESIDENT}), report('c', ORCA, {ecotype_entity_id: RESIDENT}),
+            report('d', ORCA, {ecotype_entity_id: BIGGS}), report('e', HUMPBACK), report('f', SEAL),
+        ]));
+        expect(rows(f)).toEqual([
+            ['Killer whale', true, 4, 0,
+                [['Resident killer whale', 2, 0], ["Bigg's killer whale", 1, 0], ['not given', 1, 0]]],
+            ['Harbour seal', true, 1, 0, []], ['Humpback whale', true, 1, 0, []],
+        ]);
+    });
+
+    test('the animals\' reports add up to the total', () => {
+        const f = of(inputs([
+            report('a', ORCA, {ecotype_entity_id: BIGGS}), report('b', ORCA), report('c', CETACEA), report('d', CETACEA),
+            report('e', OTTER), report('f', null), report('g', PINNIPEDIA),
+        ], {ecotype_links: [link(RESIDENT, 3, 'a'), link(BIGGS, 2, 'c')]}));
+        expect(f.animals.reduce((n, a) => n + a.reports, 0)).toBe(f.total);
     });
 
     test('a report named only above species is an ecotype\'s by its link, within its own group of animals', () => {
         const f = of(inputs([report('a', CETACEA), report('b', PINNIPEDIA)],
             {ecotype_links: [link(BIGGS, 2, 'a'), link(BIGGS, 2, 'b')]}));
         expect(rows(f)).toEqual([
-            ['Killer whale', "Bigg's killer whale", true, 1, 0], ['Seal or sea lion', null, false, 1, 0]]);
+            ['Killer whale', true, 1, 0, [["Bigg's killer whale", 1, 0]]], ['Seal or sea lion', false, 1, 0, []]]);
     });
 });
 
