@@ -83,6 +83,8 @@ export class ContributorPageElement extends LitElement {
   /** A change of who can see the page is on its way to the API. */
   @state() private saving = false;
   @state() private problem: string | null = null;
+  /** Set while a change's outcome is unknown, so that nothing says who can see the page. */
+  @state() private unconfirmed: 'checking' | 'unanswered' | null = null;
   @state() private signInProblem: string | null = null;
 
   /** Methods of its own so a test can stand in for them. */
@@ -148,13 +150,26 @@ export class ContributorPageElement extends LitElement {
     } catch (error) {
       // Only the API's two refusals say for certain that nothing changed.
       const status = error instanceof ApiError ? error.status : null;
-      this.problem = status === 401
-        ? 'You are signed out, so nothing changed. Sign in on the map, then reload this page.'
-        : status === 409
-        ? 'This browser is now signed in as someone else, so nothing changed. Reload the page.'
-        : 'We couldn’t confirm the change. Reload the page to see who can see it.';
+      if (status === 401) this.problem = 'You are signed out, so nothing changed. Sign in on the map, then reload this page.';
+      else if (status === 409) this.problem = 'This browser is now signed in as someone else, so nothing changed. Reload the page.';
+      else await this.askAgain();
     } finally {
       this.saving = false;
+    }
+  }
+
+  /** After a change that may or may not have been made: what the API says now, asked once. */
+  private async askAgain() {
+    this.unconfirmed = 'checking';
+    try {
+      const page = await fetchContributorPage(this.who);
+      // Anyone but the owner means the browser's session changed under us.
+      if (page?.viewer !== 'owner') throw new Error('not the owner’s page');
+      this.show({is: 'page', page});
+      this.problem = 'We didn’t hear back, so your change may not have gone through. The line above shows who can see this page now.';
+      this.unconfirmed = null;
+    } catch {
+      this.unconfirmed = 'unanswered';
     }
   }
 
@@ -187,6 +202,12 @@ export class ContributorPageElement extends LitElement {
         <div class="visibility"><p>This page is private. You can see it because you are a curator.</p></div>`;
     }
     if (viewer !== 'owner') return nothing;
+    if (this.unconfirmed) {
+      return html`
+        <div class="visibility"><p role="status">${this.unconfirmed === 'checking'
+          ? 'Checking who can see this page…'
+          : 'We couldn’t find out who can see this page. Reload the page to check.'}</p></div>`;
+    }
     return html`
       <div class="visibility ${published ? 'public' : ''}">
         <p role="status">${published ? 'Anyone with the link can see this page.' : 'Only you and SalishSea.io’s curators can see this page.'}</p>

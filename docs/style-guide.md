@@ -155,7 +155,7 @@ Above the page a block says who can see it, with the button that changes that, a
 
 - **The words name the people,** "Only you and SalishSea.io's curators can see this page", rather than a state such as "Private".
 - **The button says what pressing it does,** "Make this page public" or "Make it private again", and is outlined: it is a choice on offer, not something the page asks for.
-- **The line changes only once the API has answered,** and a failure is said in the block, because a page that says it is private and isn't would be the worst thing it could get wrong.
+- **The line states only what the API has confirmed,** because a page that says it is private and isn't would be the worst thing it could get wrong. It changes once the API has answered, and a failure is said in the block. After a refusal that says nothing changed, it stands. After a failure that doesn't say (a lost answer), the page asks the API again; until it answers, and if it doesn't, the block says so, with no claim about who can see the page and no button.
 - **A visitor to a public page sees no block.**
 
 ![A contributor's page as its owner sees it while it is private; the person and every figure are invented](images/153-contributor-page-owner-private-1280.png)

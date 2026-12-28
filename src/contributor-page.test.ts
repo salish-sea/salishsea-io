@@ -200,8 +200,6 @@ describe('the switch', () => {
 
   test.each([
     [409, 'This browser is now signed in as someone else, so nothing changed. Reload the page.'],
-    [0, 'We couldn’t confirm the change. Reload the page to see who can see it.'],
-    [500, 'We couldn’t confirm the change. Reload the page to see who can see it.'],
     [401, 'You are signed out, so nothing changed. Sign in on the map, then reload this page.'],
   ])('a %s says so, and the line stays', async (status, words) => {
     putStatus = status;
@@ -211,6 +209,52 @@ describe('the switch', () => {
     await settled(page, words);
     expect(visibility(page)).toContain('Only you and SalishSea.io’s curators can see this page.');
     expect(button(page)!.disabled).toBe(false);
+  });
+});
+
+describe('a change whose answer is lost', () => {
+  const HEARD_NOTHING = 'We didn’t hear back, so your change may not have gone through. The line above shows who can see this page now.';
+  const UNKNOWN = 'We couldn’t find out who can see this page. Reload the page to check.';
+
+  /** Click the switch on a private page, with the API's next reading of the page set first. */
+  async function lose(status: number, after: typeof answer) {
+    putStatus = status;
+    const page = await open('/contributors/7');
+    await settled(page, 'Animals reported');
+    answer = after;
+    button(page)!.click();
+    return page;
+  }
+
+  test.each([0, 500, 502])('%s, and the page was made public: the line says so', async status => {
+    const page = await lose(status, {...PAGE, published: true});
+    await settled(page, HEARD_NOTHING);
+    expect(visibility(page)).toBe(`${PUBLIC_LINE} ${HEARD_NOTHING}`);
+    expect(button(page)!.disabled).toBe(false);
+    expect(asked.filter(a => a === 'GET /api/contributors/7')).toHaveLength(2);
+  });
+
+  test('and the change was not made: the line says the page is private', async () => {
+    const page = await lose(0, PAGE);
+    await settled(page, HEARD_NOTHING);
+    expect(visibility(page)).toBe(`${PRIVATE_LINE} ${HEARD_NOTHING}`);
+  });
+
+  test.each([500, 404, {...PAGE, viewer: 'public' as const, published: true}])(
+    'and asking again doesn’t tell (%#): no claim about who can see it, and no button', async after => {
+      const page = await lose(0, after);
+      await settled(page, UNKNOWN);
+      expect(visibility(page)).toBe(UNKNOWN);
+      expect(button(page)).toBeNull();
+      expect(text(page)).not.toMatch(/Only you|Anyone with the link/);
+      expect(text(page)).toContain('Animals reported');
+    });
+
+  test.each([401, 409])('a %s asks for nothing again', async status => {
+    const page = await lose(status, {...PAGE, published: true});
+    await settled(page, 'so nothing changed');
+    expect(visibility(page)).toContain(PRIVATE_LINE);
+    expect(asked.filter(a => a === 'GET /api/contributors/7')).toHaveLength(1);
   });
 });
 
