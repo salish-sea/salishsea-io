@@ -30,7 +30,7 @@
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { dedupeOccurrenceLinks, POPULATION_KINDS, populationLabel, populationPath, type OccurrenceRow } from '../../src/catalog.ts';
+import { POPULATION_KINDS, populationLabel, populationPath } from '../../src/catalog.ts';
 import {
     fieldGuidePreview, fieldGuideStyles, renderFieldGuide,
     type FieldGuideData, type FieldGuidePage, type Guide, type GroupReports, type ReportedAnimal,
@@ -41,12 +41,12 @@ import type { LengthRow } from '../../src/length-chart.ts';
 import type { MapDot } from '../../src/profile-map.ts';
 import { profileStyles, renderProfileFrame } from '../../src/profile-shared.ts';
 import { sqlString, withSnapshot } from './duckdb-budget.ts';
+import {
+    createEcotypeTables, ecotypeCommonName, ecotypesByOccurrence, GROUP_TAXA_SQL, readEcotypeLinks, speciesByEcotype,
+    type EcotypeLink, type ReportGroup,
+} from './ecotypes.ts';
 import { islandFromManifest, renderDocument, SEARCH_ISLAND, type Island } from './profile-document.ts';
 import { attachRegister, registerFile } from './register-file.ts';
-
-/** The groups with pages of reports, by the register taxon each is. */
-export const GROUP_TAXA = {cetaceans: 'SSA:0000934', pinnipeds: 'SSA:0000938'} as const;
-export type ReportGroup = keyof typeof GROUP_TAXA;
 
 export const GUIDE_FILE = new URL('../../data/field-guide/entries.json', import.meta.url);
 export const READING_FILE = new URL('../../data/reading.json', import.meta.url);
@@ -76,7 +76,7 @@ export type Inputs = {
     ecotypes: {entity_id: string, species_entity_id: string, label: string, common_name: string | null,
         hidden_names: string[]}[],
     /** What the population pages count (build.ecotype_occurrences), each row with the ecotype its group is or lies under. */
-    ecotype_links: (OccurrenceRow & {ecotype_entity_id: string, group_id: number})[],
+    ecotype_links: EcotypeLink[],
     /**
      * The populations with pages, an ecotype or a community (decision 070), the taxon
      * each belongs to, and the ecotype it is or lies under.
@@ -85,38 +85,6 @@ export type Inputs = {
     /** Which of the guide's iNaturalist observations the mirror holds, and their photos. */
     mirror: {observations: number[], photos: MirrorPhoto[]},
 };
-
-/** The register's taxa under each group's taxon, the group's own included, with their rank. */
-const GROUP_TAXA_SQL = `
-    SELECT DISTINCT g.grp AS "group", c.entity_id, c.scientific_name, c.taxon_rank
-    FROM (VALUES ${Object.entries(GROUP_TAXA).map(([g, id]) => `('${g}', '${id}')`).join(', ')}) g(grp, root)
-    JOIN register.classification r ON r.entity_id = g.root
-    JOIN register.taxon_ancestor a ON a.ancestor_id = r.taxon_id
-    JOIN register.classification c ON c.taxon_id = a.taxon_id
-    JOIN register.entities e ON e.entity_id = c.entity_id AND e.kind = 'taxon'`;
-
-/** The register's ecotypes that aren't deprecated, each with its species. */
-const ECOTYPES = `
-    SELECT e.entity_id, et.taxon_entity_id AS species_entity_id, e.label
-    FROM register.entities e
-    JOIN register.group_ranks r ON r.entity_id = e.entity_id AND r.rank = 'ecotype'
-    JOIN entity_taxon et ON et.entity_id = e.entity_id
-    WHERE e.kind = 'group'
-      AND e.entity_id NOT IN (SELECT entity_id FROM register.deprecations)`;
-
-/**
- * Each entity that is an ecotype or lies beneath one, with that ecotype. A deprecated
- * entity has its replacement's, through derive/shared.sql's `entity_replacement`, as its
- * taxon does through `taxon_entity`: a report still filed as the old Southern Resident
- * ecotype, SSA:0000001, is a resident's.
- */
-const ENTITY_ECOTYPE = `
-    WITH beneath AS (
-        SELECT entity_id, entity_id AS ecotype_entity_id FROM ecotypes
-        UNION
-        SELECT a.entity_id, a.ancestor_id FROM register.ancestor a JOIN ecotypes x ON x.entity_id = a.ancestor_id)
-    SELECT r.asked AS entity_id, b.ecotype_entity_id
-    FROM entity_replacement r JOIN beneath b ON b.entity_id = r.entity_id`;
 
 /**
  * `inaturalist`: the mirror's file, or null to check no photos; `observations`: the
@@ -129,12 +97,8 @@ export async function readInputs(snapshot: string, inaturalist: string | null = 
     // with the page's rendering. The first production build ran out at 64.
     return withSnapshot(snapshot, {memory: '128MB'}, async conn => {
         await attachRegister(conn, registerFile(snapshot));
-        // An entity's taxon, and its replacement, as the derivations find them.
-        await conn.run(await readFile(new URL('./derive/shared.sql', import.meta.url), 'utf8'));
-        await conn.run('CREATE TEMP TABLE entity_taxon AS SELECT entity_id, taxon_entity_id FROM taxon_entity');
+        await createEcotypeTables(conn);
         await conn.run(`CREATE TEMP TABLE group_taxa AS ${GROUP_TAXA_SQL}`);
-        await conn.run(`CREATE TEMP TABLE ecotypes AS ${ECOTYPES}`);
-        await conn.run(`CREATE TEMP TABLE entity_ecotype AS ${ENTITY_ECOTYPE}`);
         const rows = async <T>(sql: string) => (await conn.runAndReadAll(sql)).getRowObjectsJS() as unknown as T[];
         const species = await rows<Inputs['species'][number]>(`
             SELECT t."group", t.entity_id, t.scientific_name, json_extract_string(n.doc, '$.common_name') AS common_name
@@ -165,15 +129,7 @@ export async function readInputs(snapshot: string, inaturalist: string | null = 
             FROM ecotypes x
             ORDER BY x.entity_id`))
             .map(e => ({...e, hidden_names: e.hidden_names ? e.hidden_names.split('\n') : []}));
-        // The population pages' rows, read as they read them (profiles.ts): by group, then
-        // through dedupeOccurrenceLinks, which drops a claim of absence and a rejected one.
-        const ecotype_links = (await rows<Inputs['ecotype_links'][number] & {doc: string}>(`
-            SELECT ee.ecotype_entity_id, json_extract(l.doc, '$.ecotype_id')::INTEGER AS group_id, l.doc
-            FROM store.build.ecotype_occurrences l
-            JOIN store.snapshot.social_groups g
-              ON json_extract(g.doc, '$.id')::INTEGER = json_extract(l.doc, '$.ecotype_id')::INTEGER
-            JOIN entity_ecotype ee ON ee.entity_id = json_extract_string(g.doc, '$.entity_id')`))
-            .map(({doc, ...r}) => ({...JSON.parse(doc), ...r}));
+        const ecotype_links = await readEcotypeLinks(conn);
         const populations = await rows<Inputs['populations'][number]>(`
             SELECT et.taxon_entity_id,
                    (SELECT min(ee.ecotype_entity_id) FROM entity_ecotype ee
@@ -222,34 +178,19 @@ export function assembleGroup(inputs: Inputs, group: ReportGroup): GroupReports 
     const reports = inputs.reports.filter(r => r.group === group);
     const ecotypes = inputs.ecotypes.filter(e => species.some(s => s.entity_id === e.species_entity_id));
     const {ecotype_links, populations} = inputs;
-    // What each population page counts, by the ecotype its group is or lies under.
-    const linked = new Map<string, Set<string>>();  // ecotype -> occurrences
-    const byGroup = new Map<number, typeof ecotype_links>();
-    for (const l of ecotype_links) {
-        let rows = byGroup.get(l.group_id);
-        if (!rows) byGroup.set(l.group_id, rows = []);
-        rows.push(l);
-    }
-    for (const rows of byGroup.values()) {
-        const ecotype = rows[0]!.ecotype_entity_id;
-        let set = linked.get(ecotype);
-        if (!set) linked.set(ecotype, set = new Set());
-        for (const link of dedupeOccurrenceLinks(rows)) set.add(link.occurrence_id);
-    }
+    // The ecotypes each report is of, by its taxon or by what a population page counts.
+    const ecotypesOf = ecotypesByOccurrence(reports, ecotype_links);
     const bySpecies = new Map<string, MapDot[]>();
-    const named = new Map<string, Set<string>>();  // occurrence -> the ecotypes its taxon names
     let unidentified = 0;
     for (const r of reports) {
         // A report named only above species ("Cetacea") that its population page counts is
         // that ecotype's, and so its species'; any other is counted apart.
-        const of = r.species ? r.taxon_entity_id
-            : ecotypes.find(e => linked.get(e.entity_id)?.has(r.occurrence_id))?.species_entity_id;
+        const of = r.species ? r.taxon_entity_id : speciesByEcotype(ecotypes, ecotypesOf.get(r.occurrence_id));
         if (!of) { unidentified++; continue; }
         let dots = bySpecies.get(of);
         if (!dots) bySpecies.set(of, dots = []);
         dots.push({occurrence_id: r.occurrence_id, observed_at: r.observed_at,
             location: r.lon === null || r.lat === null ? null : {lon: r.lon, lat: r.lat}});
-        if (r.ecotype_entity_id) named.set(r.occurrence_id, new Set([r.ecotype_entity_id]));
     }
     const populationLinks = (keep: (p: Inputs['populations'][number]) => boolean) =>
         populations.filter(keep).map(p => ({
@@ -269,13 +210,12 @@ export function assembleGroup(inputs: Inputs, group: ReportGroup): GroupReports 
                 reports: dots, populations: populationLinks(p => p.taxon_entity_id === s.entity_id)});
             continue;
         }
-        const isOf = (d: MapDot, ecotype: string) =>
-            named.get(d.occurrence_id)?.has(ecotype) || linked.get(ecotype)?.has(d.occurrence_id);
+        const isOf = (d: MapDot, ecotype: string) => ecotypesOf.get(d.occurrence_id)?.has(ecotype);
         const ofKind = kinds.map(e => ({
             entity_id: e.entity_id,
             species_entity_id: s.entity_id,
             kind: 'ecotype' as const,
-            common_name: e.common_name ?? `${e.label} ${common_name.toLowerCase()}`,
+            common_name: ecotypeCommonName(e, common_name),
             scientific_name: ecotypeScientificName(e.hidden_names, s.scientific_name),
             reports: dots.filter(d => isOf(d, e.entity_id)),
             populations: populationLinks(p => p.ecotype_entity_id === e.entity_id),
