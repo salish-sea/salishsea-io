@@ -40,6 +40,7 @@ export class ReviewMap extends LitElement {
       font-size: var(--fs-caption);
       font-weight: 400;
       left: 8px;
+      max-width: 16rem;
       padding: 0 8px;
       position: absolute;
       top: 8px;
@@ -62,6 +63,7 @@ export class ReviewMap extends LitElement {
       text-align: center;
       width: 20px;
     }
+    .legend .number { flex: none; margin: 0 2px; }
     .cannot { margin: 16px; position: absolute; top: 0; }
   `;
 
@@ -92,6 +94,7 @@ export class ReviewMap extends LitElement {
         <ul>
           <li><span class="dot" style="background:${OTHER_COLOUR};border-color:${OTHER_COLOUR}"></span>a Facebook report</li>
           <li><span class="dot" style="border-color:${OTHER_COLOUR}"></span>a published report</li>
+          <li><span class="number" aria-hidden="true">1</span>the selected report’s other places, numbered as in its row</li>
           ${SPEED_STEPS.map((s, i) => html`<li><span class="swatch" style="border-top-color:${s.colour};border-top-style:${i === 3 ? 'dashed' : 'solid'}"></span>${s.label}</li>`)}
         </ul>
       </details>`;

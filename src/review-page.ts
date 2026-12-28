@@ -840,7 +840,7 @@ export class ReviewPage extends LitElement {
         </dl>
         <p>What a post leaves out is folded under it.</p>
         <h3>Selecting a report</h3>
-        <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places, and thickens the line from the one before.</p>
+        <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places (numbered as in its row), and thickens the line from the one before.</p>
         <h3>Deciding</h3>
         <p>The selected report has the buttons and a note. After a decision the next waiting report is selected; go back to a report to undo it. A change is saved at once; if another curator changed the report first, yours is not saved and you see theirs.</p>
         <dl>
