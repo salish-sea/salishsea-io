@@ -59,6 +59,10 @@ e2e/screenshots
 docs/strategy/private-notes.md
 .beads.gate.lock
 
+# What a local build writes that the site must not serve: each contributor's figures
+# (decision 153, READ_PATH_PRIVATE_DIR).
+data/private/
+
 # Stelis build state for the read-path build (history, cache)
 .stelis/
 

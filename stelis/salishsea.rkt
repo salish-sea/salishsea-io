@@ -48,6 +48,8 @@
 ;;       │                              pod-pages ───────▶ profiles/pods/
 ;;       │                              haulout-pages ───▶ profiles/haulouts/
 ;;       │                              dwca ▶ organization-pages ─▶ profiles/organizations/
+;;       │                              contributor-figures ▶ contributor-figures.json
+;;       │                                                  (private, not in the export)
 ;;       │                              field-guide-pages ▶ animals.html, whales.html,
 ;;       │                                                  pinnipeds.html
 ;;       │                              encounters ──────▶ encounters/
@@ -172,6 +174,13 @@
 (define water-mask-png (build-path mirror-dir "water-mask.png"))
 (define water-mask-json (build-path mirror-dir "water-mask.json"))
 (define REGISTER-DB (path->string register-db))
+;; What the build writes that nothing may serve as it is (salishsea decision 153): each
+;; contributor's figures, for a page that is private until they publish it. Never under the
+;; export directory, all of which is public, nor in the snapshot database, whose contents
+;; can all be published. READ_PATH_PRIVATE_DIR on the Fly machine (fly.toml); in a local
+;; build, the checkout's data/private/, which git ignores.
+(define private-dir (or (getenv "READ_PATH_PRIVATE_DIR") (path->string (in-checkout "data" "private"))))
+(define contributor-figures-file (build-path private-dir "contributor-figures.json"))
 
 ;; --- Runtime ----------------------------------------------------------------
 ;; salishsea pins node in .nvmrc, and nothing about `node' on PATH carries that
@@ -518,6 +527,8 @@
    (make-artifact 'haulout-pages 'dir)
    ;; The organisations' pages (salishsea decision 153): profiles/organizations/.
    (make-artifact 'organization-pages 'dir)
+   ;; Every contributor's figures (salishsea decision 153), in the private directory.
+   (make-artifact 'contributor-figures.json 'file)
    ;; Each animal's and matriline's encounters, the day's travel segments that hold a
    ;; report of it, summarized for its timeline in the sidebar (salishsea decision 098):
    ;; encounters/individuals/ and encounters/matrilines/.
@@ -766,6 +777,20 @@
                                            "dist/profile.html" "dist/.vite/manifest.json")
                                          organization-files)
                                  (list (path->string (in-checkout "dist")))))
+   ;; Each contributor's figures (salishsea decision 153, scripts/read-path/contributor-figures.ts):
+   ;; which animals the sightings they entered report, and which name an individual; where
+   ;; and in which years; and their photos. The species, and a killer whale's ecotype, as the
+   ;; animals pages decide them. Not one of the manifest's inputs, so a failure here leaves
+   ;; the map's files alone and the last figures in place.
+   (make-task 'contributor-figures 'transform
+              #:inputs (append '(build.occurrences build.occurrence_identifier_candidates build.ecotype_occurrences
+                                 public.contributors register.entities register.ancestor register.deprecations
+                                 register.classification register.taxon_ancestor register.group_ranks register.names)
+                               (map snapshot-relation '("animal_names" "social_groups")))
+              #:outputs '(contributor-figures.json)
+              #:invoke (node-script/code "scripts/read-path/contributor-figures.ts"
+                                 '("scripts/read-path/derive/shared.sql")
+                                 (list SNAPSHOT-DB (path->string contributor-figures-file))))
    ;; The animals pages: their code is field-guide.ts's import closure and their Vite-built
    ;; shell, as a profile kind's is, and the checked-in field guide is code too, so an edit
    ;; to it reruns the task. It reads every occurrence, so it reruns whenever they change.
@@ -1111,6 +1136,7 @@
     [(pod-pages) (build-path export-dir "profiles" "pods")]
     [(haulout-pages) (build-path export-dir "profiles" "haulouts")]
     [(organization-pages) (build-path export-dir "profiles" "organizations")]
+    [(contributor-figures.json) contributor-figures-file]
     [(encounters) (build-path export-dir "encounters")]
     [(redirects.json) (build-path export-dir "redirects.json")]
     [(sitemap.xml) (build-path export-dir "sitemap.xml")]

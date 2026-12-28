@@ -13,6 +13,8 @@ htdocs
 test-results
 data/*.duckdb
 data/*.duckdb.wal
+# Each contributor's private figures, from a local build.
+data/private
 # Anything a local mirror or backup leaves behind.
 *.sql
 *.sql.gz

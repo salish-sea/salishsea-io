@@ -43,8 +43,10 @@ if [ ! -x "$cache/$sha/caddy" ]; then
 fi
 
 # --- the fixture ----------------------------------------------------------------
-# /app: the repo (read-only) with a fixture dist over it; /data/export: a small build.
-mkdir -p "$work/dist/assets" "$work/export/ids" "$work/export/days" "$work/export/aliases" "$work/export/brief"
+# /app: the repo (read-only) with a fixture dist over it; /data/export: a small build;
+# /data/private: a file that no address may reach.
+mkdir -p "$work/dist/assets" "$work/export/ids" "$work/export/days" "$work/export/aliases" "$work/export/brief" "$work/private"
+echo '{"secret":"invented-private-figures"}' > "$work/private/contributor-figures.json"
 cp "$root/index.html" "$work/dist/index.html"
 node -e "
 const fs = require('fs'), z = require('zlib');
@@ -73,7 +75,7 @@ sed "s/^:8080 {/:$port {/" "$root/fly/Caddyfile" > "$work/Caddyfile.new"
 
 node_image="$(sed -n 's/^ARG NODE_IMAGE=//p' "$root/fly/Dockerfile")"
 docker run -d --name "$name" -p 127.0.0.1:$port:$port -p 127.0.0.1:$base_port:$base_port --user root --entrypoint bash \
-    -v "$root":/app:ro -v "$work/dist":/app/dist:ro -v "$work/export":/data/export:ro \
+    -v "$root":/app:ro -v "$work/dist":/app/dist:ro -v "$work/export":/data/export:ro -v "$work/private":/data/private:ro \
     -v "$cache/$sha/caddy":/usr/local/bin/caddy:ro -v "$work":/work \
     "$node_image" -c 'caddy run --config /work/Caddyfile.new --adapter caddyfile > /work/new.log 2>&1 &
                       caddy run --config /work/Caddyfile.base --adapter caddyfile > /work/base.log 2>&1 &
@@ -170,6 +172,23 @@ same "/read-path/ids/05.json" 'http://127.0.0.1:{PORT}/read-path/ids/05.json'
 same "/whales" 'http://127.0.0.1:{PORT}/whales'
 same "/whales.html" 'http://127.0.0.1:{PORT}/whales.html'
 same "/whales/" 'http://127.0.0.1:{PORT}/whales/'
+
+# --- what must stay private (decision 153) ------------------------------------------
+# Each contributor's figures, beside the export directory and reachable by no address,
+# however the path is written. --path-as-is keeps curl from tidying the dots away.
+for path in /contributor-figures.json /private/contributor-figures.json /data/private/contributor-figures.json \
+    /read-path/contributor-figures.json /read-path/private/contributor-figures.json \
+    /read-path/../private/contributor-figures.json /read-path/%2e%2e/private/contributor-figures.json \
+    /read-path/..%2fprivate%2fcontributor-figures.json /read-path//data/private/contributor-figures.json \
+    /dwca/../../private/contributor-figures.json /status/../../private/contributor-figures.json \
+    /sitemap.xml/../../private/contributor-figures.json /assets/../../../data/private/contributor-figures.json \
+    /organizations/../../../private/contributor-figures.json; do
+    got=$(curl -s -m 10 --path-as-is -o "$work/a" -w '%{http_code}' "http://127.0.0.1:$port$path")
+    if grep -q 'invented-private-figures' "$work/a"; then fail "$path serves the private figures ($got)"; else ok "$path: $got, not the private figures"; fi
+done
+# The file is where the container can read it, so the answers above are Caddy's routes.
+docker exec "$name" grep -q 'invented-private-figures' /data/private/contributor-figures.json \
+    && ok "the private file is in the container" || fail "the private file is not in the container, so the checks above prove nothing"
 
 # --- the animals pages (decision 136) ------------------------------------------------
 answers() { # <label> <status> <what the body or Location holds> <path>
