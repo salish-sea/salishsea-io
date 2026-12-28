@@ -1,36 +1,65 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import lightBasemap from './basemap-style.json' with { type: 'json' };
+import darkBasemap from './basemap-style-dark.json' with { type: 'json' };
+import { withoutColours } from '../scripts/basemap-styles.ts';
 import { mapIcons } from './map-icons.ts';
-import { LIGHT } from './map-palette.ts';
+import { DARK, LIGHT, PALETTES } from './map-palette.ts';
 import { animalColour, GROUPS, type GroupKey } from './symbology.ts';
 
 const siteCss = fs.readFileSync(path.join(process.cwd(), 'src/site.css'), 'utf-8');
-/** A role's colour on the light page. */
-const light = (role: string) => siteCss.match(new RegExp(`${role}: light-dark\\(([^,]+), `))?.[1];
+/** A role's colour on the light page or the dark one, when it has one for each. */
+const roleIn = (scheme: 'light' | 'dark', role: string) =>
+  siteCss.match(new RegExp(`${role}: light-dark\\(([^,]+), ([^)]+)\\)`))?.[scheme === 'light' ? 1 : 2];
+const schemes = ['light', 'dark'] as const;
 const animals = Object.keys(GROUPS) as GroupKey[];
 
 describe('the map palette (decision 155)', () => {
-  it.each(animals)("%s has the same colour on the map as in the page's style", animal => {
-    const role = animalColour(animal).slice(4, -1);
-    expect(light(role)).toBe(LIGHT.marks[animal]);
+  describe.each(schemes)('in the %s', scheme => {
+    const palette = PALETTES[scheme];
+
+    it.each(animals)("%s has the same colour on the map as in the page's style", animal => {
+      const role = animalColour(animal).slice(4, -1);
+      expect(roleIn(scheme, role)).toBe(palette.marks[animal]);
+    });
+
+    it('gives every mark as #RRGGBB, which the layers make translucent', () => {
+      for (const [mark, colour] of Object.entries({...palette.marks, track: palette.track.line, haulout: palette.haulout.edge}))
+        expect(colour, mark).toMatch(/^#[0-9a-f]{6}$/i);
+    });
+
+    it('draws an unconfirmed dot the same inside on the map as in a list', () => {
+      expect(roleIn(scheme, '--mark-inside')).toBe(palette.inside);
+    });
+
+    it("draws a hydrophone's hearing range in the grey of a travel line", () => {
+      expect(palette.marks.heard).toBe(palette.track.line);
+    });
   });
 
-  it('gives every mark as #RRGGBB, which the layers make translucent', () => {
-    for (const [mark, colour] of Object.entries({...LIGHT.marks, track: LIGHT.track.line, haulout: LIGHT.haulout.edge}))
-      expect(colour, mark).toMatch(/^#[0-9a-f]{6}$/i);
+  it.each(['own', 'sub_lineage', 'members'] as const)("draws a matriline's %s reports as the legend beside the map does", kind => {
+    const {light, dark} = {light: LIGHT.marks[kind], dark: DARK.marks[kind]};
+    expect(siteCss).toContain(`--map-report-${kind.replace('_', '-')}: ${light === dark ? light : `light-dark(${light}, ${dark})`};`);
   });
 
-  it('draws an unconfirmed dot the same inside on the map as in a list', () => {
-    expect(light('--mark-inside')).toBe(LIGHT.inside);
+  it('draws on the light and the dark style of one version of the basemap, which are the same but for colours', () => {
+    expect(LIGHT.basemap).toBe(lightBasemap);
+    expect(DARK.basemap).toBe(darkBasemap);
+    expect(darkBasemap.metadata).toEqual(lightBasemap.metadata);
+    expect(withoutColours(darkBasemap)).toEqual(withoutColours(lightBasemap));
+  });
+
+  it('would notice a dark style that draws a line wider, or hides a layer', () => {
+    const style = (paint: object, layout: object) => withoutColours({sources: {}, layers: [{id: 'a', paint, layout}]});
+    const light = style({'line-color': '#ffffff', 'line-width': 1}, {});
+    expect(style({'line-color': '#000000', 'line-width': 1}, {'fill-sort-key': 1})).toEqual(light);
+    expect(style({'line-color': '#ffffff', 'line-width': 2}, {})).not.toEqual(light);
+    expect(style({'line-color': '#ffffff', 'line-width': 1}, {visibility: 'none'})).not.toEqual(light);
   });
 
   it.each(['own', 'sub_lineage', 'members'] as const)("draws a matriline's %s reports as its page's map and legend do", kind => {
     expect(siteCss).toContain(`--report-${kind.replace('_', '-')}: ${LIGHT.marks[kind]};`);
-  });
-
-  it("draws a hydrophone's hearing range in the grey of a travel line", () => {
-    expect(LIGHT.marks.heard).toBe(LIGHT.track.line);
   });
 });
 

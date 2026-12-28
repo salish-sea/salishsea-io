@@ -14,6 +14,14 @@ export const chevronRightIcon = svg`<path d="M504-480 320-664l56-56 240 240-240 
 // Material Symbols "layers": the map's reference-layer switch (layer-control.ts).
 export const layersIcon = svg`<path d="M480-118 120-398l66-50 294 228 294-228 66 50-360 280Zm0-202L120-600l360-280 360 280-360 280Zm0-280Zm0 178 230-178-230-178-230 178 230 178Z"/>`;
 
+/** An SVG path as a mask's picture, so that a colour from src/site.css shows through it. */
+const shape = (size: number, path: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}"><path fill-rule="evenodd" d="${path}"/></svg>`)}")`;
+// MapLibre's own shapes for its zoom and credits buttons (maplibre-gl.css), which it draws in a fixed grey.
+export const zoomInShape = shape(29, 'M14.5 8.5c-.75 0-1.5.75-1.5 1.5v3h-3c-.75 0-1.5.75-1.5 1.5S9.25 16 10 16h3v3c0 .75.75 1.5 1.5 1.5S16 19.75 16 19v-3h3c.75 0 1.5-.75 1.5-1.5S19.75 13 19 13h-3v-3c0-.75-.75-1.5-1.5-1.5');
+export const zoomOutShape = shape(29, 'M10 13c-.75 0-1.5.75-1.5 1.5S9.25 16 10 16h9c.75 0 1.5-.75 1.5-1.5S19.75 13 19 13z');
+export const creditsShape = shape(20, 'M4 10a6 6 0 1 0 12 0 6 6 0 1 0-12 0m5-3a1 1 0 1 0 2 0 1 1 0 1 0-2 0m0 3a1 1 0 1 1 2 0v3a1 1 0 1 1-2 0');
+
 // The site's links (docs/style-guide.md, rule 8). A link in running text needs a cue
 // besides its colour, which is only 2.7:1 against the text around it: an underline, or,
 // for a link that leaves the site in a new tab, Material Symbols' "open in new" mark. A

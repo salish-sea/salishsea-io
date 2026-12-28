@@ -663,6 +663,8 @@ export function bone(fill: string, edge: string) {
   return pixels(element);
 }
 
+type ImageArguments = Parameters<MapLibreMap['addImage']> extends [string, ...infer Rest] ? Rest : never;
+
 const BADGE_PREFIX = 'hydrophone-badge:';
 
 /**
@@ -717,20 +719,28 @@ async function svgImage(url: string) {
   return pixels(element);
 }
 
-/** Add every image the layers name, in the palette's colours. The SVG icons arrive a moment after the rest. */
-export async function addImages(map: MapLibreMap, palette: MapPalette): Promise<void> {
+/**
+ * Add every image the layers name that the map's style doesn't have, in the palette's colours. The
+ * SVG icons arrive a moment after the rest, and `current` says whether the map still has the style
+ * they were asked for: added to a later one, they would be in the wrong colours.
+ */
+export async function addImages(map: MapLibreMap, palette: MapPalette, current: () => boolean): Promise<void> {
   const ratio = pixelRatio();
+  // A style brought back after a lost WebGL context has the images it had then.
+  const add = (id: string, ...image: ImageArguments) => { if (!map.hasImage(id)) map.addImage(id, ...image); };
   for (const mark of Object.keys(GROUPS) as GroupKey[]) {
     const colour = palette.marks[mark];
-    map.addImage(`arrow-${mark}`, glyph(' ⇢', '15px monospace', colour), {pixelRatio: ratio});
-    map.addImage(`label-${mark}`, ...box(palette.label.fill, colour, LABEL_EDGE_PX));
-    map.addImage(`bone-${mark}`, bone(colour, palette.inside), {pixelRatio: ratio});
-    map.addImage(`bone-outline-${mark}`, bone(palette.inside, colour), {pixelRatio: ratio});
+    add(`arrow-${mark}`, glyph(' ⇢', '15px monospace', colour), {pixelRatio: ratio});
+    add(`label-${mark}`, ...box(palette.label.fill, colour, LABEL_EDGE_PX));
+    add(`bone-${mark}`, bone(colour, palette.inside), {pixelRatio: ratio});
+    add(`bone-outline-${mark}`, bone(palette.inside, colour), {pixelRatio: ratio});
   }
-  map.addImage('bearing-label', ...box(palette.form.fill));
-  map.addImage('now-label', ...box(palette.reach.fill));
-  map.addImage('sighter', glyph('👁️‍🗨️', '10px sans-serif', palette.noteText), {pixelRatio: ratio});
-  map.addImage('haulout', diamond(palette), {pixelRatio: ratio});
-  await Promise.all(Object.entries(mapIcons(palette)).map(async ([id, url]) =>
-    map.addImage(id, await svgImage(url), {pixelRatio: ratio})));
+  add('bearing-label', ...box(palette.form.fill));
+  add('now-label', ...box(palette.reach.fill));
+  add('sighter', glyph('👁️‍🗨️', '10px sans-serif', palette.noteText), {pixelRatio: ratio});
+  add('haulout', diamond(palette), {pixelRatio: ratio});
+  await Promise.all(Object.entries(mapIcons(palette)).map(async ([id, url]) => {
+    const image = await svgImage(url);
+    if (current()) add(id, image, {pixelRatio: ratio});
+  }));
 }

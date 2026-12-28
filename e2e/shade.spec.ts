@@ -6,6 +6,7 @@
  *     pnpm exec playwright test e2e/shade.spec.ts
  */
 import { test, expect, type Page } from '@playwright/test';
+import { DARK, LIGHT } from '../src/map-palette.ts';
 
 // The post-deploy smoke run sets BASE_URL and has no dev server: these files are not production's.
 test.skip(!!process.env['BASE_URL'], 'runs against the local dev server only');
@@ -15,7 +16,6 @@ const AT = NOW.getTime() / 1000 - 180;
 
 // A quarter of `full`, which is drawn at half strength.
 const VALUE = 250;
-const RED = [176, 0, 0];
 const OPACITY = 0.55 * 0.5;
 
 // Open water in the Strait of Juan de Fuca. The one cell is the north-west corner of a window of
@@ -66,7 +66,8 @@ async function colours(page: Page, decoder: Page, offsets: [number, number][]) {
 /** Water is bluer than it is red; the shade takes it the other way, or near it. */
 const isReddened = ([r, , b]: number[]) => r! > b! - 30;
 
-test('one cell of forecast is shaded where it is, and nowhere two cells off', async ({page, context}) => {
+for (const [scheme, {shade: RED}] of [['light', LIGHT], ['dark', DARK]] as const) test(`one cell of forecast is shaded where it is, and nowhere two cells off, on the ${scheme} map`, async ({page, context}) => {
+  await page.addInitScript(scheme => { localStorage.setItem('theme', scheme); }, scheme);
   const errors: string[] = [];
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()); });
   page.on('pageerror', error => errors.push(error.message));
@@ -111,6 +112,6 @@ test('one cell of forecast is shaded where it is, and nowhere two cells off', as
     expect(channel).toBeLessThanOrEqual(Math.max(middle![i]!, water[i]!) + 3);
   });
 
-  await page.screenshot({path: 'e2e/screenshots/shade-one-cell.png'});
+  await page.screenshot({path: `e2e/screenshots/shade-one-cell-${scheme}.png`});
   expect(errors, 'console errors').toEqual([]);
 });

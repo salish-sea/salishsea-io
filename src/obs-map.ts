@@ -1,4 +1,4 @@
-import { LitElement, css, html, nothing } from 'lit'
+import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import type { PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js'
 import { addProtocol, AttributionControl, GPUInitializationError, Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl';
@@ -26,7 +26,9 @@ import { DEFAULT_LAYERS, REFERENCE_LAYERS, type ReferenceLayer } from './referen
 import { hauloutPath, type HauloutSite } from './catalog.ts';
 import { catalogCodes, loadCatalogCodes } from './individual-links.ts';
 import { formatDate } from './date-format.ts';
-import { LIGHT, type MapPalette, type MarkKey } from './map-palette.ts';
+import { creditsShape, zoomInShape, zoomOutShape } from './icons.ts';
+import { PALETTES, type MapPalette, type MarkKey } from './map-palette.ts';
+import { SchemeController } from './theme.ts';
 import { KINDS, type DotKind } from './profile-map.ts';
 import { fetchHauloutSites, NO_STRETCHES } from './read-path.ts';
 import { shadePixels, type ShadePicture } from './shade.ts';
@@ -98,8 +100,9 @@ export class ObsMap extends LitElement {
   #stretchesDate: string | null = null;
   /** The shade's picture, or null for none, kept as the sources' data is, to be given to a new or restored map. */
   #shade: ShadePicture | null = null;
-  /** The colours the map is drawn in. */
-  readonly #palette: MapPalette = LIGHT;
+  readonly #theme = new SchemeController(this);
+  /** The colours the map is drawn in, which follow the page's in {@link #followScheme}. */
+  #palette: MapPalette = PALETTES[this.#theme.scheme];
   /** The marks on the map, by hydrophone. */
   readonly #marks = new Map<string, {marker: Marker, side: 'left' | 'right'}>();
 
@@ -177,6 +180,54 @@ export class ObsMap extends LitElement {
 }
 #map {
   flex-grow: 1;
+}
+/* MapLibre's buttons and credits, in our colours. Its icons are pictures in a fixed grey, so ours
+   are masks over a colour. Where the device sets its own colours, MapLibre's own rules stand. */
+@media not (forced-colors: active) {
+  .maplibregl-ctrl-group {
+    background: var(--color-surface-raised);
+  }
+  .maplibregl-ctrl-group:not(:empty) {
+    box-shadow: 0 0 0 2px var(--map-control-edge);
+  }
+  .maplibregl-ctrl-group button + button {
+    border-top-color: var(--map-control-line);
+  }
+  .maplibregl-ctrl button:not(:disabled):hover, .maplibregl-ctrl button:not(:disabled):active {
+    background-color: var(--map-control-hover);
+  }
+  .maplibregl-ctrl button.maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon,
+  .maplibregl-ctrl button.maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon {
+    background: var(--map-control-icon);
+    mask: var(--shape) center / 29px 29px no-repeat;
+  }
+  .maplibregl-ctrl-zoom-in {
+    --shape: ${unsafeCSS(zoomInShape)};
+  }
+  .maplibregl-ctrl-zoom-out {
+    --shape: ${unsafeCSS(zoomOutShape)};
+  }
+  .maplibregl-ctrl-attrib.maplibregl-compact {
+    background-color: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+  .maplibregl-ctrl-attrib a {
+    color: var(--map-credit-link);
+  }
+  /* The button is the circle; its picture, the i, is a mask laid over it. */
+  .maplibregl-ctrl-attrib-button, .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
+    background: none;
+  }
+  .maplibregl-ctrl-attrib-button::before {
+    background: var(--color-text);
+    content: "";
+    inset: 0;
+    mask: ${unsafeCSS(creditsShape)} center / 24px 24px no-repeat;
+    position: absolute;
+  }
+  .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
+    background: var(--map-control-hover);
+  }
 }
 user-location-control, layer-control {
   display: block;
@@ -269,6 +320,7 @@ user-location-control.inactive svg { color: var(--color-text); }
 
   /** Make the map, with everything already set on the element drawn once it has loaded. */
   #build() {
+    this.#usePalette(PALETTES[this.#theme.scheme]);
     const frame = this.#pendingFrame;
     this.#pendingFrame = null;
     let map: MapLibreMap;
@@ -310,17 +362,15 @@ user-location-control.inactive svg { color: var(--color-text); }
     });
 
     map.on('load', () => {
-      this.#loaded = true;
-      addImages(map, this.#palette).catch(err => {
-        // An icon that arrived after the map was taken off the page has nowhere to go.
-        if (map === this.#map) console.error('Failed to load map icons:', err);
-      });
-      this.#drawAll(map);
       // The menu offers a layer only when the style has it: the water regions come with a
       // basemap version that has them.
       this.layerControl.available = new Set(REFERENCE_LAYERS.map(l => l.id)
         .filter(id => REFERENCE_LAYER_IDS[id].some(layer => map.getLayer(layer))));
       this.drafts.attach(map);
+      // Each later style, the one just loaded being the first: the other scheme's, or the one
+      // MapLibre rebuilds after a lost WebGL context.
+      map.on('style.load', () => this.#onStyleLoad(map));
+      this.#onStyleLoad(map);
       // OpenLayers announced the first view as a move, which is what first
       // writes a position into the URL; keep that.
       this.onMoveEnd();
@@ -330,11 +380,6 @@ user-location-control.inactive svg { color: var(--color-text); }
     // style from a copy saved at the loss, a frame or more later. Data set in
     // between waits in #data, and everything is drawn again once the style is back.
     map.on('webglcontextlost', () => { this.#loaded = false; });
-    map.on('webglcontextrestored', () => map.once('style.load', () => {
-      this.#loaded = true;
-      this.#drawAll(map);
-      this.drafts.render();
-    }));
     // A hydrophone's badge is drawn the first time the map needs it: its name says what it shows.
     map.setMissingStyleImageResolver(id => {
       const image = badgeImage(id, this.#palette);
@@ -410,11 +455,46 @@ user-location-control.inactive svg { color: var(--color-text); }
     this.#loaded = false;
   }
 
+  /** Draw everything on a style that has just loaded, unless the page has changed scheme since it was asked for. */
+  #onStyleLoad(map: MapLibreMap) {
+    this.#loaded = true;
+    if (this.#followScheme()) return;
+    const palette = this.#palette;
+    const current = () => map === this.#map && this.#loaded && palette === this.#palette;
+    addImages(map, palette, current).catch(err => {
+      // An icon that arrived after the map was taken off the page has nowhere to go.
+      if (current()) console.error('Failed to load map icons:', err);
+    });
+    this.#drawAll(map);
+    this.drafts.render();
+  }
+
+  #usePalette(palette: MapPalette) {
+    this.#palette = palette;
+    this.layerControl.palette = palette;
+  }
+
+  /**
+   * Give the map the page's colours (decision 155), and say whether that changed its style. Until
+   * the new style loads, a frame or so later, nothing can be drawn, and what is set on the element
+   * waits. While there is no style, before the first has loaded or while a phone has taken back
+   * the WebGL context, this does nothing, and {@link #onStyleLoad} asks again.
+   */
+  #followScheme(): boolean {
+    const palette = PALETTES[this.#theme.scheme];
+    if (!this.#map || !this.#loaded || palette === this.#palette) return false;
+    this.#usePalette(palette);
+    this.#loaded = false;
+    // Without `diff: false` MapLibre changes the old style in place, and keeps its images.
+    this.#map.setStyle(baseStyle(palette), {diff: false});
+    return true;
+  }
+
   /** Everything set on the element, drawn on a map whose style has just loaded. */
   #drawAll(map: MapLibreMap) {
     for (const [id, data] of this.#data)
       map.getSource<GeoJSONSource>(id)!.setData(data);
-    // The restored style has the shade's corners and no picture.
+    // A new or restored style has the shade's corners and no picture.
     this.#drawShade();
     this.#applyVisibility();
     this.#select(this.#selectedId);
@@ -444,7 +524,7 @@ user-location-control.inactive svg { color: var(--color-text); }
   }
 
   protected onClick(evt: MapMouseEvent) {
-    if (this.drafts.takeClick())
+    if (this.drafts.takeClick() || !this.#loaded)
       return;
     // The topmost feature only: a sighting drawn over a site is the sighting's
     // click, and a site under a sighting is not opened by it.
@@ -560,7 +640,7 @@ user-location-control.inactive svg { color: var(--color-text); }
   protected onPointerMove(evt: MapMouseEvent) {
     const target = this.mapRef.value;
     // A finger's movement is a drag, and the mouse events a browser makes up after a tap would clear its note.
-    if (!target || this.drafts.busy || this.drafts.hovering || evt.originalEvent.buttons || this.#pointerType === 'touch')
+    if (!target || !this.#loaded || this.drafts.busy || this.drafts.hovering || evt.originalEvent.buttons || this.#pointerType === 'touch')
       return;
     const feature = this.#featureAt(evt.point);
     this.#map!.getCanvas().style.cursor = feature ? 'pointer' : '';
@@ -898,6 +978,7 @@ user-location-control.inactive svg { color: var(--color-text); }
   }
 
   protected willUpdate(changedProperties: PropertyValues): void {
+    this.#followScheme();
     if (changedProperties.has('visibleLayers')) {
       this.#applyVisibility();
       // What the note said may be about a layer just hidden; the next move or tap says it again.

@@ -45,6 +45,11 @@ export default class LayerControl implements IControl {
     this.#container.remove();
   }
 
+  /** The map's colours, which the menu's markers are drawn in. */
+  set palette(palette: MapPalette) {
+    this.#element.palette = palette;
+  }
+
   set visible(visible: ReadonlySet<ReferenceLayer>) {
     this.#element.visible = visible;
   }

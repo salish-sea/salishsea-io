@@ -109,6 +109,7 @@ Every colour is a custom property in `src/site.css`, named by its role. A compon
 - **One's own sightings, and the form, are a little darker than the page,** where by day they are greyer. A lighter wash looked like every other card.
 - **Pictures drawn for white paper are helped.** The small maps are dimmed (`--picture-map-shade`), and an organisation's logo gets a white plate (`--logo-plate`).
 - **Fade text with a colour, not with `opacity`,** which takes a link below the contrast rule without the test seeing it.
+- **The main map is drawn again in other colours.** MapLibre can't read a custom property, so its light and dark colours are two palettes in [`src/map-palette.ts`](../src/map-palette.ts), and `obs-map` changes from one to the other in place, on the basemap's light or dark style. A component that has to know which scheme the page is in, because CSS can't do what it needs, uses `SchemeController` from [`src/theme.ts`](../src/theme.ts).
 
 Until the site is ready, a page is dark only if its root says `data-theme="dark"`. To see one, run `localStorage.setItem('theme', 'dark')` in the browser's console and reload; use `vite preview`, because the development server doesn't rewrite `light-dark()`. The curators' review page says `data-theme="light"` itself and stays light.
 

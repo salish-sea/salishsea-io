@@ -54,6 +54,10 @@ type Loaded = {subject: Subject, links: OccurrenceLink[], encounters: Encounter[
 export class SubjectView extends LitElement {
   static styles = [profileStyles, individualStyles, css`
     :host {
+      /* The legend here is the main map's, not a picture's of the light map. */
+      --report-own: var(--map-report-own);
+      --report-sub-lineage: var(--map-report-sub-lineage);
+      --report-members: var(--map-report-members);
       box-sizing: border-box;
       display: block;
       /* Its content slides in sideways when it opens (src/sidebar-motion.ts): hidden, so that

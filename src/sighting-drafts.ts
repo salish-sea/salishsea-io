@@ -260,8 +260,11 @@ export class SightingDrafts {
     const near = this.#nearest(e.point);
     const hover = near ? featureId(near.draft, near.which) : null;
     if (hover !== this.#hover) {
-      if (this.#hover) this.#map!.setFeatureState({source: 'drawing', id: this.#hover}, {hover: false});
-      if (hover) this.#map!.setFeatureState({source: 'drawing', id: hover}, {hover: true});
+      // No points to light up while the map changes its style: render() lights the one now under the pointer.
+      if (this.#map!.getSource('drawing')) {
+        if (this.#hover) this.#map!.setFeatureState({source: 'drawing', id: this.#hover}, {hover: false});
+        if (hover) this.#map!.setFeatureState({source: 'drawing', id: hover}, {hover: true});
+      }
       this.#hover = hover;
       this.#cursor();
     }
@@ -294,6 +297,8 @@ export class SightingDrafts {
     const source = this.#map?.getSource<GeoJSONSource>('drawing');
     if (!source) return;
     source.setData({type: 'FeatureCollection', features: [...this.#drafts].flatMap(draft => draftFeatures(draft, this.#handleAt(draft)))});
+    // A style that has just replaced another doesn't know which point the pointer is over.
+    if (this.#hover) this.#map!.setFeatureState({source: 'drawing', id: this.#hover}, {hover: true});
   }
 }
 

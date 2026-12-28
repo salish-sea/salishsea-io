@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 
 // jsdom has no WebGL, so MapLibre can't make a map there. This one keeps its
 // sources in a style that a lost WebGL context takes away, as MapLibre's does.
@@ -12,8 +12,11 @@ const {FakeMap, maps} = vi.hoisted(() => {
     style: Map<string, unknown> | null = new Map();
     #listeners = new Map<string, Listener[]>();
     #container: HTMLElement;
-    constructor({container}: {container: HTMLElement}) {
+    /** The style it was made with. */
+    first: FakeMap['given'];
+    constructor({container, style}: {container: HTMLElement, style: FakeMap['given']}) {
       this.#container = container;
+      this.first = style;
       maps.push(this);
     }
     on(type: string, listener: Listener) {
@@ -51,7 +54,21 @@ const {FakeMap, maps} = vi.hoisted(() => {
     }
     getCanvasContainer() { return this.#container; }
     addControl() {}
+    /** The style it was last given. */
+    given: {layers: {id: string, paint?: Record<string, unknown>}[]} | null = null;
+    hasImage() { return false; }
     addImage() {}
+    /** A new style has no data, and can't be drawn on until it says it has loaded. */
+    setStyle(style: FakeMap['given'], options: unknown) {
+      if ((options as {diff?: boolean}).diff !== false) throw new Error('a diffed style keeps the old images');
+      this.given = style;
+      this.style = null;
+    }
+    /** The style asked for, or the one rebuilt after a loss, arrives. */
+    styleArrives() {
+      this.style = new Map();
+      this.fire('style.load');
+    }
     setMissingStyleImageResolver() {}
     getLayer() { return {}; }
     /** Each layer's visibility, as last set. */
@@ -77,7 +94,7 @@ vi.mock('maplibre-gl', async (importOriginal) => ({
 }));
 
 import { markFor, ObsMap, subjectFeatures } from './obs-map.ts';
-import { LIGHT } from './map-palette.ts';
+import { DARK, LIGHT } from './map-palette.ts';
 import type { ReferenceLayer } from './reference-layers.ts';
 import { MASK_MAX_ZOOM, SHADE_LAYER, SHADE_SOURCE } from './style.ts';
 import type { ShadePicture } from './shade.ts';
@@ -216,6 +233,90 @@ describe('ObsMap', () => {
     expect(map.style.get('occurrences')).toEqual({type: 'FeatureCollection', features: []});
     expect(map.style.get('travel-now')).toEqual({type: 'FeatureCollection', features: []});
     el.remove();
+  });
+});
+
+describe('light and dark (decision 155)', () => {
+  const page = (theme: 'light' | 'dark' | null) => {
+    if (theme) document.documentElement.dataset['theme'] = theme;
+    else delete document.documentElement.dataset['theme'];
+    // The change is noticed in a microtask, and the element updates in another.
+    return new Promise(resolve => setTimeout(resolve));
+  };
+  const maskOf = (style: (typeof maps)[number]['given']) => style?.layers.find(l => l.id === 'mask-fill')?.paint?.['fill-color'];
+  const shown = async () => {
+    const el = document.createElement('obs-map') as ObsMap;
+    document.body.append(el);
+    await el.updateComplete;
+    return {el, map: maps.at(-1)!};
+  };
+  const EMPTY = {type: 'FeatureCollection', features: []};
+  afterEach(async () => {
+    document.querySelectorAll('obs-map').forEach(el => el.remove());
+    await page(null);
+  });
+
+  it('gives a loaded map the dark style, and draws everything on it again, once it has arrived', async () => {
+    const {el, map} = await shown();
+    map.fire('load');
+    await page('dark');
+    expect(maskOf(map.given)).toBe(DARK.mask.fill);
+    // Set between the asking and the arriving, it waits.
+    expect(() => el.setOccurrences([])).not.toThrow();
+    map.styleArrives();
+    expect(map.style!.get('occurrences')).toEqual(EMPTY);
+    await page('light');
+    expect(maskOf(map.given)).toBe(LIGHT.mask.fill);
+  });
+
+  it('ends in the last scheme asked for, when it changes again before the style has arrived', async () => {
+    const {el, map} = await shown();
+    el.setOccurrences([]);
+    map.fire('load');
+    await page('dark');
+    await page('light');
+    expect(maskOf(map.given)).toBe(DARK.mask.fill);
+    map.styleArrives();
+    expect(maskOf(map.given)).toBe(LIGHT.mask.fill);
+    map.styleArrives();
+    expect(map.style!.get('travel-now')).toEqual(EMPTY);
+  });
+
+  it('waits for the first style, and then changes it', async () => {
+    const {map} = await shown();
+    await page('dark');
+    expect(map.given).toBeNull();
+    map.fire('load');
+    expect(maskOf(map.given)).toBe(DARK.mask.fill);
+  });
+
+  it('waits for a lost WebGL context, and then changes the style MapLibre brings back', async () => {
+    const {el, map} = await shown();
+    el.setOccurrences([]);
+    map.fire('load');
+    map.style = null;
+    map.fire('webglcontextlost');
+    await page('dark');
+    expect(map.given).toBeNull();
+    map.fire('webglcontextrestored');
+    map.styleArrives();
+    expect(maskOf(map.given)).toBe(DARK.mask.fill);
+    map.styleArrives();
+    expect(map.style!.get('travel-now')).toEqual(EMPTY);
+  });
+
+  it('is made in the right colours when the page changed while it was off it', async () => {
+    const {el, map} = await shown();
+    map.fire('load');
+    el.remove();
+    await page('dark');
+    document.body.append(el);
+    await el.updateComplete;
+    const again = maps.at(-1)!;
+    expect(again).not.toBe(map);
+    expect(maskOf(again.first)).toBe(DARK.mask.fill);
+    again.fire('load');
+    expect(again.given).toBeNull();
   });
 });
 
