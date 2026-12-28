@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 
 import { reportsOf, standingTextsOf, type ReportTime } from './facebook-reports.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
-import { buildReviewDay, duration, entitiesOf, GROUP_COLOURS, mergePosts, nearTown, postLabel, readPosts, speedStep, SPEED_STEPS, timeSource } from './review-day.ts';
+import { buildReviewDay, duration, GROUP_COLOURS, mergePosts, nearTown, postLabel, readPosts, speedStep, SPEED_STEPS, timeSource } from './review-day.ts';
 import { at, BIGGS, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post, published } from './review-fixture.ts';
 import type { SeenPost } from './facebook-merged-post.ts';
 import type { Occurrence } from './types.ts';
@@ -209,11 +209,6 @@ describe('the API’s two answers', () => {
     const older = {...first, lastSeenAt: at('09:00'), linesSeenAt: null, commentsSeenAt: null};
     const newer = {...first, lastSeenAt: at('17:00')};
     expect(mergePosts([newer], [older])).toEqual([newer]);
-  });
-
-  test('give the entities whose names the day needs', () => {
-    const seal = orcas('a', ['1', '10:00 harbor seal off Camano Head']);
-    expect(entitiesOf(readPosts([seal], finder)).length).toBeGreaterThan(0);
   });
 
   test('a row keeps what the reader made and when its wording was first seen', () => {

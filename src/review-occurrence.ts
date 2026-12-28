@@ -9,6 +9,8 @@ import type { Report } from './facebook-reports.ts';
 import type { PostTitle } from './facebook-title.ts';
 import type { Found } from './place-finder.ts';
 import type { AnimalName } from './catalog.ts';
+import type { AnimalsCorrection } from './review-decision.ts';
+import { readText } from './sighting-text.ts';
 import type { Occurrence, TravelDirection } from './types.ts';
 
 /** The places a report offers: those its text names, then those its observer's replies add. */
@@ -70,6 +72,16 @@ export function reportEntity(report: Pick<Report, 'reading' | 'borrowed' | 'thre
   // "orcas" with "T137s" is Bigg's; "humpback" with a code of another kind keeps what was said.
   if (named && (taxon === null || taxon === KILLER_WHALE)) return named;
   return taxon ?? named ?? (title?.kind ? TITLE_ENTITIES[title.kind] ?? null : null);
+}
+
+/**
+ * What a curator typed for a report's animals, read as a report's text is: the codes, pods and
+ * species it names, and the register entity they stand for. Null when it names no animal.
+ */
+export function readAnimals(text: string): AnimalsCorrection | null {
+  const report = {reading: readText(text), borrowed: null, thread: null};
+  const identifiers = reportIdentifiers(report), entity = reportEntity(report, null);
+  return identifiers.length || entity ? {text, identifiers, entity} : null;
 }
 
 const DIRECTIONS: ReadonlySet<string> = new Set(['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']);

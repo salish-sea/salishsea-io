@@ -305,6 +305,88 @@ describe('a correction of the place (154)', () => {
     });
 });
 
+describe('a correction of the time, the animals or the group (154)', () => {
+    const epoch = (iso: string) => Date.parse(iso) / 1000;
+    const time = {at: epoch('2026-11-12T17:01:00Z'), about: false};
+    const animals = {text: 'T137s', identifiers: ['T137s'], entity: 'SSA:0000002'};
+    const approval = {wordings: WORDINGS, reading: READING, release: 'abc'};
+    const second = () => void mergePost(store, seenOnce({lines: ['Thursday, November 12th - HUMPBACKS (Admiralty Inlet)'], comments: [],
+        media: [], collapsed: 0, cutShort: 0, sort: 'All comments', address: {group: GROUP, post: '901'}},
+    {group: GROUP, post: '901'}, new Date('2026-11-12T20:00:00Z')));
+    beforeEach(second);
+
+    const each = [
+        ['time', time, {time: {at: time.at, until: null, from: 'curator', exact: true}}],
+        ['animals', animals, {animals: ['T137s', 'SSA:0000002']}],
+        ['group', {post_id: '901'}, {}],
+        ['group', {post_id: null}, {}],
+    ] as const;
+
+    test.each(each)('%s is stored, logged and shown to another curator', async (field, value) => {
+        const made = await changed(change({[field]: value}));
+        expect(made).toMatchObject({version: 1, status: 'waiting', approval: null, corrections: {[field]: value}});
+        expect((await day(scott)).reports[0]!.corrections).toEqual({[field]: value});
+        const [logged] = store.prepare('SELECT change, reader_said FROM review_changes').all();
+        expect(JSON.parse(logged!['change'] as string)).toEqual({[field]: value});
+        // what the reader said, and none of a member's words
+        expect(JSON.parse(logged!['reader_said'] as string)).toEqual(READER);
+        expect(JSON.stringify(logged)).not.toContain('passing');
+    });
+
+    test.each(each)('%s keeps an approved report approved, recorded again with it, and undo reverses it', async (field, value, reading) => {
+        const approved = await changed(approve());
+        const made = await changed(change({[field]: value}, 1, {approval}), scott);
+        expect(made).toMatchObject({status: 'approved', stale: false, approved: {by: {name: 'Scott'}}, corrections: {[field]: value}});
+        expect(made.approval!.reading).toEqual({...READING, ...reading});
+        const undone = await changed(change({undo: true}, 2), scott);
+        expect(undone).toMatchObject({status: 'approved', corrections: {}, approval: approved.approval});
+    });
+
+    test.each(each)('%s can be put back, which approves what was read again', async (field, value) => {
+        await changed(approve());
+        await changed(change({[field]: value}, 1, {approval}));
+        const made = await changed(change({[field]: null}, 2, {approval}));
+        expect(made).toMatchObject({status: 'approved', corrections: {}});
+        expect(made.approval!.reading).toEqual(READING);
+    });
+
+    test('an approval of a corrected report has the stored corrections, whatever it was sent', async () => {
+        await changed(change({time}));
+        await changed(change({animals}, 1));
+        expect((await changed(approve(2))).approval!.reading).toMatchObject(
+            {time: {at: time.at, from: 'curator'}, animals: ['T137s', 'SSA:0000002']});
+    });
+
+    test('a corrected time lets a report with no time read be approved, and a rough one isn’t exact', async () => {
+        const none = {...approval, reading: {...READING, time: null}};
+        expect((await post(approve(0, {approval: none}))).status).toBe(422);
+        await changed(change({time: {...time, about: true}}));
+        expect((await changed(approve(1, {approval: none}))).approval!.reading.time).toEqual(
+            {at: time.at, until: null, from: 'curator', exact: false});
+        // and without it, there is no time to keep approving
+        expect(await changed(change({time: null}, 2, {approval: none}))).toMatchObject({status: 'waiting', approval: null});
+    });
+
+    test('400 for what is no correction', async () => {
+        for (const wrong of [{time: {at: time.at}}, {time: {at: 1.5, about: false}}, {time: {at: 'noon', about: false}},
+            {time: {at: time.at - 40 * 86_400, about: false}}, {time: {at: Math.floor(Date.now() / 1000) + 3600, about: false}},
+            {animals: {...animals, text: 'x'.repeat(201)}}, {animals: {...animals, text: '  '}}, {animals: {...animals, entity: 'whales'}},
+            {animals: {text: 'who knows', identifiers: [], entity: null}}, {animals: {...animals, identifiers: ['x'.repeat(41)]}},
+            {group: {}}, {group: {post_id: '900'}}, {group: {post_id: 'none such'}}])
+            expect([wrong, (await post(change(wrong as never))).status]).toEqual([wrong, 400]);
+        expect((await post(change({time, status: 'withheld'}))).status).toBe(400);
+        expect((await post(change({time, undo: true}))).status).toBe(400);
+        expect(store.prepare('SELECT count(*) AS n FROM review_reports').get()).toEqual({__proto__: null, n: 0});
+    });
+
+    test('is refused on an old version, and without the approval on an approved report', async () => {
+        await changed(approve());
+        expect((await post(change({time}, 1))).status).toBe(422);
+        await changed(change({animals}, 1, {approval}));
+        expect(await refused(change({time}, 1, {approval}), scott)).toMatchObject({status: 409, reason: 'version'});
+    });
+});
+
 describe('undo', () => {
     test('puts back the state before, one change at a time', async () => {
         const approved = await changed(approve());

@@ -1,6 +1,8 @@
 /** The pure parts of the review page's table (review-table.ts): times, the track line and the highlighted text. */
 
-import { inObservationZone, observedClock, observedClockRange, observedZoneName } from './constants.ts';
+import { Temporal } from 'temporal-polyfill/implementation';
+
+import { inObservationZone, OBSERVATION_TIME_ZONE, observedClock, observedClockRange, observedZoneName } from './constants.ts';
 import type { Hop, Mark, ReviewRow } from './review-day.ts';
 
 const iso = (at: number) => new Date(at * 1000).toISOString();
@@ -23,6 +25,13 @@ export function clockText(at: number, until: number | null, named = false): stri
   if (named) return until === null ? observedClock(iso(at)) : observedClockRange(iso(at), iso(until));
   return until === null ? clock(at) : `${clock(at)}–${clock(until)}`;
 }
+
+/** A time of day ("14:05") on a date, on Washington's clock, as epoch seconds. */
+export const timeOn = (date: string, time: string): number =>
+  Temporal.PlainDateTime.from(`${date}T${time}`).toZonedDateTime(OBSERVATION_TIME_ZONE).epochMilliseconds / 1000;
+
+/** "14:05", as a time field takes it. */
+export const fieldTime = (at: number): string => clock(at);
 
 /** A reply under a report, cut to a line or two. */
 export const excerpt = (text: string) => text.length > 140 ? `${text.slice(0, 139)}…` : text;

@@ -429,10 +429,16 @@ export async function fetchHauloutSites(): Promise<HauloutSite[]> {
 export async function fetchAnimalNames(entityIds: readonly (string | null)[]): Promise<Map<string, AnimalName>> {
   const wanted = new Set(entityIds.filter((id): id is string => !!id));
   if (!wanted.size) return new Map();
+  const names = await fetchAllAnimalNames();
+  return new Map([...names].filter(([id]) => wanted.has(id)));
+}
+
+/** Every entity's names, for a page on which any animal may be named: /review's corrections. */
+export async function fetchAllAnimalNames(): Promise<Map<string, AnimalName>> {
   const url = `${READ_PATH_BASE}animal-names.json`;
   const rows = await readKept<AnimalName[]>(url);
   if (rows === null) throw new Error(`${url}: HTTP 404`);
-  return new Map(rows.filter(row => wanted.has(row.entity_id)).map(row => [row.entity_id, row]));
+  return new Map(rows.map(row => [row.entity_id, row]));
 }
 
 /** The last forecasts file read, with its ETag, and the request under way. */

@@ -13,10 +13,10 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { isoMicros } from './sightings.ts';
-import { correctedPlace } from '../src/review-correction.ts';
+import { CORRECTED, correctedReading } from '../src/review-correction.ts';
 import { hasReport, isCurrentWording, missingComments } from './facebook-merge.ts';
-import type { Approval, Change, ChangeRequest, Corrections, Decision, GivenApproval, PlaceCorrection, ReaderSaid, Reading, ReadingPlace,
-    Reason, ReportKey, Status, Wording } from '../src/review-decision.ts';
+import type { AnimalsCorrection, Approval, Change, ChangeRequest, CorrectionChange, Corrections, Decision, GivenApproval, GroupCorrection,
+    PlaceCorrection, ReaderSaid, Reading, ReadingPlace, Reason, ReportKey, Status, TimeCorrection, Wording } from '../src/review-decision.ts';
 
 /** A change refused because the report is not as the curator saw it. Answered as a 409. */
 export class Conflict extends Error {
@@ -55,7 +55,11 @@ const MAX_WORDINGS = 100, MAX_TEXT = 10_000, MAX_ALL_TEXT = 200_000;
 export const MAX_CHANGE_BYTES = 1024 * 1024;
 const ERASE_AFTER_MS = 7 * 86_400_000;
 const CHOICES: ReadonlySet<string> = new Set<Status>(['waiting', 'approved', 'withheld', 'not_sighting']);
-const TIME_FROM = ['text', 'reply', 'posted'] as const;
+const TIME_FROM = ['text', 'reply', 'posted', 'curator'] as const;
+const MAX_ANIMALS_TEXT = 200, MAX_IDENTIFIER = 40;
+// How long before its post was first seen a sighting on it can be: a post is made for one day,
+// but may first be sent well after it. And how far this server's clock may be behind a curator's.
+const TIME_BEFORE_POST_S = 30 * 86_400, CLOCK_S = 300;
 const REASON_IDS: ReadonlySet<string> = new Set<Reason>(['text', 'context', 'knowledge']);
 // No area claimed is this wide; this only refuses nonsense.
 const MAX_RADIUS_M = 100_000;
@@ -121,6 +125,33 @@ function parsePlaceCorrection(v: unknown): PlaceCorrection {
     return {kind: 'dragged', lon, lat, radius_m, reason: reason as Reason | null};
 }
 
+function parseTimeCorrection(v: unknown): TimeCorrection {
+    const t = object(v, 'a correction of the time');
+    if (typeof t['about'] !== 'boolean' || !Number.isInteger(t['at'])) throw bad('a correction of the time');
+    return {at: t['at'] as number, about: t['about']};
+}
+
+function parseAnimalsCorrection(v: unknown): AnimalsCorrection {
+    const c = object(v, 'a correction of the animals');
+    const text = string(c['text'], 'the animals in 200 characters or fewer', MAX_ANIMALS_TEXT).trim();
+    const identifiers = list(c['identifiers'], 'the animals', x => string(x, 'the animals', MAX_IDENTIFIER));
+    const entity = nullable(c['entity'], x => string(x, 'the animals', MAX_IDENTIFIER));
+    if (!text || (entity !== null && !/^SSA:\d{7}$/.test(entity)) || (!identifiers.length && entity === null)) throw bad('the animals');
+    return {text, identifiers, entity};
+}
+
+function parseGroupCorrection(v: unknown): GroupCorrection {
+    const g = object(v, 'a correction of the group');
+    if (g['post_id'] === null) return {post_id: null};
+    return {post_id: string(g['post_id'], 'a correction of the group')};
+}
+
+const PARSE: {[K in keyof Corrections]-?: (v: unknown) => Exclude<Corrections[K], undefined>} =
+    {place: parsePlaceCorrection, time: parseTimeCorrection, animals: parseAnimalsCorrection, group: parseGroupCorrection};
+
+/** The corrections a change makes, if any. */
+const correctionsIn = (change: Change) => CORRECTED.filter(k => change[k] !== undefined);
+
 /** The reading, with only the fields it has. */
 function parseReading(v: unknown): Reading {
     const r = object(v, 'approval.reading');
@@ -173,19 +204,21 @@ export function parseChange(body: Record<string, unknown>): ChangeRequest {
         change.status = c['status'] as Status;
     }
     if (c['note'] !== undefined) change.note = nullable(c['note'], x => string(x, 'a note', MAX_NOTE).trim()) || null;
-    if (c['place'] !== undefined) {
+    for (const field of CORRECTED) {
+        if (c[field] === undefined) continue;
         if (change.status !== undefined) throw bad('a correction or a status, not both');
-        change.place = c['place'] === null ? null : parsePlaceCorrection(c['place']);
+        Object.assign(change, {[field]: c[field] === null ? null : PARSE[field](c[field])});
     }
+    const corrects = correctionsIn(change).length > 0;
     if (c['undo'] !== undefined) {
-        if (c['undo'] !== true || change.status !== undefined || change.note !== undefined || change.place !== undefined)
+        if (c['undo'] !== true || change.status !== undefined || change.note !== undefined || corrects)
             throw bad('undo alone');
         change.undo = true;
     }
-    if (change.status === undefined && change.note === undefined && change.place === undefined && !change.undo) throw bad('a change');
+    if (change.status === undefined && change.note === undefined && !corrects && !change.undo) throw bad('a change');
     let approval: GivenApproval | undefined;
     // A correction comes with what would be approved, used if the report is approved (154).
-    if (change.status === 'approved' || (change.place !== undefined && body['approval'] !== undefined)) {
+    if (change.status === 'approved' || (corrects && body['approval'] !== undefined)) {
         const a = object(body['approval'], 'approval');
         const wordings = list(a['wordings'], 'approval.wordings', parseWording, MAX_WORDINGS);
         if (wordings.reduce((n, w) => n + w.text!.length, 0) > MAX_ALL_TEXT) throw bad('approval.wordings');
@@ -258,7 +291,8 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
         ? {status: row.status, note: row.note, corrections: JSON.parse(row.corrections) as Corrections,
             approval: row.approval === null ? null : JSON.parse(row.approval) as Approval}
         : {status: 'waiting', note: null, corrections: {}, approval: null};
-    let next: State, record: {status?: Status, note?: string | null, place?: ReturnType<typeof loggedPlace>, undo_of?: number};
+    let next: State, record: {status?: Status, note?: string | null, place?: ReturnType<typeof loggedPlace>,
+        undo_of?: number} & Omit<CorrectionChange, 'place'>;
     if (change.undo) {
         const last = earlier.at(-1);
         if (!row || row.changed_by !== by || !last || last.by !== by)
@@ -267,7 +301,12 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
         // A state kept before there were corrections has none.
         next = {status: last.status, note: last.note, corrections: last.corrections ?? {}, approval: last.approval};
         record = {status: next.status, note: next.note, place: loggedPlace(next.corrections.place), undo_of: row.version};
+        for (const field of ['time', 'animals', 'group'] as const) {
+            if (next.corrections[field] || before.corrections[field]) Object.assign(record, {[field]: next.corrections[field] ?? null});
+        }
     } else {
+        if (change.time) checkTime(store, postId, change.time, Date.parse(at) / 1000);
+        if (change.group) checkGroup(store, postId, change.group);
         next = {...before};
         const approve = () => ({...approvalOf(store, postId, row, key, next.corrections, request.approval!, by), by, at});
         if (change.note !== undefined) next.note = change.note;
@@ -275,24 +314,29 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
             next.status = change.status;
             next.approval = change.status === 'approved' ? approve() : null;
         }
-        if (change.place !== undefined) {
+        const fields = correctionsIn(change);
+        if (fields.length) {
             next.corrections = {...before.corrections};
-            if (change.place) next.corrections.place = change.place;
-            else delete next.corrections.place;
+            for (const field of fields) {
+                if (change[field]) Object.assign(next.corrections, {[field]: change[field]});
+                else delete next.corrections[field];
+            }
             if (before.approval) {
                 // An approval that stands is recorded again with the correction (154). One whose
                 // words have changed counts as waiting already, and is not made again by a
-                // correction; nor can one be without a place. Either is let go, so that no
-                // approval kept says another place than the report's.
+                // correction; nor can one be without a time and a place. Either is let go, so
+                // that no approval kept says other than the report's.
                 const stands = before.approval.wordings.every(w => isCurrentWording(store, postId, w));
                 if (stands && !request.approval) throw new Unacceptable(422, 'a correction of an approved report says what is approved');
-                const corrected = next.corrections.place;
-                if (stands && (corrected ? correctedPlace(corrected) : request.approval!.reading.place)) next.approval = approve();
+                const reading = stands ? correctedReading(request.approval!.reading, next.corrections) : null;
+                if (reading?.time && reading.place) next.approval = approve();
                 else [next.status, next.approval] = ['waiting', null];
             }
         }
         record = {...(change.status !== undefined && {status: change.status}), ...(change.note !== undefined && {note: change.note}),
-            ...(change.place !== undefined && {place: loggedPlace(change.place)})};
+            ...(change.place !== undefined && {place: loggedPlace(change.place)}),
+            ...(change.time !== undefined && {time: change.time}), ...(change.animals !== undefined && {animals: change.animals}),
+            ...(change.group !== undefined && {group: change.group})};
         earlier.push({...before, by});
         earlier.splice(0, earlier.length - MAX_EARLIER);
     }
@@ -317,7 +361,21 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
     return toDecision(store, row, by);
 }
 
-/** What the history says of a correction: where it put the report, in no words. */
+function checkTime(store: DatabaseSync, postId: string, {at}: TimeCorrection, now: number): void {
+    const post = store.prepare('SELECT first_seen_at FROM facebook_posts WHERE post_id = ?').get(postId) as {first_seen_at: string} | undefined;
+    if (!post) throw new Unacceptable(404, 'no such post');
+    if (at > now + CLOCK_S || at < Date.parse(post.first_seen_at) / 1000 - TIME_BEFORE_POST_S)
+        throw new Unacceptable(400, 'send a time near the post’s');
+}
+
+/** A report is moved to another post that the store holds; its own is no correction. */
+function checkGroup(store: DatabaseSync, postId: string, {post_id}: GroupCorrection): void {
+    if (post_id === null) return;
+    if (post_id === postId || !store.prepare('SELECT 1 FROM facebook_posts WHERE post_id = ?').get(post_id))
+        throw new Unacceptable(400, 'send another post to move the report to');
+}
+
+/** What the history says of a correction of the place: where it put the report, in no words. */
 function loggedPlace(c: PlaceCorrection | null | undefined) {
     if (!c) return null;
     if (c.kind === 'none') return {kind: c.kind};
@@ -326,16 +384,16 @@ function loggedPlace(c: PlaceCorrection | null | undefined) {
 }
 
 /**
- * The approval to keep, its place the corrected one where there is a correction (154). Refused
+ * The approval to keep, with the corrections in place of what was read (154). Refused
  * unless it then says a time and a place, a moved point has its reason (152), and every wording
  * is current.
  */
 function approvalOf(store: DatabaseSync, postId: string, row: Row | undefined, key: string | ReportKey, corrections: Corrections,
     given: GivenApproval, viewer: number): Omit<Approval, 'by' | 'at'> {
-    const corrected = corrections.place;
-    if (corrected?.kind === 'dragged' && corrected.reason === null) throw new Unacceptable(422, 'a moved point needs a reason');
-    const place = corrected ? correctedPlace(corrected) : given.reading.place;
-    if (!given.reading.time || !place) throw new Unacceptable(422, 'an approval needs a time and a place');
+    const moved = corrections.place;
+    if (moved?.kind === 'dragged' && moved.reason === null) throw new Unacceptable(422, 'a moved point needs a reason');
+    const reading = correctedReading(given.reading, corrections);
+    if (!reading.time || !reading.place) throw new Unacceptable(422, 'an approval needs a time and a place');
     const part = row ? {source: row.source, comment_id: row.comment_id, line_text: row.line_text, line_nth: row.line_nth}
         : key as ReportKey;
     const own = given.wordings.some(w => part.source === 'comment'
@@ -344,7 +402,7 @@ function approvalOf(store: DatabaseSync, postId: string, row: Row | undefined, k
     if (!own) throw new Unacceptable(422, 'an approval names the report\'s own wording');
     if (!given.wordings.every(w => isCurrentWording(store, postId, w)))
         throw new Conflict('wording', row ? toDecision(store, row, viewer) : null);
-    return {format: 1, ...given, reading: {...given.reading, place}};
+    return {format: 1, ...given, reading};
 }
 
 function logChange(store: DatabaseSync, id: string, version: number, by: number, at: string,
