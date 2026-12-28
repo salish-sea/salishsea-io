@@ -20,6 +20,8 @@ let answer: typeof PAGE | number;
 let putStatus: number;
 /** Every request, as "METHOD address". */
 let asked: string[];
+/** The bodies sent to PUT /api/me/page. */
+let sent: unknown[];
 let offline: boolean;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status});
 
@@ -28,6 +30,7 @@ beforeEach(() => {
   answer = PAGE;
   putStatus = 200;
   asked = [];
+  sent = [];
   offline = false;
   signInWith = undefined;
   document.title = 'Contributor page · SalishSea.io';
@@ -39,7 +42,13 @@ beforeEach(() => {
     if (url === '/api/me') return json(me);
     if (url === '/api/session') return json(ME);
     if (url.startsWith('/api/contributors/')) return typeof answer === 'number' ? json({error: 'no such page'}, answer) : json(answer);
-    if (url === '/api/me/page') return putStatus === 200 ? json(JSON.parse(String(init!.body))) : json({error: 'no'}, putStatus);
+    if (url === '/api/me/page') {
+      // A status of 0 is a request that never got an answer.
+      if (putStatus === 0) throw new TypeError('offline');
+      const body = JSON.parse(String(init!.body));
+      sent.push(body);
+      return putStatus === 200 ? json({published: body.published}) : json({error: 'no'}, putStatus);
+    }
     return json({}, 404);
   });
 });
@@ -167,7 +176,31 @@ describe('the switch', () => {
     expect(asked.filter(a => a === 'PUT /api/me/page')).toHaveLength(2);
   });
 
+  test('names the page on show, by the number in its address, not whoever is signed in', async () => {
+    const page = await open('/contributors/7/someone-else');
+    await settled(page, 'Animals reported');
+    // Another tab has since signed in as contributor 8.
+    me = {user_id: 'v', contributor: {id: 8, name: 'Bram Invented'}};
+    button(page)!.click();
+    await vi.waitFor(() => expect(visibility(page)).toBe(PUBLIC_LINE));
+    expect(sent).toEqual([{published: true, contributor: 7}]);
+    expect(asked).not.toContain('GET /api/me');
+  });
+
+  test('a 409 leaves a public page shown as public', async () => {
+    answer = {...PAGE, published: true};
+    putStatus = 409;
+    const page = await open('/contributors/7');
+    await settled(page, 'Animals reported');
+    button(page)!.click();
+    await settled(page, 'This browser is now signed in as someone else, so nothing changed. Reload the page.');
+    expect(visibility(page)).toContain('Anyone with the link can see this page. Make it private again');
+    expect(text(page)).not.toContain('Only you');
+  });
+
   test.each([
+    [409, 'This browser is now signed in as someone else, so nothing changed. Reload the page.'],
+    [0, 'We couldn’t confirm the change. Reload the page to see who can see it.'],
     [500, 'We couldn’t confirm the change. Reload the page to see who can see it.'],
     [401, 'You are signed out, so nothing changed. Sign in on the map, then reload this page.'],
   ])('a %s says so, and the line stays', async (status, words) => {

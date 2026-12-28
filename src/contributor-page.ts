@@ -142,11 +142,16 @@ export class ContributorPageElement extends LitElement {
     this.saving = true;
     this.problem = null;
     try {
-      const answer = await publishContributorPage(published);
+      // The page on show, which the API answered for, never whoever is signed in by now.
+      const answer = await publishContributorPage(Number(this.who), published);
       this.show({is: 'page', page: {...page, published: answer.published}});
     } catch (error) {
-      this.problem = error instanceof ApiError && error.status === 401
+      // Only the API's two refusals say for certain that nothing changed.
+      const status = error instanceof ApiError ? error.status : null;
+      this.problem = status === 401
         ? 'You are signed out, so nothing changed. Sign in on the map, then reload this page.'
+        : status === 409
+        ? 'This browser is now signed in as someone else, so nothing changed. Reload the page.'
         : 'We couldn’t confirm the change. Reload the page to see who can see it.';
     } finally {
       this.saving = false;
