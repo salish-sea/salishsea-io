@@ -80,8 +80,11 @@ describe('interface colours come from src/site.css', () => {
 
   it.each(sources)('%s names its colours by role', file => {
     const text = fs.readFileSync(path.join(process.cwd(), file), 'utf-8');
+    // Comments are blanked rather than cut, so that a match keeps its place in the text. The
+    // words white and black count as literals, but not in white-space or a role's own name.
     const literals = styleText(file, text).flatMap(css =>
-      [...css.matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d[^)]*\)/g)]
+      [...css.replace(/\/\*[\s\S]*?\*\//g, c => ' '.repeat(c.length))
+        .matchAll(/#[0-9a-fA-F]{3,8}\b|rgba?\(\s*\d[^)]*\)|(?<![\w-])(?:white|black)(?![\w-])/g)]
         .filter(m => !/data\s+colour/i.test(css.slice(Math.max(0, m.index! - 400), m.index! + 200)))
         .map(m => m[0]));
     expect(literals).toEqual([]);
@@ -134,13 +137,14 @@ describe('the palette passes its contrast rules', () => {
 
   // Every background text can sit on: the page, the pale grey, and the two washes (a
   // highlighted card's teal, the grey behind one's own sightings and the form).
-  const backgrounds = ['--color-surface', '--color-surface-subtle', '--color-primary-tint', '--color-surface-tint'];
+  const backgrounds = ['--color-surface', '--color-surface-raised', '--color-surface-subtle', '--color-primary-tint', '--color-surface-tint'];
   const text = ['--color-text', '--color-text-secondary', '--color-text-muted', '--color-primary',
     '--color-error', '--color-warning', '--color-success'];
   it.each([
     ...text.flatMap(fg => backgrounds.map(bg => [fg, bg])),
-    ['--color-surface', '--color-primary'],
-    ['--color-chrome-accent', '--color-chrome'], ['--color-surface', '--color-chrome'],
+    ['--color-on-primary', '--color-primary-fill'], ['--color-on-primary', '--color-primary-fill-hover'],
+    ['--color-chrome-accent', '--color-chrome'], ['--color-on-chrome', '--color-chrome'],
+    ['--color-on-button', '--color-button'],
   ])('text in %s on %s is at least 4.5:1', (fg, bg) => {
     expect(contrast(fg, bg)).toBeGreaterThanOrEqual(4.5);
   });

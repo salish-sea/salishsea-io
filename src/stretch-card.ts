@@ -67,7 +67,7 @@ export function tickAt(ticks: readonly DetectionTick[], taxa: readonly string[],
 export class StretchCard extends LitElement {
   static styles = [linkStyles, css`
     :host {
-      background-color: var(--color-surface);
+      background-color: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       display: block;
@@ -86,7 +86,7 @@ export class StretchCard extends LitElement {
     }
     .dot {
       align-self: flex-start;
-      border: 2px solid var(--color-surface);
+      border: 2px solid var(--color-surface-raised);
       border-radius: 50%;
       box-shadow: 0 0 0 1px var(--color-border-strong);
       display: inline-block;
@@ -247,7 +247,7 @@ export class StretchCard extends LitElement {
       width: 6px;
     }
     .tick.unconfirmed {
-      background: var(--color-surface);
+      background: var(--color-surface-raised);
     }
     /* In a track an unconfirmed detection is two layers: every bar's edge, then every bar's
        white interior, inset by the edge's width, over them all. So bars that overlap merge into
@@ -258,7 +258,7 @@ export class StretchCard extends LitElement {
       border: 0;
     }
     .tick.interior {
-      background: var(--color-surface);
+      background: var(--color-surface-raised);
       border: 0;
       height: 14px;
       margin: -7px 0 0 calc(-4px / 2);

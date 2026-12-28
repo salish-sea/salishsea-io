@@ -78,7 +78,7 @@ export class SegmentSummary extends LitElement {
       display: inline;
     }
     :host {
-      background-color: var(--color-surface);
+      background-color: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       display: block;

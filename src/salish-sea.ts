@@ -196,7 +196,7 @@ export default class SalishSea extends LitElement {
       align-self: stretch;
       border-bottom: 2px solid transparent;
       box-sizing: border-box;
-      color: white;
+      color: var(--color-on-chrome);
       display: inline-flex;
       font-size: var(--fs-body1);
       font-weight: 400;
@@ -221,19 +221,19 @@ export default class SalishSea extends LitElement {
     }
     nav.site-nav site-search {
       align-self: stretch;
-      color: white;
+      color: var(--color-on-chrome);
       margin-left: auto;
       --site-search-accent: var(--color-chrome-accent);
     }
     nav.site-nav share-button {
       align-self: stretch;
-      color: white;
+      color: var(--color-on-chrome);
     }
     /* The account button and its menu (src/account-menu.ts), last in the row: the
        nav's icon button at full strength, underlined in the teal while its menu is open. */
     account-menu {
       align-self: stretch;
-      color: white;
+      color: var(--color-on-chrome);
       flex-shrink: 0;
       --account-menu-accent: var(--color-chrome-accent);
     }
@@ -260,7 +260,7 @@ export default class SalishSea extends LitElement {
       align-items: center;
       background-color: var(--color-chrome);
       box-sizing: border-box;
-      color: white;
+      color: var(--color-on-chrome);
       display: flex;
       justify-content: space-between;
       /* No vertical padding: the nav's items fill the header's height, so the current

@@ -156,7 +156,7 @@ export class ObsMap extends LitElement {
    an anchorage, and the water region, the name a sighting there would be given (the basemap's
    decision 027), each while its layer is shown. */
 .map-note {
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   border-radius: 8px;
   box-shadow: var(--shadow-float);
   font-size: var(--fs-body2);
@@ -186,7 +186,7 @@ layer-control {
   position: relative;
 }
 layer-control .layer-menu {
-  background: white;
+  background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   box-shadow: var(--shadow-popover);

@@ -66,7 +66,7 @@ export function renderMark(into: HTMLElement, data: MarkData, open: (stretch: St
  */
 export const markStyles = css`
 .hmark {
-  background: var(--color-surface);
+  background: var(--color-surface-raised);
   border: 1px solid var(--color-border-strong);
   border-radius: 8px;
   box-shadow: var(--shadow-float);
@@ -142,7 +142,7 @@ export const markStyles = css`
   width: 0.75rem;
 }
 .hmark-line:not(.unconfirmed) .hmark-dot {
-  border-color: var(--color-surface);
+  border-color: var(--color-surface-raised);
   box-shadow: 0 0 0 1px var(--color-border-strong);
 }
 .hmark-animals {

@@ -59,7 +59,7 @@ export class AccountMenu extends LitElement {
     }
     /* A small ring in the header's white around your picture. */
     .avatar {
-      border: 1.5px solid white;
+      border: 1.5px solid var(--color-on-chrome);
       border-radius: 50%;
       box-sizing: border-box;
       display: block;
@@ -69,7 +69,7 @@ export class AccountMenu extends LitElement {
     }
     /* The search popover's surface, rows full-bleed. */
     .menu {
-      background: white;
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       box-shadow: var(--shadow-popover);

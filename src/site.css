@@ -47,7 +47,11 @@
   --color-primary: #1f7893;
   --color-primary-hover: var(--deep-blue);
   --color-primary-tint: #eff7f7;
+  --color-primary-fill: #1f7893;
+  --color-primary-fill-hover: var(--deep-blue);
+  --color-on-primary: #ffffff;
   --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
   --color-surface-subtle: #f1f5f9;
   --color-surface-tint: rgba(128, 128, 128, 0.1);
   --color-fill: rgba(0, 0, 0, 0.06);
@@ -57,6 +61,9 @@
   --color-border-field: #7f8ca0;
   --color-chrome: var(--orca-black);
   --color-chrome-accent: var(--kelp-green);
+  --color-on-chrome: #ffffff;
+  --color-button: var(--orca-black);
+  --color-on-button: #ffffff;
   --color-error: #d81f2b;
   --color-error-border: #e9222f;
   --color-error-tint: #fdedee;

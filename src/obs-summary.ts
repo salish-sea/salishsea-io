@@ -107,7 +107,7 @@ export class ObsSummary extends LitElement {
        as a list of many is: the sidebar is denser than anything Orcasound's design
        system sets, so this extends it (salish-hdhv). */
     :host {
-      background-color: white;
+      background-color: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       display: block;
@@ -397,7 +397,7 @@ export class ObsSummary extends LitElement {
     }
     /* The account menu's surface (src/account-menu.ts), smaller. */
     .menu {
-      background: white;
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       box-shadow: var(--shadow-popover);

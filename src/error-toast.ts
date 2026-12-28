@@ -33,7 +33,7 @@ export default class ErrorToast extends LitElement {
       border-left: 4px solid var(--color-error-border);
       border-radius: 4px;
       box-shadow: var(--shadow-float);
-      color: white;
+      color: var(--color-on-chrome);
       display: flex;
       font-size: var(--fs-body2);
       gap: 0.5rem;
