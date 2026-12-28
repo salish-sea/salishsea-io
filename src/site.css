@@ -94,6 +94,10 @@
   --report-own: #1976d2;
   --report-sub-lineage: #5c9fd6;
   --report-members: #8e9aab;
+  /* The same three on the main map, which turns dark, for the legend beside it (subject-view.ts). */
+  --map-report-own: light-dark(#1976d2, #7cc0ff);
+  --map-report-sub-lineage: light-dark(#5c9fd6, #3f8fe0);
+  --map-report-members: #8e9aab;
   /* A sighting's dot in a list: inside an unconfirmed one (decision 080)
      and round a confirmed one, as on the map, and the hairline
      round every one, which darkens under the pointer. */
@@ -111,6 +115,12 @@
 
   /* Over the small maps, which are pictures of the light map, and under their dots. */
   --picture-map-shade: light-dark(transparent, rgb(14 19 24 / 0.45));
+  /* The main map's buttons and credits: MapLibre's own colours by day. */
+  --map-control-icon: light-dark(#333333, #eceef1);
+  --map-control-edge: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.13));
+  --map-control-line: light-dark(#dddddd, rgba(255, 255, 255, 0.13));
+  --map-control-hover: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.07));
+  --map-credit-link: light-dark(rgba(0, 0, 0, 0.75), #b6c0cc);
   /* Behind an organisation's logo, drawn for white paper. */
   --logo-plate: light-dark(transparent, #ffffff);
 

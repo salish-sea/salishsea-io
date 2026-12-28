@@ -7,8 +7,10 @@
  * src/site.css, where the cards and lists get them, and so are the reports' of an open matriline. src/map-palette.test.ts checks that they agree.
  */
 import basemap from './basemap-style.json' with { type: 'json' };
+import darkBasemap from './basemap-style-dark.json' with { type: 'json' };
 import type { DotKind } from './profile-map.ts';
 import type { GroupKey } from './symbology.ts';
+import type { Scheme } from './theme.ts';
 
 /**
  * What a dot or a ring stands for: a kind of animal; on an open matriline, how its report
@@ -19,7 +21,7 @@ export type MarkKey = GroupKey | DotKind | 'heard';
 
 export interface MapPalette {
   /** The basemap's style, which these colours are chosen to be seen on. */
-  basemap: typeof basemap;
+  basemap: {layers: readonly object[]};
   /** Each kind of mark's colour, as `#RRGGBB`. */
   marks: Record<MarkKey, string>;
   /**
@@ -94,3 +96,46 @@ export const LIGHT: MapPalette = {
   regions: {fills: ['hsl(200 65% 55% / 0.45)', 'hsl(337 65% 55% / 0.45)'], edge: '#1f3a5f'},
   shade: [176, 0, 0],
 };
+
+/**
+ * The colours for the dark map. The animals' keep the light map's hues where the dark water allows,
+ * and are as far apart for someone with a colour vision deficiency. Killer whales are near-white,
+ * because near-black doesn't show, and their unconfirmed dots are dark inside.
+ */
+export const DARK: MapPalette = {
+  basemap: darkBasemap,
+  marks: {
+    orca: '#f4f1e8',
+    baleen: '#008eff',
+    toothed: '#ceadff',
+    dolphin: '#b1e5f1',
+    porpoise: '#22c37d',
+    seal: '#ffce24',
+    sealion: '#e96a3a',
+    otter: '#ff99c1',
+    unknown: '#848890',
+    // Brightest for the most direct, as the light map's is the darkest. A profile page's own map
+    // is a picture of the light map, and keeps the light map's three.
+    own: '#7cc0ff',
+    sub_lineage: '#3f8fe0',
+    members: '#8e9aab',
+    heard: '#94a3b8',
+  },
+  inside: '#0b1117',
+  label: {fill: 'rgba(11, 17, 23, 0.92)', text: '#e5e7eb'},
+  track: {line: '#94a3b8', casing: 'rgba(11, 17, 23, 0.9)'},
+  mask: {fill: 'rgba(0, 0, 0, 0.45)', edge: 'rgba(148, 163, 184, 0.45)'},
+  haulout: {edge: '#c3ccd6', fill: 'rgba(11, 17, 23, 0.85)'},
+  siteText: '#e5e7eb',
+  reach: {line: 'rgb(255, 110, 110)', fill: 'rgba(11, 17, 23, 0.6)'},
+  form: {bearing: '#9db8ff', fill: 'rgba(11, 17, 23, 0.85)', handleEdge: '#e5e7eb', handleUnset: 'rgba(11, 17, 23, 0.6)'},
+  halo: {fill: 'rgba(255, 255, 0, 0.5)', edge: '#ffff00'},
+  observer: {fill: 'rgba(51, 153, 255, 0.8)', edge: '#ffffff'},
+  noteText: '#e5e7eb',
+  icons: {plate: '#0b1117', opens: '#5fc0dc', viewpoint: '#b9c4f5'},
+  regions: {fills: ['hsl(200 65% 55% / 0.45)', 'hsl(337 65% 55% / 0.45)'], edge: '#9fb6d6'},
+  shade: [255, 86, 70],
+};
+
+/** The map's colours when the page is light and when it is dark. */
+export const PALETTES: Readonly<Record<Scheme, MapPalette>> = {light: LIGHT, dark: DARK};

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { THEME_KEY } from './src/theme.ts';
 // @ts-expect-error vite.config.js is plain JavaScript with no declarations
 import { devProfilePage, prerenderedProfiles, THEME_SCRIPT, vendorChunk, withThemeScript } from './vite.config.js';
 
@@ -176,5 +177,11 @@ describe('the dev server and data/private', () => {
   ])('does not serve %s', async path => {
     const response = await fetch(origin + path.replace('{root}', root));
     expect(await response.text()).not.toContain(SECRET);
+  });
+});
+
+describe('a saved choice of light or dark (decision 155)', () => {
+  it('has one name in the script in the head and in the code that follows it', () => {
+    expect(THEME_SCRIPT).toContain(`localStorage.getItem('${THEME_KEY}')`);
   });
 });

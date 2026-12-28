@@ -8,7 +8,9 @@ import {
 } from './stretches.ts';
 import { animalColour } from './symbology.ts';
 import { observationToday, observedClock, observedClockRange, observedDate } from './constants.ts';
-import hydrophoneIcon from './assets/hydrophone-default.svg?url';
+import { mapIcons } from './map-icons.ts';
+import { DARK, LIGHT } from './map-palette.ts';
+import { SchemeController } from './theme.ts';
 import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './types.ts';
 
 /**
@@ -18,6 +20,9 @@ import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './ty
  * after it. orcasite's own report pages start 15 seconds before.
  */
 const LEAD_MS = 15_000;
+
+/** The hydrophone's icon, as the map draws it. */
+const HYDROPHONE_ICON = {light: mapIcons(LIGHT).hydrophone, dark: mapIcons(DARK).hydrophone};
 
 /**
  * The recording at a hydrophone from just before `fromMs`, on orcasite's page for a new bout:
@@ -66,6 +71,8 @@ export function tickAt(ticks: readonly DetectionTick[], taxa: readonly string[],
  */
 @customElement('stretch-card')
 export class StretchCard extends LitElement {
+  readonly #theme = new SchemeController(this);
+
   static styles = [linkStyles, css`
     :host {
       background-color: var(--color-surface-raised);
@@ -417,7 +424,7 @@ export class StretchCard extends LitElement {
         <span class="title"><b>${speciesName(names, stretch.species)}</b></span>
         <time>${stretchClock(stretch)}</time>
       </header>
-      <p class="where"><img src=${hydrophoneIcon} alt="" width="16" height="16">Heard at ${hydrophone.name}</p>
+      <p class="where"><img src=${HYDROPHONE_ICON[this.#theme.scheme]} alt="" width="16" height="16">Heard at ${hydrophone.name}</p>
       ${ecotypes.length ? html`<ul class="taxa">${ecotypes.map(part => html`
         <li class=${part.confirmed ? '' : 'claim'} title=${`${part.detections} detections, ${part.confirmed} confirmed`}>${
           part.confirmed ? part.label : `${part.label}?`}<span class="support">${part.detections}</span></li>`)}</ul>` : nothing}
