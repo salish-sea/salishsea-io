@@ -347,7 +347,7 @@ describe('PUT /api/me/page', () => {
 test('the migration leaves every page private, those of contributors already in the store included', () => {
     const old = new DatabaseSync(':memory:');
     old.exec('PRAGMA foreign_keys = ON');
-    const pages = migrations().find(m => m.name === '010-contributor-pages.sql')!;
+    const pages = migrations().find(m => m.name === '011-contributor-pages.sql')!;
     for (const m of migrations().filter(m => m.version < pages.version)) old.exec(m.sql);
     old.exec("INSERT INTO contributors (entity_id, name, curator) VALUES ('e', 'Invented Pat', 1)");
     old.exec("INSERT INTO users (id, google_sub, contributor_id, created_at) VALUES ('u', 'g', 1, 'now')");
