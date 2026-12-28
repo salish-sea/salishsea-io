@@ -204,7 +204,9 @@ export function assembleContributors(inputs: Inputs): Figures {
             first_year: Math.min(...years.keys()),
             total: own.length,
             years: [...years].sort(([a], [b]) => a - b).map(([year, n]) => ({year, reports: n})),
+            // Most reported first; of a species' equal rows, the one giving no population last.
             animals: [...rows.values()].sort((a, b) => b.reports - a.reports || text(a.name, b.name)
+                || Number(a.population_not_given) - Number(b.population_not_given)
                 || text(a.population?.name ?? null, b.population?.name ?? null) || text(a.entity_id, b.entity_id)),
             reports_in_several_populations: several,
             pod_only_reports: pods,
