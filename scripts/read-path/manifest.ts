@@ -17,9 +17,12 @@
  * new build.
  *
  * Deliberately small, with no list of days or their hashes: a signed-out tab
- * polls it every minute. It is written after the day files, by the graph's
- * ordering, so it never claims a build whose files aren't in place; and it is
- * replaced with a rename, so a reader never sees half of one.
+ * polls it every minute. It is written after the files its task takes as inputs
+ * (stelis/salishsea.rkt: the day files, calendar, id index and aliases, profile
+ * pages and profile index), so it never claims a build whose copies of those
+ * aren't in place. The other files, such as the stretches and the brief, are
+ * written after it (fly/build.sh). It is replaced with a rename, so a reader
+ * never sees half of one.
  */
 
 import { DuckDBInstance } from '@duckdb/node-api';

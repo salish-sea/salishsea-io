@@ -213,8 +213,8 @@ export type HeartbeatInput = {
     readonly recentDefects?: readonly DefectAt[];
     /**
      * When the build last published: the manifest's snapshot time, which the build
-     * writes after every other file. Null when nothing is published; absent when not
-     * checked.
+     * writes after the files the manifest waits for (stelis/salishsea.rkt). Null when
+     * nothing is published; absent when not checked.
      */
     readonly publishedAt?: Date | null;
     /** When the build last wrote the Darwin Core archive; null when there is none. */
@@ -390,10 +390,11 @@ export function evaluateHeartbeat(input: HeartbeatInput, thresholds: Thresholds)
         }
     }
 
-    // Every published file waits on the ingests and the derivation; a task that fails
+    // The day files wait on the ingests and the derivation; a task that fails
     // after the ingests (a gate refusing a register edition, a derivation running out
     // of memory) leaves the ingests fresh and the map frozen. The manifest is written
-    // last, so its age is how long the files have stood still, whatever the reason.
+    // after the day files and the rest of what it waits for, so its age is how long
+    // those have stood still, whatever the reason.
     if (input.publishedAt !== undefined && thresholds.publishedMinutes !== undefined) {
         const age = input.publishedAt === null ? null : minutesBetween(input.publishedAt, input.now);
         if (age === null || age > thresholds.publishedMinutes) {

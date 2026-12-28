@@ -57,7 +57,11 @@
 ;;       │                                                  animal-names.json
 ;;       ├──────▶ snapshot-year ──────▶ (the pages)
 ;;       └──────▶ snapshot-meta ──────▶ manifest ──▶ manifest.json
-;;                (when it was taken)   (after every published file)
+;;                (when it was taken)   (after the files it waits for: days/,
+;;                       │               calendar/, ids/, aliases/, the profile
+;;                       │               pages and the profile index's files; the
+;;                       │               other files are not among them, and
+;;                       │               fly/build.sh has them written after it)
 ;;                       │
 ;;                       └──▶ quiet-days ▶ quiet-days/ (with build.occurrences:
 ;;                                         [] for each recent day with none)
@@ -676,9 +680,8 @@
    ;; taxon is of, and the water mask, which the overlap of two hydrophones' ranges is
    ;; measured on by sea. snapshot-day makes it run at least daily, as the archive does, so
    ;; that the age of stretches/built.json tells the heartbeat the task is failing (it is
-   ;; not a manifest input: Stelis has no way to order it before the manifest without the
-   ;; manifest waiting on its success, and a failure here must not hold the map's files
-   ;; back). A day with no file is answered with an empty one by the Fly app's Caddy.
+   ;; not a manifest input, because a failure here must not hold the map's files back).
+   ;; A day with no file is answered with an empty one by the Fly app's Caddy.
    (make-task 'stretches 'transform
               #:inputs '(build.detections public.hydrophones
                          register.entities register.ancestor snapshot-day
@@ -1038,9 +1041,12 @@
                                    "scripts/read-path/derive/lookups.sql" "scripts/read-path/derive/maplify-collection.sql"
                                    "scripts/read-path/derive/shared.sql")
                                  (list* SNAPSHOT-DB MIRRORS)))
-   ;; Takes days, calendar, ids and the pages as inputs only for their ORDER: the
-   ;; manifest must never claim a build whose files are not yet in place, and a
-   ;; failed export must leave the last manifest standing. It reads none of them.
+   ;; Takes days, calendar, ids, aliases, the profile pages and the profile index's
+   ;; files as inputs only for their ORDER: the manifest must never claim a build whose
+   ;; copies of these are not yet in place, and a failure to write one must leave the
+   ;; last manifest standing. It reads none of them. The other exports are not inputs,
+   ;; so it does not wait for them, and fly/build.sh runs them after it
+   ;; (`--first manifest.json`, salish-1xod).
    (make-task 'manifest 'transform
               #:inputs '(snapshot-meta days calendar ids aliases
                          individual-pages matriline-pages ecotype-pages pod-pages haulout-pages

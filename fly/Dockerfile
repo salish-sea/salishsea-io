@@ -96,6 +96,8 @@ RUN test -n "$STELIS_SHA" \
      || { echo "Stelis ${STELIS_SHA} predates --downstream, which the save-triggered build needs (salish-9uu.6)" >&2; exit 1; }) \
  && (racket /opt/stelis/src/main.rkt --help 2>&1 | grep -q -- '--first' \
      || { echo "Stelis ${STELIS_SHA} predates --first, which fly/build.sh passes so the day files are built first (st-8it)" >&2; exit 1; }) \
+ && (racket /opt/stelis/src/main.rkt --help 2>&1 | grep -q -- 'order of the tiers' \
+     || { echo "Stelis ${STELIS_SHA} merges repeated --first names into one set; fly/build.sh needs them run in the order given (st-mxr.3)" >&2; exit 1; }) \
  && (racket -l racket/base -e '(require stelis/project)' \
      || { echo "Stelis ${STELIS_SHA} predates the stelis collection, which the graphs in stelis/ require (decision 092)" >&2; exit 1; })
 
@@ -134,7 +136,7 @@ ENV HOME=/home/app
 COPY --from=site /app /app
 RUN raco make /app/stelis/salishsea.rkt /app/stelis/salishsea-ingest.rkt \
  && cd /opt/stelis \
- && racket src/main.rkt --project /app/stelis/salishsea.rkt --commands --all --first days > /dev/null \
+ && racket src/main.rkt --project /app/stelis/salishsea.rkt --commands --all --first days --first manifest.json > /dev/null \
  && racket src/main.rkt --project /app/stelis/salishsea-ingest.rkt --commands --all > /dev/null
 # The DuckDB extensions the build loads, fetched now (into app's home, where DuckDB
 # looks) rather than on the first build after every restart.
