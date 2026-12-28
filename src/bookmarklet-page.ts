@@ -117,9 +117,9 @@ export class BookmarkletPage extends LitElement {
       color: var(--color-text);
     }
     button.main, a.bookmarklet, a.bookmarklet:hover {
-      background: var(--color-chrome);
-      border: 1px solid var(--color-chrome);
-      color: var(--color-surface);
+      background: var(--color-button);
+      border: 1px solid var(--color-button);
+      color: var(--color-on-button);
       text-decoration: none;
     }
     .bookmarklet {

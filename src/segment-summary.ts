@@ -7,7 +7,7 @@ import { catalogCodes, catalogLookups, loadCatalogCodes, pooledAnimals, populati
 import { isUnconfirmed } from './occurrence.ts';
 import { channelOf } from './encounter.ts';
 import { segmentMovement, type Links, type SegmentMovement } from './segments.ts';
-import { displayNameFor, GROUPS, taxonGroup } from './symbology.ts';
+import { animalColour, displayNameFor, GROUPS, taxonGroup } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 import { sightingText } from './obs-summary.ts';
 import { openAnimalLinkInSidebar } from './subject.ts';
@@ -25,10 +25,10 @@ import { bare, inSentence, isPossible } from './behaviour.ts';
 export const taxonDotStyles = css`
     .dot {
       align-self: flex-start;
-      border: 2px solid #ffffff;
+      border: 2px solid var(--mark-inside);
       border-radius: 50%;
       /* The head's dot, as the track's head is drawn: a data colour, the taxon's. */
-      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.25);
+      box-shadow: 0 0 0 1px var(--mark-ring);
       display: inline-block;
       flex: none;
       height: 0.75rem;
@@ -78,7 +78,7 @@ export class SegmentSummary extends LitElement {
       display: inline;
     }
     :host {
-      background-color: var(--color-surface);
+      background-color: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       display: block;
@@ -93,7 +93,7 @@ export class SegmentSummary extends LitElement {
     }
     .dot:hover {
       /* The symbol's ring, darker: a data colour. */
-      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.55);
+      box-shadow: 0 0 0 2px var(--mark-ring-hover);
     }
     .title {
       flex-grow: 1;
@@ -301,7 +301,7 @@ export class SegmentSummary extends LitElement {
     const head = reports[reports.length - 1];
     if (!head) return nothing;
     const first = reports[0]!;
-    const group = GROUPS[taxonGroup(head.taxon.scientific_name)];
+    const group = taxonGroup(head.taxon.scientific_name);
     const unconfirmed = isUnconfirmed(head);
     const count = Math.max(0, ...reports.map(r => r.count ?? 0));
     const name = displayNameFor(head.taxon);
@@ -318,8 +318,8 @@ export class SegmentSummary extends LitElement {
     return html`
       <header>
         <a class="dot ${unconfirmed ? 'unconfirmed' : ''}" href="#" @click=${this.focusLatest}
-           aria-label="Focus this ${group.label.toLowerCase()} on the map" title="Focus on map"
-           style="background-color: ${unconfirmed ? '#ffffff' : group.color}; --taxon-color: ${group.color}"></a>
+           aria-label="Focus this ${GROUPS[group].label.toLowerCase()} on the map" title="Focus on map"
+           style="background-color: ${unconfirmed ? 'var(--mark-inside)' : animalColour(group)}; --taxon-color: ${animalColour(group)}"></a>
         <span class="title"><b>${namePage ? html`<a href=${namePage}>${name}</a>` : name}</b>${count ? html` <span class="count">×${count}</span>` : nothing}</span>
         <time>${clockRange(first, head)}</time>
       </header>

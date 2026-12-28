@@ -9,6 +9,7 @@ import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { customElement, property } from 'lit/decorators.js';
 import { observedClock } from './constants.ts';
 import { taxonDotStyles } from './segment-summary.ts';
+import { animalColour } from './symbology.ts';
 import { lineText, restText, type BriefLine, type DayBrief } from './day-brief.ts';
 
 /** A line of the brief, and of "Now" above it (now-list.ts): one button, set as a card's heading. */
@@ -93,7 +94,7 @@ export class DayBriefElement extends LitElement {
   #lineButton(line: BriefLine) {
     return html`<button type="button" data-key=${line.key} @click=${() => this.#open(line)}>
       <span class=${line.unconfirmed ? 'dot unconfirmed' : 'dot'}
-        style="background-color: ${line.unconfirmed ? 'var(--color-surface)' : line.colour}; --taxon-color: ${line.colour}"></span>
+        style="background-color: ${line.unconfirmed ? 'var(--mark-inside)' : animalColour(line.animal)}; --taxon-color: ${animalColour(line.animal)}"></span>
       <span class="what">${line.title}${line.where ? html` <span class="where">${line.where}</span>` : nothing}${
         line.reason ? html`<span class="why">${line.reason}</span>` : nothing}</span>
       <span class="t">${observedClock(line.at)}</span>

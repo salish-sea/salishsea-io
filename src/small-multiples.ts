@@ -126,14 +126,14 @@ export const smallMapStyles = css`
     white-space: nowrap;
   }
   ul.small-maps .count {
-    color: #64748b;
+    color: var(--color-text-muted);
     font-size: var(--fs-body2);
     font-weight: 400;
     margin-left: 0.25rem;
   }
   svg.small-map {
     background: #c3deeb;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--color-border);
     display: block;
     height: auto;
     margin-top: 0.25rem;
@@ -143,7 +143,7 @@ export const smallMapStyles = css`
     fill: #1a1a1a;
   }
   .small-maps-credit {
-    color: #94a3b8;
+    color: var(--color-text-muted);
     font-size: var(--fs-caption);
     font-weight: 400;
     margin: 0.75rem 0 0;

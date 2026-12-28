@@ -1,7 +1,7 @@
 /**
  * Draws docs/images/148-shade-legend.png: the shade over the basemap's deep and shallow water at a
- * few chances per km² (decision 148). The colour, the greatest opacity and the curve come from
- * src/shade.ts, the water's colours from the basemap's style and full strength from the forecast
+ * few chances per km² (decision 148). The greatest opacity and the curve come from
+ * src/shade.ts, the colour from src/map-palette.ts, the water's colours from the basemap's style and full strength from the forecast
  * model, so run it again when any of them changes: `node scripts/shade-legend.ts`. The notes beside
  * the values are the medians in docs/research/forecast-scores.md, "The densest water of a
  * forecast", and are written out here.
@@ -9,7 +9,8 @@
 import { chromium } from '@playwright/test';
 import basemap from '../src/basemap-style.json' with { type: 'json' };
 import { FULL_STRENGTH_PER_KM2 } from '../src/forecast-model.ts';
-import { SHADE_COLOUR, SHADE_OPACITY, strengthOf } from '../src/shade.ts';
+import { LIGHT } from '../src/map-palette.ts';
+import { SHADE_OPACITY, strengthOf } from '../src/shade.ts';
 
 const bands = (basemap.layers.find(l => l.id === 'depth_bands')!.paint as {'fill-color': unknown[]})['fill-color'];
 /** The colour of the band that starts at `depth` metres in the style's `step` expression. */
@@ -27,7 +28,7 @@ const values: [number, string][] = [
 const rows = values.map(([value, note]) => {
   const opacity = SHADE_OPACITY * strengthOf(value / FULL_STRENGTH_PER_KM2);
   const swatches = waters.map(([, water]) =>
-    `<td style="background:${water}"><div style="background:rgb(${SHADE_COLOUR.join(' ')} / ${opacity})"></div></td>`);
+    `<td style="background:${water}"><div style="background:rgb(${LIGHT.shade.join(' ')} / ${opacity})"></div></td>`);
   return `<tr><th>${value}${value === FULL_STRENGTH_PER_KM2 ? ' and above' : ''}</th>${swatches.join('')}<td>${note}</td></tr>`;
 });
 

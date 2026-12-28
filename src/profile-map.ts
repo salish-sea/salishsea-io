@@ -10,7 +10,7 @@
  * the network.
  */
 
-import { css, html, nothing, unsafeCSS } from 'lit';
+import { css, html, nothing } from 'lit';
 import { unsafeSVG } from 'lit/directives/unsafe-svg.js';
 import { circle } from '@turf/circle';
 import { mapUrl, type OccurrenceLink } from './catalog.ts';
@@ -24,13 +24,6 @@ import { observedDate } from './constants.ts';
 export type DotKind = 'own' | 'sub_lineage' | 'members';
 /** Most direct first: where reports of several kinds share a spot, the dot takes the first. */
 export const KINDS: readonly DotKind[] = ['own', 'sub_lineage', 'members'];
-/**
- * Data colours (docs/style-guide.md): a matriline's own reports in the profile map's blue,
- * a sub-lineage's in a lighter blue, and reports naming only members in grey, the quietest
- * for the least direct (salish-fwyt.7). The main map draws them the same while a matriline
- * is open in the sidebar.
- */
-export const KIND_COLOR: Record<DotKind, string> = { own: 'rgb(25, 118, 210)', sub_lineage: '#5c9fd6', members: '#8e9aab' };
 
 /** What a dot needs: where, when, which occurrence to open on the main map, and on a matriline's page, how the report reached it. */
 export type MapDot = Pick<OccurrenceLink, 'occurrence_id' | 'observed_at' | 'location'> & { kind?: DotKind };
@@ -236,13 +229,13 @@ export const profileMapStyles = css`
   }
   figure.profile-map svg {
     background: #c3deeb;
-    border: 1px solid #e2e8f0;
+    border: 1px solid var(--color-border);
     display: block;
     height: auto;
     width: 100%;
   }
   figure.profile-map .dot {
-    fill: rgb(25, 118, 210);
+    fill: var(--report-own);
     stroke: #ffffff;
     stroke-width: 1;
   }
@@ -251,18 +244,18 @@ export const profileMapStyles = css`
     stroke: #ffffff;
     stroke-width: 2;
   }
-  /* Data colours: a matriline's reports by kind (KIND_COLOR). */
+  /* Data colours: a matriline's reports by kind, named in src/site.css. */
   figure.profile-map circle.sub-lineage {
-    fill: ${unsafeCSS(KIND_COLOR.sub_lineage)};
+    fill: var(--report-sub-lineage);
   }
   ul.map-legend li.sub-lineage::before {
-    background: ${unsafeCSS(KIND_COLOR.sub_lineage)};
+    background: var(--report-sub-lineage);
   }
   figure.profile-map circle.members {
-    fill: ${unsafeCSS(KIND_COLOR.members)};
+    fill: var(--report-members);
   }
   ul.map-legend li.members::before {
-    background: ${unsafeCSS(KIND_COLOR.members)};
+    background: var(--report-members);
   }
   ul.map-legend {
     display: flex;
@@ -273,7 +266,7 @@ export const profileMapStyles = css`
     padding: 0;
   }
   ul.map-legend li::before {
-    background: ${unsafeCSS(KIND_COLOR.own)};
+    background: var(--report-own);
     border: 1px solid #ffffff;
     border-radius: 50%;
     content: '';
@@ -312,7 +305,7 @@ export const profileMapStyles = css`
     stroke-width: 1;
   }
   figure.profile-map figcaption {
-    color: #94a3b8;
+    color: var(--color-text-muted);
     font-size: var(--fs-caption);
     font-weight: 400;
     margin: 0.25rem 0 0;

@@ -144,7 +144,7 @@ export class ObsPanel extends LitElement {
     /* Occupies the date's slot so swapping between them doesn't shift the
        arrows either side. */
     .day-nav input[type=date] {
-      background: white;
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border-field);
       border-radius: 4px;
       box-sizing: border-box;
@@ -178,7 +178,7 @@ export class ObsPanel extends LitElement {
     }
     /* Small rounded buttons, as the region choices are. */
     .bubble {
-      background: white;
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border-strong);
       border-radius: 999px;
       color: var(--color-text);
@@ -203,14 +203,14 @@ export class ObsPanel extends LitElement {
        specificity — so on equal terms the later rule wins, and put first these
        would lose the fill exactly while the pointer is on them. */
     .bubble.selected {
-      background: var(--color-primary);
-      border-color: var(--color-primary);
-      color: white;
+      background: var(--color-primary-fill);
+      border-color: var(--color-primary-fill);
+      color: var(--color-on-primary);
     }
     .bubble.selected:hover:not(:disabled) {
-      background: var(--color-primary-hover);
-      border-color: var(--color-primary-hover);
-      color: white;
+      background: var(--color-primary-fill-hover);
+      border-color: var(--color-primary-fill-hover);
+      color: var(--color-on-primary);
     }
     .bubble:disabled {
       border-color: var(--color-border);
@@ -231,18 +231,18 @@ export class ObsPanel extends LitElement {
       justify-content: center;
       min-height: 2.75rem;
       vertical-align: middle;
-      background: var(--color-primary);
-      border: 1px solid var(--color-primary);
+      background: var(--color-primary-fill);
+      border: 1px solid var(--color-primary-fill);
       border-radius: 4px;
-      color: white;
-      fill: white;
+      color: var(--color-on-primary);
+      fill: var(--color-on-primary);
       font-family: inherit;
       font-size: var(--fs-body2);
       padding: 0.5rem 1rem;
     }
     button[name=show]:hover {
-      background: var(--color-primary-hover);
-      border-color: var(--color-primary-hover);
+      background: var(--color-primary-fill-hover);
+      border-color: var(--color-primary-fill-hover);
     }
     sighting-form {
       background-color: var(--color-surface-tint);

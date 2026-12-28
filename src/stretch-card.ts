@@ -3,9 +3,10 @@ import { customElement, property, state } from 'lit/decorators.js';
 import { linkStyles } from './icons.ts';
 import { revealCard } from './reveal.ts';
 import {
-  axisLabels, axisZoneName, DEFAULT_TRACK_PX, speciesColour, speciesName, stripSpan, stretchClock, taxonLabel, taxonParts,
+  axisLabels, axisZoneName, DEFAULT_TRACK_PX, speciesGroup, speciesName, stripSpan, stretchClock, taxonLabel, taxonParts,
   type Names,
 } from './stretches.ts';
+import { animalColour } from './symbology.ts';
 import { observationToday, observedClock, observedClockRange, observedDate } from './constants.ts';
 import hydrophoneIcon from './assets/hydrophone-default.svg?url';
 import type { DetectionTick, Stretch, StretchDay, StretchHydrophone } from './types.ts';
@@ -67,7 +68,7 @@ export function tickAt(ticks: readonly DetectionTick[], taxa: readonly string[],
 export class StretchCard extends LitElement {
   static styles = [linkStyles, css`
     :host {
-      background-color: var(--color-surface);
+      background-color: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       display: block;
@@ -86,7 +87,7 @@ export class StretchCard extends LitElement {
     }
     .dot {
       align-self: flex-start;
-      border: 2px solid var(--color-surface);
+      border: 2px solid var(--mark-inside);
       border-radius: 50%;
       box-shadow: 0 0 0 1px var(--color-border-strong);
       display: inline-block;
@@ -100,7 +101,7 @@ export class StretchCard extends LitElement {
     }
     .dot:hover {
       /* The symbol's ring, darker, as on a sighting's dot: a data colour. */
-      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.55);
+      box-shadow: 0 0 0 2px var(--mark-ring-hover);
     }
     :host([short]) {
       cursor: pointer;
@@ -247,7 +248,7 @@ export class StretchCard extends LitElement {
       width: 6px;
     }
     .tick.unconfirmed {
-      background: var(--color-surface);
+      background: var(--mark-inside);
     }
     /* In a track an unconfirmed detection is two layers: every bar's edge, then every bar's
        white interior, inset by the edge's width, over them all. So bars that overlap merge into
@@ -258,7 +259,7 @@ export class StretchCard extends LitElement {
       border: 0;
     }
     .tick.interior {
-      background: var(--color-surface);
+      background: var(--mark-inside);
       border: 0;
       height: 14px;
       margin: -7px 0 0 calc(-4px / 2);
@@ -388,7 +389,7 @@ export class StretchCard extends LitElement {
     const {stretch, day, names} = this;
     const hydrophone = day.hydrophones.find(h => h.id === stretch.hydrophone);
     if (!hydrophone) return nothing;
-    const colour = speciesColour(names, stretch.species);
+    const colour = animalColour(speciesGroup(names, stretch.species));
     const unconfirmed = stretch.confirmed === 0;
     const ecotypes = taxonParts(stretch, names).filter(part => part.ecotype);
     const counts = `${stretch.detections} detection${stretch.detections === 1 ? '' : 's'}`
@@ -412,7 +413,7 @@ export class StretchCard extends LitElement {
       <header>
         <a class="dot ${unconfirmed ? 'unconfirmed' : ''}" href="#" @click=${this.#open}
           aria-label="Open this card and its hydrophone on the map" title="Open on the map"
-          style="background-color: ${unconfirmed ? '#ffffff' : colour}; --species-color: ${colour}"></a>
+          style="background-color: ${unconfirmed ? 'var(--mark-inside)' : colour}; --species-color: ${colour}"></a>
         <span class="title"><b>${speciesName(names, stretch.species)}</b></span>
         <time>${stretchClock(stretch)}</time>
       </header>
@@ -457,7 +458,7 @@ export class StretchCard extends LitElement {
           at(Date.parse(highlight.ended_at))} - ${at(Date.parse(highlight.started_at))})"></div>` : nothing}
       </div>
       ${rows.map(([taxon, mine], i) => {
-        const colour = speciesColour(this.names, this.day.species[taxon] ?? taxon);
+        const colour = animalColour(speciesGroup(this.names, this.day.species[taxon] ?? taxon));
         const row = (axis ? 2 : 1) + i;
         const left = (time: number) => `left: ${at(time * 1000)}`;
         const unconfirmed = mine.filter(t => !t[2]);

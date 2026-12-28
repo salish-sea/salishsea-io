@@ -7,7 +7,7 @@
 
 import { inObservationZone, observedClockBare, observedClockRange, observedZoneName, type Extent } from './constants.ts';
 import type { AnimalName } from './catalog.ts';
-import { GROUPS, taxonGroup } from './symbology.ts';
+import { taxonGroup, type GroupKey } from './symbology.ts';
 import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
 
 /** Cetacea, the "species" of a detection that claims only a whale (src/types.ts's `Stretch`). */
@@ -20,14 +20,14 @@ export type Names = ReadonlyMap<string, AnimalName>;
 export const MARK_LINES = 3;
 
 /**
- * Data colours for the strip of a hydrophone's day and the marks (decision 125): a species
- * is drawn in the colour of its taxon group on the map (decision 029), so a humpback is
- * the blue of a humpback's dot. What a detection's tick says besides is whether anyone has
+ * The group whose colour a species takes on the strip of a hydrophone's day and on the marks
+ * (decision 125): its taxon group on the map (decision 029), so a humpback is the blue of a
+ * humpback's dot. What a detection's tick says besides is whether anyone has
  * confirmed it: a confirmed one is filled, an unconfirmed one is white inside and edged in
  * the species' colour, as an unconfirmed report's dot is (decision 080), not faded.
  */
-export function speciesColour(names: Names, species: string): string {
-  return GROUPS[taxonGroup(names.get(species)?.inaturalist_scientific_name ?? null)].color;
+export function speciesGroup(names: Names, species: string): GroupKey {
+  return taxonGroup(names.get(species)?.inaturalist_scientific_name ?? null);
 }
 
 /** A species' name as the register's file gives it, "Whale" for Cetacea as decision 125 says. */

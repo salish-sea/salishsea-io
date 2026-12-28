@@ -13,8 +13,8 @@ import { groupName } from './day-brief.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { atPlace } from './place.ts';
 import { daySegments, endsAt, isArea, isRelayed } from './segments.ts';
-import { CETACEA, speciesColour, speciesName, type Names } from './stretches.ts';
-import { displayNameFor, GROUPS, pluralName, taxonGroup, type GroupKey } from './symbology.ts';
+import { CETACEA, speciesGroup, speciesName, type Names } from './stretches.ts';
+import { displayNameFor, pluralName, taxonGroup, type GroupKey } from './symbology.ts';
 import type { DetectionTick, Occurrence, Stretch, StretchDay } from './types.ts';
 
 /** Minutes since the last report for which its line says "likely still there", and after which it is gone. */
@@ -44,7 +44,8 @@ export type NowLine = {
   atMs: number,
   /** Likely to be there still, by what followed such reports before; otherwise they may be. */
   likely: boolean,
-  colour: string,
+  /** The kind of animal, whose colour its dot takes. */
+  animal: GroupKey,
   /** Drawn hollow, as an unconfirmed report's dot is (decision 080). */
   unconfirmed: boolean,
   /** The hydrophone that heard them, on its own line and on the one a group shares with it; null for whales only reported. */
@@ -125,7 +126,7 @@ function heardLines(day: StretchDay, names: Names, nowMs: number): HeardLine[] {
         point: h.location, scientificName, rangeKm: h.hearing_range_m / 1000, whaleOnly,
         line: {
           key: heardKey(h.id, species), title: name.charAt(0).toUpperCase() + name.slice(1), where: `at ${h.name}`, verb: 'heard', atMs,
-          likely: age < lasts.likely, colour: speciesColour(names, species), unconfirmed: !run.some(([, , confirmed]) => confirmed),
+          likely: age < lasts.likely, animal: speciesGroup(names, species), unconfirmed: !run.some(([, , confirmed]) => confirmed),
           hydrophone: {slug: h.slug, name: h.name}, opens: {stretch: day.stretches[last[3]]!},
           segmentOrKey: heardKey(h.id, species), goneAtMs: atMs + lasts.gone * 60_000,
         },
@@ -164,7 +165,7 @@ function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<No
         key: `group:${key}`, // Killer whales as the brief names a group; another whale in the singular, as on its map label, since most are alone.
         title: kind === 'orca' ? groupName(sorted).title : displayNameFor(latest.taxon), where: latest.place ? atPlace(latest.place, 'in') : null,
         verb: heard ? 'heard' as const : 'seen' as const, atMs, likely: age < lasts.likely,
-        colour: GROUPS[kind].color, unconfirmed: isUnconfirmed(latest), hydrophone: null, opens: {report: latest},
+        animal: kind, unconfirmed: isUnconfirmed(latest), hydrophone: null, opens: {report: latest},
         segmentOrKey: segment, goneAtMs: atMs + lasts.gone * 60_000, reportedToMs: Math.max(...positions.map(endsAt)),
       },
     }];
@@ -197,7 +198,7 @@ export function nowLines(sightings: readonly Occurrence[], day: StretchDay, name
     if (!near || joined.has(near.line.key)) { lines.push(line); continue; }
     const later = line.atMs > near.line.atMs ? line : near.line;
     joined.set(near.line.key, {
-      ...later, key: near.line.key, title: line.title, colour: line.colour, where: later.verb === 'seen' ? later.where : near.line.where,
+      ...later, key: near.line.key, title: line.title, animal: line.animal, where: later.verb === 'seen' ? later.where : near.line.where,
       likely: line.likely || near.line.likely, hydrophone: near.line.hydrophone,
       // The line stays while either of the two would.
       goneAtMs: Math.max(line.goneAtMs, near.line.goneAtMs),

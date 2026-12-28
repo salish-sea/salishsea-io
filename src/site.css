@@ -47,7 +47,11 @@
   --color-primary: #1f7893;
   --color-primary-hover: var(--deep-blue);
   --color-primary-tint: #eff7f7;
+  --color-primary-fill: #1f7893;
+  --color-primary-fill-hover: var(--deep-blue);
+  --color-on-primary: #ffffff;
   --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
   --color-surface-subtle: #f1f5f9;
   --color-surface-tint: rgba(128, 128, 128, 0.1);
   --color-fill: rgba(0, 0, 0, 0.06);
@@ -57,6 +61,9 @@
   --color-border-field: #7f8ca0;
   --color-chrome: var(--orca-black);
   --color-chrome-accent: var(--kelp-green);
+  --color-on-chrome: #ffffff;
+  --color-button: var(--orca-black);
+  --color-on-button: #ffffff;
   --color-error: #d81f2b;
   --color-error-border: #e9222f;
   --color-error-tint: #fdedee;
@@ -65,6 +72,39 @@
   --color-warning-tint: #fef6ef;
   --color-success: #007f48;
   --color-scrim: rgb(0 0 0 / 0.4);
+
+  /* Data colours. Each kind of animal's (decision 029), which the map has too, in
+     src/map-palette.ts, and a test holds the two together. */
+  --animal-orca: #1a1a1a;
+  --animal-baleen: #0072B2;
+  --animal-toothed: #5B2C8D;
+  --animal-dolphin: #56B4E9;
+  --animal-porpoise: #009E73;
+  --animal-seal: #E69F00;
+  --animal-sealion: #D55E00;
+  --animal-otter: #CC79A7;
+  --animal-unknown: #6B7280;
+  /* A matriline's reports by how each reached it (decision 110): its own, a sub-lineage's in a
+     lighter blue, and those naming only members in grey, the quietest for the least direct.
+     Own is also every dot on another profile's map. The main map has them too, as it has the
+     animals'. */
+  --report-own: #1976d2;
+  --report-sub-lineage: #5c9fd6;
+  --report-members: #8e9aab;
+  /* A sighting's dot in a list: inside an unconfirmed one (decision 080)
+     and round a confirmed one, as on the map, and the hairline
+     round every one, which darkens under the pointer. */
+  --mark-inside: #ffffff;
+  --mark-ring: rgba(15, 23, 42, 0.25);
+  --mark-ring-hover: rgba(15, 23, 42, 0.55);
+  /* The presence table's steps: the interface's teal over white at 15%, 30% and 50%. */
+  --presence-1: #ddebef;
+  --presence-2: #bcd6df;
+  --presence-3: #8fbcc9;
+  /* The length chart: a typical adult, up to the longest, and a person to compare with. */
+  --length-typical: #334155;
+  --length-up-to: #94a3b8;
+  --length-person: #e65100;
 
   --shadow-popover: 0 4px 12px rgb(0 0 0 / 0.18);
   --shadow-float: 0 2px 8px rgb(0 0 0 / 0.3);

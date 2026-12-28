@@ -1,16 +1,15 @@
 /**
  * The picture the map shades the water with (decision 148), worked out from the forecasts file
  * (decision 149) for the groups the "Now" list names. It has no map and no page in it: it gives
- * the corners and the pixels, and obs-map.ts hands them to MapLibre.
+ * the corners and each pixel's opacity, and obs-map.ts colours them from the map's palette and
+ * hands them to MapLibre.
  */
 import { forecastAt, forecastsFor, valueAt, type ForecastFile, type Shade } from './forecast.ts';
 import type { NowLine } from './now-list.ts';
 
-// The colour, the greatest opacity, the curve and the fade are first values, awaiting Peter's view
+// The greatest opacity, the curve and the fade are first values, awaiting Peter's view
 // of pictures of real days.
 
-/** The shade's colour, the mockup's red, as red, green and blue: a data colour. A first value. */
-export const SHADE_COLOUR = [176, 0, 0] as const;
 /** The opacity of the strongest shade. A first value. */
 export const SHADE_OPACITY = 0.55;
 /**
@@ -27,9 +26,16 @@ export type ShadePicture = {
   coordinates: [[number, number], [number, number], [number, number], [number, number]],
   width: number,
   height: number,
-  /** Red, green, blue and alpha for each pixel, rows north to south, not premultiplied, as `ImageData` holds them. */
-  pixels: Uint8ClampedArray<ArrayBuffer>,
+  /** Each pixel's opacity, 0 to 255, rows north to south. The map gives it the colour ({@link shadePixels}). */
+  opacity: Uint8ClampedArray<ArrayBuffer>,
 };
+
+/** The picture's pixels in one colour: red, green, blue and alpha, not premultiplied, as `ImageData` holds them. */
+export function shadePixels({opacity}: ShadePicture, colour: readonly [number, number, number]): Uint8ClampedArray<ArrayBuffer> {
+  const pixels = new Uint8ClampedArray(opacity.length * 4);
+  opacity.forEach((alpha, i) => { if (alpha) pixels.set([...colour, alpha], i * 4); });
+  return pixels;
+}
 
 /** A latitude's height on the map (Web Mercator), in radians of the equator, and back. */
 const mercatorY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
@@ -84,7 +90,7 @@ export function shadePicture(file: ForecastFile | null, lines: readonly NowLine[
   // Enough rows that the southernmost cells, the shortest on the map, still get one each. The
   // hundredth keeps a small window, whose cells are all about one height, at a row a cell.
   const height = Math.ceil((top - bottom) / (mercatorY(southLat + cellHeight) - bottom) - 0.01);
-  const pixels = new Uint8ClampedArray(width * height * 4);
+  const alphas = new Uint8ClampedArray(width * height);
   for (let y = 0; y < height; y++) {
     const lat = latitudeAt(top - (y + 0.5) * (top - bottom) / height);
     const row = Math.floor((gridNorth - lat) / cellHeight);
@@ -93,11 +99,11 @@ export function shadePicture(file: ForecastFile | null, lines: readonly NowLine[
       for (const {shade, fade} of shades)
         opacity = Math.max(opacity, SHADE_OPACITY * strengthOf(valueAt(shade, west + x, row) / file.full) * fade);
       if (opacity > 0)
-        pixels.set([...SHADE_COLOUR, Math.round(opacity * 255)], (y * width + x) * 4);
+        alphas[y * width + x] = Math.round(opacity * 255);
     }
   }
   return {
     coordinates: [[westLon, northLat], [eastLon, northLat], [eastLon, southLat], [westLon, southLat]],
-    width, height, pixels,
+    width, height, opacity: alphas,
   };
 }

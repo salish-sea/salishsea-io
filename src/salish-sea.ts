@@ -13,7 +13,6 @@ import { repeat } from "lit/directives/repeat.js";
 import { classMap } from "lit/directives/class-map.js";
 import { sightingDraftsContext, type SightingDrafts } from "./sighting-drafts.ts";
 import { markFor, type LayersChangeDetail, type MapMoveDetail, type ObsMap, type SubjectSighting } from "./obs-map.ts";
-import { GROUPS } from './symbology.ts';
 import { daySegments, type Links } from './segments.ts';
 import { SEGMENT_CARD_MIN } from './segment-summary.ts';
 import './segment-summary.ts';
@@ -76,7 +75,7 @@ function dayList(sightings: Occurrence[], stretches: readonly Stretch[] = []): (
 
 // Every animal and group the sidebar opens is a killer whale (the register's catalogue
 // holds no other species), so its sightings take the killer whale's colour (decision 029).
-const SUBJECT_COLOR = GROUPS.orca.color;
+const SUBJECT_ANIMAL = 'orca';
 
 initSentry();
 
@@ -196,7 +195,7 @@ export default class SalishSea extends LitElement {
       align-self: stretch;
       border-bottom: 2px solid transparent;
       box-sizing: border-box;
-      color: white;
+      color: var(--color-on-chrome);
       display: inline-flex;
       font-size: var(--fs-body1);
       font-weight: 400;
@@ -221,19 +220,19 @@ export default class SalishSea extends LitElement {
     }
     nav.site-nav site-search {
       align-self: stretch;
-      color: white;
+      color: var(--color-on-chrome);
       margin-left: auto;
       --site-search-accent: var(--color-chrome-accent);
     }
     nav.site-nav share-button {
       align-self: stretch;
-      color: white;
+      color: var(--color-on-chrome);
     }
     /* The account button and its menu (src/account-menu.ts), last in the row: the
        nav's icon button at full strength, underlined in the teal while its menu is open. */
     account-menu {
       align-self: stretch;
-      color: white;
+      color: var(--color-on-chrome);
       flex-shrink: 0;
       --account-menu-accent: var(--color-chrome-accent);
     }
@@ -260,7 +259,7 @@ export default class SalishSea extends LitElement {
       align-items: center;
       background-color: var(--color-chrome);
       box-sizing: border-box;
-      color: white;
+      color: var(--color-on-chrome);
       display: flex;
       justify-content: space-between;
       /* No vertical padding: the nav's items fill the header's height, so the current
@@ -546,7 +545,7 @@ export default class SalishSea extends LitElement {
 
   #onSubjectSightings = (evt: Event) => {
     this.#subjectSightings = (evt as CustomEvent<SubjectSighting[]>).detail;
-    if (this.subject) this.mapRef.value?.setSubjectSightings(this.#subjectSightings, SUBJECT_COLOR);
+    if (this.subject) this.mapRef.value?.setSubjectSightings(this.#subjectSightings, SUBJECT_ANIMAL);
   };
 
   /** What the map shows: an open subject's sightings in place of the day's (decision 096), or the day's. */
@@ -556,9 +555,9 @@ export default class SalishSea extends LitElement {
     this.#drawStretches();
     if (this.subject) {
       map.setOccurrences([]);
-      map.setSubjectSightings(this.#subjectSightings, SUBJECT_COLOR);
+      map.setSubjectSightings(this.#subjectSightings, SUBJECT_ANIMAL);
     } else {
-      map.setSubjectSightings(null, SUBJECT_COLOR);
+      map.setSubjectSightings(null, SUBJECT_ANIMAL);
       map.setOccurrences(this.sightings);
     }
   }

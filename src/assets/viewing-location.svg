@@ -11,12 +11,12 @@
     <defs>
         <style>
             .background {
-                fill: #fff
+                fill: var(--plate, #fff)
             }
 
             .line {
                 fill: none;
-                stroke: #1e2b76;
+                stroke: var(--ink, #1e2b76);
             }
 
             .cls-1 {
@@ -30,7 +30,7 @@
             }
 
             .dot {
-                fill: #1e2b76
+                fill: var(--ink, #1e2b76)
             }
         </style>
     </defs>

@@ -167,7 +167,7 @@ describe('an unconfirmed sighting', () => {
     // what the dot is filled with, not only its class: an inline fill once overrode the class's
     const dot = root.querySelector<HTMLElement>('.focus-occurrence')!;
     return {word: [...root.querySelectorAll('.confirmation')].map(e => e.textContent).join(' · ') || null,
-            outlined: dot.classList.contains('unconfirmed') && dot.style.backgroundColor === 'rgb(255, 255, 255)'};
+            outlined: dot.classList.contains('unconfirmed') && dot.style.backgroundColor === 'var(--mark-inside)'};
   };
 
   it('says so beside its name, and its dot is outlined as on the map (decision 080)', async () => {
