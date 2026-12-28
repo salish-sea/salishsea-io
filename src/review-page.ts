@@ -25,10 +25,12 @@ import { loadFinderListsInBrowser } from './finder-lists-browser.ts';
 import { drawGoogleButton } from './google-signin.ts';
 import { linkStyles } from './icons.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
+import { STAFF_PLACED_M } from './reading-margins.ts';
 import { fetchAnimalNames, fetchDayOccurrences, fetchManifest, NotBuiltYet } from './read-path.ts';
 import { cannotApprove, readDifferently, readerSaidOf, readingOf, refusal, reportKeyOf, rowIdOf, standing,
-  STATUS_WORDS, type Change, type ChangeRequest, type Decision } from './review-decision.ts';
-import { addressId, buildReviewDay, entitiesOf, mergePosts, readPosts, rowIds, type ReviewDay, type ReviewRow } from './review-day.ts';
+  STATUS_WORDS, type Change, type ChangeRequest, type Decision, type PlaceCorrection } from './review-decision.ts';
+import { addressId, buildReviewDay, correctDay, entitiesOf, mergePosts, readPosts, rowIds, type ReviewDay,
+  type ReviewRow } from './review-day.ts';
 import './review-map.ts';
 import './review-table.ts';
 import { renderSiteNav, siteNavStyles } from './site-nav.ts';
@@ -100,7 +102,7 @@ const REFUSALS: Partial<Record<number, string>> = {
   400: 'Not saved: the server didn’t understand the change. Reload the page and try again.',
   404: 'Not saved: that report is no longer on its post.',
   413: 'Not saved: the change is too large to send.',
-  422: 'Not saved: an approval needs a time, a place and the report’s own words.',
+  422: 'Not saved: an approval needs a time, a place, a reason for a moved point and the report’s own words.',
 };
 
 async function loadDay(date: string): Promise<{day: ReviewDay, decisions: Decision[]}> {
@@ -127,6 +129,13 @@ async function loadDay(date: string): Promise<{day: ReviewDay, decisions: Decisi
     decisions: mergeDecisions(answers, posts),
   };
 }
+
+/** A point as the map gives it, to a metre or so. */
+const rounded = (degrees: number) => Math.round(degrees * 1e5) / 1e5;
+
+type Dragged = Extract<PlaceCorrection, {kind: 'dragged'}>;
+/** A move not saved, and the version of the report it was made on. */
+type Held = {place: Dragged, base: number};
 
 /** The report and version a change is made on. */
 type Base = Pick<ChangeRequest, 'report' | 'base_version'>;
@@ -264,6 +273,18 @@ export class ReviewPage extends LitElement {
   @state() private records = new Map<string, Decision>();
   /** Changes sent and not yet answered. */
   @state() private sending = new Map<string, Change>();
+  /** Corrections of place sent and not yet answered, which the page already shows; null puts the reader's back. */
+  @state() private placing = new Map<string, PlaceCorrection | null>();
+  /**
+   * Moves of approved reports not yet saved: an approval can't hold a moved point without a
+   * reason (152), so a move is sent when the curator gives one. Kept until the API takes it,
+   * and across a change of day.
+   */
+  @state() private held = new Map<string, Held>();
+  /** The report whose point the next drag or click on the map moves. */
+  @state() private arming: string | null = null;
+  /** The shown day with the corrections, and what it was made from. */
+  private corrected: {from: readonly unknown[], day: ReviewDay} | null = null;
   /** Why a row's last change wasn't saved, or couldn't be made. */
   @state() private messages = new Map<string, string>();
   @state() private notice: {row: string | null, text: string} | null = null;
@@ -362,6 +383,7 @@ export class ReviewPage extends LitElement {
     else if (this.me) this.me = {...this.me, contributor: {...this.me.contributor, curator: false}};
     this.shown = this.pending = null;
     this.records = new Map();
+    this.held = new Map();
     this.notice = null;
   }
 
@@ -390,9 +412,12 @@ export class ReviewPage extends LitElement {
     this.shown = this.pending = null;
     this.selected = null;
     this.guideOpen = false;
+    const unsaved = this.held.size;
     this.records = new Map();
+    this.arming = null;
+    this.placing = new Map();
     this.messages = new Map();
-    this.notice = null;
+    this.notice = unsaved ? {row: null, text: 'A move you made isn’t saved. It is kept until you leave or reload this page.'} : null;
     this.onlyWaiting = false;
     this.leftOff = new Set();
     this.savedDuring = new Map();
@@ -456,7 +481,23 @@ export class ReviewPage extends LitElement {
     if (!held || d.version > held.version) this.records = new Map(this.records).set(id, d);
   }
 
-  private rowsById(day = this.shown): Map<string, ReviewRow> {
+  /** The day as it shows: `day`'s places replaced by the curators' corrections, saved, being saved or held. */
+  private withCorrections(day: ReviewDay): ReviewDay {
+    const from = [day, this.records, this.placing, this.held];
+    if (this.corrected && from.every((x, i) => x === this.corrected!.from[i])) return this.corrected.day;
+    const corrections = new Map([...this.records].flatMap(([id, d]) => d.corrections.place ? [[id, d.corrections.place] as const] : []));
+    for (const [id, place] of this.placing) {
+      if (place) corrections.set(id, place);
+      else corrections.delete(id);
+    }
+    // A move made before another's change shows theirs, and is marked in the row.
+    for (const [id, {place}] of this.held) if (!this.conflicts(id)) corrections.set(id, place);
+    const made = correctDay(day, corrections);
+    this.corrected = {from, day: made};
+    return made;
+  }
+
+  private rowsById(day = this.shown && this.withCorrections(this.shown)): Map<string, ReviewRow> {
     return new Map(day?.groups.flatMap(g => g.rows).map(r => [r.id, r]) ?? []);
   }
 
@@ -483,10 +524,78 @@ export class ReviewPage extends LitElement {
     return rowIds(this.shown).filter(id => !this.onlyWaiting || id === this.selected || (rows.get(id)!.facebook && !this.leftOff.has(id)));
   }
 
+  private isApproved(id: string) {
+    const d = this.records.get(id);
+    return this.sending.get(id)?.status === 'approved' || (d?.status === 'approved' && !d.stale);
+  }
+
+  /** Whether the report has changed since the held move of it was made. */
+  private conflicts(id: string) {
+    const hold = this.held.get(id);
+    return !!hold && !this.placing.has(id) && (this.records.get(id)?.version ?? 0) > hold.base;
+  }
+
+  private hold(id: string, hold: Held | null) {
+    const held = new Map(this.held);
+    if (hold) held.set(id, hold);
+    else held.delete(id);
+    this.held = held;
+  }
+
+  /** The selected report's point was dragged to here, or put here by a click. */
+  private movePoint(id: string, lon: number, lat: number) {
+    this.arming = null;
+    if (!this.rowsById().get(id)?.facebook) return;
+    const place = {kind: 'dragged', lon: rounded(lon), lat: rounded(lat), radius_m: STAFF_PLACED_M, reason: null} as const;
+    if (!this.isApproved(id)) {
+      // A move that failed to save is replaced by this one, and kept until this one is saved.
+      if (this.held.has(id)) this.hold(id, {place, base: this.records.get(id)?.version ?? 0});
+      this.decide(id, {place});
+      return;
+    }
+    const before = this.conflicts(id) ? undefined : this.held.get(id);
+    this.hold(id, {place, base: before?.base ?? this.records.get(id)?.version ?? 0});
+    this.say(id, null);
+  }
+
+  /** “Keep my move” or “Save my move”: the held move, on the report as it now shows. */
+  private keepMove(id: string) {
+    const hold = this.held.get(id);
+    if (!hold) return;
+    this.say(id, null);
+    // Held until the API takes it (send), so that a save that fails loses nothing.
+    this.hold(id, {...hold, base: this.records.get(id)?.version ?? 0});
+    if (hold.place.reason || !this.isApproved(id)) this.decide(id, {place: hold.place});
+  }
+
   /** Records a change to a report, shown as pending until the API answers. */
   private decide(id: string, change: Change) {
-    const row = this.rowsById().get(id);
+    let row = this.rowsById().get(id);
     if (!row?.facebookReport) return;
+    const hold = this.held.get(id);
+    let base = this.records.get(id)?.version ?? 0;
+    if (hold && (change.undo || change.place === null)) {
+      this.hold(id, null);
+      this.say(id, null);
+      // Undo and “Discard my move” take back only the move. The reader's place, chosen with a
+      // correction saved or on its way, is also sent.
+      if (change.undo || !(this.records.get(id)?.corrections.place || this.placing.get(id))) return;
+      row = this.rowsById().get(id)!;
+    }
+    if (hold && change.status !== undefined && !this.placing.has(id)) {
+      if (this.conflicts(id)) { this.say(id, 'Keep your move or discard it first.'); return; }
+      if (!hold.place.reason) { this.say(id, 'Say why it moved first, or discard your move.'); return; }
+      this.decide(id, {place: hold.place});
+      row = this.rowsById().get(id)!;
+    }
+    if (change.place !== undefined) {
+      if (hold && change.place?.kind === 'dragged') {
+        base = hold.base;
+        this.hold(id, {place: change.place, base});
+      } else if (hold) this.hold(id, null);
+      this.placing = new Map(this.placing).set(id, change.place);
+      row = this.rowsById().get(id)!;
+    }
     const choosing = change.status !== undefined && change.status !== 'waiting';
     if (change.status === 'approved') {
       const no = cannotApprove(row);
@@ -496,11 +605,13 @@ export class ReviewPage extends LitElement {
     const seen = {
       key: reportKeyOf(row),
       reader_said: readerSaidOf(row),
-      approval: change.status === 'approved'
-        ? {wordings: row.facebookReport.report.restsOn, reading: readingOf(row), release: this.loadedRelease} : undefined,
+      // With a correction too: the API records an approved report's approval again with it (154).
+      approval: change.status === 'approved' || change.place !== undefined
+        ? {wordings: row.facebookReport!.report.restsOn, reading: readingOf(row), release: this.loadedRelease} : undefined,
     };
     const held = this.records.get(id);
     const before = held?.status ?? 'waiting';
+    const wasApproved = before === 'approved' && !held!.stale;
     this.sending = new Map(this.sending).set(id, change);
     this.say(id, null);
     if (this.onlyWaiting) {
@@ -510,8 +621,8 @@ export class ReviewPage extends LitElement {
       this.leftOff = hidden;
     }
     const date = this.date;
-    const earlier = this.queues.get(id) ?? Promise.resolve<Base>({report: held?.id ?? seen.key, base_version: held?.version ?? 0});
-    const turn = earlier.then(base => base && this.send(id, date, base, change, seen, before));
+    const earlier = this.queues.get(id) ?? Promise.resolve<Base>({report: held?.id ?? seen.key, base_version: base});
+    const turn = earlier.then(base => base && this.send(id, date, base, change, seen, before, wasApproved));
     this.queues.set(id, turn);
     turn.finally(() => {
       if (this.queues.get(id) !== turn) return;
@@ -519,17 +630,29 @@ export class ReviewPage extends LitElement {
       const sending = new Map(this.sending);
       sending.delete(id);
       this.sending = sending;
+      if (!this.placing.has(id)) return;
+      const placing = new Map(this.placing);
+      placing.delete(id);
+      this.placing = placing;
     });
     if (choosing) this.advance(id);
   }
 
   /** Saves a change made on `date`'s page, wherever the page has gone since; answers what the next is made on. */
   private async send(id: string, date: string, base: Base, change: Change,
-    seen: Pick<ChangeRequest, 'approval' | 'reader_said'>, before: Decision['status']): Promise<Base | null> {
+    seen: Pick<ChangeRequest, 'approval' | 'reader_said'>, before: Decision['status'], wasApproved: boolean): Promise<Base | null> {
     try {
       const record = await sendReviewChange({...base, change,
         ...(seen.approval && {approval: seen.approval}), reader_said: seen.reader_said});
-      if (date === this.date) this.takeSaved(record);
+      const hold = this.held.get(id);
+      if (hold && change.place === hold.place) this.hold(id, null);
+      // This page's own change doesn't make its held move conflict.
+      else if (hold && hold.base === base.base_version) this.hold(id, {...hold, base: record.version});
+      if (date === this.date) {
+        this.takeSaved(record);
+        if (change.place !== undefined && wasApproved && record.status === 'waiting')
+          this.say(id, 'An approval needs a place and the current words, so this is back to waiting.');
+      }
       return {report: record.id, base_version: record.version};
     } catch (error) {
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) { this.refused(error.status); return null; }
@@ -577,7 +700,7 @@ export class ReviewPage extends LitElement {
   /** u: this curator's own latest change to the selected report, as the row's Undo button. */
   private undo() {
     const id = this.selected;
-    if (id && this.records.get(id)?.can_undo) this.decide(id, {undo: true});
+    if (id && (this.held.has(id) || this.records.get(id)?.can_undo)) this.decide(id, {undo: true});
     else this.notice = {row: null, text: 'Nothing of yours to undo on the selected report.'};
   }
 
@@ -600,6 +723,7 @@ export class ReviewPage extends LitElement {
   /** The curator's choice of a report, or of none. */
   private select(id: string | null) {
     this.wanted = null;
+    if (id !== this.selected) this.arming = null;
     this.selected = id;
     this.writeAddress(id);
     if (id) this.reveal(id);
@@ -651,6 +775,8 @@ export class ReviewPage extends LitElement {
    * a, w and x: approve, withhold, not a sighting; u: undo; n: only the waiting reports.
    */
   private onKey = (event: KeyboardEvent) => {
+    // Whatever else is held: a drag being abandoned by Escape disarms too, and keeps the selection.
+    if (event.key === 'Escape' && !this.guideOpen && (this.arming || event.defaultPrevented)) { this.arming = null; return; }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Escape' && this.guideOpen) { this.closeGuide(); return; }
     if (!this.shown) return;
@@ -673,7 +799,7 @@ export class ReviewPage extends LitElement {
     const row = id ? this.rowsById().get(id) : undefined;
     if (!status || !id || !row?.facebook || this.sending.get(id)?.status) return;
     const record = this.records.get(id);
-    if (standing(record) === status && !readDifferently(row, record)) return;
+    if (standing(record) === status && !readDifferently(row, record) && !this.held.has(id)) return;
     this.decide(id, {status});
   };
 
@@ -701,7 +827,7 @@ export class ReviewPage extends LitElement {
           <button type="button" @click=${this.closeGuide}>Close</button>
         </div>
         <p>A day’s reports from the Orca Network Facebook group, as the site reads them, grouped by post, beside the reports already published.</p>
-        <p>You can approve a report, withhold it or mark it not a sighting. Nothing is published yet, and correcting a report comes later.</p>
+        <p>You can approve a report, withhold it, mark it not a sighting, or correct its place. Nothing is published yet, and correcting a time, an animal or a group comes later.</p>
         <h3>Reading a row</h3>
         <dl>
           <dt>Time</dt><dd>and where it came from</dd>
@@ -714,7 +840,7 @@ export class ReviewPage extends LitElement {
         </dl>
         <p>What a post leaves out is folded under it.</p>
         <h3>Selecting a report</h3>
-        <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places, and thickens the line from the one before.</p>
+        <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places (numbered as in its row), and thickens the line from the one before.</p>
         <h3>Deciding</h3>
         <p>The selected report has the buttons and a note. After a decision the next waiting report is selected; go back to a report to undo it. A change is saved at once; if another curator changed the report first, yours is not saved and you see theirs.</p>
         <dl>
@@ -724,6 +850,10 @@ export class ReviewPage extends LitElement {
           <dt><kbd>u</kbd></dt><dd>undo your latest change to the selected report; you can’t undo another curator’s</dd>
           <dt><kbd>n</kbd></dt><dd>show only the waiting reports</dd>
         </dl>
+        <h3>Correcting a place</h3>
+        <p>On the selected report, “change…” under the place offers the other places read, and “No place”. To move its point, press “Move it on the map”, then drag the point, or click or tap the map where it was; <kbd>Esc</kbd> or a second press cancels. Holding <kbd>Option</kbd> (<kbd>Alt</kbd> on Windows and Linux) while you drag the point does the same, and so does an <kbd>Option</kbd>-click for a report with no place.</p>
+        <p>A moved point needs a reason: it can’t be approved until you say why. “Put it back” returns to the place read.</p>
+        <p>An approved report stays approved when you correct it, except that with no place it goes back to waiting. A point you move on an approved report is saved once you say why; until then “Discard my move” or <kbd>u</kbd> drops it.</p>
         <h3>Sharing and new reports</h3>
         <p>The address names the day and selected report: reload it, or send it to another curator. New reports wait behind a “new reports” bar, so nothing moves while you read.</p>
       </div>` : nothing}
@@ -739,7 +869,7 @@ export class ReviewPage extends LitElement {
     if (this.me === undefined) return this.words(nothing);
     if (this.me === null) return this.words(html`<p>Sign in to see the day’s reports. They are for curators only.</p><div ${ref(e => this.drawButton(e))}></div>`);
     if (!this.me.contributor.curator) return this.words(html`<p>This page is for curators, and your account isn’t one.</p>`);
-    const day = this.shown;
+    const day = this.shown && this.withCorrections(this.shown);
     const title = formatDate(Temporal.PlainDate.from(this.date), {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
     const rows = day?.groups.flatMap(g => g.rows) ?? [];
     const otherDay = day?.groups.reduce((n, g) => n + g.otherDay.length, 0) ?? 0;
@@ -763,11 +893,15 @@ export class ReviewPage extends LitElement {
       <div class="split"
           @review-select=${(e: CustomEvent<string | null>) => this.select(e.detail)}
           @review-decide=${(e: CustomEvent<{id: string, change: Change}>) => this.decide(e.detail.id, e.detail.change)}
+          @review-move=${(e: CustomEvent<{id: string, lon: number, lat: number}>) => this.movePoint(e.detail.id, e.detail.lon, e.detail.lat)}
+          @review-arm=${(e: CustomEvent<string>) => { this.arming = this.arming === e.detail ? null : e.detail; }}
+          @review-keep=${(e: CustomEvent<string>) => this.keepMove(e.detail)}
           @review-undo=${(e: CustomEvent<string>) => this.decide(e.detail, {undo: true})}
           @review-fit=${(e: CustomEvent<string>) => this.map.value?.fit(day?.groups.find(g => g.id === e.detail)?.rows ?? [])}>
         <review-table ${ref(this.table)} .day=${day} .selected=${this.selected} .records=${this.records} .sending=${this.sending}
-            .messages=${this.messages} .me=${this.me.contributor.id} .listed=${this.onlyWaiting ? new Set(this.listed()) : null}></review-table>
-        <review-map ${ref(this.map)} .day=${day} .selected=${this.selected}></review-map>
+            .messages=${this.messages} .me=${this.me.contributor.id} .arming=${this.arming}
+            .held=${new Map([...this.held.keys()].map(id => [id, {conflicting: this.conflicts(id), reason: this.held.get(id)!.place.reason !== null, approved: this.isApproved(id)}]))} .listed=${this.onlyWaiting ? new Set(this.listed()) : null}></review-table>
+        <review-map ${ref(this.map)} .day=${day} .selected=${this.selected} .armed=${this.arming !== null && this.arming === this.selected}></review-map>
       </div>
       ${this.notice ? html`<p class="notice" role="status">${this.notice.text}
         ${this.notice.row ? html`<button type="button" @click=${() => this.select(this.notice!.row)}>Show it</button>` : nothing}

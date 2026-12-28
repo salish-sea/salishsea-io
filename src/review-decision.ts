@@ -4,9 +4,10 @@
  */
 
 import { inObservationZone, observedDate } from './constants.ts';
+import { correctedPlace } from './review-correction.ts';
 import type { ReportTime, RestsOn } from './facebook-reports.ts';
 import { reportEntity, reportIdentifiers } from './review-occurrence.ts';
-import type { ReviewRow } from './review-day.ts';
+import type { PlaceView, ReviewRow } from './review-day.ts';
 
 export type Status = 'waiting' | 'approved' | 'withheld' | 'not_sighting';
 /** How a report shows: its status, or that its comment has gone from Facebook. */
@@ -15,12 +16,35 @@ export type Standing = Status | 'gone';
 /** A wording an approval rests on. Its text is null once its comment has been missing for a week (154). */
 export type Wording = Omit<RestsOn, 'text'> & {text: string | null};
 
-/** The reader's reading a curator saw when approving. */
+/** A place whole (154), with a ferry route's line. */
+export type ReadingPlace = {name: string, lon: number, lat: number, line?: [number, number][], radiusKm: number | null,
+    kind: string | null, role: string | null,
+    /** A point a curator put by hand, whose name, kind and role are the page's to word. */
+    byHand?: true};
+
+/** Why a curator moved a point by hand (152). */
+export const REASONS = {text: 'the text says so', context: 'the reports around it', knowledge: 'what I know'} as const;
+export type Reason = keyof typeof REASONS;
+
+/**
+ * A curator's correction of a report's place: another of the reader's places, none, or a point
+ * dragged on the map, whose reason is null until they give it.
+ */
+export type PlaceCorrection =
+    {kind: 'place', place: ReadingPlace}
+    | {kind: 'none'}
+    | {kind: 'dragged', lon: number, lat: number, radius_m: number, reason: Reason | null};
+
+export type Corrections = {place?: PlaceCorrection};
+
+/** A place as the page shows it, as it is kept: without what is worked out from where it is. */
+export const readingPlace = (place: PlaceView): ReadingPlace => ({name: place.name, lon: place.lon, lat: place.lat,
+    ...(place.line && {line: place.line}), radiusKm: place.radiusKm, kind: place.kind, role: place.role});
+
+/** The reader's reading a curator saw when approving, with their correction of its place. */
 export type Reading = {
     time: {at: number, until: number | null, from: ReportTime['from'], exact: boolean} | null,
-    /** The place whole (154), with a ferry route's line. */
-    place: {name: string, lon: number, lat: number, line?: [number, number][], radiusKm: number | null, kind: string | null,
-        role: string | null} | null,
+    place: ReadingPlace | null,
     animals: string[],
     heading: string | null,
     behaviour: string[],
@@ -47,6 +71,7 @@ export type Decision = {
     version: number,
     status: Status,
     note: string | null,
+    corrections: Corrections,
     approval: Approval | null,
     changed_by: {id: number, name: string},
     changed_at: string,
@@ -60,7 +85,8 @@ export type Decision = {
     can_undo: boolean,
 };
 
-export type Change = {status?: Status, note?: string | null, undo?: true};
+/** `place: null` puts the reader's place back. */
+export type Change = {status?: Status, note?: string | null, place?: PlaceCorrection | null, undo?: true};
 
 /** What the reader said when a change was made: no text of a member's. */
 export type ReaderSaid = {
@@ -98,8 +124,7 @@ export function readingOf(row: ReviewRow): Reading {
     const entity = reportEntity(report, title);
     return {
         time: time && {at: time.at, until: time.until, from: time.from, exact: time.exact},
-        place: place && {name: place.name, lon: place.lon, lat: place.lat, ...(place.line && {line: place.line}), radiusKm: place.radiusKm,
-            kind: place.kind, role: place.role},
+        place: row.correction ? correctedPlace(row.correction) : place && readingPlace(place),
         animals: [...reportIdentifiers(report), ...(entity ? [entity] : [])],
         heading: report.reading.direction ?? report.thread?.direction ?? null,
         behaviour: [...report.reading.behaviour],
@@ -115,10 +140,14 @@ export function readerSaidOf(row: ReviewRow): ReaderSaid {
     return {time: reading.time, places, animals: reading.animals};
 }
 
-/** Why a report can't be approved, or null (152: an approval needs a time and a place). */
+/** A point moved by hand with no reason yet (152). */
+export const needsReason = (row: ReviewRow) => row.correction?.kind === 'dragged' && row.correction.reason === null;
+
+/** Why a report can't be approved, or null (152: an approval needs a time, a place and a reason for a moved point). */
 export function cannotApprove(row: ReviewRow): string | null {
-    if (!row.place) return 'No place was read, so it can’t be approved.';
+    if (!row.place) return row.correction ? 'It has no place, so it can’t be approved.' : 'No place was read, so it can’t be approved.';
     if (row.at === null) return 'No time was read, so it can’t be approved.';
+    if (needsReason(row)) return 'Say why it moved before approving it.';
     return null;
 }
 
@@ -132,7 +161,10 @@ export function standing(d: Decision | undefined): Standing {
 /** An approved report that the reader now reads differently from the same words (154). */
 export function readDifferently(row: ReviewRow, d: Decision | undefined): boolean {
     if (d?.status !== 'approved' || d.stale || !d.approval) return false;
-    return JSON.stringify(sorted(d.approval.reading)) !== JSON.stringify(sorted(readingOf(row)));
+    // A corrected place is the correction's, which an approval always has: rewording how it shows,
+    // or a new area for points put by hand, marks nothing.
+    const compared = (r: Reading) => JSON.stringify(sorted(row.correction ? {...r, place: null} : r));
+    return compared(d.approval.reading) !== compared(readingOf(row));
 }
 
 // The store keeps the reading as it arrived, but not necessarily its keys' order.
