@@ -1,0 +1,201 @@
+// @vitest-environment jsdom
+/** /contributors/…: what each person sees. Every person and figure is invented (contributor-fixture.ts). */
+
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import { PAGE } from './contributor-fixture.ts';
+import { drawGoogleButton } from './google-signin.ts';
+
+let signInWith: ((token: string, nonce: string) => void) | undefined;
+vi.mock('./google-signin.ts', () => ({drawGoogleButton: vi.fn(async (parent: HTMLElement, onCredential: typeof signInWith) => {
+  signInWith = onCredential;
+  parent.append(document.createElement('button'));
+})}));
+
+const ME = {user_id: 'u', contributor: {id: 7, name: 'Ada Example', curator: false}};
+let me: unknown;
+/** What GET /api/contributors/<id> answers: a page, or a status. */
+let answer: typeof PAGE | number;
+/** The status PUT /api/me/page answers with. */
+let putStatus: number;
+/** Every request, as "METHOD address". */
+let asked: string[];
+let offline: boolean;
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status});
+
+beforeEach(() => {
+  me = null;
+  answer = PAGE;
+  putStatus = 200;
+  asked = [];
+  offline = false;
+  signInWith = undefined;
+  document.title = 'Contributor page · SalishSea.io';
+  vi.mocked(drawGoogleButton).mockClear();
+  vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+    const url = String(input);
+    asked.push(`${init?.method ?? 'GET'} ${url}`);
+    if (offline) throw new TypeError('offline');
+    if (url === '/api/me') return json(me);
+    if (url === '/api/session') return json(ME);
+    if (url.startsWith('/api/contributors/')) return typeof answer === 'number' ? json({error: 'no such page'}, answer) : json(answer);
+    if (url === '/api/me/page') return putStatus === 200 ? json(JSON.parse(String(init!.body))) : json({error: 'no'}, putStatus);
+    return json({}, 404);
+  });
+});
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+async function open(address: string) {
+  window.history.replaceState(null, '', address);
+  await import('./contributor-page.ts');
+  const page = document.createElement('contributor-page') as HTMLElementTagNameMap['contributor-page'];
+  page.reload = vi.fn();
+  page.goTo = vi.fn();
+  document.body.append(page);
+  return page;
+}
+type Page = Awaited<ReturnType<typeof open>>;
+const text = (page: Page) => page.shadowRoot!.querySelector('main')!.textContent!.replace(/\s+/g, ' ');
+const settled = (page: Page, words: string) => vi.waitFor(() => expect(text(page)).toContain(words));
+const button = (page: Page) => page.shadowRoot!.querySelector<HTMLButtonElement>('.visibility button');
+const visibility = (page: Page) => page.shadowRoot!.querySelector('.visibility')?.textContent!.replace(/\s+/g, ' ').trim() ?? null;
+
+const PRIVATE_LINE = 'Only you and SalishSea.io’s curators can see this page. Make this page public';
+const PUBLIC_LINE = 'Anyone with the link can see this page. Make it private again';
+
+describe('a page the visitor may see', () => {
+  test.each([
+    ['owner', false, PRIVATE_LINE],
+    ['owner', true, PUBLIC_LINE],
+    ['curator', false, 'This page is private. You can see it because you are a curator.'],
+    ['curator', true, null],
+    ['public', true, null],
+  ] as const)('as %s, published %s', async (viewer, published, line) => {
+    answer = {...PAGE, viewer, published};
+    const page = await open('/contributors/7/ada-example');
+    await settled(page, 'Animals reported');
+    expect(visibility(page)).toBe(line);
+    expect(document.title).toBe('Ada Example · SalishSea.io');
+    expect(drawGoogleButton).not.toHaveBeenCalled();
+    expect(asked).toEqual(['GET /api/contributors/7']);
+  });
+
+  test.each([
+    '/contributors/7', '/contributors/7/', '/contributors/7/someone-else', '/contributors/7/ada-example/more?x=1#y',
+  ])('%s is contributor 7’s', async address => {
+    const page = await open(address);
+    await settled(page, 'Ada Example');
+    expect(asked).toEqual(['GET /api/contributors/7']);
+  });
+});
+
+describe('a page the visitor may not see', () => {
+  test('a 404 offers sign-in and names nobody', async () => {
+    answer = 404;
+    const page = await open('/contributors/7/ada-example');
+    await settled(page, 'This page is not public');
+    expect(text(page)).toContain('It may not exist, or it may be private.');
+    expect(text(page)).toContain('If it is yours, or you are a curator, sign in to see it.');
+    expect(text(page)).not.toContain('Ada');
+    expect(document.title).toBe('Contributor page · SalishSea.io');
+    await vi.waitFor(() => expect(drawGoogleButton).toHaveBeenCalledOnce());
+  });
+
+  test('signed in as someone else, it says who, and offers another account', async () => {
+    answer = 404;
+    me = {user_id: 'u', contributor: {id: 8, name: 'Bram Invented'}};
+    const page = await open('/contributors/7');
+    await settled(page, 'You are signed in as Bram Invented, and that account can’t see it.');
+    await vi.waitFor(() => expect(drawGoogleButton).toHaveBeenCalledOnce());
+  });
+
+  test('signing in reloads the page', async () => {
+    answer = 404;
+    const page = await open('/contributors/7');
+    await vi.waitFor(() => expect(signInWith).toBeDefined());
+    signInWith!('token', 'nonce');
+    await vi.waitFor(() => expect(page.reload).toHaveBeenCalledOnce());
+    expect(page.goTo).not.toHaveBeenCalled();
+  });
+
+  test('a sign-in that fails says so', async () => {
+    answer = 404;
+    const page = await open('/contributors/7');
+    await vi.waitFor(() => expect(signInWith).toBeDefined());
+    offline = true;
+    signInWith!('token', 'nonce');
+    await settled(page, 'Signing in failed. Reload the page to try again.');
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+
+  test.each(['/contributors/', '/contributors/ada', '/contributors/7abc', '/contributors/-1'])(
+    '%s names no contributor, so none is asked for', async address => {
+      const page = await open(address);
+      await settled(page, 'This page is not public');
+      expect(asked).toEqual(['GET /api/me']);
+    });
+});
+
+describe('the API out of reach', () => {
+  test.each(['/contributors/7', '/contributors/me'])('%s says so, and names nobody', async address => {
+    offline = true;
+    const page = await open(address);
+    await settled(page, 'We couldn’t load this page');
+    expect(document.title).toBe('Contributor page · SalishSea.io');
+    expect(drawGoogleButton).not.toHaveBeenCalled();
+  });
+
+  test.each([500, 502])('a %s is not a private page', async status => {
+    answer = status;
+    const page = await open('/contributors/7');
+    await settled(page, 'We couldn’t load this page');
+  });
+});
+
+describe('the switch', () => {
+  test('makes the page public and private again, and the line changes when the API has answered', async () => {
+    const page = await open('/contributors/7');
+    await settled(page, 'Animals reported');
+    button(page)!.click();
+    expect(visibility(page)).toBe(PRIVATE_LINE);
+    await vi.waitFor(() => expect(visibility(page)).toBe(PUBLIC_LINE));
+    button(page)!.click();
+    await vi.waitFor(() => expect(visibility(page)).toBe(PRIVATE_LINE));
+    expect(asked.filter(a => a === 'PUT /api/me/page')).toHaveLength(2);
+  });
+
+  test.each([
+    [500, 'We couldn’t confirm the change. Reload the page to see who can see it.'],
+    [401, 'You are signed out, so nothing changed. Sign in on the map, then reload this page.'],
+  ])('a %s says so, and the line stays', async (status, words) => {
+    putStatus = status;
+    const page = await open('/contributors/7');
+    await settled(page, 'Animals reported');
+    button(page)!.click();
+    await settled(page, words);
+    expect(visibility(page)).toContain('Only you and SalishSea.io’s curators can see this page.');
+    expect(button(page)!.disabled).toBe(false);
+  });
+});
+
+describe('/contributors/me', () => {
+  test('signed in: goes to their own address, and asks for no page here', async () => {
+    me = ME;
+    const page = await open('/contributors/me');
+    await vi.waitFor(() => expect(page.goTo).toHaveBeenCalledWith('/contributors/7/Ada-Example'));
+    expect(asked).toEqual(['GET /api/me']);
+  });
+
+  test('signed out: offers sign-in, then goes there', async () => {
+    const page = await open('/contributors/me');
+    await settled(page, 'Sign in to see the page about your sightings.');
+    expect(document.title).toBe('Your contributor page · SalishSea.io');
+    await vi.waitFor(() => expect(signInWith).toBeDefined());
+    signInWith!('token', 'nonce');
+    await vi.waitFor(() => expect(page.goTo).toHaveBeenCalledWith('/contributors/7/Ada-Example'));
+    expect(page.reload).not.toHaveBeenCalled();
+  });
+});

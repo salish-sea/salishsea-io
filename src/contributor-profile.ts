@@ -108,7 +108,7 @@ export function share(part: number, whole: number): string {
 export function photoLicense(code: string | null): {label: string, url: string | null} {
   if (code === 'none') return {label: 'All rights reserved', url: null};
   if (code === 'cc0') return {label: 'CC0', url: 'https://creativecommons.org/publicdomain/zero/1.0/'};
-  if (code && code in licenseCodes) {
+  if (code && Object.hasOwn(licenseCodes, code)) {
     // Every version is 4.0 (docs/rights-policy.md §1.2).
     const terms = code.slice('cc-'.length);
     return {label: `CC ${terms.toUpperCase()} 4.0`, url: `https://creativecommons.org/licenses/${terms}/4.0/`};
@@ -176,7 +176,6 @@ export const contributorProfileStyles = css`
   .fill {
     /* Data colour: a bar's length is a count of reports, in the interface's teal. */
     background: #1f7893;
-    border-radius: 0 4px 4px 0;
     display: block;
     height: 12px;
   }
