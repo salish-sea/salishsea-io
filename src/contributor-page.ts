@@ -202,7 +202,7 @@ export class ContributorPageElement extends LitElement {
           <h1>This page is not public</h1>
           <p>It may not exist, or it may be private.</p>
           <p>${shown.me
-            ? `You are signed in as ${shown.me.contributor.name}, and that account can’t see it. If it is yours, or you are a curator, sign in with that account.`
+            ? `You are signed in as ${shown.me.contributor.name}, and that account can’t see it. If this is your page, or you are a curator, sign in with your other account.`
             : 'If it is yours, or you are a curator, sign in to see it.'}</p>
           ${this.renderSignIn()}`;
       case 'signed-out':

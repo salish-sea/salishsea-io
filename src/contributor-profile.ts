@@ -120,7 +120,7 @@ export const contributorProfileStyles = css`
   p {
     margin: 0.5rem 0 0;
   }
-  header.masthead .vitals + p {
+  header.masthead .orcid {
     font-size: var(--fs-body2);
   }
   table {
@@ -245,8 +245,15 @@ export const contributorProfileStyles = css`
     margin-top: 4px;
   }
   @media (max-width: 34rem) {
-    tbody th {
+    table.animals tbody th {
       white-space: normal;
+    }
+    /* The bars give up width, so that an animal's name takes two lines at most. */
+    table.animals td.bar {
+      width: 30%;
+    }
+    table.animals tbody th {
+      width: 70%;
     }
     th {
       padding-right: 8px;
@@ -384,7 +391,7 @@ export function renderContributorProfile({name, orcid, figures}: Pick<Contributo
       <div class="designation-kicker">Contributor</div>
       <h1>${name}</h1>
       ${figures ? html`<p class="vitals">Reporting on SalishSea.io since ${figures.first_year}</p>` : nothing}
-      ${orcid ? html`<p>ORCID iD: <a href=${orcid} target="_blank" rel="noopener noreferrer">${orcid.replace('https://orcid.org/', '')}</a></p>` : nothing}
+      ${orcid ? html`<p class="orcid">ORCID iD: <a href=${orcid} target="_blank" rel="noopener noreferrer">${orcid.replace('https://orcid.org/', '')}</a></p>` : nothing}
     </header>
     ${figures ? html`
       ${renderAnimals(figures)}
