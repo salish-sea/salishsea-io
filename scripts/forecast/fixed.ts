@@ -75,18 +75,24 @@ export const evenShare = (cells: readonly {km2: number, reached: boolean}[], rea
     cells.reduce((sum, c) => sum + (c.reached ? c.km2 : 0), 0) / reachKm2;
 
 /**
- * The densest cells holding each share of the chance, and whether the next report's cell is among
- * them. Cells whose chance per km² differs from the least by no more than the fraction `tie` count
- * as equal to it: an even spread's cells differ only in how their sums were rounded.
+ * Cells whose chance per km² differs by no more than this fraction count as equally dense: an even
+ * spread's cells differ only in how their sums were rounded.
  */
-function heldBy(cells: readonly CellChance[], holding: readonly [number, number], tie: number) {
+const EQUALLY_DENSE = 1e-9;
+
+/**
+ * The densest cells holding each share of the chance, and whether the next report's cell is among
+ * them. Where a share is reached among equally dense cells, all of them are taken, so over an even
+ * spread the water said to hold a share can hold more than it.
+ */
+export function heldBy(cells: readonly CellChance[], holding: readonly [number, number]) {
     const densest = cells.map(c => ({...c, perKm2: c.chance / c.waterKm2})).sort((a, b) => b.perKm2 - a.perKm2);
     const own = densest.find(c => c.col === holding[0] && c.row === holding[1])?.perKm2 ?? 0;
     const held: ModelScore['held'] = {}, waterKm2: Record<number, number> = {};
     let sum = 0, i = 0;
     for (const share of SHARES) {
         while (i < densest.length && sum < share / 100 - 1e-9) sum += densest[i++]!.chance;
-        const least = densest[Math.max(i - 1, 0)]!.perKm2 * (1 - tie);
+        const least = densest[Math.max(i - 1, 0)]!.perKm2 * (1 - EQUALLY_DENSE);
         held[share] = own > 0 && own >= least;
         waterKm2[share] = densest.reduce((total, c) => total + (c.perKm2 >= least ? c.waterKm2 : 0), 0);
     }
@@ -108,7 +114,7 @@ export type CellsAt = (atMs: number, field: Field) => {centre: LonLat, cells: Ce
  * What scoring a case on the file's grid takes, whatever the model: one search by water, as far
  * as the case's reach and `farM`, and the score of a shade against the next report.
  */
-export function scoringOf(grid: WaterGrid, c: Case, farM: number, tie = 0) {
+export function scoringOf(grid: WaterGrid, c: Case, farM: number) {
     const reachM = withinReachM(c, c.next.observed_at_ms);
     const field = searchFrom(grid, c, Math.max(reachM, farM));
 
@@ -125,7 +131,7 @@ export function scoringOf(grid: WaterGrid, c: Case, farM: number, tie = 0) {
         let p = 0;
         for (const n of near) p += valueAt(shade, n.col, n.row) * n.km2;
         const p1 = (1 - EVEN) * p + EVEN * even;
-        const {held, waterKm2} = cells ? heldBy(cells, holding, tie) : {held: {}, waterKm2: 0};
+        const {held, waterKm2} = cells ? heldBy(cells, holding) : {held: {}, waterKm2: 0};
         return {
             // As on the other grid, a next report past all reach is scored as one 500 m cell of the even part.
             score: Math.log(p1 > 0 ? p1 : EVEN * 0.25 / reachKm2),

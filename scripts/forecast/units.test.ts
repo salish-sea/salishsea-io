@@ -17,13 +17,33 @@ import { bandName, bandOf, neverShrinking, pooledUpward, QUANTILES, quantile, ta
 import { MODELS, SHARES } from './models.ts';
 import { stepsOfDay } from './replay-steps.ts';
 import { ruleSection, scoreRule, type RuleScored } from './rule.ts';
-import { HORIZON_SETS } from './fixed.ts';
+import { heldBy, HORIZON_SETS } from './fixed.ts';
 import { replayShares } from './shares.ts';
 import { areaOf, difference, inHeadline, summarise, type Scored } from './score.ts';
 import { breakdowns } from './tables.ts';
 
 /** A square of open water, 0.01 degrees a cell. */
 const sea = new WaterGrid(new Uint8Array(13 * 100).fill(0xff), {bbox: [-123, 48, -122, 49], width: 100, height: 100, cell: [0.01, 0.01]});
+
+describe('the densest cells holding a share', () => {
+    /** Ten cells holding nine tenths evenly, but for how their sums were rounded, and a tenth spread thin over ten more. */
+    const cells = Array.from({length: 20}, (_, i) => ({
+        col: i, row: 0, waterKm2: 0.2, chance: i < 10 ? 0.09 * (1 + (i % 3 - 1) * 1e-14) : 0.01,
+    }));
+
+    test('are all the equally dense cells, whichever of them holds the next report', () => {
+        for (let col = 0; col < 10; col++) expect(heldBy(cells, [col, 0]).held, `cell ${col}`).toEqual({50: true, 80: true, 90: true, 95: true});
+        expect(heldBy(cells, [0, 0]).waterKm2).toBeCloseTo(2, 9);
+    });
+
+    test('leave out a cell that is less dense', () => {
+        expect(heldBy(cells, [15, 0]).held).toEqual({50: false, 80: false, 90: false, 95: true});
+    });
+
+    test('leave out a point on no cell of the forecast', () => {
+        expect(heldBy(cells, [50, 0]).held).toEqual({50: false, 80: false, 90: false, 95: false});
+    });
+});
 
 /** A killer whale sighting `minute` minutes after noon, a little north of the one a minute before. */
 function report(id: string, minute: number, follows?: string, fields: Record<string, unknown> = {}) {

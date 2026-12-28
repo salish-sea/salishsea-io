@@ -73,8 +73,7 @@ const FALLOFF_M = 3000;
 /** A case's score by each of HEARD_MODELS, at the time of the sighting, on the grid the forecasts file holds. */
 export function scoreHeard(grid: WaterGrid, model: PublishedModel, c: HeardCase): HeardScored {
     const at = c.next.observed_at_ms, rangeM = radiusOf(c.earlier[0]!), table = model.distances.one;
-    // An even spread's cells count as equally dense (`heldBy` in fixed.ts).
-    const scoring = scoringOf(grid, c, Math.max(publishedReachM(c, at, model), measuredReachM(c, at, table), rangeM + FALLOFF_M), 1e-9);
+    const scoring = scoringOf(grid, c, Math.max(publishedReachM(c, at, model), measuredReachM(c, at, table), rangeM + FALLOFF_M));
     const scored = (cells: CellChance[], centre: LonLat) =>
         scoring.score(shadeOf(cells.map(({col, row, chance, waterKm2}) => ({col, row, perKm2: chance / waterKm2}))), centre, cells);
     const published = publishedCells(grid, c, at, model, scoring.field), measured = measuredCells(grid, c, at, table, scoring.field);
