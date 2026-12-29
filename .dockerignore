@@ -21,4 +21,7 @@ data/private
 *.dump
 infra
 e2e
+# The image runs no tests, and one of them can import a file left out here, which
+# fails the type check in the build. The Test job type-checks them.
+**/*.test.ts
 docs
