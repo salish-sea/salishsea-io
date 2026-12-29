@@ -175,7 +175,7 @@ export class AccountMenu extends LitElement {
       cursor: pointer;
       font: inherit;
       font-size: var(--fs-body2);
-      min-height: 36px;
+      min-height: 44px;
       padding: 0 12px;
     }
     .choices button:hover:not([aria-pressed="true"]) {
@@ -194,11 +194,6 @@ export class AccountMenu extends LitElement {
     /* On the filled choice the ring would be the fill's own colour. */
     .choices button[aria-pressed="true"]:focus-visible {
       outline-color: var(--color-on-primary);
-    }
-    @media (pointer: coarse) {
-      .choices button {
-        min-height: 44px;
-      }
     }
   `;
 
