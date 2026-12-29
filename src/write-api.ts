@@ -185,10 +185,14 @@ export function overlayOwn<T extends {id: string, contributor_id: number | null,
  * 134). The overlay comes first because a contributor's sighting can move: the group it is in now
  * is the one to show or hide, so the file is not cut by the region before it. With no contributor,
  * or their own sightings failing to load (`own` null), the file alone.
+ *
+ * The sighting the page has selected (`selected`, its id) is shown wherever it is, if it is the
+ * contributor's own: one just saved outside the region must still be seen (decision 055).
  */
 export function signedInDay<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string, follows?: string, meets?: string, location: {lon: number | null, lat: number | null} | null}>(
-  file: T[], own: T[] | null, contributorId: number | null, area: Area | null): T[] {
-  return withinRegion(contributorId !== null && own ? overlayOwn(file, own, contributorId) : file, area);
+  file: T[], own: T[] | null, contributorId: number | null, area: Area | null, selected: string | null = null): T[] {
+  return withinRegion(contributorId !== null && own ? overlayOwn(file, own, contributorId) : file, area,
+    row => row.id === selected && contributorId !== null && row.contributor_id === contributorId);
 }
 
 /**

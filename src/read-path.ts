@@ -269,11 +269,13 @@ export async function fetchDayOccurrences<T extends Grouped>(
  * the region's edge and leave reports whose links lead out of it. A group is the rows that share a
  * `segment`; a row without one (a tab's own unpublished sighting, or a file from before the build
  * wrote it) is judged on its own place. Inside means `areaContains`'s test, which the calendar's
- * counts use too, so a day the region shows a group for never counts zero there.
+ * counts use too, so a day the region shows a group for never counts zero there. A row that
+ * `keep` names is shown as if it were inside, with its group, though the calendar
+ * doesn't count it.
  */
-export function withinRegion<T extends Grouped>(rows: T[], area: Area | null): T[] {
+export function withinRegion<T extends Grouped>(rows: T[], area: Area | null, keep: (row: T) => boolean = () => false): T[] {
   if (!area) return rows;
-  const inside = new Set(withinArea(rows, area));
+  const inside = new Set([...withinArea(rows, area), ...rows.filter(keep)]);
   const groups = new Set([...inside].flatMap(r => r.segment === undefined ? [] : [r.segment]));
   return rows.filter(r => inside.has(r) || (r.segment !== undefined && groups.has(r.segment)));
 }
