@@ -4,7 +4,7 @@ name: Mobile Safari Smoke Test
 # smoke test (smoke.yml) passed for eleven days while iPhones on iOS 27 got a white
 # page: Safari there refused the time-zone name PST8PDT, which Chromium accepts
 # (SALISHSEA-IO-44). iOS 26.5's simulator accepted it too, so this runs the newest iOS
-# the runner offers; the script screenshots each page and fails on a blank one.
+# the runner offers; the script screenshots each page and fails on one that isn't ours.
 #
 # macOS minutes cost nothing on a public repository, but a macOS job is slow to start,
 # so this runs beside the Chromium test rather than gating the deploy: daily, by hand,
