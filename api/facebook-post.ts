@@ -1,7 +1,7 @@
 /**
  * Reads a Facebook group's post, as the bookmarklet sends it, into the post's own lines and
- * its comments and replies (decision 117, bd salish-i1a.3.4). The demo's reader
- * (tools/facebook-demo/read.mjs), made strict.
+ * its comments and replies (decision 117, bd salish-i1a.3.4). It began as the
+ * reader of the Facebook demo, a trial in November and December 2026, made strict.
  *
  * It relies on what Facebook's markup gave from 2026-11-08 to 2026-11-16, in all 34 posts
  * sent to the demo:

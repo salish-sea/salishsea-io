@@ -7,8 +7,7 @@
  * loaders, Node's (scripts/read-path/finder-lists.ts) and the browser's
  * (src/finder-lists-browser.ts), hand it the files' text and a way to fetch the lists.
  *
- * Moved here from the Facebook demo's loader (tools/facebook-demo/places.mjs), so that the
- * scoring, the demo, the review page and later the build read the lists one way.
+ * It is here so that the scoring, the review page and later the build read the lists one way.
  */
 
 import { parseLandmarks, type LandmarkRow } from './landmark-rows.ts';

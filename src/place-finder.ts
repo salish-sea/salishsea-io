@@ -1,10 +1,10 @@
 /**
  * Finds the places a sighting's text names, from the lists of places it is given: the basemap's
  * place lists (src/places.ts), small communities and shore parks, confirmed abbreviations and
- * ferry routes (salish-quqf.8). It reads no files, so the build, the browser and the Facebook demo
- * can share it; their loaders read the lists and pass them in.
+ * ferry routes (salish-quqf.8). It reads no files, so the build and the browser can share it;
+ * their loaders read the lists and pass them in.
  *
- * Moved here from the Facebook demo (tools/facebook-demo/places.mjs), and changed since one scored
+ * Moved here from the Facebook demo, a trial since removed, and changed since one scored
  * step at a time; src/place-finder.test.ts records how it scores, and src/place-finder.rules.test.ts
  * tests its rules.
  */
