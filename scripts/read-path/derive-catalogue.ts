@@ -31,6 +31,7 @@ export async function deriveCatalogue(snapshot: string, inaturalist: string): Pr
         await attachRegister(conn, registerFile(snapshot));
         await attachTaxa(conn, inaturalist);
         await conn.run(await sql('shared.sql'));
+        await conn.run(await sql('inaturalist-names.sql'));
         await conn.run(await sql('lookups.sql'));
         await conn.run(await sql('catalogue.sql'));
         const counts: Record<string, number> = {};

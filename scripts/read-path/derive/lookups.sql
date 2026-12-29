@@ -1,14 +1,16 @@
 -- The lookups more than one derivation joins (decision 061): iNaturalist's taxa and their
 -- species, and the register's names and its iNaturalist crosswalk; which collection a
 -- Maplify sighting came through is derive/maplify-collection.sql. Twins of the Postgres
--- objects each names, quirks kept, as derive/occurrences.sql's are. Run after derive/sources.sql and derive/shared.sql,
+-- objects each names, quirks kept, as derive/occurrences.sql's are. Run after derive/sources.sql,
+-- derive/shared.sql and derive/inaturalist-names.sql,
 -- before derive/occurrences.sql and derive/dwc.sql.
 
 -- --- Shared shapes ---------------------------------------------------------------------
 
 -- pg_ts, pg_float and pg_lon_lat (how to_jsonb renders a timestamp and a coordinate) and
--- taxon_entity (register.taxon_entity_for) are in derive/shared.sql, which runs first:
--- the profile links' twins use them too.
+-- taxon_entity (register.taxon_entity_for) are in derive/shared.sql, and inaturalist_mapping
+-- and inaturalist_taxon_name in derive/inaturalist-names.sql, which both run first: the
+-- profile links' twins use them too.
 
 -- An enum label's position in its type's declared order, for the two comparisons that
 -- use it.
@@ -44,15 +46,6 @@ CREATE OR REPLACE TEMP VIEW entity_common_name AS
     PARTITION BY entity_id
     ORDER BY (language = 'en') DESC NULLS LAST, length(name), name COLLATE en_us) = 1;
 
--- A mapping to an iNaturalist taxon, with the taxon id it names.
-CREATE OR REPLACE TEMP VIEW inaturalist_mapping AS
-  SELECT subject_id, predicate_id, object_id,
-         CAST(split_part(object_id, ':', 2) AS INTEGER) AS inaturalist_taxon_id,
-         predicate_id = 'skos:exactMatch' AS exact
-  FROM register.mappings
-  WHERE predicate_id IN ('skos:exactMatch', 'skos:closeMatch')
-    AND regexp_full_match(object_id, 'inaturalist\.taxon:[0-9]{1,9}');
-
 -- register.inaturalist_taxon: each entity's iNaturalist taxon, from itself, its nearest
 -- mapped ancestor, or, for a deprecated entity, its replacement and that one's ancestors.
 CREATE OR REPLACE TEMP VIEW inaturalist_taxon AS
@@ -70,17 +63,6 @@ CREATE OR REPLACE TEMP VIEW inaturalist_taxon AS
   FROM candidate c JOIN inaturalist_mapping m ON m.subject_id = c.via
   QUALIFY row_number() OVER (
     PARTITION BY c.entity_id ORDER BY c.depth, m.exact DESC, m.object_id COLLATE en_us) = 1;
-
--- register.inaturalist_taxon_name: for each iNaturalist taxon an entity maps to, that
--- entity and its preferred common name. Only entities that have one.
-CREATE OR REPLACE TEMP VIEW inaturalist_taxon_name AS
-  SELECT m.inaturalist_taxon_id AS inat_taxon_id, e.entity_id, e.label AS entity_label, n.name AS common_name
-  FROM inaturalist_mapping m
-  JOIN register.entities e ON e.entity_id = m.subject_id
-  JOIN register.names n ON n.entity_id = e.entity_id AND n.type = 'common'
-  QUALIFY row_number() OVER (
-    PARTITION BY m.inaturalist_taxon_id
-    ORDER BY m.exact DESC, (n.language = 'en') DESC NULLS LAST, length(n.name), n.name COLLATE en_us) = 1;
 
 -- register.taxon_for(entity), for a taxon entity: its label, preferred common name, the
 -- species of the iNaturalist taxon it maps to (or that taxon itself when the mirror

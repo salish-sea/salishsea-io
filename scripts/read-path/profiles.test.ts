@@ -421,7 +421,7 @@ describe('assembleHaulouts and renderHauloutPage', () => {
 
     test('the link preview', () => {
         expect(doc()).toContain('<title>Protection Island haul-out · SalishSea.io</title>');
-        expect(doc()).toContain('<meta name="description" content="Harbor seal haul-out site in the Strait of Juan de Fuca: what the 1999 WDFW atlas recorded, and what people report there now.">');
+        expect(doc()).toContain('<meta name="description" content="Harbour seal haul-out site in the Strait of Juan de Fuca: what the 1999 WDFW atlas recorded, and what people report there now.">');
         expect(doc()).toContain('<link rel="canonical" href="https://salishsea.io/haulouts/12/Protection-Island">');
         // a site is a place, where the shell says profile
         expect(doc()).toContain('<meta property="og:type" content="place">');

@@ -11,8 +11,9 @@
  * Writes `build.individual_occurrences`, `build.group_occurrences`,
  * `build.ecotype_occurrences` and `build.haulout_occurrences` into the snapshot, each in
  * the shape of the Postgres view it was ported from: one document per row.
- * The SQL is derive/profile-links.sql, after derive/shared.sql; a haul-out report's
- * distance is measured first, in JavaScript (derive/haulout-distance.ts).
+ * The SQL is derive/profile-links.sql, after derive/shared.sql and
+ * derive/inaturalist-names.sql; a haul-out report's distance is measured first, in
+ * JavaScript (derive/haulout-distance.ts).
  * derive-occurrences.test.ts checks it against the rows the fixture expects (fixtures/twins/).
  */
 
@@ -38,6 +39,7 @@ export async function deriveProfileLinks(snapshot: string, mirrors: Mirrors): Pr
         await attachRegister(conn, registerFile(snapshot));
         await attachSources(conn, mirrors);
         await conn.run(await sql('shared.sql'));
+        await conn.run(await sql('inaturalist-names.sql'));
         await conn.run(await sql('haulout-nearby.sql'));
         await writeHauloutDistances(conn);
         await conn.run(await sql('profile-links.sql'));

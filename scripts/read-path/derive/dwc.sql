@@ -5,8 +5,8 @@
 -- (fixtures/twins/), which began as Postgres's answers and now record what this should
 -- derive, so a change to what it derives changes them too, as a reviewed edit.
 --
--- Run by scripts/read-path/dwca.ts after derive/sources.sql, derive/shared.sql and
--- derive/lookups.sql, and after
+-- Run by scripts/read-path/dwca.ts after derive/sources.sql, derive/shared.sql,
+-- derive/inaturalist-names.sql and derive/lookups.sql, and after
 -- memory.maplify_entity is written, as for derive/occurrences.sql. The archive's
 -- publication date is the variable pub_date.
 
