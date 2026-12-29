@@ -1,3 +1,10 @@
 # A separate pnpm project, like infra/: its own lockfile, not a member of the site's.
 # linkedom and its dependencies run no install scripts.
 allowBuilds: {}
+
+# htmlparser2 10, which linkedom needs, asks for domutils 3, and the advisories of December
+# 2026 (GHSA-42h4-gpjh-8xhf and five more) are fixed only in 4.1. htmlparser2 uses it for
+# reading RSS feeds alone, which nothing here does. Drop this once linkedom takes
+# htmlparser2 12.
+overrides:
+  'htmlparser2@10>domutils': ^4.1.2
