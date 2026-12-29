@@ -69,14 +69,29 @@ describe('the script that puts a choice of light or dark on the page (decision 1
     expect(() => withThemeScript('<html><head></head></html>', 'new.html')).toThrow(/new\.html/);
   });
 
-  const run = (localStorage: unknown) => {
+  const load = (localStorage: unknown) => {
     const root = {dataset: {} as Record<string, string>};
-    new Function('localStorage', 'document', THEME_SCRIPT)(localStorage, {documentElement: root});
-    return root.dataset['theme'];
+    const heard: Record<string, (event: object) => void> = {};
+    new Function('localStorage', 'document', 'addEventListener', THEME_SCRIPT)(localStorage, {documentElement: root},
+      (type: string, listener: (event: object) => void) => { heard[type] = listener; });
+    return {root, heard};
   };
+  const run = (localStorage: unknown) => load(localStorage).root.dataset['theme'];
   it('takes light or dark, and nothing else', () => {
     const stored = (value: string | null) => run({getItem: () => value});
     expect([stored('dark'), stored('light'), stored(null), stored('sepia')]).toEqual(['dark', 'light', undefined, undefined]);
+  });
+  it('follows a choice made in another tab or on the page Back came from, and one taken back', () => {
+    let saved: string | null = null;
+    const {root, heard} = load({getItem: () => saved});
+    saved = 'dark';
+    heard['storage']!({});
+    expect(root.dataset['theme']).toBe('dark');
+    saved = null;
+    heard['pageshow']!({persisted: false});
+    expect(root.dataset['theme']).toBe('dark');
+    heard['pageshow']!({persisted: true});
+    expect(root.dataset['theme']).toBeUndefined();
   });
   it('does nothing in a browser that refuses localStorage', () => {
     expect(run({getItem: () => { throw new Error('refused'); }})).toBeUndefined();

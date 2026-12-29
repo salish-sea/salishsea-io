@@ -29,6 +29,10 @@ describe('the map palette (decision 155)', () => {
         expect(colour, mark).toMatch(/^#[0-9a-f]{6}$/i);
     });
 
+    it('draws the icons a press opens in the colour of a link', () => {
+      expect(roleIn(scheme, '--color-primary')).toBe(palette.icons.opens);
+    });
+
     it('draws an unconfirmed dot the same inside on the map as in a list', () => {
       expect(roleIn(scheme, '--mark-inside')).toBe(palette.inside);
     });

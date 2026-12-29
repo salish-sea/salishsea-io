@@ -107,13 +107,16 @@ describe('light and dark are told apart in src/site.css alone', () => {
   ];
   it.each(sources)('%s leaves it to the roles', file => {
     const text = fs.readFileSync(path.join(process.cwd(), file), 'utf-8');
-    expect(text.match(/light-dark\(|color-scheme\s*:|prefers-color-scheme/g) ?? []).toEqual([]);
+    const told = text.match(/light-dark\(|color-scheme\s*:|prefers-color-scheme/g) ?? [];
+    // It asks the device for the map and the pictures, which CSS can't colour.
+    expect(told).toEqual(file === path.join('src', 'theme.ts') ? ['prefers-color-scheme'] : []);
   });
 
-  it('src/site.css does so only on :root', () => {
+  it('src/site.css does so only on :root, and for a frame, which is always light', () => {
     const css = fs.readFileSync(path.join(process.cwd(), 'src/site.css'), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /light-dark\(|color-scheme/.test(body!));
-    expect(rules.map(([, selector]) => selector!.split(';').at(-1)!.trim())).toEqual([':root', ':root', ':root[data-theme="dark"]']);
+    expect(rules.map(([, selector]) => selector!.split(';').at(-1)!.trim())).toEqual(
+      [':root', ':root', ':root[data-theme="light"]', ':root[data-theme="dark"]', ':root, :root[data-theme]', 'iframe']);
   });
 });
 
@@ -187,8 +190,12 @@ describe.each(['light', 'dark'] as const)('the %s palette passes its contrast ru
     expect(contrast('--color-border-field', bg)).toBeGreaterThanOrEqual(3);
   });
 
-  it('a link is at least 3:1 against the text around it', () => {
-    expect(contrast('--color-primary', '--color-text')).toBeGreaterThanOrEqual(3);
+  // By day a link also stands out from black text by its colour. In the dark nothing can be 3:1
+  // against near-white text and still be easy to read in the Light weight, so there its underline
+  // or its mark tells it apart (rule 8), and it has to be bright.
+  it(scheme === 'light' ? 'a link is at least 3:1 against the text around it' : 'a link is at least 7:1 on every background', () => {
+    if (scheme === 'light') expect(contrast('--color-primary', '--color-text')).toBeGreaterThanOrEqual(3);
+    else for (const bg of backgrounds) expect(contrast('--color-primary', bg), bg).toBeGreaterThanOrEqual(7);
   });
 });
 
