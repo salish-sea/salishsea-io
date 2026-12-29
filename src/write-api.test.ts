@@ -129,6 +129,13 @@ describe("the day a signed-in tab shows: the overlay, then the region's groups (
       .toEqual(['g-in', 'g-out', 'k-mine', 'k-out', 'new-in']);
   });
 
+  test("the contributor's selected sighting is shown wherever it is, with its group; anyone else's is not", () => {
+    const own = [row('k-mine', 7, 2.5), row('new-out', 7, 3)];
+    expect(ids(signedInDay(file, own, 7, box, 'new-out'))).toEqual(['g-in', 'g-out', 'new-out']);
+    expect(ids(signedInDay(file, own, 7, box, 'k-mine'))).toEqual(['g-in', 'g-out', 'k-mine', 'k-out']);
+    expect(ids(signedInDay(file, own, 7, box, 'h-out'))).toEqual(['g-in', 'g-out']);
+  });
+
   test("without their own sightings, the file's groups; with no region, the whole day", () => {
     expect(ids(signedInDay(file, null, 7, box))).toEqual(['g-in', 'g-out', 'k-mine', 'k-out']);
     expect(ids(signedInDay(file, [row('k-mine', 7, 2.5)], 7, null))).toEqual(['g-in', 'g-out', 'h-out', 'k-mine', 'k-out']);

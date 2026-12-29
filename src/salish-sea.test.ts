@@ -625,6 +625,44 @@ test('a day file still in flight when someone signs in does not overwrite their 
   }
 });
 
+describe("a contributor's own sighting outside the region (salish-36tc)", () => {
+  // Off Tofino: outside the Salish Sea, the region the map opens on.
+  const OFF_TOFINO = {lon: -126.0, lat: 49.1};
+  const signedIn = async () => {
+    const el = await mountWithSightings();
+    Object.assign(el as unknown as {user: unknown, contributor: unknown}, {user: {id: 'contributor'}, contributor: CONTRIBUTOR});
+    return el;
+  };
+  const settled = async (el: SalishSea) => { await new Promise(resolve => setTimeout(resolve, 20)); await el.updateComplete; };
+
+  test('one just saved is in the list while it is selected, and leaves with a later reading of the day once it is not', async () => {
+    const el = await signedIn();
+    const saved = {...ownSighting('saved', `${el.date}T20:00:00Z`), location: OFF_TOFINO};
+    api.own = [saved];
+    // what the form sends, not a finished sighting: it has no taxon
+    el.dispatchEvent(new CustomEvent('sighting-saved', {detail: saved}));
+    await settled(el);
+    expect(summaryIds(el)).toEqual(['summary-saved']);
+
+    el.focusOccurrence(null);
+    await el.fetchOccurrences(el.date);
+    await el.updateComplete;
+    expect(summaryIds(el)).toEqual([]);
+  });
+
+  test('"My last observation" shows it, on the day already on screen', async () => {
+    const el = await signedIn();
+    api.own = [{...ownSighting('last', `${el.date}T20:00:00Z`), location: OFF_TOFINO}];
+    await el.fetchOccurrences(el.date);
+    await el.updateComplete;
+    expect(summaryIds(el)).toEqual([]);
+
+    el.dispatchEvent(new CustomEvent('focus-occurrence', {detail: {...occurrenceFixture('last', `${el.date}T20:00:00Z`, 7), location: OFF_TOFINO}}));
+    await settled(el);
+    expect(summaryIds(el)).toEqual(['summary-last']);
+  });
+});
+
 test('a permalink to a sighting saved since the last build opens it from the API (salish-9uu.5)', async () => {
   occurrenceQuery.files = true;
   const fresh = '01977c2a-b313-77a9-8433-ffccbd56bf57';

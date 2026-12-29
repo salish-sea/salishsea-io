@@ -862,8 +862,13 @@ export default class SalishSea extends LitElement {
       this.#markNamed = occurrence ? {id: occurrence.id, mark: this.focusedMark} : null;
       // A card that opens in the list grows in place; one that brings another day or another
       // list, or closes the animal's page, has nothing to grow from.
+      const day = this.date;
       if (this.#opensInPlace(occurrence)) animateCards(this, () => this.focusOccurrence(occurrence));
       else this.focusOccurrence(occurrence);
+      // "My last observation" can be on this day and outside the region: reading the day again
+      // brings it in, now that it is selected (`signedInDay`). Another day is read in any case.
+      if (occurrence && this.date === day && !this.sightings.some(o => o.id === occurrence.id))
+        this.refetchOccurrences(day);
     });
     this.addEventListener('date-selected', (evt) => {
       const detail: unknown = evt instanceof CustomEvent ? evt.detail : undefined;
@@ -1602,7 +1607,7 @@ export default class SalishSea extends LitElement {
     const names = own?.length ? await fetchAnimalNames(own.map(o => o.entity_id)).catch(() => undefined) : undefined;
     // A contributor's own sightings as saved, over the file's copies of them; everyone else's come with the build.
     const rows = signedInDay(file, contributor && own ? own.map(o => ownOccurrence(o, contributor, names)) as unknown as Row[] : null,
-      contributor?.id ?? null, region.area);
+      contributor?.id ?? null, region.area, this.focusedOccurrenceId);
     return {rows, ownFailure, notBuiltYet};
   }
 
