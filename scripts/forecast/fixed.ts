@@ -13,7 +13,7 @@ import {
 } from '../../src/forecast-model.ts';
 import { radiusOf, METRES_PER_DEGREE_LAT, METRES_PER_DEGREE_LON_AT_EQUATOR } from '../../src/forecast-head.ts';
 import {
-    blend, forecastAt, parseForecasts, shadeOf, UNIT, valueAt, writeMoment,
+    blend, EQUALLY_DENSE, forecastAt, parseForecasts, shadeOf, UNIT, valueAt, writeMoment,
     type CellChance, type Moment, type Shade,
 } from '../../src/forecast.ts';
 import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
@@ -73,12 +73,6 @@ function nearNext(grid: WaterGrid, c: Case, field: Field, reachM: number) {
  */
 export const evenShare = (cells: readonly {km2: number, reached: boolean}[], reachKm2: number): number =>
     cells.reduce((sum, c) => sum + (c.reached ? c.km2 : 0), 0) / reachKm2;
-
-/**
- * Cells whose chance per km² differs by no more than this fraction count as equally dense: an even
- * spread's cells differ only in how their sums were rounded.
- */
-const EQUALLY_DENSE = 1e-9;
 
 /**
  * The densest cells holding each share of the chance, and whether the next report's cell is among

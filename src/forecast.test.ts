@@ -48,6 +48,14 @@ describe('a moment', () => {
         expect(window).toEqual([0, 0, 3, 1]);
     });
 
+    test('keeps or leaves out equally dense cells together, however their sums were rounded', () => {
+        // Nine tenths on one cell, and a tenth even over ten, of which half would reach 95 in 100.
+        const even = Array.from({length: 10}, (_, i) => cell(i, 1, 0.01 * (1 + (i % 3 - 1) * 1e-14)));
+        expect(writeMoment([cell(0, 0, 0.9), ...even])).toEqual({
+            window: [0, 0, 10, 2], cells: [45_000, 0, 0, 0, 0, 0, 0, 0, 0, 0, ...Array(10).fill(500)],
+        });
+    });
+
     test('of no water is empty', () => {
         expect(writeMoment([])).toEqual({window: [0, 0, 0, 0], cells: []});
     });
