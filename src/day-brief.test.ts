@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { regionBySlug } from './constants.ts';
+import { regionBySlug } from './regions.ts';
 import { dayBrief, lineFor, lineText, NEW_AFTER_DAYS, restText, type BriefLine, type BriefReport } from './day-brief.ts';
 import { withinRegion } from './read-path.ts';
 import type { BriefMonth, BriefThing } from './types.ts';
@@ -177,7 +177,7 @@ describe('a real day: 2026-08-12 in the Salish Sea', () => {
   const at = (name: string) => fileURLToPath(new URL(`../scripts/read-path/fixtures/brief/${name}`, import.meta.url));
   const rows = JSON.parse(readFileSync(at('2026-08-12.day.json'), 'utf8')) as BriefReport[];
   const m = JSON.parse(readFileSync(at('2026-08.json'), 'utf8')) as BriefMonth;
-  const b = dayBrief(withinRegion(rows as never, regionBySlug('salish-sea').extent) as BriefReport[], m, '2026-08-12', 'salish-sea');
+  const b = dayBrief(withinRegion(rows as never, regionBySlug('salish-sea').area) as BriefReport[], m, '2026-08-12', 'salish-sea');
 
   test('reads as the prototype Peter agreed, with the two groups in Carr Inlet as one line', () => {
     expect(texts(b.groups)).toEqual([
@@ -192,9 +192,13 @@ describe('a real day: 2026-08-12 in the Salish Sea', () => {
     ]);
     expect(b.groups.find(l => lineText(l) === 'Killer whales in Carr Inlet')?.ids).toHaveLength(4);
     expect(b.novel).toEqual([]);
+    // Five more were on the outer coasts, in the box the region was until it became the sea's
+    // watershed (decision 022): two seals and two sea otters round Barkley Sound, and a porpoise
+    // off the Giants Graveyard. The month's file beside the day's was built with that box, so its
+    // gaps for the Salish Sea still name sea otters; no line is made for a thing with no report.
     expect(b.rest.map(restText)).toEqual([
-      'harbour seals (15 reports)', 'harbour porpoises (4 reports)', 'humpbacks (4 reports)', 'river otters (4 reports)',
-      'California sea lions (3 reports)', 'gray whales (3 reports)', 'sea otters (2 reports)', 'elephant seal (1 report)',
+      'harbour seals (13 reports)', 'humpbacks (4 reports)', 'river otters (4 reports)', 'California sea lions (3 reports)',
+      'gray whales (3 reports)', 'harbour porpoises (3 reports)', 'elephant seal (1 report)',
       'Steller sea lion (1 report)', 'white-sided dolphin (1 report)',
     ]);
   });

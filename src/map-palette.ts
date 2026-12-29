@@ -124,7 +124,7 @@ export const DARK: MapPalette = {
   inside: '#0b1117',
   label: {fill: 'rgba(11, 17, 23, 0.92)', text: '#e5e7eb'},
   track: {line: '#94a3b8', casing: 'rgba(11, 17, 23, 0.9)'},
-  mask: {fill: 'rgba(0, 0, 0, 0.45)', edge: 'rgba(148, 163, 184, 0.45)'},
+  mask: {fill: 'rgba(0, 0, 0, 0.45)', edge: 'rgba(176, 190, 208, 0.7)'},
   haulout: {edge: '#c3ccd6', fill: 'rgba(11, 17, 23, 0.85)'},
   siteText: '#e5e7eb',
   reach: {line: 'rgb(255, 110, 110)', fill: 'rgba(11, 17, 23, 0.6)'},

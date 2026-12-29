@@ -44,7 +44,9 @@ The owner relaxed both on 2026-08-28: nobody consumes the DwC-A export yet, and 
 
 ## One extent, not two
 
-The Salish Sea box is defined once, in [src/extents.ts](../../src/extents.ts), a dependency-free module the ingest core can import under Deno; `src/constants.ts` re-exports it for the map. [022](022-regions-filter-data.md) chose that box for the *filter* precisely because the tighter `salishSRKWExtent` silently drops the Strait of Georgia north of 49.5 and the western Strait of Juan de Fuca, and [023](023-region-framing-vs-filtering.md) kept that while letting the *framing* differ. Ingest scope is a filter in 022's sense — a promise about what exists — so it uses the filter box, and the map's Salish Sea region and the ingest rule can never disagree about where the Salish Sea ends. The fetch box is likewise `acartiaExtent` from the same module rather than a string literal.
+*Amended 2026-12-29:* the box below is no longer the map's Salish Sea region, which is now the outline of the sea's watershed ([022](022-regions-filter-data.md), section 2). The scope stays the box, so records from outer Vancouver Island are still kept and show under "Everywhere". The two shapes now differ both ways: the outline also reaches inland past the box, where only killer whales are kept.
+
+The Salish Sea box is defined once, in [src/extents.ts](../../src/extents.ts), a dependency-free module the ingest core can import under Deno; `src/constants.ts` re-exports it for the map. [022](022-regions-filter-data.md) chose that box for the *filter* precisely because the tighter `salishSRKWExtent` silently drops the Strait of Georgia north of 49.5 and the western Strait of Juan de Fuca, and [023](023-region-framing-vs-filtering.md) kept that while letting the *framing* differ. Ingest scope is a filter in 022's sense — a promise about what exists — so it uses the box ~~, and the map's Salish Sea region and the ingest rule can never disagree about where the Salish Sea ends~~. The fetch box is likewise `acartiaExtent` from the same module rather than a string literal.
 
 ## Consequences
 

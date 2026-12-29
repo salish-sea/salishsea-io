@@ -280,8 +280,8 @@ export const SITE_LABEL_MIN_ZOOM = past(11);
 export const VIEWPOINT_MIN_ZOOM = past(10);
 
 /**
- * The out-of-region mask shows at this zoom and further out, where the region's
- * edge is in view (GH #16). MapLibre hides a layer at its `maxzoom` and above,
+ * The shade outside the region shows at this zoom and further out, where the region's
+ * edge is in view (GH #16); the edge itself is drawn at every zoom. MapLibre hides a layer at its `maxzoom` and above,
  * so this is a hair past 8 to keep it at 8 itself — zoom 9 in the permalinks.
  */
 export const MASK_MAX_ZOOM = 8.001;
@@ -356,6 +356,7 @@ export function baseStyle(palette: MapPalette = LIGHT): StyleSpecification {
         data: {type: 'FeatureCollection' as const, features: []},
         // Feature state (selection, hovering) is keyed by the `id` property.
         ...(id === 'occurrences' || id === 'drawing' ? {promoteId: 'id'} : {}),
+        ...(id === 'mask' ? {attribution: 'The Salish Sea and the land that drains to it: USGS, Province of British Columbia'} : {}),
         ...(id === 'haulouts' ? {attribution: 'Haul-out sites after Jeffries et al. 2000, <i>Atlas of Seal and Sea Lion Haulout Sites in Washington</i>, WDFW.'} : {}),
         ...(id === 'viewpoints' ? {attribution: 'Sighting Viewpoints by Thorsten Lisker and Alisa Lemire Brooks of Orca Network.'} : {}),
       }])),
@@ -393,13 +394,15 @@ const layersFor = (palette: MapPalette): LayerSpecification[] => [
   // than a heavy scrim: it has to say "we are not showing you data here" while
   // leaving the coastline legible, because the shaded area is still the map you
   // use to decide where to go next. The border marks where the filter actually
-  // cuts — without it the wash has no edge and reads as a rendering artifact.
+  // cuts — without it the wash has no edge and reads as a rendering artifact. It stays when
+  // the wash goes: the Salish Sea's passes places people zoom in on, such as Cape Flattery,
+  // where one report is shown and the next is not.
   //
   // Above the basemap, below the occurrences: a sighting that sits just outside
   // the region (a stale ?o= permalink) must stay visible and clickable.
   {id: 'mask-fill', type: 'fill', source: 'mask', maxzoom: MASK_MAX_ZOOM,
     paint: {'fill-color': palette.mask.fill}},
-  {id: 'mask-line', type: 'line', source: 'mask', maxzoom: MASK_MAX_ZOOM,
+  {id: 'mask-line', type: 'line', source: 'mask',
     paint: {'line-color': palette.mask.edge, 'line-width': 1}},
 
   // Infrastructure under the data. These are places that are always there —

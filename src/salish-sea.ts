@@ -34,7 +34,8 @@ import { agreedToCurrent } from './terms.ts';
 import { reportError, type ErrorReport } from './report-error.ts';
 import { v7 } from "uuid";
 import { fromLonLat } from './map-view.ts';
-import { DEFAULT_REGION_SLUG, type Extent, isExtent, observationToday, regionBySlug, type Region, OBSERVATION_TIME_ZONE, observedDate } from "./constants.ts";
+import { type Extent, isExtent, observationToday, OBSERVATION_TIME_ZONE, observedDate } from "./constants.ts";
+import { DEFAULT_REGION_SLUG, regionBySlug, type Region } from './regions.ts';
 import { ObsPanel } from "./obs-panel.ts";
 import { createRef, ref } from "lit/directives/ref.js";
 import type { BriefMonth, Contributor, Occurrence, Stretch, StretchDay } from "./types.ts";
@@ -1035,7 +1036,7 @@ export default class SalishSea extends LitElement {
         <account-menu .lastOwnOccurrence=${this.lastOwnOccurrence}></account-menu>
       </header>
       <main @open-subject=${this.#openSubject} @close-subject=${this.#closeSubject} @go-to-occurrence=${this.#goToOccurrence} @subject-sightings=${this.#onSubjectSightings}>
-        <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedMark=${this.focusedMark} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
+        <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedMark=${this.focusedMark} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskArea=${this.region.area} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
         <obs-panel ${ref(this.panelRef)} @focus-stretch=${this.#onFocusStretch} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
           <now-list .lines=${selected ? [] : this.#nowLines} .nowMs=${this.#linesAtMs}></now-list>
           <day-brief .brief=${brief} .selected=${selected}></day-brief>
@@ -1126,7 +1127,7 @@ export default class SalishSea extends LitElement {
     // The viewport and the region are the same statement about what you are
     // looking at, so they should not be able to disagree. They did: the old
     // hardcoded default centre/zoom was tuned long before regions existed and
-    // is wider than the Salish Sea box, which nothing revealed until the mask
+    // is wider than the Salish Sea, which nothing revealed until the mask
     // started drawing the difference. On a phone (default zoom 7, wider still)
     // that left roughly half the map shaded on first load, which reads as
     // "zoomed out and mostly disabled" rather than "here is the Salish Sea".
@@ -1573,7 +1574,7 @@ export default class SalishSea extends LitElement {
    */
   async #readReports(date: string, region: Region, {user, contributor}: Viewer): Promise<DayRead> {
     type Row = Omit<Occurrence, 'observed_at_ms'>;
-    if (!user) return {rows: await fetchDayOccurrences<Row>(date, region.extent), ownFailure: null, notBuiltYet: false};
+    if (!user) return {rows: await fetchDayOccurrences<Row>(date, region.area), ownFailure: null, notBuiltYet: false};
     // Between Pacific midnight and the first build of the new day, the day has no file yet. A
     // signed-out tab is told so (as an error); a signed-in one still has its own sightings live,
     // and a contributor who just saved one must see it (decision 055), so the file side reads as
@@ -1601,14 +1602,14 @@ export default class SalishSea extends LitElement {
     const names = own?.length ? await fetchAnimalNames(own.map(o => o.entity_id)).catch(() => undefined) : undefined;
     // A contributor's own sightings as saved, over the file's copies of them; everyone else's come with the build.
     const rows = signedInDay(file, contributor && own ? own.map(o => ownOccurrence(o, contributor, names)) as unknown as Row[] : null,
-      contributor?.id ?? null, region.extent);
+      contributor?.id ?? null, region.area);
     return {rows, ownFailure, notBuiltYet};
   }
 
   /** The day's stretches in the region, with names for their species; never rejects. */
   async #readStretches(date: string, region: Region): Promise<StretchResult> {
     try {
-      const day = stretchesWithin(await fetchDayStretches(date), region.extent);
+      const day = stretchesWithin(await fetchDayStretches(date), region.area);
       const entities = new Set([...Object.keys(day.species), ...Object.values(day.species)]);
       const names = day.stretches.length ? await fetchAnimalNames([...entities]).catch(() => undefined) : undefined;
       return {day, names};

@@ -1,5 +1,4 @@
 import { Temporal } from "temporal-polyfill/implementation";
-import { type Extent, acartiaExtent, pugetSoundExtent, sanJuansExtent, srkwExtent, salishSeaExtent, salishSRKWExtent } from './extents.ts';
 
 /**
  * Every calendar date this app shows is a *local* date in the Salish Sea, not in
@@ -93,71 +92,6 @@ export {
   type Extent, isExtent,
   acartiaExtent, pugetSoundExtent, sanJuansExtent, srkwExtent, salishSeaExtent, salishSRKWExtent,
 } from './extents.ts';
-
-/**
- * A region is the scope of the query, not just a place to look at.
- *
- * Selecting one filters the occurrences the map draws, the list shows and the
- * calendar counts, and shades the map outside itself so that empty water reads
- * as "we are not showing you anything here" rather than "nothing was seen
- * here". That distinction is the whole point — see GH #16.
- *
- * `extent` is the filter — what we will show you. `zoomExtent` is the framing —
- * where the map goes. They are usually the same, and only differ where the
- * honest filter bounds make a poor viewport.
- *
- * Salish Sea is that case. Filtering on the narrow SRKW-clipped box would drop
- * real data (the Strait of Georgia north of 49.5, the western Strait of Juan de
- * Fuca), so the filter is wide. But fitting the map to that wide box pulls the
- * view half a zoom level further out than the framing #352 chose deliberately —
- * "the water the sightings are actually in" — and leaves most of a large screen
- * outside the region, and therefore shaded.
- *
- * Framing tighter than the filter is safe in a way the reverse is not. The
- * viewport is not a promise about what exists; the mask is. Landing inside the
- * region means no shading on load, and panning outward reveals more clear water
- * before it reveals the boundary — which is the right order to meet them in.
- */
-export type RegionSlug = 'salish-sea' | 'puget-sound' | 'san-juans' | 'srkw-range' | 'everywhere';
-
-export type Region = {
-  slug: RegionSlug;
-  label: string;
-  /** `null` means no filter and no mask — every occurrence we hold. */
-  extent: Extent | null;
-  /** Where the map goes on selection. Equals `extent` unless that is null. */
-  zoomExtent: Extent;
-};
-
-/**
- * In the order the bubbles are drawn, which is the order the select they
- * replaced offered.
- *
- * Note "Salish Sea" filters on {@link salishSeaExtent}, NOT the tighter
- * {@link salishSRKWExtent} the Go-to bubble used before it became a filter.
- * The clipped extent frames the water sightings are usually in, which is right
- * for a viewport and wrong for a filter: as the default it would silently drop
- * the Strait of Georgia north of 49.5 and the western Strait of Juan de Fuca.
- * A default that hides real data without saying so is the bug this feature
- * exists to fix.
- */
-export const REGIONS: readonly Region[] = Object.freeze([
-  {slug: 'puget-sound', label: 'Puget Sound', extent: pugetSoundExtent, zoomExtent: pugetSoundExtent},
-  // The one region whose framing and filter differ — see the note above.
-  {slug: 'salish-sea',  label: 'Salish Sea',  extent: salishSeaExtent,  zoomExtent: salishSRKWExtent},
-  {slug: 'san-juans',   label: 'San Juans',   extent: sanJuansExtent,   zoomExtent: sanJuansExtent},
-  {slug: 'srkw-range',  label: 'SRKW Range',  extent: srkwExtent,       zoomExtent: srkwExtent},
-  // Without this, everything between the SRKW range and where ingest actually
-  // reaches (acartiaExtent) would be permanently unreachable from the UI.
-  {slug: 'everywhere',  label: 'Everywhere',  extent: null,             zoomExtent: acartiaExtent},
-]);
-
-export const DEFAULT_REGION_SLUG: RegionSlug = 'salish-sea';
-
-export function regionBySlug(slug: string | null | undefined): Region {
-  return REGIONS.find(r => r.slug === slug)
-    ?? REGIONS.find(r => r.slug === DEFAULT_REGION_SLUG)!;
-}
 
 export const licenseCodes = Object.freeze({
   "none": "None (all rights reserved)",

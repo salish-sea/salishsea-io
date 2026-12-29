@@ -13,7 +13,8 @@ import SightingForm from "./sighting-form.ts";
 import { newSighting, observationToFormData } from "./sighting-form-data.ts";
 import { v7 } from "uuid";
 import { type Occurrence } from "./types.ts";
-import { DEFAULT_REGION_SLUG, EARLIEST_OBSERVATION_DATE, observationToday, REGIONS } from "./constants.ts";
+import { EARLIEST_OBSERVATION_DATE, observationToday } from "./constants.ts";
+import { DEFAULT_REGION_SLUG, REGIONS } from './regions.ts';
 import { createRef, ref } from "lit/directives/ref.js";
 
 /**
@@ -26,7 +27,7 @@ export function dateLabel(date: Temporal.PlainDate, today: Temporal.PlainDate): 
     : {weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'});
 }
 
-// Regions live in constants.ts — they are the scope of the query now, not a
+// Regions live in regions.ts — they are the scope of the query now, not a
 // list of places to look at, so the map and the occurrence fetch need them too.
 
 @customElement('obs-panel')

@@ -67,7 +67,7 @@ This is not a legacy backlog. **In the 30 days to 2026-09-18, 863 of 1,873 iNatu
 
 The bead's third option — apply the box to cetaceans only, keep pinnipeds and otters wide — is backwards on the numbers. It would drop 10,946 cetaceans, including the Johnstone Strait humpbacks, and keep 40,687 Californian pinnipeds and otters: the least relevant records retained, the more relevant ones discarded.
 
-Widening `salishSeaExtent` instead was considered and is worse than it looks. [022](022-regions-filter-data.md) and [023](023-region-framing-vs-filtering.md) fixed that box as *the* filter box, and 036 tied the ingest rule to it precisely so the map's Salish Sea region and the ingest scope can never disagree about where the Salish Sea ends; widening it changes what the map shows, not just what we hold. And it would do nothing about the 42,493 Californian records, which are the actual problem.
+Widening `salishSeaExtent` instead was considered and is worse than it looks. [022](022-regions-filter-data.md) and [023](023-region-framing-vs-filtering.md) fixed that box as *the* filter box, and 036 tied the ingest rule to it precisely so the map's Salish Sea region and the ingest scope can never disagree about where the Salish Sea ends; widening it changes what the map shows, not just what we hold. *(Since 2026-12-29 the map's region is an outline and not this box, so widening the box would change what the map shows only where the two overlap, such as up the Fraser; the next reason stands. [022](022-regions-filter-data.md), section 2.)* And it would do nothing about the 42,493 Californian records, which are the actual problem.
 
 ## The costs, stated plainly
 

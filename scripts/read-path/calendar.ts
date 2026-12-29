@@ -9,14 +9,12 @@
  *   {"puget-sound": {"2026-09-04": 31, …}, "salish-sea": {…}, …, "everywhere": {…}}
  *
  * What the calendar's `occurrence_days` call returns today, for every region at
- * once: a day's count of occurrences inside the region's box. The same rules, so
+ * once: a day's count of occurrences inside the region. The same rules, so
  * the circles don't change size when the source does:
  *   - a day is a Pacific day (America/Los_Angeles)
- *   - the box is inclusive on every side
- *   - a row without a location is not counted, not even for "Everywhere", whose
- *     function bounds are the whole world and so exclude only a missing one.
- * The boxes are the map's own, imported from src/constants.ts, so a region can't
- * be redrawn in one place and not the other.
+ *   - a row without a location is not counted, not even for "Everywhere".
+ * Whether an occurrence is in a region is the map's own test (src/regions.ts), run here
+ * rather than written again in SQL, so the two can't disagree at a region's edge.
  *
  * Every month from the first occurrence's to the current Pacific month has a
  * file, an empty object for a month with none: the site reads every month up to
@@ -30,13 +28,10 @@
 
 import * as path from 'node:path';
 
-import { REGIONS } from '../../src/constants.ts';
+import { REGIONS, regionsAt } from '../../src/regions.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { DAY_ZONE, dayOf } from './pacific-day.ts';
 import { recoverDir, replaceDir } from './replace-dir.ts';
-
-/** occurrence_days' bounds when a region has none: the whole world. */
-const WORLD = [-180, -90, 180, 90] as const;
 
 export type MonthCounts = Record<string, Record<string, number>>;
 
@@ -44,31 +39,26 @@ export async function writeCalendar(snapshot: string, exportDir: string, now: Da
     const outDir = path.join(exportDir, 'calendar');
     await recoverDir(outDir);
 
-    const months = new Map<string, MonthCounts>();
-    // Measured on 63,762 occurrences: runs out at 32 MB, completes at 64; uncapped it
-    // peaked at 275 MB, and at 96 MB it peaks at 239.
+    // A region's slug and a day, and the reports there that day.
+    const counts = new Map<string, Map<string, number>>(REGIONS.map(({slug}) => [slug, new Map()]));
+    // Measured on 64,000 made-up occurrences at this cap: the whole process peaks at about 155 MB.
     await withSnapshot(snapshot, {memory: '96MB'}, async conn => {
-        await conn.run(`
-            CREATE TEMP TABLE located AS
-            SELECT ${dayOf('observed_at')} AS day,
-                   json_extract(doc, '$.location.lon')::DOUBLE AS lon,
-                   json_extract(doc, '$.location.lat')::DOUBLE AS lat
+        const rows = await conn.stream(`
+            SELECT ${dayOf('observed_at')}, location.lon, location.lat
             FROM store.build.occurrences
+            WHERE observed_at IS NOT NULL AND location.lon IS NOT NULL AND location.lat IS NOT NULL
         `);
-        for (const region of REGIONS) {
-            const [minLon, minLat, maxLon, maxLat] = region.extent ?? WORLD;
-            const reader = await conn.runAndReadAll(`
-                SELECT day, count(*)::INTEGER
-                FROM located
-                WHERE lon BETWEEN ${minLon} AND ${maxLon} AND lat BETWEEN ${minLat} AND ${maxLat}
-                GROUP BY day
-                ORDER BY day
-            `);
-            for (const [day, count] of reader.getRows() as [string, number][])
-                tally(months, region.slug, day, count);
-        }
+        for await (const chunk of rows.yieldRowsJs()) for (const [day, lon, lat] of chunk as [string, number, number][])
+            for (const region of regionsAt(lon, lat)) {
+                const days = counts.get(region)!;
+                days.set(day, (days.get(day) ?? 0) + 1);
+            }
     });
 
+    // Regions and days in a fixed order, so a file whose counts haven't changed has the same bytes.
+    const months = new Map<string, MonthCounts>();
+    for (const [region, days] of counts)
+        for (const day of [...days.keys()].sort()) tally(months, region, day, days.get(day)!);
     for (const month of monthsThrough(months, pacificMonth(now))) if (!months.has(month)) months.set(month, {});
     await replaceDir(outDir, [...months].sort(([a], [b]) => a.localeCompare(b))
         .map(([month, counts]) => [`${month}.json`, JSON.stringify(counts)] as [string, string]));

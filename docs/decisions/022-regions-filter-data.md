@@ -1,6 +1,6 @@
 # 022 — Regions filter the data, and the map outside them is shaded
 
-**Status:** accepted (amended by [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md): a region selects whole groups, sections 2 and 4)
+**Status:** accepted (amended by [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md): a region selects whole groups, sections 2 and 4; and 2026-12-29: the Salish Sea is an outline, sections 2 and 5)
 **Date:** 2026-07-31
 **Issue:** bd `salish-yfd`, GitHub [#16](https://github.com/salish-sea/salishsea-io/issues/16)
 **Follows:** [021](021-calendar-date-picker.md) (which added the calendar and the `occurrence_days` view this amends)
@@ -29,13 +29,21 @@ One concept, one mask. Picking a region both filters and shades.
 
 The accepted option has a real cost: with Salish Sea as the default we shade water where we do hold data. That is a lie of a different shape, and the "Everywhere" bubble (6) is what keeps it honest.
 
-### 2. Regions are lon/lat rectangles
+### 2. The Salish Sea is an outline; the other regions are lon/lat rectangles
 
-Reuse the `Extent` constants already in `src/constants.ts`. Exact, predictable, and ships without sourcing geodata.
+*Amended 2026-12-29, by Peter (bd `salish-7kxr`):* **the Salish Sea region is the outline of the sea and the land that drains to it**, both the filter and the shade. The other regions are still rectangles. What stood in the way in July, "sourcing, licensing, simplification, and a home", is done in the basemap, which publishes the outline with each version from government watersheds ([its decision 036](https://github.com/salish-sea/basemap/blob/87ad6c4da411f0358c2f54955f9898b83cf70cc2/decisions/036-the-salish-seas-basin-is-published-as-one-outline.md)). `scripts/update-basemap.ts` copies it into `src/salish-sea-basin.json`, so the browser and the build read one committed file. Why: the rectangle's edges meant nothing to a reader. It took in Barkley Sound and the open Pacific, and its east side cut through the foothills of the Cascades.
 
-*Cost, accepted:* a rectangle shaded over the Salish Sea is crude. It clips Puget Sound's southern end and includes Vancouver Island's interior.
+- **What a reader loses from the default view.** Of the 27,371 reports the rectangle held for 2025 and 2026, 1,236 (4.5%) are outside the outline: 713 on outer Vancouver Island (Tofino, Ucluelet, Barkley Sound), 267 around the mouth of the Strait of Juan de Fuca, 241 in outer Washington and 15 at the north end. They show under "Everywhere", and here only when their group has a report inside (section 4). Peter chose the outline knowing this.
+- **One test decides who is in** (`areaContains` in `src/extents.ts`): for the map, the list, the hydrophones, the calendar's counts and the day in brief's gaps. The build's steps call it too, rather than repeat it in SQL, so the two can't disagree at the edge.
+- **The edge is drawn at every zoom, for every region;** the shade still stops past zoom 9. The rectangle's edges were mostly in open water, but the outline passes places people zoom in on, such as Cape Flattery, where one report is shown and the next is not.
+- **Collecting is not changed.** Records other than killer whales are still kept from the rectangle ([036](036-ingest-scope-killer-whales-range-wide.md)), so "Everywhere" holds what this region leaves out. The reverse is a gap: about a third of the outline is outside the rectangle (the Fraser and its lakes east of 122°W, the Cascades' rivers, upper Bute Inlet). It is unshaded, yet only killer whales are kept there, so a seal in Harrison Lake is missing with nothing to say why. Whether to collect there is undecided (bd `salish-5it4`).
+- **A tab left open across the release** keeps the rectangle for its map and list while it reads calendar counts made with the outline, until it is reloaded. A circle may be slightly too small; nothing is built for that. The other way round, the first build after the release works everything out again, and until it finishes the new page reads counts made with the rectangle, so a circle may be slightly too big.
 
-*Rejected:* real polygons (Salish Sea water body, NOAA SRKW critical habitat) — better looking and semantically real, but needs sourcing, licensing, simplification, and a home. *Also rejected:* bbox filter with a polygon mask, which makes the shading and the filter disagree at the edges~~, so points appear inside shaded water~~.
+~~Every region is a rectangle: reuse the `Extent` constants already in `src/constants.ts`. Exact, predictable, and ships without sourcing geodata.~~
+
+~~*Cost, accepted:* a rectangle shaded over the Salish Sea is crude. It clips Puget Sound's southern end and includes Vancouver Island's interior.~~
+
+*Rejected in July, and since chosen for the Salish Sea:* real polygons (Salish Sea water body, NOAA SRKW critical habitat) — better looking and semantically real, but needs sourcing, licensing, simplification, and a home. *Also rejected:* bbox filter with a polygon mask, which makes the shading and the filter disagree at the edges~~, so points appear inside shaded water~~.
 
 *Amended 2026-12-13, by Peter ([134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md), bd `salish-2rki.12`):* dots in the shaded water are no longer an objection in themselves, since a region now shows a group whole (section 4), and so draws its reports outside the box under the shade. Why: the build works a day's tracks out over the whole day, and a track that branches, cut at the box's edge, would lose reports its links lead to and be drawn as a zigzag. The polygon mask stays rejected for the reason that remains: a filter and a shade that disagree at the edges.
 
@@ -57,9 +65,11 @@ One control, one meaning. Picking San Juans hides a sighting off Victoria twenty
 
 *Rejected:* coarse regions filter while fine ones only navigate — two visually identical bubbles doing different things.
 
-### 5. "Salish Sea" means `salishSeaExtent`, not the SRKW-clipped box
+### 5. "Salish Sea" means the whole sea, not the SRKW-clipped box
 
-The bubble previously used `salishSRKWExtent` = `[-124, 47, -122, 49.5]`, chosen in #352 to frame "the water the sightings are actually in". Right for a viewport, wrong for a filter: as the **default** it silently drops the Strait of Georgia north of 49.5 and the whole western Strait of Juan de Fuca. A default that hides real data without saying so is the bug this feature exists to fix. The filter uses `salishSeaExtent` = `[-126, 47, -122, 50.5]`.
+*Amended 2026-12-29:* the filter is now the outline in section 2's amendment. The reason below still holds against `salishSRKWExtent`: the outline keeps the Strait of Georgia to its north end and the Strait of Juan de Fuca to its mouth.
+
+The bubble previously used `salishSRKWExtent` = `[-124, 47, -122, 49.5]`, chosen in #352 to frame "the water the sightings are actually in". Right for a viewport, wrong for a filter: as the **default** it silently drops the Strait of Georgia north of 49.5 and the whole western Strait of Juan de Fuca. A default that hides real data without saying so is the bug this feature exists to fix. ~~The filter uses `salishSeaExtent` = `[-126, 47, -122, 50.5]`.~~
 
 Filter bounds and zoom bounds are the same value for every region, and a test enforces it. If they diverged, a sighting could pass the filter and be counted by the calendar while sitting outside the viewport its own bubble moves you to.
 

@@ -29,7 +29,8 @@ import {
     groupChain, hauloutPath, individualPath, isPopulation, mapUrl, matrilinePath, podLabel, podPath,
     POPULATION_KINDS, populationLabel, populationNoun, populationPath, type SocialGroup,
 } from '../../src/catalog.ts';
-import { observedDate, REGIONS } from '../../src/constants.ts';
+import { observedDate } from '../../src/constants.ts';
+import { REGIONS } from '../../src/regions.ts';
 import { fold } from '../../src/fold.ts';
 import { fromLonLat, permalinkZoom } from '../../src/map-view.ts';
 import type { SearchEntry, SearchIndex } from '../../src/search.ts';
@@ -188,7 +189,7 @@ export function buildSearchIndex(t: Inputs): SearchIndex {
         return [{kind: 'haulout' as const, label: h['name'], note, keys: keysOf(h['name']), href: hauloutPath({id: h['id'], name: h['name']})}];
     });
     // The map's regions are the site's, not the catalogue's; a region is a view, so it opens the map filtered to it.
-    const regions: SearchEntry[] = REGIONS.filter(r => r.extent !== null).map(r => ({
+    const regions: SearchEntry[] = REGIONS.filter(r => r.area !== null).map(r => ({
         kind: 'region',
         label: r.label,
         note: 'Map region',

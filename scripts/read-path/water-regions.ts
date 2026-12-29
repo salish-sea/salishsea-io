@@ -12,6 +12,8 @@
  * the region listed first, so the answer doesn't depend on anything but the list.
  */
 
+import { ringsContain } from '../../src/extents.ts';
+
 /** The list as published: a GeoJSON FeatureCollection of Polygons and MultiPolygons. */
 export type RegionList = {
     features: {
@@ -26,21 +28,6 @@ type Region = {name: string, base: string, order: number, bbox: [number, number,
 /** Grid cells, in degrees: about 1,500 regions over 9.5° of latitude, a few in each. */
 const CELL = 0.1;
 const cellKey = (x: number, y: number) => `${x},${y}`;
-
-/**
- * Whether the point is inside the rings, by the even-odd rule over all of them, which a
- * Polygon's holes and a MultiPolygon's parts both satisfy, since their rings don't cross.
- */
-function inside(rings: readonly Float64Array[], lon: number, lat: number): boolean {
-    let odd = false;
-    for (const ring of rings) {
-        for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
-            const xi = ring[i]!, yi = ring[i + 1]!, xj = ring[j]!, yj = ring[j + 1]!;
-            if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) odd = !odd;
-        }
-    }
-    return odd;
-}
 
 /** Kilometres per degree of latitude, and of longitude at the equator. */
 const KM_PER_DEGREE = 111.2;
@@ -109,7 +96,7 @@ export function waterRegions(list: RegionList): WaterRegions {
         // a cell's regions are in the list's order, since they were added in it
         for (const r of grid.get(cellKey(Math.floor(lon / CELL), Math.floor(lat / CELL))) ?? []) {
             const [w, s, e, n] = r.bbox;
-            if (lon >= w && lon <= e && lat >= s && lat <= n && inside(r.rings, lon, lat)) return r.name;
+            if (lon >= w && lon <= e && lat >= s && lat <= n && ringsContain(r.rings, lon, lat)) return r.name;
         }
         return null;
     };
@@ -122,12 +109,12 @@ export function waterRegions(list: RegionList): WaterRegions {
             const [w, s, e, n] = r.bbox;
             const dLat = km / KM_PER_DEGREE, dLon = dLat / Math.cos(lat * Math.PI / 180);
             if (lon < w - dLon || lon > e + dLon || lat < s - dLat || lat > n + dLat) return false;
-            return inside(r.rings, lon, lat) || edgeKm(r.rings, lon, lat) <= km;
+            return ringsContain(r.rings, lon, lat) || edgeKm(r.rings, lon, lat) <= km;
         },
         distanceKm(name, lon, lat) {
             const r = byName.get(name);
             if (!r) return null;
-            return inside(r.rings, lon, lat) ? 0 : edgeKm(r.rings, lon, lat);
+            return ringsContain(r.rings, lon, lat) ? 0 : edgeKm(r.rings, lon, lat);
         },
         regionOf(name, lon, lat) {
             if (byName.has(name)) return name;

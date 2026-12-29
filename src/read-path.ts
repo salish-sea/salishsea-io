@@ -7,7 +7,7 @@
  * they just saved (decision 055).
  */
 
-import type { Extent } from './extents.ts';
+import { areaContains, type Area } from './extents.ts';
 import { findOccurrenceWith } from './read-path-shard.ts';
 import { HAULOUT_SITES_FILE, type AnimalName, type HauloutSite } from './catalog.ts';
 import { parseForecasts, type ForecastFile } from './forecast.ts';
@@ -238,14 +238,14 @@ export class NotBuiltYet extends Error {
 
 export async function fetchDayOccurrences<T extends Grouped>(
   date: string,
-  extent: Extent | null,
+  area: Area | null,
 ): Promise<T[]> {
   const url = `${READ_PATH_BASE}days/${date}.json`;
   for (;;) {
     const generation = kept.generation;
     // The day as the current build has it (readKept checks a copy from another).
     const rows = await readKept<T[]>(url);
-    if (rows !== null) return withinRegion(rows, extent);
+    if (rows !== null) return withinRegion(rows, area);
     if (kept.generation !== generation) continue;
     // Missing from the current build, whose manifest says it covers the day: a quiet day.
     if (kept.snapshot !== undefined && kept.manifest && date <= kept.manifest.covered_through) return [];
@@ -262,36 +262,29 @@ export async function fetchDayOccurrences<T extends Grouped>(
 }
 
 /**
- * The rows of every group with a row inside `extent`, whole, or all of them for none (decision
+ * The rows of every group with a row inside `area`, whole, or all of them for none (decision
  * 022, as amended by 134). The build works a day's tracks out over the whole day, so a region
- * shows a group as the whole day draws it: its dots outside the box too, and its line, ties,
+ * shows a group as the whole day draws it: its dots outside the region too, and its line, ties,
  * label and ring, which come from the whole group. Filtering rows one by one would cut a group at
- * the box's edge and leave reports whose links lead out of it. A group is the rows that share a
+ * the region's edge and leave reports whose links lead out of it. A group is the rows that share a
  * `segment`; a row without one (a tab's own unpublished sighting, or a file from before the build
- * wrote it) is judged on its own place. Inside means `withinExtent`'s test, which the calendar's
+ * wrote it) is judged on its own place. Inside means `areaContains`'s test, which the calendar's
  * counts use too, so a day the region shows a group for never counts zero there.
  */
-export function withinRegion<T extends Grouped>(rows: T[], extent: Extent | null): T[] {
-  if (!extent) return rows;
-  const inside = new Set(withinExtent(rows, extent));
+export function withinRegion<T extends Grouped>(rows: T[], area: Area | null): T[] {
+  if (!area) return rows;
+  const inside = new Set(withinArea(rows, area));
   const groups = new Set([...inside].flatMap(r => r.segment === undefined ? [] : [r.segment]));
   return rows.filter(r => inside.has(r) || (r.segment !== undefined && groups.has(r.segment)));
 }
 
-/**
- * The rows inside `extent`, or all of them for none. Inclusive on every side, as
- * PostgREST's gte/lte were. A row with no location fails every comparison there, so it
- * is excluded here too.
- */
-export function withinExtent<T extends Located>(rows: T[], extent: Extent | null): T[] {
-  if (!extent) return rows;
-  const [minx, miny, maxx, maxy] = extent;
+/** The rows inside `area`, or all of them for none. A row with no location is in no area. */
+export function withinArea<T extends Located>(rows: T[], area: Area | null): T[] {
+  if (!area) return rows;
   return rows.filter(({location}) => {
     const lon = location?.lon ?? null;
     const lat = location?.lat ?? null;
-    return lon !== null && lat !== null &&
-      lon >= minx && lon <= maxx &&
-      lat >= miny && lat <= maxy;
+    return lon !== null && lat !== null && areaContains(area, lon, lat);
   });
 }
 

@@ -5,7 +5,8 @@
  * words, lines and an address. Nothing here sorts a detection into a stretch again.
  */
 
-import { inObservationZone, observedClockBare, observedClockRange, observedZoneName, type Extent } from './constants.ts';
+import { inObservationZone, observedClockBare, observedClockRange, observedZoneName } from './constants.ts';
+import { areaContains, type Area } from './extents.ts';
 import type { AnimalName } from './catalog.ts';
 import { taxonGroup, type GroupKey } from './symbology.ts';
 import type { Stretch, StretchDay, StretchHydrophone } from './types.ts';
@@ -163,10 +164,9 @@ export function ago(thenMs: number, nowMs: number): string {
  * position. A tick names its stretch by its place in the list, so the ticks are renumbered
  * for the shorter list; a tick's stretch is always at its own hydrophone, so it is kept.
  */
-export function stretchesWithin(day: StretchDay, extent: Extent | null): StretchDay {
-  if (!extent) return day;
-  const [minx, miny, maxx, maxy] = extent;
-  const hydrophones = day.hydrophones.filter(({location: {lon, lat}}) => lon >= minx && lon <= maxx && lat >= miny && lat <= maxy);
+export function stretchesWithin(day: StretchDay, area: Area | null): StretchDay {
+  if (!area) return day;
+  const hydrophones = day.hydrophones.filter(({location: {lon, lat}}) => areaContains(area, lon, lat));
   const kept = new Set(hydrophones.map(h => h.id));
   const renumbered = new Map<number, number>();
   const stretches = day.stretches.filter((s, i) => kept.has(s.hydrophone) && renumbered.set(i, renumbered.size));

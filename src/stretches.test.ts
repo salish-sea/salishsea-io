@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { outlineOf } from './extents.ts';
 import type { AnimalName } from './catalog.ts';
 import {
   ago, animalsLabel, axisLabels, axisZoneName, latestStretch, markSide, insertStretches, markLines, stretchClock, stretchesWithin,
@@ -117,6 +118,11 @@ describe('the region', () => {
     expect(inside.hydrophones[0]!.overlaps).toEqual([]);
     // The stretch the ticks were counted on was the second of two; the first is gone.
     expect(inside.hydrophones[0]!.detections.map(t => t[3])).toEqual([0, 0]);
+  });
+  test('an outline keeps what is inside its line, not what is inside the box around it', () => {
+    // a triangle whose box holds both hydrophones, and whose inside holds only the first
+    const triangle = outlineOf([[-124, 49], [-124, 47], [-122, 49], [-124, 49]]);
+    expect(stretchesWithin(day, triangle).hydrophones.map(h => h.id)).toEqual(['feed_A']);
   });
   test('everywhere keeps all of it', () => {
     expect(stretchesWithin(day, null)).toBe(day);

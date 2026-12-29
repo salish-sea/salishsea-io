@@ -1,6 +1,6 @@
 # 023 — A region's framing is not its filter
 
-**Status:** accepted
+**Status:** accepted (amended 2026-12-29: the Salish Sea's framing reaches a little past its filter)
 **Date:** 2026-07-31
 **Supersedes:** the "filter bounds and zoom bounds are the same value" rule in [022, decision 5](022-regions-filter-data.md)
 **Issue:** bd `salish-yfd` (follow-up), PR #359
@@ -27,11 +27,13 @@ Exactly −0.5 everywhere.
 
 ## Decision
 
-**`extent` is the filter. `zoomExtent` is the framing. They may differ.** Salish Sea filters on `salishSeaExtent` and frames on `salishSRKWExtent`.
+**`extent` is the filter. `zoomExtent` is the framing. They may differ.** Salish Sea filters on the outline of its watershed ~~`salishSeaExtent`~~ and frames on `salishSRKWExtent`.
 
 **The app frames the active region on load**, not only when `?r=` names one. An explicit `x/y/z` still wins, as does `?o=`.
 
-**A test enforces the safe direction: framing may be tighter than the filter, never wider.**
+**A test enforces the safe direction: little of what a region frames is outside its filter.** ~~Framing may be tighter than the filter, never wider.~~
+
+*Amended 2026-12-29, by Peter (bd `salish-7kxr`):* the Salish Sea's filter became an outline ([022](022-regions-filter-data.md), section 2), and its framing stayed the box `salishSRKWExtent`, so the map opens where it did. A box can't sit inside an outline without losing water, and just under 12% of this one, over the Olympics' west side, is outside. The test allows the Salish Sea 15%, and the other regions, whose framing is their filter, none. More of the opening view is shaded on a wide screen, all of it land and the open Pacific: 33% against the rectangle's 28% at 1440×900, 44% against 32% at 1920×1080, 47% against 33% at 2560×1440, and 19% against 21% on a phone.
 
 That asymmetry is the substance of this record. The original worry — data inside the filter but outside the viewport — is not a problem, because *the viewport was never a promise about what exists*. The mask is. Framing tighter means you start well inside what is being shown and pan outward through clear water before meeting the boundary. Framing wider means you land already looking at shaded area, which is the failure 022 actually shipped.
 
