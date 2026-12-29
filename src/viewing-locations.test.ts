@@ -67,6 +67,6 @@ describe('the observer location\'s complaint', () => {
     expect(observerLocationValidator('')).toBeUndefined();
     expect(observerLocationValidator('48.5159, -123.1526')).toBeUndefined();
     expect(observerLocationValidator('48.5159')).toBe(latLonInBoundsValidator('48.5159'));
-    expect(observerLocationValidator('10, 10')).toMatch(/latitude/);
+    expect(observerLocationValidator('10.5, 10.5')).toMatch(/latitude/);
   });
 });

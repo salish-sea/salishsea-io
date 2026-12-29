@@ -7,6 +7,14 @@ vi.mock('./read-path.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./read-path.ts')>()),
   fetchAnimalNames: async () => new Map(),
 }));
+/** While set, the names wait for it. */
+const names = vi.hoisted(() => ({held: null as Promise<void> | null}));
+vi.mock('./viewing-locations.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./viewing-locations.ts')>();
+  return {...actual, loadViewingLocations: async () => { await names.held; return actual.loadViewingLocations(); }};
+});
+// jsdom lays nothing out, so it has no scrolling.
+Element.prototype.scrollIntoView = () => {};
 const { SightingDrafts } = await import('./sighting-drafts.ts');
 await import('./sighting-form.ts');
 
@@ -14,6 +22,13 @@ type Form = HTMLElement & {isNew: boolean, sightingId: string, drafts: unknown, 
 
 const LIME_KILN = [-123.151, 48.516];
 const LIME_KILN_TEXT = '48.5160, -123.1510';
+
+/** Keep the names from arriving until the function it returns is called. */
+function holdNames(): () => void {
+  let arrive = () => {};
+  names.held = new Promise(resolve => { arrive = resolve; });
+  return arrive;
+}
 
 async function mount(initialValues: object = {}) {
   const shown: number[][] = [];
@@ -51,7 +66,7 @@ async function mount(initialValues: object = {}) {
   };
 }
 
-afterEach(() => { document.body.innerHTML = ''; });
+afterEach(() => { document.body.innerHTML = ''; names.held = null; });
 
 describe('a viewing location typed as the observer\'s location', () => {
   test('choosing one from the list fills in its coordinates, places the observer there and names it', async () => {
@@ -112,24 +127,28 @@ describe('a viewing location typed as the observer\'s location', () => {
   });
 
   test('a whole name typed out before the names have arrived is read when they do', async () => {
-    const {input, draft} = await mount();
+    const arrive = holdNames();
+    const {form, input, draft} = await mount();
     input.value = 'Lime Kiln Point State Park';
     input.dispatchEvent(new Event('change'));
+    await form.updateComplete;
     expect(draft.observer).toBeNull();
+    arrive();
     await vi.waitFor(() => expect(draft.observer).toEqual(LIME_KILN));
     expect(input.value).toBe(LIME_KILN_TEXT);
   });
 
   test('a name changed again before the names have arrived is left alone', async () => {
-    const {form, input, draft} = await mount();
+    const arrive = holdNames();
+    const {form, input, draft, options, type} = await mount();
     input.value = 'Lime Kiln Point State Park';
     input.dispatchEvent(new Event('change'));
-    input.value = 'Lime Kiln Point';
-    // The names have arrived once a point placed at one is named.
-    const other = await mount();
-    other.draft.set('observer', [LIME_KILN[0]!, LIME_KILN[1]!]);
-    await vi.waitFor(() => expect(other.note()).toMatch(/^Viewing location: Lime Kiln/));
     await form.updateComplete;
+    const typed = type('Lime Kiln Point');
+    arrive();
+    // The list opening shows that the names have arrived.
+    await typed;
+    expect(options()).toHaveLength(1);
     expect(input.value).toBe('Lime Kiln Point');
     expect(draft.observer).toBeNull();
   });
