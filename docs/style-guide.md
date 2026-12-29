@@ -26,7 +26,7 @@ Work Sans, from Orcasound's brand, in three weights:
 
 | Weight | For | Why |
 |---|---|---|
-| Light 300 | running text: paragraphs, a sighting's comment, descriptions; the page default | The text a visitor reads at length should be the quietest, so labels and headings stand out from it by weight alone. |
+| Light 300 | running text: paragraphs, a sighting's comment, descriptions; the page default. On a dark page, not the links in it | The text a visitor reads at length should be the quietest, so labels and headings stand out from it by weight alone. |
 | Regular 400 | labels, buttons, form fields' labels, section headings, `<b>` and `<strong>` | One step up from the running text is enough to mark something to act on or to find. |
 | Bold 700 | a page's title, or a subject's name heading its view in the sidebar; today on the calendar | Reserved so it means "the one thing on this screen". Bold at text size reads as shouting. |
 
@@ -103,15 +103,17 @@ Every colour is a custom property in `src/site.css`, named by its role. A compon
 | `--color-surface`, `-subtle`, `-tint`, `--color-fill`, `--color-scrim` | white; pale greys; black at 40% | Backgrounds, from the page to a hovered row to the shade behind a dialog. |
 | `--color-surface-raised` | white | What stands on the page or floats over it: a card, a menu, a field, a pill. By day a border or shadow sets it apart; on a dark page, where shadows hardly show, it is a step lighter. |
 
-**Each role has a colour for the light page and one for the dark** ([decision 155](decisions/155-the-site-has-dark-colours-that-follow-the-device-with-a-choice-in-the-account-menu.md)), written side by side in [`src/site.css`](../src/site.css) with `light-dark()`; the table gives the light one. A component names the role and never asks which page it is on. The build rewrites `light-dark()` for older browsers only in that file, on `:root`, so it appears nowhere else. Both palettes are held to the same contrast rules by [`src/style-guide.test.ts`](../src/style-guide.test.ts). What differs in the dark, besides the colours:
+**Each role has a colour for the light page and one for the dark** ([decision 155](decisions/155-the-site-has-dark-colours-that-follow-the-device-with-a-choice-in-the-account-menu.md)), written side by side in [`src/site.css`](../src/site.css) with `light-dark()`; the table gives the light one. A component names the role and never asks which page it is on. The build rewrites `light-dark()` for older browsers only in that file, on `:root`, so it appears nowhere else. Both palettes are held to the contrast rules by [`src/style-guide.test.ts`](../src/style-guide.test.ts). What differs in the dark, besides the colours:
 
+- **A link is bright, at least 7:1 on every background.** By day its colour passes 4.5:1 on the page and is still 3:1 against the black text around it. Against near-white text nothing can be both, so in the dark its underline or its mark tells it apart (rule 8).
+- **A link in running text is Regular** (`--link-weight`, unset by day). The Light weight's thin strokes blur into a dark page: on an ordinary monitor a 14px link whose colour is 9:1 reached only about 5:1. A link that takes the colour of the text around it, such as an animal's chip, takes its weight too.
 - **What stands on the page is lighter than it, not shadowed.** A shadow hardly shows there, so what floats has a hairline round it as well.
 - **One's own sightings, and the form, are a little darker than the page,** where by day they are greyer. A lighter wash looked like every other card.
 - **Pictures drawn for white paper are helped.** The small maps are dimmed (`--picture-map-shade`), and an organisation's logo gets a white plate (`--logo-plate`).
 - **Fade text with a colour, not with `opacity`,** which takes a link below the contrast rule without the test seeing it.
 - **The main map is drawn again in other colours.** MapLibre can't read a custom property, so its light and dark colours are two palettes in [`src/map-palette.ts`](../src/map-palette.ts), and `obs-map` changes from one to the other in place, on the basemap's light or dark style. A component that has to know which scheme the page is in, because CSS can't do what it needs, uses `SchemeController` from [`src/theme.ts`](../src/theme.ts).
 
-Until the site is ready, a page is dark only if its root says `data-theme="dark"`. To see one, run `localStorage.setItem('theme', 'dark')` in the browser's console and reload; use `vite preview`, because the development server doesn't rewrite `light-dark()`. The curators' review page says `data-theme="light"` itself and stays light.
+A page follows the device's setting unless the visitor has chosen Light or Dark in the account menu, which puts the choice on the page's root as `data-theme` and saves it in that browser. The curators' review page says `data-theme="light"` itself and stays light, and paper is always light. To see the dark page while developing, build the site and use `vite preview`, because the development server doesn't rewrite `light-dark()`.
 
 **Data colours** are not interface colours: the map's symbols for each kind of animal ([decision 029](decisions/029-map-symbology.md)), the maps drawn on profile and species pages, and encodings such as the calendar's activity dots and a profile's presence table. Each is named in [`src/site.css`](../src/site.css) or, for the small maps, which are pictures of the light map, kept in place with a comment saying "data colour" and why. Where an encoding echoes the interface, it takes the interface's teal: the calendar's dots, and the presence table's steps (teal over the page at 15%, 30% and 50%).
 

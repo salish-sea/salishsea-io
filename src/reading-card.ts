@@ -53,6 +53,7 @@ export const readingStyles = css`
     padding: 0;
   }
   a.reading-card {
+    font-weight: inherit;
     border: 1px solid var(--color-border);
     border-radius: 8px;
     color: var(--color-text);

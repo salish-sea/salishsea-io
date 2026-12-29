@@ -12,7 +12,7 @@ Interface colours are already named by role in [`src/site.css`](../../src/site.c
 
 **The site follows the device's setting.** A choice of Device, Light or Dark in the account menu, signed in or not, overrides it and is remembered in that browser for every page.
 
-**Each role has a light and a dark value, side by side,** in `src/site.css`. The dark palette is held to the contrast rules the light one is. Its link colour is close to Orcasound's own Pacific Teal, which those rules darken by day.
+**Each role has a light and a dark value, side by side,** in `src/site.css`. The dark palette is held to the contrast rules the light one is, but for links, which have a rule of their own: a pale teal, at least 7:1 on every background, and in running text the Regular weight. ~~Its link colour is close to Orcasound's own Pacific Teal, which those rules darken by day.~~ (Amended 2026-12-28: Peter found those links, about 5:1, dark on dark in the Light weight. Measured on screen, a brighter colour alone still gave its thin strokes only about 5:1.)
 
 **A sighting carries its kind of animal, not a colour,** and the page or the map looks the colour up. The dark colours are the ones checked for colour blindness with the dark map: killer whales near-white, and an unconfirmed dot dark inside.
 

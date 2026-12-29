@@ -12,6 +12,8 @@
  * Signing in is Google's One Tap prompt, as it was from the old button: the menu's row
  * raises the same `log-in` event, and `<salish-sea>` prompts. Nothing here renders
  * Google's own button.
+ *
+ * Under the rows, signed in or not, is the choice of light or dark (decision 155).
  */
 
 import { consume } from '@lit/context';
@@ -21,6 +23,9 @@ import { formatDate } from './date-format.ts';
 import { contributorContext, userContext, type User } from './identity.ts';
 import type { Contributor, Occurrence } from './types.ts';
 import { observedDate } from './constants.ts';
+import { choose, SchemeController, type Choice } from './theme.ts';
+
+const APPEARANCES: [Choice, string][] = [['device', 'Device'], ['light', 'Light'], ['dark', 'Dark']];
 
 const outline = (paths: ReturnType<typeof svg>, size = 24) =>
   html`<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" width=${size} height=${size} aria-hidden="true">${paths}</svg>`;
@@ -145,6 +150,51 @@ export class AccountMenu extends LitElement {
       line-height: 1.4;
       padding: 2px 16px 6px;
     }
+    /* The choice of light or dark: a pill of three, as the open animal's two spans of time are
+       (subject-view.ts), under a line, because it isn't about the account. */
+    .appearance {
+      align-items: center;
+      border-top: 1px solid var(--color-border);
+      display: flex;
+      font-size: var(--fs-body2);
+      gap: 12px;
+      justify-content: space-between;
+      margin-top: 8px;
+      padding: 12px 16px 4px;
+    }
+    .choices {
+      border: 1px solid var(--color-border-strong);
+      border-radius: 999px;
+      display: flex;
+      overflow: hidden;
+    }
+    .choices button {
+      background: transparent;
+      border: 0;
+      color: var(--color-text);
+      cursor: pointer;
+      font: inherit;
+      font-size: var(--fs-body2);
+      min-height: 44px;
+      padding: 0 12px;
+    }
+    .choices button:hover:not([aria-pressed="true"]) {
+      background: var(--color-fill);
+    }
+    .choices button[aria-pressed="true"] {
+      background: var(--color-primary-fill);
+      color: var(--color-on-primary);
+      font-weight: 400;
+    }
+    .choices button:focus-visible {
+      border-radius: 999px;
+      outline: 2px solid var(--color-primary);
+      outline-offset: -2px;
+    }
+    /* On the filled choice the ring would be the fill's own colour. */
+    .choices button[aria-pressed="true"]:focus-visible {
+      outline-color: var(--color-on-primary);
+    }
   `;
 
   @consume({ context: userContext, subscribe: true })
@@ -156,6 +206,8 @@ export class AccountMenu extends LitElement {
   /** Your most recent sighting, which the menu can take you to; `<salish-sea>` finds it. */
   @property({ attribute: false })
   lastOwnOccurrence: Occurrence | null = null;
+
+  readonly #theme = new SchemeController(this);
 
   @state() private open = false;
   /** The picture that failed to load, so the outline person stands in for it and not for another. */
@@ -231,6 +283,13 @@ export class AccountMenu extends LitElement {
           </button>
           <div class="status">Sign in to report a sighting and add photos.</div>
         `}
+        <div class="appearance">
+          <span id="appearance">Appearance</span>
+          <div class="choices" role="group" aria-labelledby="appearance">
+            ${APPEARANCES.map(([choice, name]) => html`
+              <button type="button" aria-pressed=${choice === this.#theme.choice ? 'true' : 'false'} @click=${() => choose(choice)}>${name}</button>`)}
+          </div>
+        </div>
       </div>
     `;
   }

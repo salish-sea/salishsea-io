@@ -141,6 +141,7 @@ export class SegmentSummary extends LitElement {
     }
     ul.animals a {
       color: inherit;
+      font-weight: inherit;
       text-decoration: none;
     }
     /* A name with no page reads quieter than one that leads somewhere, as on a

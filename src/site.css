@@ -46,7 +46,7 @@
   --color-text-secondary: light-dark(#475569, #b6c0cc);
   --color-text-muted: light-dark(#607086, #94a1b1);
   --color-text-disabled: light-dark(#cbd5e1, #4a5563);
-  --color-primary: light-dark(#1f7893, #2791b2);
+  --color-primary: light-dark(#1f7893, #5fc0dc);
   --color-primary-hover: light-dark(var(--deep-blue), var(--kelp-green));
   --color-primary-tint: light-dark(#eff7f7, #0a1f28);
   --color-primary-fill: #1f7893;
@@ -131,15 +131,38 @@
 }
 
 /*
- * Which of each pair above is used (decision 155). Not yet the device's setting: until the whole
- * site is ready, only a page whose root says data-theme="dark" is dark. The curators' review page
- * says "light" and stays so.
+ * Which of each pair above is used (decision 155): the device's setting, unless the root says
+ * otherwise, for a choice made in the account menu. The curators' review page says "light" itself.
  */
 :root {
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
   color-scheme: light;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --link-weight: 400;
+}
+/* A link in running text is Regular on a dark page: the Light weight's thin strokes blur into the
+   background there. By day this is unset, and a link has the weight of the text around it. */
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --link-weight: 400;
+  }
+}
+/* Paper is white, and a browser leaves out the page's dark background when it prints. */
+@media print {
+  :root, :root[data-theme] {
+    color-scheme: light;
+    --link-weight: initial;
+  }
+}
+
+/* Google's sign-in prompt is a light page in a frame. In a dark page's scheme a browser would put a
+   white box behind it. */
+iframe {
+  color-scheme: light;
 }
 
 /* Emphasis is Regular over Light, never Bold at text size. */
@@ -162,6 +185,7 @@ h2 {
 /* Links (style guide, rule 8): src/icons.ts's linkStyles, for the plain pages. */
 a {
   color: var(--color-primary);
+  font-weight: var(--link-weight, inherit);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }

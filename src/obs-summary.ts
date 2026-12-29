@@ -250,6 +250,7 @@ export class ObsSummary extends LitElement {
       border-radius: 999px;
       color: inherit;
       display: block;
+      font-weight: inherit;
       padding: 0 8px;
       text-decoration: none;
     }
@@ -265,6 +266,7 @@ export class ObsSummary extends LitElement {
        says they are links (linkStyles). */
     cite a {
       color: inherit;
+      font-weight: inherit;
     }
     cite a:hover {
       color: var(--color-primary);

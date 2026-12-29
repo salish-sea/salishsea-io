@@ -46,6 +46,7 @@ export const openInNewMark = css`
 export const linkStyles = css`
   a {
     color: var(--color-primary);
+    font-weight: var(--link-weight, inherit);
     text-decoration: underline;
     text-underline-offset: 0.15em;
   }
