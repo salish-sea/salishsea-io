@@ -191,6 +191,10 @@ export class AccountMenu extends LitElement {
       outline: 2px solid var(--color-primary);
       outline-offset: -2px;
     }
+    /* On the filled choice the ring would be the fill's own colour. */
+    .choices button[aria-pressed="true"]:focus-visible {
+      outline-color: var(--color-on-primary);
+    }
     @media (pointer: coarse) {
       .choices button {
         min-height: 44px;

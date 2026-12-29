@@ -155,10 +155,10 @@ function preloadReadPathManifest() {
  * that a dark page never opens with a white flash. A classic script, because a module runs after
  * the page is parsed and the prerendered pages drop the shell's modules. Someone who has made no
  * choice, or whose browser refuses localStorage, is left to the page's own style. It reads the
- * choice again when another tab changes it, and when Back brings the page out of the browser's
+ * choice again when another tab changes it (or clears everything, a null key), and when Back brings the page out of the browser's
  * cache as it was left.
  */
-export const THEME_SCRIPT = "{const f=()=>{try{const t=localStorage.getItem('theme'),d=document.documentElement.dataset;if(t==='light'||t==='dark')d.theme=t;else delete d.theme}catch{}};f();addEventListener('storage',f);addEventListener('pageshow',e=>e.persisted&&f())}";
+export const THEME_SCRIPT = "{const f=()=>{try{const t=localStorage.getItem('theme'),d=document.documentElement.dataset;if(t==='light'||t==='dark')d.theme=t;else delete d.theme}catch{}};f();addEventListener('storage',e=>(e.key==='theme'||e.key===null)&&f());addEventListener('pageshow',e=>e.persisted&&f())}";
 
 /**
  * A page with the script inlined after its content security policy, which must allow it: the

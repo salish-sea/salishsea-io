@@ -85,7 +85,13 @@ describe('the script that puts a choice of light or dark on the page (decision 1
     let saved: string | null = null;
     const {root, heard} = load({getItem: () => saved});
     saved = 'dark';
-    heard['storage']!({});
+    heard['storage']!({key: 'theme'});
+    expect(root.dataset['theme']).toBe('dark');
+    // A browser that refused to save a choice keeps it when something else is saved.
+    root.dataset['theme'] = 'light';
+    heard['storage']!({key: 'other'});
+    expect(root.dataset['theme']).toBe('light');
+    heard['storage']!({key: null});
     expect(root.dataset['theme']).toBe('dark');
     saved = null;
     heard['pageshow']!({persisted: false});
