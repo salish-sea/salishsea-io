@@ -3,10 +3,10 @@ name: Build
 # The full verification suite: type drift, build, unit tests, infra tests.
 #
 # Runs on every PR, and — via `workflow_call` — as the gate the Deploy workflow
-# must pass before it touches production. PR checks run against the PR *head*,
-# not the merge result, and nothing requires them anyway, so this being the same
-# workflow in both places is the point: whatever reaches `main`, by whatever
-# route, is verified by this exact suite before it ships.
+# must pass before it touches production. A ruleset requires it on a PR, but not that
+# the PR be up to date with `main`, so two PRs that each pass can still fail together.
+# This being the same workflow in both places is the point: whatever reaches `main` is
+# verified by this exact suite before it ships.
 on:
   pull_request:
     branches:
@@ -26,10 +26,10 @@ jobs:
       # Before setup-node, which needs pnpm on PATH to locate the store for
       # `cache: pnpm`. The version comes from package.json's `packageManager`.
       - name: Setup pnpm
-        uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           cache: pnpm
