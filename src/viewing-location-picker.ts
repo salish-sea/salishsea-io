@@ -29,13 +29,20 @@ export class ViewingLocationPicker implements ReactiveController {
     this.close();
   }
 
-  /** Fetch the names, once, when they are first needed; a failure is reported and tried again at the next need. */
+  /** Whether the names have arrived. */
+  get loaded(): boolean {
+    return this.#locations.length > 0;
+  }
+
+  /**
+   * Fetch the names, once, when they are first needed. A failure is reported once, and not tried
+   * again: every keystroke, and every step of a dragged marker, needs them.
+   */
   load(): Promise<void> {
     return this.#loading ??= loadViewingLocations().then(locations => {
       this.#locations = locations;
       this.#host.requestUpdate();
     }, error => {
-      this.#loading = null;
       reportError(this.#host, "Couldn't load the names of the viewing locations. You can still place yourself on the map.", {cause: error});
     });
   }

@@ -808,6 +808,15 @@ export default class SightingForm extends LitElement {
     this.#draft?.set('observer', parseLonLat(input.value));
     if (named)
       this.#draft?.show('observer');
+    const value = input.value;
+    if (value.trim() === '' || this.#viewingLocations.loaded)
+      return;
+    // However the point was given, its viewing location is named once the names have arrived; and a
+    // name typed out before then is read again, unless the author has changed it since.
+    void this.#viewingLocations.load().then(() => {
+      if (this.isConnected && input.value === value && this.#viewingLocations.named(value))
+        input.dispatchEvent(new Event('change'));
+    });
   }
 
   /** The viewing location the observer is at, when the coordinates are one's, however they were entered. */
@@ -882,7 +891,8 @@ export default class SightingForm extends LitElement {
         this.#form.api.setFieldValue(typedField, typedValue);
       }
     }
-    // A saved sighting's observer may be at a viewing location, which the form then names.
+    // A saved sighting's observer may be at a viewing location, which the form then names. Its
+    // coordinates are in the field already, so no change to the field asks for the names.
     if (this.initialValues.observer_location)
       void this.#viewingLocations.load();
     this.#startDraft();

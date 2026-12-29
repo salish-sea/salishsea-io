@@ -111,6 +111,35 @@ describe('a viewing location typed as the observer\'s location', () => {
     expect(input.value).toBe('lime');
   });
 
+  test('a whole name typed out before the names have arrived is read when they do', async () => {
+    const {input, draft} = await mount();
+    input.value = 'Lime Kiln Point State Park';
+    input.dispatchEvent(new Event('change'));
+    expect(draft.observer).toBeNull();
+    await vi.waitFor(() => expect(draft.observer).toEqual(LIME_KILN));
+    expect(input.value).toBe(LIME_KILN_TEXT);
+  });
+
+  test('a name changed again before the names have arrived is left alone', async () => {
+    const {form, input, draft} = await mount();
+    input.value = 'Lime Kiln Point State Park';
+    input.dispatchEvent(new Event('change'));
+    input.value = 'Lime Kiln Point';
+    // The names have arrived once a point placed at one is named.
+    const other = await mount();
+    other.draft.set('observer', [LIME_KILN[0]!, LIME_KILN[1]!]);
+    await vi.waitFor(() => expect(other.note()).toMatch(/^Viewing location: Lime Kiln/));
+    await form.updateComplete;
+    expect(input.value).toBe('Lime Kiln Point');
+    expect(draft.observer).toBeNull();
+  });
+
+  test('a point placed without touching the field is named too', async () => {
+    const {draft, note} = await mount();
+    draft.set('observer', [LIME_KILN[0]!, LIME_KILN[1]!]);
+    await vi.waitFor(() => expect(note()).toMatch(/^Viewing location: Lime Kiln/));
+  });
+
   test('a saved sighting made at a viewing location names it', async () => {
     const {note} = await mount({observer_location: LIME_KILN_TEXT});
     await vi.waitFor(() => expect(note()).toMatch(/^Viewing location: Lime Kiln/));
