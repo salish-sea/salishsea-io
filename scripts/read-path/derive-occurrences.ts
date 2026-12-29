@@ -50,7 +50,7 @@
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { readFile } from 'node:fs/promises';
 
-import { writeCetaceanTaxa, writeInaturalistOutOfScope } from './derive/inaturalist-scope.ts';
+import { writeCetaceanTaxa, writeInaturalistOnMap, writeInaturalistOutOfScope } from './derive/inaturalist-scope.ts';
 import { writeMaplifyEntities } from './derive/maplify-entities.ts';
 import { CREATE_READING, CREATE_REMARK_CLAIMS, readsText, writeReadings, writeRemarkClaims } from './derive/readings.ts';
 import { attachSources, mirrorArgs, type Mirrors } from './derive/sources.ts';
@@ -107,7 +107,7 @@ export function armsFor(changed: readonly string[] | null): Arms {
  * macro). Marked in the file with `-- arm: <source>` and `-- shared` lines, so the script
  * runs the shared part first and then each arm it re-derives, and no other: DuckDB binds
  * a view's tables at CREATE, so an arm's view must follow the memory tables its arm
- * resolves into (writeMaplifyEntities, writeInaturalistOutOfScope), which an arm left
+ * resolves into (writeMaplifyEntities, writeInaturalistOnMap), which an arm left
  * alone never writes.
  */
 export function parseArms(sql: string): {preamble: string, arms: Record<Source, string>, shared: string} {
@@ -301,7 +301,7 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
         // only the Maplify and iNaturalist arms read the mask, so only a run that derives one loads it
         const waterGrid = waterMask && (arms.includes('inaturalist') || arms.includes('maplify')) ? loadWaterGrid(waterMask.png, waterMask.json) : null;
         // Each arm's view, after the memory tables it binds to (writeMaplifyEntities,
-        // writeInaturalistOutOfScope), and all of it BEFORE any transaction below: a DuckDB
+        // writeInaturalistOnMap), and all of it BEFORE any transaction below: a DuckDB
         // transaction may write one attached database, and these write `memory`, while
         // the rows go to the store.
         await conn.run('CREATE OR REPLACE TABLE memory.main.occurrence_place (id VARCHAR, place VARCHAR, landmark VARCHAR, accuracy_floor INTEGER, accuracy_basis VARCHAR, placed_lon DOUBLE, placed_lat DOUBLE, from_lon DOUBLE, from_lat DOUBLE)');
@@ -314,6 +314,7 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
             if (source === 'maplify') await writeMaplifyEntities(conn);
             if (source === 'inaturalist') {
                 await writeInaturalistOutOfScope(conn);
+                await writeInaturalistOnMap(conn);
                 await writeRemarkClaims(conn);
             }
             if (readsText(source)) await writeReadings(conn, source);
