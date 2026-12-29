@@ -332,8 +332,9 @@ function renderAtlas(site: Haulout, siblings: Haulout[]) {
         <p class="muted">The atlas maps this site at ${siblings.length + 1} points. The others: ${siblings.map((s, i) => html`${i ? ', ' : ''}<a href=${hauloutPath(s)}>${s.atlas_description ?? s.name}</a>`)}.</p>
       `)}
       ${when(!site.verified, () => html`
-        <p class="caveat">This entry was extracted from the atlas's tables by machine and has not yet been checked against the printed page. ${site.story ? 'Unless “About this site” below says otherwise, its' : 'Its'} coordinates are the atlas's, converted from the 1927 datum it used to the one modern maps use.</p>
+        <p class="caveat">This entry was extracted from the atlas's tables by machine and has not yet been checked against the printed page.</p>
       `)}
+      <p class="muted">${site.story ? 'Unless “About this site” below says otherwise, the' : 'The'} coordinates are the atlas's, converted from the 1927 datum it used to the one modern maps use.</p>
     </section>
   `;
 }
