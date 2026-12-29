@@ -1,6 +1,6 @@
 # 130 — The Facebook demo grows into the place Orca Network's staff record sightings, and shows how each report was read
 
-**Status:** accepted · **Decided:** 2026-12-02, by Peter · **Amended:** 2026-12-22, the demo's server is switched off before the staff's tool exists, under *Consequences* (bd `salish-i1a.3.31`) · **Work:** bd `salish-i1a.3` (the Facebook route), `salish-i1a.3.17` (the review of a day), `salish-i1a.3.18`, `salish-i1a.3.25`, `salish-i1a.3.26`, `salish-quqf.13` · **Amends:** [117](117-sightings-from-a-facebook-group-arrive-when-a-signed-in-person-sends-the-days-post.md) (sightings from a Facebook group), [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (curators review a day), [124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (simple readings that curators correct)
+**Status:** accepted · **Decided:** 2026-12-02, by Peter · **Amended:** 2026-12-22, the demo's server is switched off before the staff's tool exists, under *Consequences* (bd `salish-i1a.3.31`), and 2026-12-29, the demo's code is removed and the staff's tool is built on salishsea.io alone · **Work:** bd `salish-i1a.3` (the Facebook route), `salish-i1a.3.17` (the review of a day), `salish-i1a.3.18`, `salish-i1a.3.25`, `salish-i1a.3.26`, `salish-quqf.13` · **Amends:** [117](117-sightings-from-a-facebook-group-arrive-when-a-signed-in-person-sends-the-days-post.md) (sightings from a Facebook group), [120](120-curators-review-a-days-reports-from-every-source-and-facebook-points-wait-for-them.md) (curators review a day), [124](124-reports-are-placed-by-simple-readings-that-curators-correct-and-measured-before-any-modelling.md) (simple readings that curators correct)
 
 ## Context
 
@@ -12,7 +12,7 @@ The demo was also described as due to retire once the reader moved into the shar
 
 ## Decision
 
-**The Facebook demo is developed into a replacement for Orca Network's spreadsheet.** It gains what a spreadsheet can't give: a timeline and a map of the day, the travel speed each report implies, and checks that catch a report that doesn't fit, such as one that would need the animals to swim too fast. It is the review of decision 120, grown into the staff's working tool.
+**A tool on salishsea.io replaces Orca Network's spreadsheet.** ~~The Facebook demo is developed into a replacement for Orca Network's spreadsheet.~~ (Amended 2026-12-29: the demo is retired and its code removed; what it taught carries on in the site's own code.) It gains what a spreadsheet can't give: a timeline and a map of the day, the travel speed each report implies, and checks that catch a report that doesn't fit, such as one that would need the animals to swim too fast. It is the review of decision 120, grown into the staff's working tool.
 
 **A reading replaces the hand-placed point, and the staff adjust only what needs adjusting.** The reader places each report from its text. The staff move a point, or correct what was read, where the reading is wrong. This is decision 124's "simple readings that curators correct", applied to Orca Network's own daily work.
 
@@ -41,7 +41,7 @@ This is the view Peter and Claude have built piece by piece in the demo to judge
 
 ## Rejected
 
-- **Retiring the demo once the reader moved into the shared code.** It is where the reader's results are seen and corrected, and it is the start of the staff's tool.
+- ~~**Retiring the demo once the reader moved into the shared code.** It is where the reader's results are seen and corrected, and it is the start of the staff's tool.~~ (Amended 2026-12-29: this is what happened. The server it ran on was retired, and the review of a day, bd `salish-i1a.3.17`, is where results are to be seen and corrected.)
 - **Keeping the review as a check that runs beside the staff's existing work.** The staff would place every report twice, once on the Cascadia Web Map and once here.
 
 ## Consequences
