@@ -39,7 +39,7 @@ export class DayBriefElement extends LitElement {
     .rest { color: var(--color-text-secondary); font-size: var(--fs-body2); font-weight: 300; line-height: 1.6; margin: 0; }
     /* A link in running text: underlined (style guide, rule 8). Its 44px target is the line it sits on. */
     .rest button {
-      background: none; border: 0; color: var(--color-primary); cursor: pointer; font: inherit; padding: 0;
+      background: none; border: 0; color: var(--color-primary); cursor: pointer; font: inherit; font-weight: var(--link-weight, inherit); padding: 0;
       text-decoration: underline; text-underline-offset: 0.15em;
     }
     .rest button:hover { color: var(--color-primary-hover); }

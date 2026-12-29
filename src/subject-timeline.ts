@@ -98,6 +98,7 @@ export class SubjectTimeline extends LitElement {
     }
     ul.animals a {
       color: inherit;
+      font-weight: inherit;
       text-decoration: none;
     }
     /* "and 39 others": words after the chips, not one of them. */

@@ -120,6 +120,19 @@ describe('light and dark are told apart in src/site.css alone', () => {
   });
 });
 
+// The Light weight's thin strokes never reach a link's full colour on a dark page (decision 155).
+describe('a link in running text is Regular on a dark page', () => {
+  const read = (f: string) => fs.readFileSync(path.join(process.cwd(), 'src', f), 'utf-8');
+  it('whether the device or the visitor made it dark', () => {
+    const css = read('site.css');
+    expect(css).toMatch(/:root\[data-theme="dark"\] \{[^}]*--link-weight: 400;/);
+    expect(css).toMatch(/@media screen and \(prefers-color-scheme: dark\) \{\s*:root:not\(\[data-theme\]\) \{\s*--link-weight: 400;/);
+  });
+  it.each(['site.css', 'icons.ts', 'day-brief-element.ts'])('%s gives its links that weight', f => {
+    expect(read(f)).toContain('font-weight: var(--link-weight, inherit);');
+  });
+});
+
 // A var() naming a custom property nothing defines is dropped by the browser, and the
 // rule with it: the sighting form's fields had no border for that reason (--slate-300).
 describe('every custom property a style uses is defined', () => {

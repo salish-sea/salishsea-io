@@ -26,7 +26,7 @@ Work Sans, from Orcasound's brand, in three weights:
 
 | Weight | For | Why |
 |---|---|---|
-| Light 300 | running text: paragraphs, a sighting's comment, descriptions; the page default | The text a visitor reads at length should be the quietest, so labels and headings stand out from it by weight alone. |
+| Light 300 | running text: paragraphs, a sighting's comment, descriptions; the page default. On a dark page, not the links in it | The text a visitor reads at length should be the quietest, so labels and headings stand out from it by weight alone. |
 | Regular 400 | labels, buttons, form fields' labels, section headings, `<b>` and `<strong>` | One step up from the running text is enough to mark something to act on or to find. |
 | Bold 700 | a page's title, or a subject's name heading its view in the sidebar; today on the calendar | Reserved so it means "the one thing on this screen". Bold at text size reads as shouting. |
 
@@ -105,7 +105,8 @@ Every colour is a custom property in `src/site.css`, named by its role. A compon
 
 **Each role has a colour for the light page and one for the dark** ([decision 155](decisions/155-the-site-has-dark-colours-that-follow-the-device-with-a-choice-in-the-account-menu.md)), written side by side in [`src/site.css`](../src/site.css) with `light-dark()`; the table gives the light one. A component names the role and never asks which page it is on. The build rewrites `light-dark()` for older browsers only in that file, on `:root`, so it appears nowhere else. Both palettes are held to the contrast rules by [`src/style-guide.test.ts`](../src/style-guide.test.ts). What differs in the dark, besides the colours:
 
-- **A link is bright, at least 7:1 on every background.** By day its colour passes 4.5:1 on the page and is still 3:1 against the black text around it. Against near-white text nothing can be both, and a link in the Light weight at 5:1 was hard to read, so in the dark its underline or its mark tells it apart (rule 8).
+- **A link is bright, at least 7:1 on every background.** By day its colour passes 4.5:1 on the page and is still 3:1 against the black text around it. Against near-white text nothing can be both, so in the dark its underline or its mark tells it apart (rule 8).
+- **A link in running text is Regular** (`--link-weight`, unset by day). The Light weight's thin strokes blur into a dark page: on an ordinary monitor a 14px link whose colour is 9:1 reached only about 5:1. A link that takes the colour of the text around it, such as an animal's chip, takes its weight too.
 - **What stands on the page is lighter than it, not shadowed.** A shadow hardly shows there, so what floats has a hairline round it as well.
 - **One's own sightings, and the form, are a little darker than the page,** where by day they are greyer. A lighter wash looked like every other card.
 - **Pictures drawn for white paper are helped.** The small maps are dimmed (`--picture-map-shade`), and an organisation's logo gets a white plate (`--logo-plate`).

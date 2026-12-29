@@ -142,11 +142,20 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
+  --link-weight: 400;
+}
+/* A link in running text is Regular on a dark page: the Light weight's thin strokes blur into the
+   background there. By day this is unset, and a link has the weight of the text around it. */
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --link-weight: 400;
+  }
 }
 /* Paper is white, and a browser leaves out the page's dark background when it prints. */
 @media print {
   :root, :root[data-theme] {
     color-scheme: light;
+    --link-weight: initial;
   }
 }
 
@@ -176,6 +185,7 @@ h2 {
 /* Links (style guide, rule 8): src/icons.ts's linkStyles, for the plain pages. */
 a {
   color: var(--color-primary);
+  font-weight: var(--link-weight, inherit);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
