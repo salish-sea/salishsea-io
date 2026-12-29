@@ -53,6 +53,7 @@ export async function withDwc<T>(
         await attachRegister(conn, registerFile(snapshot));
         await attachSources(conn, mirrors);
         await conn.run(await sql('shared.sql'));
+        await conn.run(await sql('inaturalist-names.sql'));
         await conn.run(await sql('lookups.sql'));
         await conn.run(await sql('maplify-collection.sql'));
         await writeMaplifyEntities(conn);

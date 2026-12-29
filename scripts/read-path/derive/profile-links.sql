@@ -14,7 +14,8 @@
 -- Reads build.occurrences and build.occurrence_identifier_candidates, which the build
 -- derived; the identifications our users assert, and Orcasound's bout entities, as the
 -- snapshot copied them; and the catalogue as the snapshot holds it (documents). Run by
--- derive-profile-links.ts after derive/shared.sql and derive/haulout-nearby.sql, and
+-- derive-profile-links.ts after derive/shared.sql, derive/inaturalist-names.sql and
+-- derive/haulout-nearby.sql, and
 -- after memory.haulout_distance has been written (derive/haulout-distance.ts).
 
 -- --- What the views read ----------------------------------------------------------------
@@ -320,8 +321,11 @@ CREATE OR REPLACE TABLE build.ecotype_occurrences AS
 -- The pairs derive/haulout-nearby.sql found, kept within the site's radius by the distance
 -- derive/haulout-distance.ts measured. Everything else a row shows is the occurrence's own,
 -- so it is taken from the occurrence's document, already rendered as to_jsonb renders it.
--- The species a report resolves to groups a subspecies with its species; a report filed
--- at genus or family rank keeps its own name.
+-- The species a report resolves to groups a subspecies with its species, under the name the
+-- register gives the species, as the rest of the site does, or iNaturalist's where the
+-- register has none; a report filed at genus or family rank keeps its own name. The register
+-- gives a genus of one species, such as Steller sea lions', that species' name, so its reports
+-- group with the species' (salish-4pr.7).
 
 CREATE OR REPLACE TABLE build.haulout_occurrences AS
   -- Each kept report's fields taken out of its document in one parse, as a list in the
@@ -350,9 +354,10 @@ CREATE OR REPLACE TABLE build.haulout_occurrences AS
            'attribution': f[8],
            'observed_at': f[9],
            'confirmation': f[10],
-           'species_name': coalesce(sp.vernacular_name, sp.scientific_name,
+           'species_name': coalesce(reg.common_name, sp.vernacular_name, sp.scientific_name,
                                     f[3]->>'vernacular_name', f[3]->>'scientific_name'),
            'occurrence_id': occurrence_id
          }) AS VARCHAR) AS doc
   FROM kept
-  LEFT JOIN source_inaturalist_taxa sp ON sp.id = CAST(f[3]->>'species_id' AS INTEGER);
+  LEFT JOIN source_inaturalist_taxa sp ON sp.id = CAST(f[3]->>'species_id' AS INTEGER)
+  LEFT JOIN inaturalist_taxon_name reg ON reg.inat_taxon_id = CAST(f[3]->>'species_id' AS INTEGER);

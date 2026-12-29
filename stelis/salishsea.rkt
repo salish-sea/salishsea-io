@@ -971,7 +971,8 @@
                          individuals-snapshot social-groups-snapshot)
               #:outputs catalogue-view-relations
               #:invoke (node-script/code "scripts/read-path/derive-catalogue.ts"
-                                 '("scripts/read-path/derive/catalogue.sql" "scripts/read-path/derive/lookups.sql"
+                                 '("scripts/read-path/derive/catalogue.sql" "scripts/read-path/derive/inaturalist-names.sql"
+                                   "scripts/read-path/derive/lookups.sql"
                                    "scripts/read-path/derive/shared.sql")
                                  (list SNAPSHOT-DB (path->string inaturalist-mirror))))
    ;; The four views a profile page's map reads (salish-xv35.13), as DuckDB SQL over the
@@ -984,12 +985,14 @@
               #:inputs '(build.occurrences build.occurrence_identifier_candidates
                          public.identifications orcasound.bout_entities
                          register.entities register.deprecations register.ancestor
+                         register.names register.mappings
                          inaturalist_mirror.taxa
                          individuals-snapshot social-groups-snapshot matriline-members-snapshot
                          haulouts-snapshot)
               #:outputs profile-link-relations
               #:invoke (node-script/code "scripts/read-path/derive-profile-links.ts"
-                                 '("scripts/read-path/derive/haulout-nearby.sql" "scripts/read-path/derive/profile-links.sql"
+                                 '("scripts/read-path/derive/haulout-nearby.sql" "scripts/read-path/derive/inaturalist-names.sql"
+                                   "scripts/read-path/derive/profile-links.sql"
                                    "scripts/read-path/derive/shared.sql")
                                  (list* SNAPSHOT-DB MIRRORS)))
    ;; Orcasound's whole corpus, fetched by the build (salishsea decision 061, step B):
@@ -1069,6 +1072,7 @@
               #:outputs '(dwca)
               #:invoke (node-script/code "scripts/read-path/dwca.ts"
                                  '("scripts/read-path/derive/dwc.sql"
+                                   "scripts/read-path/derive/inaturalist-names.sql"
                                    "scripts/read-path/derive/lookups.sql" "scripts/read-path/derive/maplify-collection.sql"
                                    "scripts/read-path/derive/shared.sql")
                                  (list* SNAPSHOT-DB MIRRORS)))

@@ -119,7 +119,7 @@ describe('armsFor', () => {
     };
 
     // detections.sql is the orcasound arm's too, over the arm's own view (derive-occurrences.ts)
-    const HELPERS = ['sources.sql', 'detection-sources.sql', 'shared.sql', 'lookups.sql', 'maplify-collection.sql'];
+    const HELPERS = ['sources.sql', 'detection-sources.sql', 'shared.sql', 'inaturalist-names.sql', 'lookups.sql', 'maplify-collection.sql'];
     // the two arms whose views bind to tables a TypeScript writer resolves first: what it reads counts as the arm's
     const WRITERS: Partial<Record<Source, string>> = {maplify: 'maplify-entities.ts', inaturalist: 'inaturalist-scope.ts'};
 

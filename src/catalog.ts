@@ -424,9 +424,9 @@ export interface HauloutReport {
   confirmation: Confirmation;
 }
 
-// The atlas's species codes (Jeffries et al. 2000, table legend).
+// The atlas's species codes (Jeffries et al. 2000, table legend), under the register's names.
 export const ATLAS_SPECIES: Record<string, string> = {
-  PV: 'harbor seal',
+  PV: 'harbour seal',
   ZC: 'California sea lion',
   EJ: 'Steller sea lion',
   MA: 'northern elephant seal',

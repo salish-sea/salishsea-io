@@ -240,6 +240,9 @@
             "the links are a port of the whole chain, not of the last view alone")
 (check-not-false (memq 'public.identifications (inputs-of 'derive-profile-links))
                  "what people assert overrides what a sighting's text suggests")
+(for ([named (in-list '(register.names register.mappings))])
+  (check-not-false (memq named (inputs-of 'derive-profile-links))
+                   (format "a haul-out page names species as the register does, from ~a" named)))
 (check-not-false (memq 'orcasound.bout_entities (inputs-of 'derive-profile-links))
                  "a bout's animals come from the Orcasound mirror")
 

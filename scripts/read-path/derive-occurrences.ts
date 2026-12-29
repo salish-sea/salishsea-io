@@ -250,6 +250,7 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
         landmarks = landmarksNear(resolved.landmarks, regions);
     }
     const shared = await readFile(new URL('./derive/shared.sql', import.meta.url), 'utf8');
+    const inaturalistNames = await readFile(new URL('./derive/inaturalist-names.sql', import.meta.url), 'utf8');
     const lookups = await readFile(new URL('./derive/lookups.sql', import.meta.url), 'utf8');
     const maplifyCollection = await readFile(new URL('./derive/maplify-collection.sql', import.meta.url), 'utf8');
     const sql = await readFile(new URL('./derive/occurrences.sql', import.meta.url), 'utf8');
@@ -272,6 +273,7 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
         await attachRegister(conn, registerFile(snapshot));
         let detectionsOn = await attachSources(conn, mirrors);
         await conn.run(shared);
+        await conn.run(inaturalistNames);
         await conn.run(lookups);
         await conn.run(maplifyCollection);
         const parts = parseArms(sql);

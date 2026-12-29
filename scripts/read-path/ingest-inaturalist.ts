@@ -293,7 +293,7 @@ export const REFRESH_PER_RUN = 30;
 
 /**
  * Every iNaturalist taxon the register's mappings name (the same test as
- * derive/lookups.sql's inaturalist_mapping), read from the register's own file
+ * derive/inaturalist-names.sql's inaturalist_mapping), read from the register's own file
  * (register-file.ts), which ingest-register writes before this runs.
  */
 export async function registerTaxonIds(file: string): Promise<number[]> {
