@@ -4,14 +4,15 @@
 # preview handler is up, killed, stopped (asleep) and answering an error: always the whole
 # page with status 200, whether the request is plain, conditional or a range. Also that
 # the paths the preview route must not change answer as they do under the Caddyfile this
-# branch started from.
+# branch started from. And that a request to the write API waits for it to start listening,
+# and is answered 502 after that wait if it never does.
 #
 #   fly/check-caddy.sh [base-ref]     # base-ref: where to take the baseline Caddyfile; default: merge-base with main
 #
 # Run it before any change to fly/Caddyfile or to what the preview handler answers. It
 # needs docker and network for the first run (the pinned Caddy binary is cached in
 # node_modules/.cache/caddy). It exits 1 on the first group of failures it reports, and 0
-# when everything holds. CI could run it as it is (a runner has Docker); it takes about 30
+# when everything holds. CI could run it as it is (a runner has Docker); it takes about 40
 # seconds and is not wired in.
 
 set -uo pipefail
@@ -235,6 +236,36 @@ answers "/manifest.webmanifest, under its media type" 200 'Content-Type: applica
 answers "a brief month that was built" 200 'Humpback whale' /read-path/brief/2025-06.json
 answers "a brief month with no file: an empty one" 200 '"things":{},"days":{}' /read-path/brief/2025-07.json
 answers "a brief path that is not a month" 404 '' /read-path/brief/2025-07-01.json
+
+# --- a write API that isn't listening yet ------------------------------------------------
+# Every deploy starts Caddy before the API (fly/start.sh), so Caddy retries a refused
+# connection for 5 s. Nothing has listened on 8082 up to here.
+read -r code took < <(curl -s -m 20 -o /dev/null -w '%{http_code} %{time_total}\n' "http://127.0.0.1:$port/api/me")
+if [ "$code" = 502 ] && awk -v t="$took" 'BEGIN {exit !(t >= 4.5 && t < 8)}'; then ok "/api/me, no write API ever: 502 after $took s"; else fail "/api/me, no write API ever: $code after $took s, not 502 after about 5 s"; fi
+
+# Requests made first, then a stand-in API that answers with the method and body it got.
+cat > "$work/api.mjs" <<'JS'
+import { createServer } from 'node:http';
+createServer((req, res) => {
+    let body = '';
+    req.on('data', chunk => { body += chunk; });
+    req.on('end', () => res.end(`stand-in got ${req.method} ${req.url} ${body}`));
+}).listen(8082, '127.0.0.1');
+JS
+curl -s -m 20 -o "$work/get" -w '%{http_code} %{time_total}\n' "http://127.0.0.1:$port/api/me" > "$work/get.status" &
+get_pid=$!
+curl -s -m 20 -o "$work/post" -w '%{http_code} %{time_total}\n' --data 'invented-body' "http://127.0.0.1:$port/api/feedback" > "$work/post.status" &
+post_pid=$!
+sleep 1.5
+docker exec -d "$name" node /work/api.mjs
+wait "$get_pid" "$post_pid"
+late() { # <label> <name of the result files> <what the body must be>
+    local label=$1 code took
+    read -r code took < "$work/$2.status"
+    if [ "$code" = 200 ] && [ "$(cat "$work/$2")" = "$3" ] && awk -v t="$took" 'BEGIN {exit !(t >= 1)}'; then ok "$label, write API listening late: 200 after $took s"; else fail "$label, write API listening late: $code after $took s, not the stand-in's 200"; fi
+}
+late "GET /api/me" get 'stand-in got GET /api/me '
+late "POST /api/feedback" post 'stand-in got POST /api/feedback invented-body'
 
 if [ "$failures" -ne 0 ]; then
     echo "$failures check(s) failed" >&2
