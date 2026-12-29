@@ -342,26 +342,10 @@ CREATE OR REPLACE TEMP VIEW inaturalist_occurrences AS
   LEFT JOIN public.providers prov ON prov.id = o.provider_id
   LEFT JOIN public.collections col ON col.id = o.collection_id
   LEFT JOIN public.organizations org ON org.id = col.organization_id
-  -- Out of the map's scope by the ingest's isIngestable, decided in the build because the
-  -- mirror keeps the whole fetch box (salish-xv35.8, derive/inaturalist-scope.ts).
-  WHERE o.id NOT IN (SELECT id FROM memory.inaturalist_out_of_scope)
-    -- A photo iNaturalist took down as a copyright infringement or as AI-generated means
-    -- the observer showed someone else's evidence, or made it, so the sighting it backs
-    -- can't be trusted either. The observation itself stays up there, often without even
-    -- a flag of its own (decision 081).
-    AND NOT EXISTS (
-      SELECT 1 FROM source_inaturalist_observation_photos p
-      WHERE p.observation_id = o.id
-        AND regexp_matches(p.url, '/assets/(copyright-infringement|artificially-generated-content)-'))
-    -- Nor is one whose community said it isn't a wild animal (iNaturalist's "captive"), or
-    -- that its location, date or evidence is wrong: any data-quality question on which fewer
-    -- than half the votes agree, a tie passing, as iNaturalist's own rule has it
-    -- (Observation#passes_quality_metric?). A missing photo, which also makes an observation
-    -- Casual there, doesn't take it out here (decision 081).
-    AND NOT EXISTS (
-      SELECT 1 FROM (SELECT unnest(o.quality_metrics) AS v)
-      GROUP BY v.metric
-      HAVING 2 * count_if(v.agree) < count(*));
+  -- Only the observations the map shows: not out of its scope, and not taken off it by a
+  -- photo or a data-quality vote (memory.inaturalist_on_map, derive/inaturalist-scope.ts,
+  -- which derive/readings.ts limits its reading of their text to as well).
+  WHERE o.id IN (SELECT id FROM memory.inaturalist_on_map);
 
 -- arm: native
 -- derived.native_occurrences: what our own contributors reported.

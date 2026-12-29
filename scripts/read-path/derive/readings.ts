@@ -29,7 +29,9 @@ import { readSighting, readText, type Reading } from '../../../src/sighting-text
 /** Each source's texts, by the id its occurrence view gives it. */
 export const TEXTS = {
     maplify: `SELECT 'maplify:' || source || ':' || id, comments FROM source_maplify_sightings WHERE comments IS NOT NULL AND comments <> ''`,
-    inaturalist: `SELECT 'inaturalist:' || id, description FROM source_inaturalist_observations WHERE description IS NOT NULL AND description <> ''`,
+    // only the observations that become rows (writeInaturalistOnMap, inaturalist-scope.ts)
+    inaturalist: `SELECT 'inaturalist:' || id, description FROM source_inaturalist_observations WHERE description IS NOT NULL AND description <> ''
+        AND id IN (SELECT id FROM memory.main.inaturalist_on_map)`,
     native: `SELECT CAST(id AS VARCHAR), body FROM public.observations WHERE body IS NOT NULL AND body <> ''`,
 } as const;
 export type TextSource = keyof typeof TEXTS;
@@ -44,9 +46,12 @@ export const CREATE_READING = `CREATE OR REPLACE TABLE memory.main.reading (
 
 /**
  * What people wrote on an iNaturalist observation besides its description, as
- * derive/sources.sql's source_inaturalist_remarks gives it, keyed as `reading` is.
+ * derive/sources.sql's source_inaturalist_remarks gives it, keyed as `reading` is. Only on
+ * the observations that become rows (writeInaturalistOnMap): a remark's claims join the row
+ * of the observation it is on and no other.
  */
-export const REMARKS = `SELECT 'inaturalist:' || observation_id, origin, origin_id, by_observer, body FROM source_inaturalist_remarks`;
+export const REMARKS = `SELECT 'inaturalist:' || observation_id, origin, origin_id, by_observer, body FROM source_inaturalist_remarks
+    WHERE observation_id IN (SELECT id FROM memory.main.inaturalist_on_map)`;
 
 const REMARK_SHAPE = JSON.stringify({claims: [{code: 'VARCHAR', presence: 'VARCHAR', certainty: 'VARCHAR', kind: 'VARCHAR'}]});
 

@@ -570,6 +570,64 @@ describe('the derivations over the fixture', () => {
         }
     }, 120_000);
 
+    // The build reads text only for the observations that become rows (salish-ry8k). Each new
+    // observation here says something in one place only, so a reading or a remark's claim left
+    // out for an observation that is a row shows in that row. The last three have text in every
+    // place and are kept off the map, each for a different reason. Each copies the fixture's
+    // observation 9000002, which has no description, and changes what is listed.
+    test("iNaturalist: each row has what its description, comments and remarks say, and no row comes of one kept off the map", async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), 'derive-inaturalist-text-'));
+        try {
+            const snapshot = path.join(dir, 'snapshot.duckdb');
+            await fixtureSnapshot(snapshot);
+            await promisify(execFile)('node', [path.join(import.meta.dirname, 'reference.ts'), snapshot]);
+            const mirrors = await mirrorsFromSnapshot(snapshot, dir);
+            const inat = new DatabaseSync(mirrors.inaturalist);
+            try {
+                const killerWhale = 1602533;
+                const observation = inat.prepare(`INSERT INTO observations
+                    SELECT ?, ?, ?, ?, observed_at, uri, login, ${killerWhale}, public_positional_accuracy, ?, annotations
+                    FROM observations WHERE id = 9000002`);
+                const comment = inat.prepare(`INSERT INTO comments (id, observation_id, user_id, login, body, hidden)
+                    VALUES (?, ?, 1, 'a_commenter', ?, 0)`);
+                const remark = inat.prepare(`INSERT INTO identifications
+                    (id, observation_id, taxon_id, "current", own_observation, hidden, user_id, body, login, created_at)
+                    VALUES (?, ?, ${killerWhale}, 1, 0, 0, 1, ?, 'an_identifier', '2026-09-16T00:00:00Z')`);
+                const water = [-123.2, 48.45] as const;
+                observation.run(9200001, 'T65A heading north', ...water, null);
+                observation.run(9200002, null, ...water, null);
+                remark.run(9200002, 9200002, 'This is T137A');
+                observation.run(9200003, null, ...water, null);
+                comment.run(9200003, 9200003, 'J pod');
+                // out of the map's scope: a killer whale is in scope anywhere, so this one is a harbour seal far out
+                observation.run(9200004, 'T65A heading north', -130, 40, null);
+                inat.exec('UPDATE observations SET taxon_id = 41708 WHERE id = 9200004');
+                // a photo taken down as a copyright infringement
+                observation.run(9200005, 'T65A heading north', ...water, null);
+                inat.exec(`INSERT INTO observation_photos (id, observation_id, seq, attribution, hidden, license, url)
+                    VALUES (9200005, 9200005, 1, 'x', 0, 'cc-by', 'https://www.inaturalist.org/assets/copyright-infringement-square.png')`);
+                // voted not a wild animal
+                observation.run(9200006, 'T65A heading north', ...water, '[{"metric": "wild", "agree": false}]');
+                for (const id of [9200004, 9200005, 9200006]) {
+                    comment.run(id, id, 'J pod');
+                    remark.run(id, id, 'This is T137A');
+                }
+            } finally { inat.close(); }
+            await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK);
+            const rows = await withStore(snapshot, async conn => (await conn.runAndReadAll(`
+                SELECT id, doc->>'direction', array_to_string(identifiers, ', '),
+                       array_to_string(list_transform(claims, lambda c: c.code || ' in ' || c.origin), ', ')
+                FROM store.build.occurrences WHERE id LIKE 'inaturalist:92%' ORDER BY id`)).getRows());
+            expect(rows).toEqual([
+                ['inaturalist:9200001', 'north', 'T65A', 'T65A in report'],
+                ['inaturalist:9200002', null, 'T137A', 'T137A in identification'],
+                ['inaturalist:9200003', null, 'J pod', 'J pod in comment'],
+            ]);
+        } finally {
+            await rm(dir, {recursive: true, force: true});
+        }
+    }, 120_000);
+
     // A Maplify occurrence's accuracy is ours, by who placed its point (its collection's
     // `maplify_placement`) and, for a point from the public's phones, where it is (decision 124,
     // salish-quqf.10). The archive carries the same value, with remarks that say which case

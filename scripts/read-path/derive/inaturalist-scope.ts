@@ -58,6 +58,39 @@ export async function writeInaturalistOutOfScope(conn: DuckDBConnection): Promis
 }
 
 /**
+ * Write `inaturalist_on_map(id)` into the connection's in-memory catalog: the observations
+ * the iNaturalist rows of build.occurrences are made from. It is the one statement of which
+ * observations those are. The arm's view in occurrences.sql makes rows only for them, and
+ * readings.ts reads descriptions, comments and identifications' remarks only for them, so
+ * the two cannot disagree. Run after writeInaturalistOutOfScope, whose table it reads.
+ */
+export async function writeInaturalistOnMap(conn: DuckDBConnection): Promise<void> {
+    await conn.run(`CREATE OR REPLACE TABLE memory.main.inaturalist_on_map AS
+      SELECT o.id
+      FROM source_inaturalist_observations o
+      -- Out of the map's scope by the ingest's isIngestable, decided in the build because the
+      -- mirror keeps the whole fetch box (salish-xv35.8).
+      WHERE o.id NOT IN (SELECT id FROM memory.inaturalist_out_of_scope)
+        -- A photo iNaturalist took down as a copyright infringement or as AI-generated means
+        -- the observer showed someone else's evidence, or made it, so the sighting it backs
+        -- can't be trusted either. The observation itself stays up there, often without even
+        -- a flag of its own (decision 081).
+        AND NOT EXISTS (
+          SELECT 1 FROM source_inaturalist_observation_photos p
+          WHERE p.observation_id = o.id
+            AND regexp_matches(p.url, '/assets/(copyright-infringement|artificially-generated-content)-'))
+        -- Nor is one whose community said it isn't a wild animal (iNaturalist's "captive"), or
+        -- that its location, date or evidence is wrong: any data-quality question on which fewer
+        -- than half the votes agree, a tie passing, as iNaturalist's own rule has it
+        -- (Observation#passes_quality_metric?). A missing photo, which also makes an observation
+        -- Casual there, doesn't take it out here (decision 081).
+        AND NOT EXISTS (
+          SELECT 1 FROM (SELECT unnest(o.quality_metrics) AS v)
+          GROUP BY v.metric
+          HAVING 2 * count_if(v.agree) < count(*))`);
+}
+
+/**
  * Write `cetacean_taxon(id)` into the connection's in-memory catalog: Cetacea and every
  * taxon of iNaturalist's with Cetacea among its ancestors, by the same parent links the
  * scope walks. iNaturalist's own taxonomy, not the register's, so a taxon the register
