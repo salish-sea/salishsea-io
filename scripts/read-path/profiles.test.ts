@@ -446,7 +446,7 @@ describe('assembleHaulouts and renderHauloutPage', () => {
     test('the caveat calls the coordinates the atlas\'s, unless the site has a story that may say otherwise', () => {
         const page = (id: string) => renderHauloutPage(SHELL, assembleHaulouts(tables()).find(p => p.id === id)!, 2026);
         expect(page('12')).toContain('Unless “About this site” below says otherwise, its');
-        expect(page('13')).toMatch(/printed page\. (<!--.*?-->)*Its(<!--.*?-->)* coordinates are the atlas's/);
+        expect(page('13')).toMatch(/printed page\. (<!--.*?-->)*Its(<!--.*?-->)* coordinates are the atlas's, converted from the 1927 datum/);
         expect(page('13')).not.toContain('Unless “About this site”');
     });
 
