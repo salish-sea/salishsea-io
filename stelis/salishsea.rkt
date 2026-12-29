@@ -1236,7 +1236,15 @@
 ;; One observer per graph (st-mxr.1.2): what is pending depends on which graph's
 ;; boundaries are still to run, and the derive graph's handed-over relations have no
 ;; producer there, so they are observed in the first batch like any leaf.
-(define (make-resolvers g)
+;;
+;; `columns-wanted?' says whose per-column digests a batch should compute (st-mxr.6).
+;; The engine reads a relation's columns only when it has no per-key map for it, so
+;; the derive graph says no for the relations it records by key (keyed-relations,
+;; below): on build.occurrences the columns cost as much as the row digest, twice in
+;; the build a saved sighting starts. If a key read fails, the engine asks for the
+;; columns and the observer computes them then. The ingest graph records no relation
+;; by key, so it keeps every relation's columns.
+(define (make-resolvers g #:columns-wanted? [columns-wanted? (lambda (_) #t)])
   (define (boundary-pending? relation)
     (define producer (producer-of g relation))
     (and producer
@@ -1248,8 +1256,12 @@
      name)
    relation-db
    relation-tables
-   #:pending? boundary-pending?))
-(define-values (resolve-relation resolve-relation-columns) (make-resolvers salishsea-graph))
+   #:pending? boundary-pending?
+   #:columns-wanted? columns-wanted?))
+(define-values (resolve-relation resolve-relation-columns)
+  ;; keyed-relations is defined below; the predicate is only called during a build
+  (make-resolvers salishsea-graph
+                  #:columns-wanted? (lambda (relation) (not (hash-ref keyed-relations relation #f)))))
 (define-values (resolve-ingest-relation resolve-ingest-relation-columns)
   (make-resolvers salishsea-ingest-graph))
 
