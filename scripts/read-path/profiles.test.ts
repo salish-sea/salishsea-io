@@ -443,6 +443,13 @@ describe('assembleHaulouts and renderHauloutPage', () => {
         expect(doc()).toContain('3 reports from 1 observer, March 2024 to May 2026');
     });
 
+    test('the caveat calls the coordinates the atlas\'s, unless the site has a story that may say otherwise', () => {
+        const page = (id: string) => renderHauloutPage(SHELL, assembleHaulouts(tables()).find(p => p.id === id)!, 2026);
+        expect(page('12')).toContain('Unless “About this site” below says otherwise, its');
+        expect(page('13')).toMatch(/printed page\. (<!--.*?-->)*Its(<!--.*?-->)* coordinates are the atlas's/);
+        expect(page('13')).not.toContain('Unless “About this site”');
+    });
+
     test('a report nobody else has agreed with is marked so in the list (decision 080)', () => {
         expect(doc().match(/>unconfirmed<\/span>/g)).toHaveLength(1);
     });
