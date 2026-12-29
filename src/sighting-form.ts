@@ -143,6 +143,7 @@ export default class SightingForm extends LitElement {
       padding: 0.5rem;
     }
     button {
+      color: var(--color-text);
       align-items: center;
       cursor: pointer;
       display: inline-flex;

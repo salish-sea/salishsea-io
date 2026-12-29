@@ -232,7 +232,9 @@ export class ObsMap extends LitElement {
 user-location-control, layer-control {
   display: block;
 }
+/* Their colour is said here because Safari draws a button's own text in blue. */
 user-location-control svg, layer-control svg.inline-icon {
+  color: var(--color-text);
   fill: currentColor;
   height: 18px;
   vertical-align: middle;
@@ -289,7 +291,6 @@ user-location-control.searching svg { animation: locate-pulse 1.2s ease-in-out i
   user-location-control.searching svg { animation: none; opacity: 0.5; }
 }
 user-location-control.error svg { color: var(--color-error); }
-user-location-control.inactive svg { color: var(--color-text); }
 @media (pointer: coarse) {
   layer-control label {
     font-size: var(--fs-body1);
