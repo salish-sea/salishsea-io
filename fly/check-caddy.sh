@@ -10,10 +10,11 @@
 #   fly/check-caddy.sh [base-ref]     # base-ref: where to take the baseline Caddyfile; default: merge-base with main
 #
 # Run it before any change to fly/Caddyfile or to what the preview handler answers. It
-# needs docker and network for the first run (the pinned Caddy binary is cached in
-# node_modules/.cache/caddy). It exits 1 on the first group of failures it reports, and 0
-# when everything holds. CI could run it as it is (a runner has Docker); it takes about 40
-# seconds and is not wired in.
+# needs `pnpm install` to have run, and docker and network for the first run (the pinned
+# Caddy binary is cached in node_modules/.cache/caddy). It needs no build: a checkout
+# without a dist/ gets an empty one for the run. It exits 2 when it can't start, 1 on the
+# first group of failures it reports, and 0 when everything holds. CI could run it as it
+# is (a runner has Docker); it takes about 40 seconds and is not wired in.
 
 set -uo pipefail
 
@@ -28,11 +29,18 @@ fail() { echo "FAIL: $*" >&2; failures=$((failures + 1)); }
 ok() { echo "ok:   $*"; }
 
 work="$(mktemp -d "${TMPDIR:-/var/tmp}/caddy-check-XXXXXX")"
+made_dist=''
 cleanup() {
     docker rm -f "$name" > /dev/null 2>&1
     rm -rf "${work:?}"
+    # Only the empty folder this run made (below); a build that filled it meanwhile keeps it.
+    [ -z "$made_dist" ] || rmdir "$root/dist" 2> /dev/null
 }
 trap cleanup EXIT
+
+# The preview handler imports the repo's packages. Without them it never starts, and every
+# check that needs it fails with nothing to say why. pnpm writes this file when it installs.
+[ -e "$root/node_modules/.modules.yaml" ] || { echo "run pnpm install first: the preview handler needs the repo's packages" >&2; exit 2; }
 
 # --- the pinned Caddy -----------------------------------------------------------
 cache="$root/node_modules/.cache/caddy"
@@ -76,6 +84,13 @@ git -C "$root" show "$base_ref:fly/Caddyfile" | sed "s/^:8080 {/:$base_port {/" 
 sed "s/^:8080 {/:$port {/" "$root/fly/Caddyfile" > "$work/Caddyfile.new"
 
 node_image="$(sed -n 's/^ARG NODE_IMAGE=//p' "$root/fly/Dockerfile")"
+# The fixture is mounted at /app/dist, inside the repo, which is mounted read-only. Docker
+# can't make that mount point itself, so a checkout that has never been built (a new
+# worktree) needs an empty dist/ first, or the container fails to start.
+if [ ! -d "$root/dist" ]; then
+    mkdir "$root/dist" || { echo "could not make $root/dist for the fixture to be mounted on" >&2; exit 2; }
+    made_dist=1
+fi
 docker run -d --name "$name" -p 127.0.0.1:$port:$port -p 127.0.0.1:$base_port:$base_port --user root --entrypoint bash \
     -v "$root":/app:ro -v "$work/dist":/app/dist:ro -v "$work/export":/data/export:ro -v "$work/private":/data/private:ro \
     -v "$cache/$sha/caddy":/usr/local/bin/caddy:ro -v "$work":/work \
