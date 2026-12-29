@@ -168,6 +168,17 @@ export function latLonInBoundsValidator(value: string) {
   }
 }
 
+/**
+ * The observer location's complaint: as for any coordinates, except that a name is wanted there
+ * too. A viewing location's name has become its coordinates by the time this reads the field, so
+ * other words are a name we don't have, or one not finished (decision 157).
+ */
+export function observerLocationValidator(value: string): string | undefined {
+  if (/\p{L}/u.test(value) && !parseLonLat(value))
+    return "No viewing location by that name. Choose one as you type, or enter coordinates like '47.6845, -122.3037'";
+  return latLonInBoundsValidator(value);
+}
+
 /** What the form knows besides its fields: which sighting, which day, its points, and its photos. */
 export type SightingContext = {
   id: string;

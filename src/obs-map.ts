@@ -65,7 +65,7 @@ const around = ({x, y}: {x: number, y: number}, tolerance: number): [PointLike, 
 @customElement('obs-map')
 export class ObsMap extends LitElement {
   /** The sightings open forms are drawing. Exists before the map does, so a form can start one at any time. */
-  public readonly drafts = new SightingDrafts();
+  public readonly drafts = new SightingDrafts(lonLat => this.ensureInViewport(lonLat));
 
   #map: MapLibreMap | undefined;
   #loaded = false;
