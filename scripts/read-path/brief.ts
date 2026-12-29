@@ -2,7 +2,7 @@
  * The day in brief's monthly files (salishsea decision 138): for each Pacific day, what the
  * day's reports name (each species, population, pod and matriline, with the ids of the reports
  * that name it), and for each of the site's regions how many days had passed since each was
- * last reported inside that region's box. The browser says why a line is news from these: "the
+ * last reported inside that region. The browser says why a line is news from these: "the
  * first in 18 days".
  *
  * The browser can't work these out from a day file. A report there carries what its text said
@@ -32,7 +32,8 @@
  * last on every run, tells the heartbeat when it has been failing.
  */
 import path from 'node:path';
-import { REGIONS } from '../../src/constants.ts';
+import type { DuckDBConnection } from '@duckdb/node-api';
+import { regionsAt } from '../../src/regions.ts';
 import type { BriefKind, BriefMonth, BriefThing } from '../../src/types.ts';
 import { withSnapshot } from './duckdb-budget.ts';
 import { dayOf } from './pacific-day.ts';
@@ -41,27 +42,40 @@ import { writeMarked } from './write-changed.ts';
 
 const KINDS: readonly BriefKind[] = ['species', 'ecotype', 'community', 'pod', 'matriline'];
 
-const regionValues = () => REGIONS.map(r => r.extent
-    ? `('${r.slug}', ${r.extent[0]}, ${r.extent[1]}, ${r.extent[2]}, ${r.extent[3]})`
-    : `('${r.slug}', NULL, NULL, NULL, NULL)`).join(', ');
-
-/**
- * The tables the files are read from: `occ` (each report that can name something), `named`
- * (report id and entity), `things` (entity, kind, label), `under` (entity and what it is part
- * of) and `gaps` (region, entity, day, gap).
- * Exported for the test, which runs it on a hand-made snapshot.
- */
-export const BRIEF_SQL = () => `
-    CREATE TEMP TABLE region (slug VARCHAR, w DOUBLE, s DOUBLE, e DOUBLE, n DOUBLE);
-    INSERT INTO region VALUES ${regionValues()};
-
+/** `occ`: each report that can name something, with its day and place. */
+const REPORTS_SQL = `
     CREATE TEMP TABLE occ AS
     SELECT id, ${dayOf('observed_at')} AS day, location.lon AS lon, location.lat AS lat,
            json_extract_string(doc, '$.taxon.entity_id') AS taxon
     FROM store.build.occurrences
     WHERE observed_at IS NOT NULL AND location.lon IS NOT NULL AND location.lat IS NOT NULL
-      AND coalesce(json_extract_string(doc, '$.confirmation'), '') <> 'disputed';
+      AND coalesce(json_extract_string(doc, '$.confirmation'), '') <> 'disputed';`;
 
+/**
+ * `within`: each report and a region it is in. The map's own test (src/regions.ts) decides, run
+ * here rather than written again in SQL, so the brief can't disagree with the map at an edge.
+ */
+async function writeRegions(conn: DuckDBConnection): Promise<void> {
+    await conn.run('CREATE TEMP TABLE within (id VARCHAR, slug VARCHAR)');
+    const reports = (await conn.runAndReadAll('SELECT id, lon, lat FROM occ')).getRowsJS() as [string, number, number][];
+    const appender = await conn.createAppender('within', 'main', 'temp');
+    try {
+        for (const [id, lon, lat] of reports) for (const slug of regionsAt(lon, lat)) {
+            appender.appendVarchar(id);
+            appender.appendVarchar(slug);
+            appender.endRow();
+        }
+    } finally {
+        appender.closeSync();
+    }
+}
+
+/**
+ * The tables the files are read from, given `occ` and `within`: `named` (report id and entity),
+ * `things` (entity, kind, label), `under` (entity and what it is part of) and `gaps` (region,
+ * entity, day, gap).
+ */
+const BRIEF_SQL = `
     -- an entity as the register now names it; a deprecation with no replacement leaves it as it was
     CREATE TEMP TABLE current AS
     SELECT entity_id AS old, replaced_by AS id FROM register.deprecations WHERE replaced_by IS NOT NULL;
@@ -165,8 +179,7 @@ export const BRIEF_SQL = () => `
     CREATE TEMP TABLE gaps AS
     WITH present AS (
         SELECT DISTINCT r.slug, n.thing, o.day
-        FROM named n JOIN things USING (thing) JOIN occ o USING (id)
-        JOIN region r ON r.w IS NULL OR (o.lon BETWEEN r.w AND r.e AND o.lat BETWEEN r.s AND r.n))
+        FROM named n JOIN things USING (thing) JOIN occ o USING (id) JOIN within r USING (id))
     SELECT slug, thing, day,
            CAST(day AS DATE) - CAST(lag(day) OVER (PARTITION BY slug, thing ORDER BY day) AS DATE) AS gap
     FROM present;`;
@@ -191,7 +204,9 @@ export async function briefMonths(snapshot: string): Promise<Map<string, BriefMo
     await withSnapshot(snapshot, {memory: '128MB'}, async conn => {
         await attachRegister(conn, registerFile(snapshot));
         await conn.run('SET preserve_insertion_order = false');
-        await conn.run(BRIEF_SQL());
+        await conn.run(REPORTS_SQL);
+        await writeRegions(conn);
+        await conn.run(BRIEF_SQL);
         const things = new Map<string, BriefThing>();
         const rows = await conn.runAndReadAll(`
             SELECT t.thing, t.kind, t.label, coalesce(u.under, []) FROM things t LEFT JOIN under u USING (thing)`);

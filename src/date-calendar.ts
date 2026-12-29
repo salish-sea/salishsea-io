@@ -6,7 +6,8 @@ import { Temporal } from "temporal-polyfill/implementation";
 import { fetchCalendarCounts } from "./read-path.ts";
 import { chevronLeftIcon, chevronRightIcon } from "./icons.ts";
 import { monthGrid, volumeScale, WEEKDAY_INITIALS } from "./calendar.ts";
-import { DEFAULT_REGION_SLUG, EARLIEST_OBSERVATION_DATE, observationToday, regionBySlug } from "./constants.ts";
+import { EARLIEST_OBSERVATION_DATE, observationToday } from "./constants.ts";
+import { DEFAULT_REGION_SLUG, regionBySlug } from './regions.ts';
 
 const MONTH_LABEL = {month: 'long', year: 'numeric'} as const;
 const DAY_LABEL = {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'} as const;

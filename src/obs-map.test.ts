@@ -93,10 +93,13 @@ vi.mock('maplibre-gl', async (importOriginal) => ({
   Map: FakeMap,
 }));
 
-import { markFor, ObsMap, subjectFeatures } from './obs-map.ts';
+import type { Polygon } from 'geojson';
+import { areaRing, outlineOf, type Extent } from './extents.ts';
+import { markFor, maskCollection, ObsMap, subjectFeatures } from './obs-map.ts';
+import { salishSeaBasin } from './regions.ts';
 import { DARK, LIGHT } from './map-palette.ts';
 import type { ReferenceLayer } from './reference-layers.ts';
-import { MASK_MAX_ZOOM, SHADE_LAYER, SHADE_SOURCE } from './style.ts';
+import { baseStyle, MASK_MAX_ZOOM, SHADE_LAYER, SHADE_SOURCE } from './style.ts';
 import type { ShadePicture } from './shade.ts';
 import { mapZoom } from './map-view.ts';
 import type { Occurrence } from './types.ts';
@@ -603,6 +606,23 @@ describe('the out-of-region mask', () => {
     expect([7, 8.14, 9].map(shownAt)).toEqual([true, true, true]);
     expect([9.01, 12].map(shownAt)).toEqual([false, false]);
   });
+
+  const square: Extent = [0, 0, 4, 4];
+  const bay = outlineOf([[0, 0], [4, 0], [4, 4], [3, 4], [3, 1], [1, 1], [1, 4], [0, 4], [0, 0]]);
+  it.each([['a box', square], ['an outline', bay], ['the Salish Sea', salishSeaBasin]] as const)('leaves clear exactly what the filter shows: %s', (_, area) => {
+    const [feature] = maskCollection(area).features;
+    const [outer, hole] = (feature!.geometry as Polygon).coordinates as [number, number][][];
+    expect(hole!.toReversed()).toEqual(areaRing(area));
+    // the two rings wind opposite ways, as GeoJSON asks of a hole
+    const turn = (ring: [number, number][]) => Math.sign(ring.slice(1).reduce((sum, [x, y], i) => sum + ring[i]![0] * y - x * ring[i]![1], 0));
+    expect([turn(outer!), turn(hole!)]).toEqual([1, -1]);
+  });
+
+  it("keeps the region's edge at every zoom", () => {
+    const {layers} = baseStyle();
+    expect(layers.find(l => l.id === 'mask-fill')).toHaveProperty('maxzoom', MASK_MAX_ZOOM);
+    expect(layers.find(l => l.id === 'mask-line')).not.toHaveProperty('maxzoom');
+  });
 });
 
 describe("an open subject's sightings on the map (decision 096)", () => {
@@ -650,7 +670,7 @@ describe('a day file with follows draws as one without (salish-2rki.11.1)', asyn
   const {todaysPlaces, tracksFrom} = await import('./segments.ts');
   const {loadWaterGrid} = await import('../scripts/read-path/water-mask.ts');
   const {seaDistanceFor, seaLegFor, seaTieFor} = await import('./sea-distance.ts');
-  const {REGIONS} = await import('./constants.ts');
+  const {REGIONS} = await import('./regions.ts');
   const {withinRegion} = await import('./read-path.ts');
   /** A day's rows as the build writes them under today's rule (decision 063), each report following the one before it in its segment. */
   const todays = (rows: Record<string, unknown>[]): Row[] => {
@@ -697,7 +717,7 @@ describe('a day file with follows draws as one without (salish-2rki.11.1)', asyn
       for (const {day, rows} of labelled) {
         expect(rows.some(r => r['follows'] !== undefined)).toBe(true);
         differ.push(...await differences(day, rows));
-        for (const region of REGIONS) if (region.extent) differ.push(...(await differences(`${day} in ${region.slug}`, withinRegion(rows, region.extent))));
+        for (const region of REGIONS) if (region.area) differ.push(...(await differences(`${day} in ${region.slug}`, withinRegion(rows, region.area))));
         // a tab's own sighting, five minutes after the day's third report and beside it, which the file doesn't have yet
         const third = rows.toSorted((a, b) => Date.parse(a.observed_at) - Date.parse(b.observed_at))[2]!;
         const {segment: _s, follows: _f, leg: _l, gap: _g, area_m: _a, relays: _r, tie: _t, tie_start: _ts, ...plain} = third;
@@ -716,7 +736,7 @@ describe('a day file with follows draws as one without (salish-2rki.11.1)', asyn
     const {daySegments} = await import('./segments.ts');
     const differ: string[] = [];
     for (const {day, rows} of year) for (const region of REGIONS) {
-      const shown = withinRegion(rows, region.extent);
+      const shown = withinRegion(rows, region.area);
       const held = new Set(shown.map(r => r.id));
       const segments = daySegments(shown.map(r => ({...r, observed_at_ms: Date.parse(r.observed_at)}) as unknown as Occurrence));
       const links = segments[0]?.links;

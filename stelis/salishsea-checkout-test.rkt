@@ -30,4 +30,12 @@
           [p (in-value (path->string (simplify-path c)))]
           #:unless (and (not built?) (string-prefix? p dist)))
      (check-true (or (file-exists? p) (directory-exists? p))
-                 (format "~a declares ~a as code, which the checkout does not have" name p)))])
+                 (format "~a declares ~a as code, which the checkout does not have" name p)))
+   ;; The Salish Sea region is an outline kept in a JSON file (salishsea decision 022). The steps
+   ;; that count by region must rerun when it changes, or the calendar goes on counting by the old one.
+   (define basin (path->string (simplify-path (build-path SALISHSEA "src" "salish-sea-basin.json"))))
+   (for ([name (in-list '(calendar brief))])
+     (define code (recipe-code (task-invoke (hash-ref (graph-tasks salishsea-graph) name))))
+     (check-not-false (member basin (map (lambda (c) (path->string (simplify-path c)))
+                                         (filter (lambda (c) (not (optional-code? c))) code)))
+                      (format "~a's code lists the Salish Sea's outline" name)))])

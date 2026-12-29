@@ -549,6 +549,18 @@ Nothing in the regions comes from OpenStreetMap.
 
 **Credit.** While the layer is shown, the map's attribution reads "Kelp and eelgrass: Kelp Forest Monitoring Alliance (Samish Indian Nation, Northwest Straits Commission, Washington DNR), Washington DNR, Province of British Columbia, Fisheries and Oceans Canada", from the basemap's style. The two open government licences' statement is on the About page, which says that the basemap, its Habitat layer among its parts, "contains information licensed under the Open Government Licence – Canada and the Open Government Licence – British Columbia".
 
+### 7.7 The Outline of the Salish Sea: the Basemap's Basin (D-28)
+
+*Added 2026-12-29 (`salish-7kxr`).*
+
+**Use.** The map's Salish Sea region is the outline of the sea and the land that drains to it ([decision 022](decisions/022-regions-filter-data.md)): it decides which sightings the region shows, and the map draws its edge and shades what is outside. The outline is the basemap's ([its decision 036](https://github.com/salish-sea/basemap/blob/87ad6c4da411f0358c2f54955f9898b83cf70cc2/decisions/036-the-salish-seas-basin-is-published-as-one-outline.md)), and a copy is in this repository and in the site's code. Nothing of it reaches the Darwin Core archive.
+
+**Sources.** The USGS's Watershed Boundary Dataset, a US government work in the public domain, and British Columbia's Freshwater Atlas, under the [Open Government Licence – British Columbia](https://www2.gov.bc.ca/gov/content/data/open-data/open-government-licence-bc). The idea of showing the basin came from [Stefan Freelan's map](https://salishsea.wwu.edu/salish-sea-surrounding-basin) at Western Washington University, whose terms allow only non-commercial use; nothing is traced or copied from it.
+
+**Determination (D-28).** Used without asking permission: one source is in the public domain, and the other's licence permits any use with attribution.
+
+**Credit.** The map's attribution reads "The Salish Sea and the land that drains to it: USGS, Province of British Columbia". The licence's own statement is on the About page, with the rest of the basemap's.
+
 ---
 
 ## Decision Index
@@ -584,6 +596,7 @@ All D-numbers are cited in the sections above. For reference:
 | D-25 | 7.4 | A sighting's water region, from the basemap's government data (USGS and NOAA public domain; Canada's names and outlines under the Open Government Licence – Canada; British Columbia's shore under the Open Government Licence – British Columbia), is each archive record's `locality`; credited in the archive's metadata and on the map; the landmark stays out (ODbL) |
 | D-26 | 7.5 | The animals pages' photos: hand-picked iNaturalist photos under CC0, CC BY, CC BY-SA or CC BY-NC (non-commercial site), credited and licensed in their captions, and taken down with iNaturalist's |
 | D-27 | 7.6 | The map's Habitat layer, the basemap's kelp and eelgrass beds: British Columbia's and Canada's under their open government licences; Washington DNR's and KelpForestsWA's, which state no licence, credited by name without asking (Peter, 2026-12-16); shown only when switched on, credited in the map's attribution while it is |
+| D-28 | 7.7 | The Salish Sea region's outline, from the basemap: the USGS's watersheds (public domain) and British Columbia's (Open Government Licence – British Columbia), credited in the map's attribution and on the About page; nothing taken from Western Washington University's non-commercial map |
 
 ---
 

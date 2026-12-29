@@ -21,7 +21,7 @@ export type Me = {
 
 import type { OwnSighting } from './own-occurrence.ts';
 import { withinRegion } from './read-path.ts';
-import type { Extent } from './extents.ts';
+import type { Area } from './extents.ts';
 export { ownOccurrence, type OwnSighting, type SpeciesNames } from './own-occurrence.ts';
 
 export class ApiError extends Error {
@@ -187,8 +187,8 @@ export function overlayOwn<T extends {id: string, contributor_id: number | null,
  * or their own sightings failing to load (`own` null), the file alone.
  */
 export function signedInDay<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string, follows?: string, meets?: string, location: {lon: number | null, lat: number | null} | null}>(
-  file: T[], own: T[] | null, contributorId: number | null, extent: Extent | null): T[] {
-  return withinRegion(contributorId !== null && own ? overlayOwn(file, own, contributorId) : file, extent);
+  file: T[], own: T[] | null, contributorId: number | null, area: Area | null): T[] {
+  return withinRegion(contributorId !== null && own ? overlayOwn(file, own, contributorId) : file, area);
 }
 
 /**

@@ -19,7 +19,7 @@ import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, speciesG
 import { daySegments, imputedPositions, isArea, placeInSegment, segment2ties, segment2travelLine, travelArrows, type Segment, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
-import type { Extent } from './constants.ts';
+import { areaRing, type Area, type Extent } from './extents.ts';
 import UserLocationControl from './user-location-control.ts';
 import LayerControl from './layer-control.ts';
 import { DEFAULT_LAYERS, REFERENCE_LAYERS, type ReferenceLayer } from './reference-layers.ts';
@@ -127,16 +127,17 @@ export class ObsMap extends LitElement {
   public focusedStretch: Stretch | null = null;
 
   /**
-   * Lon/lat bounds of the active region, or `null` for "Everywhere".
+   * What the active region covers, or `null` for "Everywhere".
    *
    * Everything outside is shaded. The point is GH #16: without it, panning past
    * the filter shows empty water that reads as "no whales were seen here" when
-   * it means "we are not showing you this". The mask says which. It shows at
-   * zoom 9 and further out, where the region's edge is in view; zoomed in past
-   * that, you are looking inside the region, and it would only grey the margins.
+   * it means "we are not showing you this". The mask says which. The shade shows at
+   * zoom 9 and further out; zoomed in past that, it would only grey the margins. The
+   * region's edge is drawn at every zoom, because the Salish Sea's passes places people
+   * zoom in on, where one report is shown and the next is not.
    */
   @property({attribute: false})
-  public maskExtent: Extent | null = null;
+  public maskArea: Area | null = null;
 
   /** The starting centre, in EPSG:3857 metres, as the permalink gives it. */
   @property({type: Number, reflect: true})
@@ -992,8 +993,8 @@ user-location-control.error svg { color: var(--color-error); }
       this.#drawMarks();
       this.#drawHydrophones();
     }
-    if (changedProperties.has('maskExtent'))
-      this.#setData('mask', this.maskExtent ? maskCollection(this.maskExtent) : emptyCollection());
+    if (changedProperties.has('maskArea'))
+      this.#setData('mask', this.maskArea ? maskCollection(this.maskArea) : emptyCollection());
     if ((changedProperties.has('focusedOccurrenceId') || changedProperties.has('focusedMark')) && this.focusedOccurrenceId) {
       const occurrence = this.#occurrences.get(this.focusedOccurrenceId);
       if (occurrence) {
@@ -1228,11 +1229,11 @@ function hauloutFeature({id, name, location}: HauloutSite): Feature {
  * Shade the world outside the active region: one polygon covering everything,
  * with the region punched out as a hole.
  */
-export function maskCollection([minLon, minLat, maxLon, maxLat]: Extent): FeatureCollection {
+export function maskCollection(area: Area): FeatureCollection {
   // ±85 rather than ±90: the Mercator projection is undefined at the poles.
   const outer = [[-180, -85], [180, -85], [180, 85], [-180, 85], [-180, -85]];
   // Wound opposite to the outer ring, per the GeoJSON convention for holes.
-  const hole = [[minLon, minLat], [minLon, maxLat], [maxLon, maxLat], [maxLon, minLat], [minLon, minLat]];
+  const hole = areaRing(area).reverse();
   return {type: 'FeatureCollection', features: [
     {type: 'Feature', geometry: {type: 'Polygon', coordinates: [outer, hole]}, properties: {}},
   ]};

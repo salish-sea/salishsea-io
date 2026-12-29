@@ -6,10 +6,12 @@
 // can't drift from what tiles.salishsea.io serves; moving to a new version is a run of
 // this and a reviewed diff. The version is kept in the style's own metadata. It also
 // writes the version's image tiles into the two places that stitch pictures from them,
-// and its lists of place names into the search (src/places.ts). Last, it names the
+// its lists of place names into the search (src/places.ts), and the Salish Sea's outline into
+// src/salish-sea-basin.json, which the site filters by (src/regions.ts). Last, it names the
 // landmarks (data/reference/landmarks.tsv, decision 100) that the version's lists no longer
 // have a place for, so the same pull request fixes their rows.
 
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -70,6 +72,29 @@ if (!('parks' in (named as object))) {
   console.error(`version ${version} names no list of shore parks, which the build needs to place the park rows of data/reference/landmarks.tsv`);
   process.exit(1);
 }
+// The Salish Sea region is the sea's own watershed (decision 022), one ring without holes, in a
+// file named for its contents.
+const basinUrl = (named as Record<string, unknown>)['basin'];
+const basinHash = typeof basinUrl === 'string' ? /^https:\/\/tiles\.salishsea\.io\/places\/places-basin-([0-9a-f]{16})\.json$/.exec(basinUrl)?.[1] : undefined;
+if (!basinHash) {
+  console.error(`version ${version} names no outline of the Salish Sea's basin`);
+  process.exit(1);
+}
+const basinResponse = await fetch(basinUrl as string);
+if (!basinResponse.ok) {
+  console.error(`${basinUrl} answered ${basinResponse.status}`);
+  process.exit(1);
+}
+const basin = Buffer.from(await basinResponse.arrayBuffer());
+if (createHash('sha256').update(basin).digest('hex').slice(0, 16) !== basinHash) {
+  console.error(`${basinUrl} doesn't hold what its name says`);
+  process.exit(1);
+}
+const shapes = JSON.parse(basin.toString('utf8')).features as {geometry: {type: string, coordinates: unknown[]}}[];
+if (shapes.length !== 1 || shapes[0]!.geometry.type !== 'Polygon' || shapes[0]!.geometry.coordinates.length !== 1) {
+  console.error(`${basinUrl} is not one polygon without holes`);
+  process.exit(1);
+}
 for (const each of [style, dark]) each.metadata = { ...each.metadata, 'salishsea:basemap-version': version };
 /** A file with its one `export const <name>…= <value>;` line set to the value, or an exit if it has none. */
 const rewrite = (file: string, name: string, value: string) => {
@@ -87,6 +112,7 @@ const updates = [
 ];
 writeFileSync('src/basemap-style.json', JSON.stringify(style) + '\n');
 writeFileSync('src/basemap-style-dark.json', JSON.stringify(dark) + '\n');
+writeFileSync('src/salish-sea-basin.json', basin);
 for (const [file, updated] of updates) writeFileSync(file, updated);
 console.log(`src/basemap-style.json and its dark twin are now version ${version}; the pictures use ${images}; the search, ${places.length} lists of places`);
 
