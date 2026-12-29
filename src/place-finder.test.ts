@@ -5,8 +5,7 @@
  * are what it does today, so a change to the finder shows here as a change to them, reviewed in
  * its pull request. The labels are the truth; the lists are not targets.
  *
- * The finder is src/place-finder.ts, with the lists the Facebook demo's loader reads
- * (tools/facebook-demo/places.mjs); its rules are tested on made-up places in
+ * The finder is src/place-finder.ts, with the lists src/finder-lists.ts combines; its rules are tested on made-up places in
  * src/place-finder.rules.test.ts.
  *
  * The place lists and water regions come from the basemap, fetched once and cached

@@ -10,7 +10,7 @@
 
 ![Vashon, the final form: the island's outline and Maury's, widened by 2.8 km and kept to water](images/reading-areas-vashon.png)
 
-**The Facebook demo** ([`tools/facebook-demo/`](../../tools/facebook-demo/README.md), from 2026-11-13). It reads a day's post from the Orca Network Community Group and lists every line and comment with what was read from it, and people mark whether the reader got each one right.
+**The Facebook demo** ([`tools/facebook-demo/`](https://github.com/salish-sea/salishsea-io/blob/b27e9d9490c9560a9dc44d79ac34c70679a67e3d/tools/facebook-demo/README.md), from 2026-11-13 to 2026-12-22, since removed). It read a day's post from the Orca Network Community Group and listed every line and comment with what was read from it, and people marked whether the reader got each one right.
 
 ## What worked
 

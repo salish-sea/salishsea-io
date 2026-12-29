@@ -1,8 +1,6 @@
 /**
- * The place finder's rules, each on a few made-up places (salish-quqf.8). Moved here with the
- * finder from the Facebook demo's tests (tools/facebook-demo/demo.test.mjs), which CI doesn't run;
- * the tests of the demo's loaders, which read its data files, stay there. How the finder scores
- * on real reports is src/place-finder.test.ts.
+ * The place finder's rules, each on a few made-up places (salish-quqf.8). How the finder
+ * scores on real reports is src/place-finder.test.ts.
  */
 
 import { describe, expect, test } from 'vitest';

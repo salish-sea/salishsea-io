@@ -2,7 +2,7 @@
  * A line or comment of a Facebook post as the rules that read posts take it
  * (facebook-classify.ts, facebook-context.ts, facebook-thread.ts), with what the reader of
  * sighting text and the place finder make of its text. facebook-reports.ts makes these from
- * the merged record of a post, and the demo (tools/facebook-demo) from the rows it stores.
+ * the merged record of a post.
  */
 
 import type { Reading } from './sighting-text.ts';

@@ -19,9 +19,9 @@
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
+import { placeFinder } from '../../src/place-finder.ts';
 import { reportText } from '../../src/sighting-text.ts';
-// @ts-expect-error the demo is plain JavaScript, with no declarations
-import { loadPlaces } from '../../tools/facebook-demo/places.mjs';
+import { loadFinderLists } from '../read-path/finder-lists.ts';
 
 const SEED = 20261130;
 const DRAWN = 200;
@@ -59,7 +59,7 @@ async function main(mirror: string, out: string) {
         .filter(s => tags.has(/^\[([^\]]+)\]/.exec(s.comments)?.[1] ?? ''))
         .map(s => ({...s, text: reportText(s.comments)}))
         .filter(s => s.text);
-    const find: (text: string) => {name: string, unknown?: boolean}[] = await loadPlaces();
+    const find = placeFinder(...await loadFinderLists());
     const drawn = new Set(sample(reports, DRAWN, SEED).map(s => `${s.source}\t${s.id}`));
     const rows = reports.flatMap(s => {
         const found = find(s.text);
