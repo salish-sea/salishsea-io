@@ -19,9 +19,8 @@ concurrency:
 jobs:
   # The gate. Nothing here is production-specific — it is the same suite PRs run
   # (see build.yml), pointed at the commit actually being deployed. PR checks are
-  # not enough on their own: they run against the PR head rather than the merge
-  # result, and no ruleset requires them, so a push landing on `main` by any other
-  # route would otherwise reach production untested.
+  # not enough on their own: a ruleset requires them, but not that the PR be up to
+  # date with `main`, so two PRs that each pass can still fail together.
   #
   # It costs a minute or so on the front of every deploy, against shipping a change
   # nothing tested.
@@ -106,7 +105,7 @@ jobs:
           token: ${{ github.token }}
           phase: before setup
       - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::648183724555:role/salishsea-deploy-action
           aws-region: us-west-2
@@ -445,7 +444,7 @@ jobs:
 
       - name: Open or update failure issue
         if: steps.tip.outputs.alert == 'true'
-        uses: peter-evans/create-issue-from-file@fca9117c27cdc29c6c4db3b86c48e4115a786710 # v6.0.0
+        uses: peter-evans/create-issue-from-file@317443de07254248210a7c9e4ecd6633ed4822fa # v6.1.0
         with:
           title: "Deploy to production failed (run ${{ github.run_id }})"
           content-filepath: ./dist/deploy-failure.md
