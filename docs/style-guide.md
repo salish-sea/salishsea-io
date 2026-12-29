@@ -216,6 +216,16 @@ Every page's nav ends with a share button, after the search button ([`src/share-
 - **Elsewhere a press copies the address and says "Link copied"** for 1.2 seconds, as long as a sighting card's "Copied!", or "Couldn't copy the link". A press that changed nothing on screen would look broken. If the share sheet itself fails, the button says "Press again to copy the link", and from then on a press copies without the sheet. It doesn't copy on the press the sheet used up, because Safari copies only straight from a press, and the button should do the same in every browser.
 - **The note is a box under the button,** anchored to its right edge so it stays on a phone's screen, and laid over the page so the header doesn't move. It is `--fs-caption` in Regular (rule 5), with the 8px corners and shadow of the search popover, and it doesn't animate (rule 13): it appears and goes.
 
+## A field that finds a name ([decision 157](decisions/157-the-observers-location-can-be-typed-as-a-viewing-locations-name.md))
+
+The sighting form's observer location lists viewing locations as a name is typed ([`src/viewing-location-picker.ts`](../src/viewing-location-picker.ts)).
+
+- **It looks and works like the search's results:** white, with the popover's shadow and 8px corners, the marked row in the light teal, and a second line at `--fs-caption` in the muted grey for what tells two names apart. Arrows move, Enter or a tap takes the marked one, Escape closes it. One way to pick a name is enough to learn.
+- **It hangs over the fields below** rather than pushing them down, so nothing moves as the list grows and shrinks. It is as wide as the field and the buttons beside it together, because the names are long.
+- **The field then holds the value, and the name goes under it** as a hint, because the value is what is saved. Text that can't be used stays where it was typed, with a field error saying what to do.
+
+![The list under the field, and the chosen place named under its coordinates](images/viewing-location-picker.png)
+
 ## Space and corners (rules 11 and 12)
 
 Space is written in `rem` (or `px` for a hairline nudge), never named: unlike a colour, a step of space has no role beyond its size, so a name would only hide the number.

@@ -23,9 +23,11 @@ import { reportError } from "./report-error.ts";
 import { reportGeolocationError } from "./geolocation-message.ts";
 import { watchLocation } from "./watch-location.ts";
 import {
-  accuracyValidator, ENTITY_OPTIONS, latLonInBoundsValidator, newSighting, OFFERED_ENTITIES, parseAccuracy, parseLonLat,
+  accuracyValidator, ENTITY_OPTIONS, latLonInBoundsValidator, newSighting, observerLocationValidator, OFFERED_ENTITIES, parseAccuracy, parseLonLat,
   rememberEntityChoice, rememberPhotoLicense, sightingPayload, type SightingFormData,
 } from './sighting-form-data.ts';
+import { ViewingLocationPicker } from "./viewing-location-picker.ts";
+import { lonLatText } from "./viewing-locations.ts";
 import { newPhotoId, photoThumbnail, readExif, uploadPhoto, type FailedUploadPhoto, type Photo, type UploadedPhoto } from "./photo-attachment.ts";
 
 
@@ -134,7 +136,7 @@ export default class SightingForm extends LitElement {
   @state()
   private suggestedFrom: number | null = null
 
-  static styles = [linkStyles, css`
+  static styles = [linkStyles, ViewingLocationPicker.styles, css`
     :host {
       display: block;
     }
@@ -206,6 +208,11 @@ export default class SightingForm extends LitElement {
       font-family: var(--font-mono);
       font-size: var(--fs-mono);
     }
+    /* What to type isn't a value. */
+    input[name$="_location"]::placeholder {
+      font-family: var(--font-sans);
+      font-size: var(--fs-body2);
+    }
     input[type="text"],
     input[type="url"],
     input[type="time"],
@@ -238,6 +245,8 @@ export default class SightingForm extends LitElement {
       display: flex;
       gap: 0.25rem;
       align-items: center;
+      /* The list of viewing locations hangs from it. */
+      position: relative;
     }
     .input-with-buttons input {
       flex: 1;
@@ -352,6 +361,17 @@ export default class SightingForm extends LitElement {
 
   private photosInputRef = createRef<HTMLInputElement>()
 
+  /** Finds the viewing location whose name is typed as the observer's location (decision 157). */
+  #viewingLocations = new ViewingLocationPicker(this, ({lonLat}) => {
+    const input = this.observerLocationInput;
+    if (!input)
+      return;
+    // As if its coordinates had been typed, so that everything that follows them does.
+    input.value = lonLatText(lonLat);
+    input.dispatchEvent(new Event('change'));
+    this.#draft?.show('observer');
+  })
+
   #form = new TanStackFormController(this, {
     defaultValues: newSighting(),
     onSubmit: ({value}) => {
@@ -464,25 +484,27 @@ export default class SightingForm extends LitElement {
         `)}
         ${this.#form.field({
           name: 'observer_location',
-          validators: {onChange: ({value}) => {
-            const latLon = value.trim();
-            if (latLon.length > 0)
-              return latLonInBoundsValidator(latLon);
-          }},
+          validators: {onChange: ({value}) => observerLocationValidator(value)},
         }, field => html`
           <label>
             <span class="label">Observer location</span>
             <div>
               <div class="input-with-buttons">
-                <input type="text" name="${field.name}" placeholder="lat, lon" .value=${field.state.value} @change=${(e: InputEvent) => {
-                  const value = (e.target as HTMLInputElement).value;
-                  field.handleChange(value);
-                  this.onObserverInputChange(value);
-                }}>
+                <input type="text" name="${field.name}" placeholder="place name or lat, lon" .value=${field.state.value}
+                  role="combobox" aria-label="Observer location" aria-describedby="observer-location-note"
+                  autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-controls="viewing-locations"
+                  aria-expanded=${this.#viewingLocations.open ? 'true' : 'false'} aria-activedescendant=${this.#viewingLocations.activeId}
+                  @focus=${this.#viewingLocations.search} @input=${this.#viewingLocations.search}
+                  @keydown=${this.#viewingLocations.onKeydown} @blur=${() => this.#viewingLocations.close()}
+                  @change=${(e: InputEvent) => this.onObserverInputChange(e.target as HTMLInputElement, field.handleChange)}>
                 <button @click=${this.placeObserver} title="Locate on map" type="button"><svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">${clickTargetIcon}</svg></button>
                 <button @click=${this.locateMe} ?disabled=${!('geolocation' in navigator)} class=${this.locating ? 'locating' : ''} title=${this.locating ? 'Finding your location…' : 'My location'} aria-label=${this.locating ? 'Finding your location…' : 'My location'} aria-busy=${this.locating ? 'true' : 'false'} type="button"><svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">${locateMeIcon}</svg></button>
+                ${this.#viewingLocations.render()}
               </div>
-              ${field.state.meta.errors.map(err => html`<div class="field-error">${err}</div>`)}
+              <div id="observer-location-note" role="status">
+                ${this.#renderViewingLocation(field.state.value)}
+                ${field.state.meta.errors.map(err => html`<div class="field-error">${err}</div>`)}
+              </div>
             </div>
           </label>
         `)}
@@ -777,8 +799,32 @@ export default class SightingForm extends LitElement {
     this.#draft?.place('subject');
   }
 
-  private onObserverInputChange(value: string) {
-    this.#draft?.set('observer', parseLonLat(value));
+  private onObserverInputChange(input: HTMLInputElement, handleChange: (value: string) => void) {
+    // A viewing location's whole name, typed out rather than chosen, stands for its coordinates too.
+    const named = this.#viewingLocations.named(input.value);
+    if (named)
+      input.value = lonLatText(named.lonLat);
+    handleChange(input.value);
+    this.#draft?.set('observer', parseLonLat(input.value));
+    if (named)
+      this.#draft?.show('observer');
+    const value = input.value;
+    if (value.trim() === '' || this.#viewingLocations.loaded)
+      return;
+    // However the point was given, its viewing location is named once the names have arrived; and a
+    // name typed out before then is read again, unless the author has changed it since.
+    void this.#viewingLocations.load().then(() => {
+      if (this.isConnected && input.value === value && this.#viewingLocations.named(value))
+        input.dispatchEvent(new Event('change'));
+    });
+  }
+
+  /** The viewing location the observer is at, when the coordinates are one's, however they were entered. */
+  #renderViewingLocation(value: string) {
+    const location = this.#viewingLocations.at(parseLonLat(value));
+    return location
+      ? html`<div class="field-hint">Viewing location: ${location.label}${location.area ? ` (${location.area})` : ''}</div>`
+      : '';
   }
 
   private onSubjectInputChange(value: string) {
@@ -806,8 +852,15 @@ export default class SightingForm extends LitElement {
         input.dispatchEvent(new Event('change'));
       }
     };
-    write(this.observerLocationInput, observer ? `${observer[1].toFixed(4)}, ${observer[0].toFixed(4)}` : '');
-    write(this.subjectLocationInput, subject ? `${subject[1].toFixed(4)}, ${subject[0].toFixed(4)}` : '');
+    const writePoint = (input: HTMLInputElement, point: LonLat | null) => {
+      // Text that isn't coordinates is why there is no point. It stays, under the field's
+      // complaint about it, for the author to correct.
+      if (!point && input.value.trim() !== '' && !parseLonLat(input.value))
+        return;
+      write(input, point ? lonLatText(point) : '');
+    };
+    writePoint(this.observerLocationInput, observer);
+    writePoint(this.subjectLocationInput, subject);
     // Writing a point's input moves the point again, to where four decimals put it, and
     // with it a suggested radius; so the radius is read from the draft only now, after
     // that, and not from what this call was told.
@@ -838,6 +891,10 @@ export default class SightingForm extends LitElement {
         this.#form.api.setFieldValue(typedField, typedValue);
       }
     }
+    // A saved sighting's observer may be at a viewing location, which the form then names. Its
+    // coordinates are in the field already, so no change to the field asks for the names.
+    if (this.initialValues.observer_location)
+      void this.#viewingLocations.load();
     this.#startDraft();
     this.#form.api.baseStore.subscribe(this.updateSubjectProps.bind(this));
   }

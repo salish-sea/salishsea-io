@@ -1,7 +1,8 @@
 /**
  * What the site's search field finds, and how it ranks it (GH #640). Pure, so the build
  * that writes the index (scripts/read-path/search-index.ts) and the field that reads it
- * (src/site-search.ts) share one definition, and a test can hold both to it.
+ * (src/site-search.ts) share one definition, and a test can hold both to it. The sighting
+ * form finds viewing locations by the same rule (src/viewing-locations.ts).
  *
  * Search is a way in for someone who already knows a name: a designation (T65A, J31),
  * a nickname, a matriline (T065As), a pod (J pod), a population, a region of the map, a haul-out site,
@@ -58,11 +59,11 @@ function wordsBegin(key: string, parts: readonly string[]): boolean {
  * one whose words each word of it begins, then one it is inside; equally good matches by kind, then by
  * label. Nothing for a blank query.
  */
-export function search(entries: readonly SearchEntry[], query: string, limit = 8): SearchEntry[] {
+export function search<E extends Pick<SearchEntry, 'kind' | 'label' | 'keys'>>(entries: readonly E[], query: string, limit = 8): E[] {
   const q = fold(query);
   if (!q) return [];
   const parts = q.split(' ');
-  const scored: { entry: SearchEntry; score: number }[] = [];
+  const scored: { entry: E; score: number }[] = [];
   for (const entry of entries) {
     let score = Infinity;
     for (const key of entry.keys) {

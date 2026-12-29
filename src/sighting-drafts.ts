@@ -102,6 +102,13 @@ export class SightingDrafts {
   #hover: string | null = null;
   #suppressClick = false;
 
+  /** Brings a point into the map's view; without a map there is nothing to bring it into. */
+  readonly show: (lonLat: LonLat) => void;
+
+  constructor(show: (lonLat: LonLat) => void = () => {}) {
+    this.show = show;
+  }
+
   /** Start drawing a form's sighting, at the points it already holds. `onChange` hears of every later move. */
   create(id: string, onChange: (points: DraftPoints) => void, initial: Partial<DraftPoints> = {}): SightingDraft {
     const draft = new SightingDraft(this, id, onChange);
@@ -366,6 +373,12 @@ export class SightingDraft {
   /** The "Locate on map" button: the next click or tap places this point. Pressed again, it cancels. */
   place(which: DraftPoint) {
     this.drafts.place(this, which);
+  }
+
+  /** Bring a point into the map's view, for one chosen by name and not on the map. */
+  show(which: DraftPoint) {
+    const lonLat = this[which];
+    if (lonLat) this.drafts.show(lonLat);
   }
 
   remove() {
