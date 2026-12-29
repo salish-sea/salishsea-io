@@ -206,6 +206,7 @@ export default class FeedbackForm extends LitElement {
     .cancel {
       background: var(--color-surface-raised);
       border: 1px solid var(--color-border-strong);
+      color: var(--color-text);
     }
   `;
 
