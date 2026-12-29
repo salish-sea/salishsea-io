@@ -55,10 +55,19 @@
 	encode zstd gzip
 
 	# The write API (decision 065, api/server.ts): what users write, behind a session it
-	# issues itself. Only runs with API_ENABLED (fly/start.sh); until then this answers
-	# 502. It sets its own Cache-Control.
+	# issues itself. It sets its own Cache-Control.
+	#
+	# Every deploy replaces the machine, and on the new one Caddy starts a moment before
+	# the API listens (fly/start.sh). So while the connection is refused, Caddy holds the
+	# request and tries again every 250 ms, for up to 5 s. That is safe for every method,
+	# since a request that never connected was never sent. An API that stays down (or isn't
+	# run at all, without API_ENABLED or in maintenance mode) still ends in a 502, but only
+	# after the 5 s; the map page asks /api/me on every load, so don't lengthen it lightly.
 	handle /api/* {
-		reverse_proxy 127.0.0.1:8082
+		reverse_proxy 127.0.0.1:8082 {
+			lb_try_duration 5s
+			lb_try_interval 250ms
+		}
 	}
 
 	# The read-path files, on the volume, rebuilt every five minutes (fly/crontab). A file is
