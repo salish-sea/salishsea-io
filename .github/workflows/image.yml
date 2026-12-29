@@ -1,0 +1,29 @@
+name: Fly image
+
+# Builds the production image on every pull request and pushes nothing, so a change that
+# breaks the image is caught before it merges rather than by the deploy after it.
+# build.yml can't catch that: it runs on a full checkout, and the image is built from what
+# .dockerignore lets in, on pins of its own. On 2026-12-28 a test that imported a file the
+# image leaves out passed every check, and then no deploy could go out (#1137).
+#
+# A workflow of its own, not a job in build.yml, because the Deploy workflow runs that one
+# beside its own image build.
+on:
+  pull_request:
+    branches:
+      - main
+concurrency:
+  group: fly-image-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  image:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # No secrets: without Sentry's token the build is the same and uploads no source maps.
+      - run: fly/deploy.sh check
