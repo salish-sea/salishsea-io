@@ -251,9 +251,9 @@ atlas_id,region,region_name,site_code,location,lat_dmm,lon_dmm,lat,lon,species_c
 250,8,Hood Canal,08.09,Belfair Floats,47 25.05,122 52.31,47.4175,-122.87183,PV,Harbor Seal,<100,ALL,All tidal states,On rafts and floats along south side.
 251,8,Hood Canal,08.09,Belfair Floats,47 24.44,122 53.32,47.40733,-122.88867,PV,Harbor Seal,<100,ALL,All tidal states,On rafts and floats along south side.
 252,8,Hood Canal,08.09,Belfair Floats,47 24.14,122 53.69,47.40233,-122.89483,PV,Harbor Seal,<100,ALL,All tidal states,On rafts and floats along south side.
-253,8,Hood Canal,08.11,Dabob Bay/Long Spit,47 50.86,122 48.54,47.84767,-122.809,PV,Harbor Seal,<100,HIGH,High tide,Scattered intertidal rocks off Tala Point.
-254,8,Hood Canal,08.12,Dabob Bay/Broad Spit,47 49.14,122 49.33,47.819,-122.82217,PV,Harbor Seal,<100,HIGH,High tide,Beach and floats at Long Spit during high tides.
-255,8,Hood Canal,08.12,Dabob Bay/Broad Spit,47 49.14,122 49.33,47.819,-122.82217,PV,Harbor Seal,,,,On rafts and floats on east side of Bolton Peninsula at Broad Spit.
+253,7,Strait of Juan de Fuca-East,08.10,Rocks off Tala Point,47 55.61,122 39.21,47.92683,-122.6535,PV,Harbor Seal,<100,ALL,All tidal states,Scattered intertidal rocks off Tala Point.
+254,8,Hood Canal,08.11,Dabob Bay/Long Spit,47 50.86,122 48.54,47.84767,-122.809,PV,Harbor Seal,<100,HIGH,High tide,Beach and floats at Long Spit during high tides.
+255,8,Hood Canal,08.12,Dabob Bay/Broad Spit,47 49.14,122 49.33,47.819,-122.82217,PV,Harbor Seal,<100,HIGH,High tide,On rafts and floats on east side of Bolton Peninsula at Broad Spit.
 256,8,Hood Canal,08.13,Dabob Bay/Pulali Point,47 44.22,122 51.44,47.737,-122.85733,PV,Harbor Seal,<100,HIGH,High tide,Intertidal rocks off Pulali Point in Dabob Bay.
 257,9,Eastern Bays (Boundary Bay to Port Gardner),09.02,Point Roberts/SE Rocks,49 58.46,123 01.13,49.97433,-123.01883,PV,Harbor Seal,<100,LOW,Low tide,Scattered intertidal rocks off southeast corner of Point Roberts
 258,9,Eastern Bays (Boundary Bay to Port Gardner),09.03,West Boundary Bay,49 02.63,123 00.31,49.04383,-123.00517,PV,Harbor Seal,<100,LOW,Low tide,Along channels in northwest Boundary Bay. Nursery area.

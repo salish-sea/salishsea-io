@@ -443,11 +443,19 @@ describe('assembleHaulouts and renderHauloutPage', () => {
         expect(doc()).toContain('3 reports from 1 observer, March 2024 to May 2026');
     });
 
-    test('the caveat calls the coordinates the atlas\'s, unless the site has a story that may say otherwise', () => {
+    test('the coordinates are called the atlas\'s, unless the site has a story that may say otherwise', () => {
         const page = (id: string) => renderHauloutPage(SHELL, assembleHaulouts(tables()).find(p => p.id === id)!, 2026);
-        expect(page('12')).toContain('Unless “About this site” below says otherwise, its');
-        expect(page('13')).toMatch(/printed page\. (<!--.*?-->)*Its(<!--.*?-->)* coordinates are the atlas's, converted from the 1927 datum/);
+        expect(page('12')).toContain('Unless “About this site” below says otherwise, the');
+        expect(page('13')).toMatch(/>(<!--.*?-->)*The(<!--.*?-->)* coordinates are the atlas's, converted from the 1927 datum/);
         expect(page('13')).not.toContain('Unless “About this site”');
+    });
+
+    test('only a site not yet checked against the atlas says so; both say where the coordinates come from', () => {
+        const site = assembleHaulouts(tables()).find(p => p.id === '13')!;
+        const page = (verified: boolean) => renderHauloutPage(SHELL, {...site, data: {...site.data, site: {...site.data.site, verified}}}, 2026);
+        expect(page(false)).toContain('has not yet been checked against the printed page');
+        expect(page(true)).not.toContain('has not yet been checked');
+        expect(page(true)).toContain('converted from the 1927 datum');
     });
 
     test('a report nobody else has agreed with is marked so in the list (decision 080)', () => {

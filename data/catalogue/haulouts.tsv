@@ -1,363 +1,363 @@
 id	name	region	lat	lon	radius_m	atlas_code	atlas_species	atlas_count	atlas_tidal_use	atlas_description	story	verified	created_at
-170	Waadah Island	Strait of Juan de Fuca-West	48.38196	-124.59302	500	6.01	PV	<100	LOW	Reef area on east side of Waadah Island.		false	2026-09-19T01:06:00.46634+00:00
-171	N Waadah Island	Strait of Juan de Fuca-West	48.38562	-124.60102	500	6.01	ZC	<100	ALL	On north tip of island.		false	2026-09-19T01:06:00.46634+00:00
-172	Seal and Sail Rock Area	Strait of Juan de Fuca-West	48.36162	-124.54701	500	6.02	PV	<100	LOW	Intertidal areas on Seal Rock.		false	2026-09-19T01:06:00.46634+00:00
-173	Seal and Sail Rock Area	Strait of Juan de Fuca-West	48.35896	-124.54517	500	6.02	PV	<100	LOW	Intertidal areas on Sail Rock.		false	2026-09-19T01:06:00.46634+00:00
-174	Seal and Sail Rock Area	Strait of Juan de Fuca-West	48.35246	-124.53301	500	6.02	PV	<100	LOW	Intertidal reef areas of Sail Rock.		false	2026-09-19T01:06:00.46634+00:00
-175	W of Seiku River Mouth	Strait of Juan de Fuca-West	48.30097	-124.41401	500	6.03	PV	<100	LOW	Intertidal reef areas west of Sekiu River.		false	2026-09-19T01:06:00.46634+00:00
-176	W of Seiku River Mouth	Strait of Juan de Fuca-West	48.3048	-124.42101	500	6.03	PV	<100	LOW	Intertidal reef areas west of Sekiu River.		false	2026-09-19T01:06:00.46634+00:00
-177	Eagle Point Area	Strait of Juan de Fuca-West	48.27897	-124.342	500	6.04	PV	<100	LOW	Intertidal ledges east of Eagle Point.		false	2026-09-19T01:06:00.46634+00:00
-178	Eagle Point Area	Strait of Juan de Fuca-West	48.27613	-124.33416	500	6.04	PV	<100	LOW	Intertidal ledges east of Eagle Point.		false	2026-09-19T01:06:00.46634+00:00
-179	Eagle Point Area	Strait of Juan de Fuca-West	48.27447	-124.326	500	6.04	PV	<100	LOW	Intertidal ledges east of Eagle Point.		false	2026-09-19T01:06:00.46634+00:00
-180	Ship Point Area	Strait of Juan de Fuca-West	48.26197	-124.23516	500	6.05	PV	<100	LOW	Intertidal ledges east of Slip Point.		false	2026-09-19T01:06:00.46634+00:00
-181	Ship Point Area	Strait of Juan de Fuca-West	48.25713	-124.22516	500	6.05	PV	<100	LOW	Intertidal ledges east of Slip Point.		false	2026-09-19T01:06:00.46634+00:00
-182	Ship Point Area	Strait of Juan de Fuca-West	48.2503	-124.2075	500	6.05	PV	<100	LOW	Intertidal ledges east of Slip Point.		false	2026-09-19T01:06:00.46634+00:00
-183	W of Pillar Point Area	Strait of Juan de Fuca-West	48.22147	-124.11899	500	6.06	PV	<100	LOW	Intertidal ledges west of Pillar Point.		false	2026-09-19T01:06:00.46634+00:00
-184	W of Pillar Point Area	Strait of Juan de Fuca-West	48.21763	-124.10215	500	6.06	PV	<100	LOW	Intertidal ledges west of Pillar Point.		false	2026-09-19T01:06:00.46634+00:00
-185	W of Pillar Point Area	Strait of Juan de Fuca-West	48.22713	-124.13899	500	6.06	PV	<100	LOW	Intertidal ledges west of Pillar Point.		false	2026-09-19T01:06:00.46634+00:00
-186	Deep Creek Area	Strait of Juan de Fuca-West	48.17814	-124.04415	500	6.07	PV	<100	LOW	Reef areas off Deep Creek.		false	2026-09-19T01:06:00.46634+00:00
-187	Deep Creek Area	Strait of Juan de Fuca-West	48.17581	-124.02599	500	6.07	PV	<100	LOW	Reef areas off Deep Creek.		false	2026-09-19T01:06:00.46634+00:00
-188	Deep Creek Area	Strait of Juan de Fuca-West	48.17298	-124.00532	500	6.07	PV	<100	LOW	Reef areas off Deep Creek.		false	2026-09-19T01:06:00.46634+00:00
-189	Low Point/Lyre River Area	Strait of Juan de Fuca-West	48.16014	-123.83264	500	6.08	PV	<100	LOW	Scattered rocks and reef areas east of Lyre River.		false	2026-09-19T01:06:00.46634+00:00
-190	Crescent Bay/Tongue Point	Strait of Juan de Fuca-West	48.16764	-123.70964	500	6.09	PV	<100	LOW	Intertidal areas of Tongue Point.		false	2026-09-19T01:06:00.46634+00:00
-191	Striped Peak Area	Strait of Juan de Fuca-West	48.16398	-123.68131	500	6.10	PV	<100	LOW	Intertidal ledges north of Striped Peak.		false	2026-09-19T01:06:00.46634+00:00
-192	Striped Peak Area	Strait of Juan de Fuca-West	48.16398	-123.69014	500	6.10	PV	<100	LOW	Intertidal ledges north of Striped Peak.		false	2026-09-19T01:06:00.46634+00:00
-193	Striped Peak Area	Strait of Juan de Fuca-West	48.16198	-123.66848	500	6.10	PV	<100	LOW	Intertidal ledges north of Striped Peak.		false	2026-09-19T01:06:00.46634+00:00
-194	Striped Peak Area	Strait of Juan de Fuca-West	48.15981	-123.66214	500	6.10	PV	<100	LOW	Intertidal ledges north of Striped Peak.		false	2026-09-19T01:06:00.46634+00:00
-195	Port Angeles Area	Strait of Juan de Fuca-West	48.11764	-123.41247	500	6.11	PV	<100	LOW	Log booms off the ITT-Rayonier mill site (mill closed in 1997)		false	2026-09-19T01:06:00.46634+00:00
-196	Port Angeles Area	Strait of Juan de Fuca-West	48.13664	-123.45897	500	6.12	PV	<100	LOW	Log booms on inside of Ediz Hook in Port Angeles harbor.		false	2026-09-19T01:06:00.46634+00:00
-197	Rocks E of Pysht River	Strait of Juan de Fuca-West	48.19747	-124.08882	500	6.13	PV	<100	LOW	Scattered intertidal rocks and reef areas east of the Pysht River.		false	2026-09-19T01:06:00.46634+00:00
-198	Twin River Area	Strait of Juan de Fuca-West	48.16248	-123.91898	500	6.14	PV	<100	LOW	Scattered intertidal rocks and reef areas near Twin Rivers.		false	2026-09-19T01:06:00.46634+00:00
-199	Twin River Area	Strait of Juan de Fuca-West	48.16348	-123.87948	500	6.14	PV	<100	LOW	Scattered intertidal rocks and reef areas near Twin Rivers.		false	2026-09-19T01:06:00.46634+00:00
-200	Seabird Rocks	Strait of Juan de Fuca-West	48.7483	-125.1567	500	6.15	PV	<100	LOW	Intertidal rocks and reef areas around Seabird Rocks.		false	2026-09-19T01:06:00.46634+00:00
-201	Sombrio Point Reef	Strait of Juan de Fuca-West	48.49513	-124.30116	500	6.16	PV	<100	LOW	Intertidal rocks and reef areas around Sombrio Point.		false	2026-09-19T01:06:00.46634+00:00
-202	Sombrio Point	Strait of Juan de Fuca-West	48.48497	-124.28883	500	6.16	PV,ZC	<100	LOW	Intertidal ledges near Sombrio Point.		false	2026-09-19T01:06:00.46634+00:00
-203	Rock W of Carmanah Point	Strait of Juan de Fuca-West	48.61579	-124.76169	500	6.17	EJ	100-500	LOW	Rock W of Carmanah Point.		false	2026-09-19T01:06:00.46634+00:00
-204	Dare Point Reef	Strait of Juan de Fuca-West	48.64379	-124.80319	500	6.18	PV	<100	LOW	Reef area off Dare Point.		false	2026-09-19T01:06:00.46634+00:00
-205	Sooke Harbor	Strait of Juan de Fuca-West	48.35514	-123.72514	500	6.19	PV	<100	LOW	Sooke Harbor area.		false	2026-09-19T01:06:00.46634+00:00
-206	Sooke Harbor	Strait of Juan de Fuca-West	48.37081	-123.71631	500	6.19	PV	<100	LOW	Intertidal area off Sooke Harbor.		false	2026-09-19T01:06:00.46634+00:00
-207	Otter Point	Strait of Juan de Fuca-West	48.35781	-123.82514	500	6.21	PV	<100	LOW	Intertidal rocks and reef areas off Otter Point.		false	2026-09-19T01:06:00.46634+00:00
-208	NW of Church Point	Strait of Juan de Fuca-West	48.31298	-123.5913	500	6.22	PV	<100	LOW	Intertidal rocks and reef areas off Church Point.		false	2026-09-19T01:06:00.46634+00:00
-209	Becher Bay	Strait of Juan de Fuca-West	48.32781	-123.61047	500	6.23	PV	<100	LOW	Intertidal rocks and reef areas around small island in Becher Bay.		false	2026-09-19T01:06:00.46634+00:00
-210	Muir Point	Strait of Juan de Fuca-West	48.37898	-123.87214	500	6.24	PV	<100	LOW	Intertidal rocks and reef areas off Muir Point.		false	2026-09-19T01:06:00.46634+00:00
-211	E San Simon Point	Strait of Juan de Fuca-West	48.43348	-124.09265	500	6.25	PV	<100	LOW	Intertidal ledges and rocks east of San Simon Point.		false	2026-09-19T01:06:00.46634+00:00
-212	Owen Point	Strait of Juan de Fuca-West	48.54447	-124.50117	500	6.26	PV	<100	LOW	Intertidal ledges and rocks off Owen Point.		false	2026-09-19T01:06:00.46634+00:00
-213	W Tsuquanah Point	Strait of Juan de Fuca-West	48.67312	-124.88319	500	6.27	PV	<100	LOW	Intertidal rocks and reef areas west of Tsuquanah Point.		false	2026-09-19T01:06:00.46634+00:00
-214	Pachena Point	Strait of Juan de Fuca-West	48.71997	-125.08154	500	6.28	PV,EJ	<100	LOW	Intertidal rocks and reef areas around Pachena Point.		false	2026-09-19T01:06:00.46634+00:00
-215	E of Cape Beale	Strait of Juan de Fuca-West	48.78363	-125.17654	500	6.29	PV	<100	LOW	Intertidal rocks and reef areas east of Cape Beale.		false	2026-09-19T01:06:00.46634+00:00
-216	Cullite Cove	Strait of Juan de Fuca-West	48.56846	-124.61968	500	6.30	PV	<100	LOW	Intertidal rocks and reef areas off Cullite Cove.		false	2026-09-19T01:06:00.46634+00:00
-217	Walbran Creek	Strait of Juan de Fuca-West	48.57996	-124.66652	500	6.31	PV	<100	LOW	Intertidal rocks and reef areas off Walbran Creek.		false	2026-09-19T01:06:00.46634+00:00
-218	Cerrantes Rocks	Strait of Juan de Fuca-West	48.52763	-124.45417	500	6.32	PV	<100	LOW	Intertidal ledges and reef areas at Cerantes Rocks.		false	2026-09-19T01:06:00.46634+00:00
-219	Graveyard Spit	Strait of Juan de Fuca-East	48.16065	-123.14896	500	07.01	PV	100-500	LOW	Beach areas around Graveyard Spit in Dungeness Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-220	Dungeness Spit End	Strait of Juan de Fuca-East	48.18432	-123.10096	500	07.02	PV,MA	100-500	LOW	On beach at tip of Dungeness Spit.		false	2026-09-19T01:06:00.46634+00:00
-221	Dungeness Bay Area	Strait of Juan de Fuca-East	48.16732	-123.14396	500	07.03	PV	<100	LOW	Along beach on east side of Dungeness Bay.		false	2026-09-19T01:06:00.46634+00:00
-222	Dungeness Bay Area	Strait of Juan de Fuca-East	48.16065	-123.15696	500	07.03	PV	<100	LOW	Along north side of main channel in Dungeness Bay.		false	2026-09-19T01:06:00.46634+00:00
-223	Gray’s Marsh (Kulakala Point)	Strait of Juan de Fuca-East	48.11881	-123.06112	500	07.04	PV	<100	LOW	Beach and intertidal sand bars near Gray’s Marsh (Kulakala Point)		false	2026-09-19T01:06:00.46634+00:00
-224	Protection Island, Kanem Spit	Strait of Juan de Fuca-East	48.11865	-122.94628	500	07.05	PV,MA	100-500	LOW	On beach and spit areas around Kanem Spit. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-225	Protection Island, Violet Spit	Strait of Juan de Fuca-East	48.12699	-122.90911	500	07.06	PV,MA	100-500	LOW	On beach area around Violet Spit. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-226	Smith Island Area	Strait of Juan de Fuca-East	48.31782	-122.83796	500	07.07	PV	<100	LOW	On beaches and rocks on south side of Smith Island.		false	2026-09-19T01:06:00.46634+00:00
-227	Smith Island Area	Strait of Juan de Fuca-East	48.31999	-122.83629	500	07.07	PV	100-500	LOW	On scattered rocks along north side of Smith Island.		false	2026-09-19T01:06:00.46634+00:00
-228	Minor Island Area	Strait of Juan de Fuca-East	48.32199	-122.82412	500	07.08	PV	500>	LOW	On cobble beach along south side of Minor Island. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-229	Minor Island Area	Strait of Juan de Fuca-East	48.32415	-122.81746	500	07.08	PV,MA	<100	LOW	On beach along north side of Minor Island. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-230	Kilisut Harbor Spit	Strait of Juan de Fuca-East	48.08849	-122.73445	500	07.09	PV	100-500	LOW	Along beach and spit at entrance to Kilisut Harbor.		false	2026-09-19T01:06:00.46634+00:00
-231	East of Marrowstone Island	Strait of Juan de Fuca-East	48.04748	-122.67994	500	07.10	PV	<100	LOW	Scattered intertidal rocks along the northeast side of Marrowstone Island.		false	2026-09-19T01:06:00.46634+00:00
-232	East of Marrowstone Island	Strait of Juan de Fuca-East	48.07799	-122.68644	500	07.10	PV	<100	LOW	Scattered intertidal rocks along southeast side of Marrowstone Island.		false	2026-09-19T01:06:00.46634+00:00
-233	Sequim Bay, Kiapot Point	Strait of Juan de Fuca-East	48.07881	-123.04146	500	07.12	PV	<100	LOW	West end of Kiapot Point at entrance to Sequim Bay.		false	2026-09-19T01:06:00.46634+00:00
-234	Discovery Bay Area	Strait of Juan de Fuca-East	48.04764	-122.87261	500	07.14	PV	<100	LOW	Along beaches and spit on west side of Discovery Bay.		false	2026-09-19T01:06:00.46634+00:00
-235	Klas and Colvos Rocks Area	Strait of Juan de Fuca-East	47.96231	-122.67194	500	08.01	PV	<100	LOW	Intertidal reef and shoals around Klas Rock.		false	2026-09-19T01:06:00.46634+00:00
-236	Klas and Colvos Rocks Area	Strait of Juan de Fuca-East	47.94914	-122.66727	500	08.01	PV	100-500	LOW	Intertidal shoals and rocks around Colvos Rocks.		false	2026-09-19T01:06:00.46634+00:00
-237	Port Gamble Bay	Hood Canal	47.83965	-122.58293	500	08.02	PV	<100	ALL	North log booms along west side of Port Gamble Bay.		false	2026-09-19T01:06:00.46634+00:00
-238	Port Gamble Bay	Hood Canal	47.83332	-122.58293	500	08.02	PV	<100	ALL	South log booms along west side of Port Gamble Bay.		false	2026-09-19T01:06:00.46634+00:00
-239	Quilcene Bay	Hood Canal	47.81414	-122.8521	500	08.03	PV	<100	HIGH	Log booms on east side of bay.		false	2026-09-19T01:06:00.46634+00:00
-240	Quilcene Bay	Hood Canal	47.82364	-122.85911	500	08.03	PV	<100	HIGH	Along channels during high tides.		false	2026-09-19T01:06:00.46634+00:00
-241	Quilcene Bay	Hood Canal	47.79231	-122.8511	500	08.03	PV	100-500	ALL	On net pens and rafts along west side of Bolton Peninsula.		false	2026-09-19T01:06:00.46634+00:00
-242	Dosewallips River	Hood Canal	47.68564	-122.8971	500	08.04	PV	100-500	HIGH	Along channels north of river mouth during high tides.		false	2026-09-19T01:06:00.46634+00:00
-243	Dosewallips River	Hood Canal	47.68948	-122.89544	500	08.04	PV	<100	HIGH	Areas along channels at mouth of river during high tides.		false	2026-09-19T01:06:00.46634+00:00
-244	Duckabush River	Hood Canal	47.64864	-122.9336	500	08.05	PV	100-500	HIGH	Areas along channels north of river mouth during high tides.		false	2026-09-19T01:06:00.46634+00:00
-245	Duckabush River	Hood Canal	47.65081	-122.93244	500	08.05	PV	<100	HIGH	Along channels and beach areas north of river during high tides.		false	2026-09-19T01:06:00.46634+00:00
-246	Hamma Hamma River	Hood Canal	47.54498	-123.0376	500	08.06	PV	100-500	HIGH	Along channels and beaches west of river mouth during high tides.		false	2026-09-19T01:06:00.46634+00:00
-247	Jorsted Creek	Hood Canal	47.52848	-123.04894	500	08.07	PV	<100	ALL	On log booms off Jorstad Creek.		false	2026-09-19T01:06:00.46634+00:00
-248	Skokomish River	Hood Canal	47.34265	-123.11794	500	08.08	PV	100-500	HIGH	Along channels off reiver mouth during high tides.		false	2026-09-19T01:06:00.46634+00:00
-249	Skokomish River	Hood Canal	47.34115	-123.12394	500	08.08	PV	100-500	HIGH	Along channels and beaches west of river mouth during high tides.		false	2026-09-19T01:06:00.46634+00:00
-250	Belfair Floats	Hood Canal	47.41732	-122.87309	500	08.09	PV	<100	ALL	On rafts and floats along south side.		false	2026-09-19T01:06:00.46634+00:00
-251	Belfair Floats	Hood Canal	47.40715	-122.88993	500	08.09	PV	<100	ALL	On rafts and floats along south side.		false	2026-09-19T01:06:00.46634+00:00
-252	Belfair Floats	Hood Canal	47.40215	-122.89609	500	08.09	PV	<100	ALL	On rafts and floats along south side.		false	2026-09-19T01:06:00.46634+00:00
-253	Dabob Bay/Long Spit	Hood Canal	47.84748	-122.81027	500	08.11	PV	<100	HIGH	Scattered intertidal rocks off Tala Point.		false	2026-09-19T01:06:00.46634+00:00
-254	Dabob Bay/Broad Spit	Hood Canal	47.81881	-122.82344	500	08.12	PV	<100	HIGH	Beach and floats at Long Spit during high tides.		false	2026-09-19T01:06:00.46634+00:00
-255	Dabob Bay/Broad Spit	Hood Canal	47.81881	-122.82344	500	08.12	PV			On rafts and floats on east side of Bolton Peninsula at Broad Spit.		false	2026-09-19T01:06:00.46634+00:00
-256	Dabob Bay/Pulali Point	Hood Canal	47.73681	-122.8586	500	08.13	PV	<100	HIGH	Intertidal rocks off Pulali Point in Dabob Bay.		false	2026-09-19T01:06:00.46634+00:00
-257	Point Roberts/SE Rocks	Eastern Bays (Boundary Bay to Port Gardner)	48.97416	-123.02014	500	09.02	PV	<100	LOW	Scattered intertidal rocks off southeast corner of Point Roberts		false	2026-09-19T01:06:00.46634+00:00
-258	West Boundary Bay	Eastern Bays (Boundary Bay to Port Gardner)	49.04366	-123.00648	500	09.03	PV	<100	LOW	Along channels in northwest Boundary Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-259	Boundary Bay, off Runway	Eastern Bays (Boundary Bay to Port Gardner)	49.04066	-122.9908	500	09.04	PV	500>	LOW	Main channel south of Boundary Bay airport. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-260	E Boundary Bay (Mud Bay)	Eastern Bays (Boundary Bay to Port Gardner)	49.047	-122.92747	500	09.05	PV	100-500	LOW	Channels northwest of Cresent Beach in Mud Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-261	E Boundary Bay (Mud Bay)	Eastern Bays (Boundary Bay to Port Gardner)	49.06966	-122.89763	500	09.05	PV	<100	LOW	Channels in Mud Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-262	Rocks off Kwomais Point	Eastern Bays (Boundary Bay to Port Gardner)	49.02883	-122.87663	500	09.06	PV	<100	LOW	Scattered intertidal rocks off Kwomais Point.		false	2026-09-19T01:06:00.46634+00:00
-263	Drayton Harbor	Eastern Bays (Boundary Bay to Port Gardner)	48.9715	-122.73462	500	09.07	PV	<100	LOW	Channels along Dakota Creek in Drayton Harbor.		false	2026-09-19T01:06:00.46634+00:00
-264	Drayton Harbor	Eastern Bays (Boundary Bay to Port Gardner)	48.97866	-122.75246	500	09.07	PV	<100	LOW	On intertidal shoals and tideflats in central Drayton Harbor.		false	2026-09-19T01:06:00.46634+00:00
-265	Drayton Harbor	Eastern Bays (Boundary Bay to Port Gardner)	48.985	-122.77496	500	09.08	PV	100-500	ALL	On floats at Semiahmoo Marina in Drayton Harbor.		false	2026-09-19T01:06:00.46634+00:00
-266	Rocks off Birch Point	Eastern Bays (Boundary Bay to Port Gardner)	48.9485	-122.82196	500	09.09	PV	<100	LOW	Scattered intertidal rocks off Birch Point.		false	2026-09-19T01:06:00.46634+00:00
-267	Point Whitehorn	Eastern Bays (Boundary Bay to Port Gardner)	48.884	-122.78546	500	09.10	PV	<100	LOW	Scattered intertidal rocks off Point Whitehorn.		false	2026-09-19T01:06:00.46634+00:00
-268	Lummi Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.783	-122.68496	500	09.11	PV	<100	LOW	Intertidal areas and shoals in Lummi Bay.		false	2026-09-19T01:06:00.46634+00:00
-269	Bellingham Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.73783	-122.49828	500	09.12	PV	<100	ALL	On log booms in Bellingham Bay.		false	2026-09-19T01:06:00.46634+00:00
-270	Bellingham Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.73516	-122.50061	500	09.12	PV	<100	ALL	On log booms in Bellingham Bay.		false	2026-09-19T01:06:00.46634+00:00
-271	Bellingham Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.72366	-122.50845	500	09.12	PV	<100	ALL	On log booms in Bellingham Bay.		false	2026-09-19T01:06:00.46634+00:00
-272	Spit N of Portage Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.72666	-122.63196	500	09.13	PV	<100	LOW	Beach areas along spit north of Portage Bay.		false	2026-09-19T01:06:00.46634+00:00
-273	Nooksack River Mouth	Eastern Bays (Boundary Bay to Port Gardner)	48.768	-122.59962	500	09.14	PV	<100	LOW	On shoals and along channels at mouth of Nooksack River.		false	2026-09-19T01:06:00.46634+00:00
-274	Chuckanut Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.683	-122.50211	500	09.15	PV	<100	LOW	Scattered intertidal rocks and reefs in Chuckanut Bay.		false	2026-09-19T01:06:00.46634+00:00
-275	Rocks off Wildcat Cove	Eastern Bays (Boundary Bay to Port Gardner)	48.6535	-122.49678	500	09.16	PV	<100	LOW	Scattered intertidal rocks and reefs off Larabee State Park.		false	2026-09-19T01:06:00.46634+00:00
-276	Eliza Rocks	Eastern Bays (Boundary Bay to Port Gardner)	48.64366	-122.57795	500	09.17	PV	100-500	LOW	Intertidal rocks and reef areas off southeast corner of Eliza Island.		false	2026-09-19T01:06:00.46634+00:00
-277	Samish Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.55933	-122.47028	500	09.18	PV	<100	LOW	Along channels at mouth of Samish River.		false	2026-09-19T01:06:00.46634+00:00
-278	Samish Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.57216	-122.46111	500	09.19	PV	100-500	LOW	Along channels north of Edison Slough, Samish Bay.		false	2026-09-19T01:06:00.46634+00:00
-279	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.55666	-122.52161	500	09.20	PV	<100	LOW	Along channels in north Padilla Bay.		false	2026-09-19T01:06:00.46634+00:00
-280	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.53883	-122.51395	500	09.21	PV	100-500	LOW	Along channels east of Saddlebag Island in Padilla Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-281	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.52	-122.49661	500	09.22	PV	<100	LOW	Along channels of Joe Leary Slough in Padilla Bay.		false	2026-09-19T01:06:00.46634+00:00
-282	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.4805	-122.48795	500	09.23	PV	<100	LOW	Along channels in southeast Padilla Bay.		false	2026-09-19T01:06:00.46634+00:00
-283	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.47583	-122.48445	500	09.23	PV	<100	LOW	Along channels in southeast Padilla Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-284	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.47566	-122.49061	500	09.23	PV	<100	LOW	Along channels in southeast Padilla Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-285	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.47266	-122.51595	500	09.24	PV	100-500	LOW	Along channels east of Swinomish Slough in Padilla Bay.		false	2026-09-19T01:06:00.46634+00:00
-286	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.46816	-122.51695	500	09.24	PV	<100	LOW	Along channels east of Swinomish Slough in Padilla Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-287	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.48366	-122.51461	500	09.24	PV	<100	LOW	Along channels east of Swinomish Slough in Padilla Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-288	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.48483	-122.54378	500	09.25	PV	<100	LOW	Along channels west of Swinomish Slough in Padilla Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-289	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.48583	-122.54045	500	09.25	PV	<100	LOW	Along channels west of Swinomish Slough in Padilla Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-290	Fidalgo Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.4955	-122.60028	500	09.27	PV	<100	ALL	On log booms at mill on west side of Fidalgo Bay.		false	2026-09-19T01:06:00.46634+00:00
-291	Fidalgo Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.498	-122.58561	500	09.27	PV	100-500	ALL	On log booms anchored in middle of Fidalgo Bay.		false	2026-09-19T01:06:00.46634+00:00
-292	Similk Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.44066	-122.55861	500	09.28	PV	<100	ALL	On log booms in Similk Bay.		false	2026-09-19T01:06:00.46634+00:00
-293	Seal Rocks	Eastern Bays (Boundary Bay to Port Gardner)	48.37415	-122.56311	500	09.29	PV	<100	LOW	On intertidal rocks and reef area around Seal Rocks.		false	2026-09-19T01:06:00.46634+00:00
-294	N Skagit Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.35765	-122.52295	500	09.30	PV	<100	LOW	Along channels south of Goat Island in Skagit Bay.		false	2026-09-19T01:06:00.46634+00:00
-295	S Skagit Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.28465	-122.3851	500	09.31	PV	<100	LOW	Along channels off south arms of Skagit River in Skagit Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-296	S Skagit Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.29699	-122.4101	500	09.31	PV	<100	LOW	Along channels off south arms of Skagit River in Skagit Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-297	S Skagit Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.29199	-122.4041	500	09.31	PV	<100	LOW	Along channels off south arms of Skagit River in Skagit Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-298	S Skagit Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.28482	-122.40494	500	09.31	PV	<100	LOW	Along channels off south arms of Skagit River in Skagit Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-299	S Skagit Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.29749	-122.38727	500	09.31	PV	<100	LOW	Along channels off south arms of Skagit River in Skagit Bay. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-300	Skagit Bay/N of Point Brown	Eastern Bays (Boundary Bay to Port Gardner)	48.27149	-122.4436	500	09.32	PV	100-500	LOW	On intertidal shoals north of Point Brown in Skagit Bay.		false	2026-09-19T01:06:00.46634+00:00
-301	Port Susan/Livingston Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.22199	-122.43244	500	09.33	PV	<100	LOW	Along channels in Livingston Bay.		false	2026-09-19T01:06:00.46634+00:00
-302	Port Susan/Livingston Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.20965	-122.3971	500	09.34	PV	100-500	LOW	Along channels of South Pass into Port Susan.		false	2026-09-19T01:06:00.46634+00:00
-303	Port Susan/Livingston Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.20032	-122.38993	500	09.34	PV	<100	LOW	Along channels off mouth of Stillaguamish River in Port Susan.		false	2026-09-19T01:06:00.46634+00:00
-304	Gedney Island marina	Eastern Bays (Boundary Bay to Port Gardner)	48.02065	-122.32108	500	09.35	PV	<100	ALL	On bargeand log boom breakwater at Gedney Island marina.		false	2026-09-19T01:06:00.46634+00:00
-305	Snohomish River log booms	Eastern Bays (Boundary Bay to Port Gardner)	48.04332	-122.20692	500	09.36	PV	<100	ALL	Log booms along Snohomish River.		false	2026-09-19T01:06:00.46634+00:00
-306	Everett Harbor Area	Eastern Bays (Boundary Bay to Port Gardner)	47.99315	-122.22258	500	09.37	ZC,PV	100-500	ALL	Log booms at Port of Everett/Navy Homeport.		false	2026-09-19T01:06:00.46634+00:00
-307	Baby Island	Eastern Bays (Boundary Bay to Port Gardner)	48.09949	-122.52727	500	09.38	PV	<100	LOW	Beaches and intertidal areas around Baby Island.		false	2026-09-19T01:06:00.46634+00:00
-308	Penn Cove/Oak Harbor	Eastern Bays (Boundary Bay to Port Gardner)	48.26765	-122.62411	500	09.39	PV	<100	LOW	Scattered intertidal rocks and reef areas near Oak Harbor.		false	2026-09-19T01:06:00.46634+00:00
-309	Everett Harbor Buoys	Eastern Bays (Boundary Bay to Port Gardner)	47.99065	-122.24975	500	09.40	ZC	<10	ALL	Everett Harbor bouy.		false	2026-09-19T01:06:00.46634+00:00
-310	Everett Harbor Buoys	Eastern Bays (Boundary Bay to Port Gardner)	47.98049	-122.24625	500	09.40	ZC			Everett Harbor bouy.		false	2026-09-19T01:06:00.46634+00:00
-311	Liberty Bay/Poulsbo Marina	Puget Sound (Whidbey Island to Olympia)	47.73065	-122.64809	500	10.01	PV	<100	ALL	On floats and log booms at the Poulsbo marina.		false	2026-09-19T01:06:00.46634+00:00
-312	Blakely Rocks	Puget Sound (Whidbey Island to Olympia)	47.59449	-122.48057	500	10.02	PV	<100	LOW	On intertidal rocks and reef areas around Blakely Rocks.		false	2026-09-19T01:06:00.46634+00:00
-313	Cutts Island	Puget Sound (Whidbey Island to Olympia)	47.32215	-122.68641	500	10.03	PV	100-500	LOW	On spit on north end of island.		false	2026-09-19T01:06:00.46634+00:00
-314	Horsehead Bay Floats	Puget Sound (Whidbey Island to Olympia)	47.29065	-122.68591	500	10.04	PV	<100	ALL	On floats and rafts in Horsehead Bay.		false	2026-09-19T01:06:00.46634+00:00
-315	Wykoff Shoals	Puget Sound (Whidbey Island to Olympia)	47.23799	-122.71141	500	10.05	PV	<100	LOW	On intertidal areas around Wykoff Shoals.		false	2026-09-19T01:06:00.46634+00:00
-316	Gertrude Island	Puget Sound (Whidbey Island to Olympia)	47.21565	-122.66141	500	10.06	PV	500>	LOW	Along beaches and intertidal areas around island. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-317	Eagle Island Area	Puget Sound (Whidbey Island to Olympia)	47.18899	-122.69574	500	10.07	PV	100-500	LOW	On beach and shoals around Eagle Island.		false	2026-09-19T01:06:00.46634+00:00
-318	Eagle Island Area	Puget Sound (Whidbey Island to Olympia)	47.19215	-122.70191	500	10.07	ZC	<10	ALL	On green bouy west of Eagle Island.		false	2026-09-19T01:06:00.46634+00:00
-319	Nisqually Delta Area	Puget Sound (Whidbey Island to Olympia)	47.10015	-122.70057	500	10.08	PV	100-500	LOW	Along channels at mouth of river during high tides.		false	2026-09-19T01:06:00.46634+00:00
-320	Nisqually Delta Buoy	Puget Sound (Whidbey Island to Olympia)	47.11382	-122.69757	500	10.08	ZC	<10	ALL	On green bouy off Nisqually Delta.		false	2026-09-19T01:06:00.46634+00:00
-321	Woodard Bay	Puget Sound (Whidbey Island to Olympia)	47.13849	-122.83942	500	10.09	PV	100-500	ALL	On log booms in Woodard Bay (at old Weyerhauser site).		false	2026-09-19T01:06:00.46634+00:00
-322	McMicken Island	Puget Sound (Whidbey Island to Olympia)	47.24615	-122.86508	500	10.10	PV	<100	LOW	Beach and intertidal areas around island.		false	2026-09-19T01:06:00.46634+00:00
-323	Totten Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.13299	-123.01993	500	10.11	PV	<100	ALL	On rafts and floats on west side of inlet.		false	2026-09-19T01:06:00.46634+00:00
-324	Totten Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.14765	-122.97426	500	10.11	PV	<100	ALL	On rafts and log booms on east side of inlet.		false	2026-09-19T01:06:00.46634+00:00
-325	Totten Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.14965	-122.96843	500	10.11	PV	<100	ALL	On log booms on east side of inlet.		false	2026-09-19T01:06:00.46634+00:00
-326	Totten Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.13399	-123.00409	500	10.11	PV	<100	ALL	On rafts and net pens off Gallager Cove.		false	2026-09-19T01:06:00.46634+00:00
-327	Budd Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.07149	-122.91908	500	10.12	PV	<100	ALL	On log booms on west side of Budd Inlet.		false	2026-09-19T01:06:00.46634+00:00
-328	Budd Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.06632	-122.90592	500	10.12	PV	<100	ALL	On shoal area west of Priest Point State Park.		false	2026-09-19T01:06:00.46634+00:00
-329	Eld Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.06915	-123.01093	500	10.13	PV	<100	ALL	On rafts and floats in Mud Bay.		false	2026-09-19T01:06:00.46634+00:00
-330	Eld Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.09715	-122.98359	500	10.13	PV	<100	ALL	On rafts and floats on west side of Eld Inlet.		false	2026-09-19T01:06:00.46634+00:00
-331	Eld Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.09265	-122.96358	500	10.13	PV	<100	ALL	On rafts and floats on east side of Eld Inlet.		false	2026-09-19T01:06:00.46634+00:00
-332	Eld Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.09649	-122.95875	500	10.13	PV	<100	ALL	On rafts and float on east side of Eld Inlet.		false	2026-09-19T01:06:00.46634+00:00
-333	Hammersly Inlet/Shelton	Puget Sound (Whidbey Island to Olympia)	47.21065	-123.08443	500	10.14	PV	<100	ALL	On log booms off mill at Shelton.		false	2026-09-19T01:06:00.46634+00:00
-334	Hammersly Inlet/Shelton	Puget Sound (Whidbey Island to Olympia)	47.22749	-123.04643	500	10.14	PV	<100	ALL	On log booms in Chapman Bay.		false	2026-09-19T01:06:00.46634+00:00
-335	Rosedale Beach Floats	Puget Sound (Whidbey Island to Olympia)	47.33599	-122.66174	500	10.15	PV	<100	ALL	On rafts and floats off Rosedale.		false	2026-09-19T01:06:00.46634+00:00
-336	Edmonds Wreck/Scuba Float	Puget Sound (Whidbey Island to Olympia)	47.81465	-122.38391	500	10.16	ZC,PV	<100	ALL	On rafts and floats north of ferry dock.		false	2026-09-19T01:06:00.46634+00:00
-337	Bremerton/Dyes Inlet	Puget Sound (Whidbey Island to Olympia)	47.59065	-122.68292	500	10.17	PV	<100	ALL	On rafts and floats in Dyes Inlet.		false	2026-09-19T01:06:00.46634+00:00
-338	Commencement Bay	Puget Sound (Whidbey Island to Olympia)	47.29165	-122.41391	500	10.18	PV,ZC	<100	ALL	On bouys and floats in northeast Commencement Bay.		false	2026-09-19T01:06:00.46634+00:00
-339	Commencement Bay	Puget Sound (Whidbey Island to Olympia)	47.28915	-122.41106	500	10.18	PV	<100	ALL	On log booms in northeast Commencement Bay.		false	2026-09-19T01:06:00.46634+00:00
-340	Shilshole Bay Area	Puget Sound (Whidbey Island to Olympia)	47.68499	-122.40757	500	10.19	ZC	<10	ALL	On floats and bouys of Shilshole Bay jetty.		false	2026-09-19T01:06:00.46634+00:00
-341	Shilshole Bay Area	Puget Sound (Whidbey Island to Olympia)	47.67799	-122.41241	500	10.19	ZC	<100	ALL	On south tip of Shilshole Bay jetty.		false	2026-09-19T01:06:00.46634+00:00
-342	NW McNeil Island Buoy	Puget Sound (Whidbey Island to Olympia)	47.23765	-122.68557	500	10.20	ZC	<10	ALL	On white mooring bouy off northwest side of McNeil Island.		false	2026-09-19T01:06:00.46634+00:00
-343	NE McNeil/Hyde Point Buoy	Puget Sound (Whidbey Island to Olympia)	47.21832	-122.64307	500	10.21	ZC	<10	ALL	On white mooring bouy off Hyde Point on northeast side of McNeil Island.		false	2026-09-19T01:06:00.46634+00:00
-344	Toliva Shoals Buoy	Puget Sound (Whidbey Island to Olympia)	47.20232	-122.60541	500	10.22	ZC,EJ	<10	ALL	On Toliva Shoals bouy.		false	2026-09-19T01:06:00.46634+00:00
-345	Yellow ‘TC’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.32482	-122.45651	500	10.23	ZC	<10	ALL	On yellow ‘TC’ bouy off southeast Maury Island.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Separation Lane Lighted Buoy TC (December 2026). The atlas's coordinates, 47.32367, −122.45583, are about 140 m to the south.	false	2026-09-19T01:06:00.46634+00:00
-346	Yellow ‘TB’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.3851	-122.35346	500	10.24	ZC	<10	ALL	On yellow ‘TB’ bouy off Pt. Robinson.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Lane Separation Lighted Buoy TB (December 2026). The atlas's coordinates, 47.38517, −122.35183, are about 120 m to the east.	false	2026-09-19T01:06:00.46634+00:00
-347	Yellow ‘TA’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.44788	-122.40457	500	10.25	ZC	<10	ALL	On yellow ‘TA’ bouy off Three Tree Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Separation Lane Lighted Buoy TA (December 2026). The atlas's coordinates, 47.44783, −122.40183, are about 210 m to the east.	false	2026-09-19T01:06:00.46634+00:00
-348	Yellow ‘T’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.57593	-122.45124	500	10.26	ZC	<10	ALL	On yellow ‘T’ bouy off Alki Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Lane Separation Lighted Buoy T (December 2026). The atlas's coordinates, 47.57567, −122.44933, are about 150 m to the east.	false	2026-09-19T01:06:00.46634+00:00
-349	West Point Buoy	Puget Sound (Whidbey Island to Olympia)	47.6601	-122.44122	500	10.27	ZC	<10	ALL	On green bouy just off West Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put West Point Lighted Buoy 1 (December 2026). The atlas's coordinates, 47.66, −122.43683, are about 330 m to the east.	false	2026-09-19T01:06:00.46634+00:00
-350	Yellow ‘SG’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.66142	-122.46453	500	10.28	ZC	<10	ALL	On yellow ‘SG’ bouy between West Point and Skiff Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Lane Separation Lighted Buoy SG (December 2026). The atlas's coordinates, 47.66183, −122.46333, are about 100 m to the northeast.	false	2026-09-19T01:06:00.46634+00:00
-351	Meadow Pt Buoy	Puget Sound (Whidbey Island to Olympia)	47.69626	-122.4096	500	10.29	ZC	<10	ALL	On green Meadow Point bouy.	This haul-out is a buoy, so it is mapped where NOAA's charts put Meadow Point Lighted Buoy 1 (December 2026). The atlas's coordinates, 47.69667, −122.40767, are about 150 m to the east.	false	2026-09-19T01:06:00.46634+00:00
-352	Yellow ‘SF’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.76514	-122.43761	500	10.30	ZC	<10	ALL	On yellow ‘SF’ bouy east of Jefferson Head.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Separation Lane Lighted Buoy SF (December 2026). The atlas's coordinates, 47.76517, −122.43617, are about 110 m to the east.	false	2026-09-19T01:06:00.46634+00:00
-353	Possession Point Buoy	Puget Sound (Whidbey Island to Olympia)	47.89672	-122.38544	500	10.31	ZC	<10	ALL	On green bouy off Possession Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Possession Point Lighted Bell Buoy 1 (December 2026). The atlas's coordinates, 47.89733, −122.38417, are about 120 m to the northeast.	false	2026-09-19T01:06:00.46634+00:00
-354	Scatchet Head Buoy	Puget Sound (Whidbey Island to Olympia)	47.90819	-122.43829	500	10.32	ZC	<10	ALL	On red Scatchet Head bouy.	This haul-out is a buoy, so it is mapped where NOAA's charts put Scatchet Head Lighted Gong Buoy 1 (December 2026). The atlas's coordinates, 47.90933, −122.43567, are about 230 m to the northeast. The atlas calls the buoy red; the one on today's charts is green.	false	2026-09-19T01:06:00.46634+00:00
-355	Yellow ‘SE’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.92344	-122.49205	500	10.33	ZC	<10	ALL	On yellow ‘SE’ bouy off Point No Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Lane Separation Lighted Buoy SE (December 2026). The atlas's coordinates, 47.92467, −122.49317, are about 160 m to the northwest.	false	2026-09-19T01:06:00.46634+00:00
-356	Double Bluff Buoy	Puget Sound (Whidbey Island to Olympia)	47.96623	-122.55452	500	10.34	ZC	<10	ALL	On green bouy off Double Bluff.	This haul-out is a buoy, so it is mapped where NOAA's charts put Double Bluff Lighted Buoy 1 (December 2026). The atlas's coordinates, 47.96633, −122.552, are about 190 m to the east.	false	2026-09-19T01:06:00.46634+00:00
-357	Yellow ‘SD’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.96454	-122.5796	500	10.35	ZC	<10	ALL	On yellow ‘SD’ bouy just north of Foulweather Bluff.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Separation Lane Lighted Buoy SD (December 2026). The atlas's coordinates, 47.96617, −122.57883, are about 190 m to the north.	false	2026-09-19T01:06:00.46634+00:00
-358	Foulweather Bluff Buoy	Puget Sound (Whidbey Island to Olympia)	47.94723	-122.60164	500	10.36	ZC	<10	ALL	On red bouy off Foulweather Bluff.	This haul-out is a buoy, so it is mapped where NOAA's charts put Foulweather Bluff Lighted Bell Buoy 2 (December 2026). The atlas's coordinates, 47.94667, −122.602, are about 70 m to the southwest.	false	2026-09-19T01:06:00.46634+00:00
-359	Yellow ‘SC’ Buoy	Puget Sound (Whidbey Island to Olympia)	48.03027	-122.63642	500	10.37	ZC	<10	ALL	On yellow ‘SC’ bouy west of Bush Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Separation Lane Lighted Buoy SC (December 2026). The atlas's coordinates, 48.03117, −122.63567, are about 110 m to the northeast.	false	2026-09-19T01:06:00.46634+00:00
-360	Restoration Point Buoy	Puget Sound (Whidbey Island to Olympia)	47.5822	-122.47606	500	10.38	ZC	<10	ALL	On red bouy off Restoration Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Decatur Reef Lighted Buoy 2 (December 2026). The atlas's coordinates, 47.58367, −122.47567, are about 170 m to the north.	false	2026-09-19T01:06:00.46634+00:00
-361	Rich Passage Buoy	Puget Sound (Whidbey Island to Olympia)	47.56818	-122.51903	500	10.39	ZC	<10	ALL	On red ‘4’ bouy off Orchard Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Bainbridge Reef Lighted Buoy 4 (December 2026). The atlas's coordinates, 47.56783, −122.52133, are about 180 m to the west.	false	2026-09-19T01:06:00.46634+00:00
-362	Rich Passage Buoy	Puget Sound (Whidbey Island to Olympia)	47.57417	-122.53382	500	10.39	ZC	<10	ALL	On red bouy in Rich Passage.	This haul-out is a buoy, so it is mapped where NOAA's charts put Orchard Rocks Lighted Buoy 6 (December 2026). The atlas's coordinates, 47.576, −122.53433, are about 210 m to the north.	false	2026-09-19T01:06:00.46634+00:00
-363	Matia Island Area	San Juan Islands (Rosario Strait)	48.74916	-122.83513	500	11.01	PV	<100	LOW	On interti1dal ledges and reef areas along north side of island.		false	2026-09-19T01:06:00.46634+00:00
-364	Matia Island Area	San Juan Islands (Rosario Strait)	48.74383	-122.82713	500	11.01	PV	<100	LOW	On intertidal rocks and reef areas off east end of island.		false	2026-09-19T01:06:00.46634+00:00
-365	Puffin Island Area	San Juan Islands (Rosario Strait)	48.745	-122.82297	500	11.02	PV	<100	LOW	On intertidal rocks and reef area on west end of Puffin Island.		false	2026-09-19T01:06:00.46634+00:00
-366	Puffin Island Area	San Juan Islands (Rosario Strait)	48.7455	-122.82163	500	11.02	PV	<100	LOW	On intertidal ledges on north side of Puffin Island. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-367	Reef East of Puffin Island	San Juan Islands (Rosario Strait)	48.74383	-122.81713	500	11.03	PV	100-500	LOW	On reef area just east of Puffin Island. Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-368	Lummi Island/Point Migley	San Juan Islands (Rosario Strait)	48.74816	-122.71729	500	11.04	PV	100-500	LOW	On rocks and reef area off Point Migley.		false	2026-09-19T01:06:00.46634+00:00
-369	Barnes Island	San Juan Islands (Rosario Strait)	48.70366	-122.77512	500	11.05	PV	<100	LOW	On intertidal rocks and reef areas on north end of island.		false	2026-09-19T01:06:00.46634+00:00
-370	Clark Island	San Juan Islands (Rosario Strait)	48.70816	-122.76596	500	11.06	PV	100-500	LOW	On intertidal rocks and reef areas on north end of island.		false	2026-09-19T01:06:00.46634+00:00
-371	The Sisters Area	San Juan Islands (Rosario Strait)	48.69166	-122.76012	500	11.07	PV	<100	LOW	On intertidal rocks and reef areas off southeast end of Barnes Island.		false	2026-09-19T01:06:00.46634+00:00
-372	The Sisters Area	San Juan Islands (Rosario Strait)	48.69333	-122.75762	500	11.07	PV	<100	LOW	On intertidal area around The Sisters Rock (USFWS ID 47).		false	2026-09-19T01:06:00.46634+00:00
-373	Little Sister	San Juan Islands (Rosario Strait)	48.68983	-122.75946	500	11.08	PV	<100	LOW	On intertidal area around Little Sister Rock (USFWS ID 48).		false	2026-09-19T01:06:00.46634+00:00
-374	Middle Peapod Rock	San Juan Islands (Rosario Strait)	48.64	-122.75196	500	11.09	PV	<100	LOW	On intertidal rocks and reef areas around Middle Peapod Rock (USFWS ID 63).		false	2026-09-19T01:06:00.46634+00:00
-375	North Peapod Rock	San Juan Islands (Rosario Strait)	48.642	-122.74646	500	11.10	PV	<100	LOW	On intertidal rocks and reef areas around North Peapod Rock (USFWS ID 64).		false	2026-09-19T01:06:00.46634+00:00
-376	South Peapod Rock	San Juan Islands (Rosario Strait)	48.63383	-122.75879	500	11.11	PV	100-500	LOW	On intertidal rocks and reef areas around South Peapod Rock (USFWS ID 62).		false	2026-09-19T01:06:00.46634+00:00
-377	Boulder Reef Area	San Juan Islands (Rosario Strait)	48.635	-122.69046	500	11.12	PV	100-500	LOW	On intertidal rocks and reef area at Boulder Reef		false	2026-09-19T01:06:00.46634+00:00
-378	Buckeye Shoal	San Juan Islands (Rosario Strait)	48.62383	-122.72996	500	11.13	PV	<100	LOW	On intertidal reef area at Buckeye Shoal.		false	2026-09-19T01:06:00.46634+00:00
-379	Cypress Reef	San Juan Islands (Rosario Strait)	48.61616	-122.72029	500	11.14	PV	<100	LOW	On intertidal rocks and shoals at Cypress Reef.		false	2026-09-19T01:06:00.46634+00:00
-380	Cone Island	San Juan Islands (Rosario Strait)	48.59216	-122.67946	500	11.15	PV	<100	LOW	On intertidal areas around Cone Islands.		false	2026-09-19T01:06:00.46634+00:00
-381	Sinclair Island, SE	San Juan Islands (Rosario Strait)	48.61266	-122.65812	500	11.16	PV	<100	LOW	On intertidal rocks and reef areas on southeast end of island.		false	2026-09-19T01:06:00.46634+00:00
-382	Viti Island	San Juan Islands (Rosario Strait)	48.6325	-122.62229	500	11.17	PV	<100	LOW	On intertidal rocks and reef areas around Viti Island (USFWS ID 66).		false	2026-09-19T01:06:00.46634+00:00
-383	Black Rock	San Juan Islands (Rosario Strait)	48.54616	-122.76546	500	11.18	PV	<100	LOW	On intertidal rocks and reef areas around Black Rock.		false	2026-09-19T01:06:00.46634+00:00
-384	Pointer Island	San Juan Islands (Rosario Strait)	48.53815	-122.78212	500	11.19	PV	<100	LOW	On intertidal rocks and reef areas around Pointer Island (USFWS ID 57).		false	2026-09-19T01:06:00.46634+00:00
-385	Lawson Rock	San Juan Islands (Rosario Strait)	48.53099	-122.78862	500	11.20	PV	<100	LOW	On intertidal rocks and reef areas around Lawson Rock (USFWS ID 56).		false	2026-09-19T01:06:00.46634+00:00
-386	Belle Rock	San Juan Islands (Rosario Strait)	48.49299	-122.75279	500	11.21	PV	<100	LOW	On intertidal areas around Belle Rock.		false	2026-09-19T01:06:00.46634+00:00
-387	Bird Rocks	San Juan Islands (Rosario Strait)	48.48482	-122.76212	500	11.22	PV	<100	LOW	On intertidal rocks and reef areas around south Bird Rocks (USFWS ID 80).		false	2026-09-19T01:06:00.46634+00:00
-388	Bird Rocks	San Juan Islands (Rosario Strait)	48.48582	-122.76146	500	11.22	PV	<100	LOW	On intertidal rocks and reef areas around middle Bird Rocks (USFWS ID 80).		false	2026-09-19T01:06:00.46634+00:00
-389	Bird Rocks	San Juan Islands (Rosario Strait)	48.48699	-122.76062	500	11.22	PV	<100	LOW	On intertidal rocks and reef areas around north Bird Rocks (USFWS ID 80).		false	2026-09-19T01:06:00.46634+00:00
-390	Burrows Island/West Side	San Juan Islands (Rosario Strait)	48.48365	-122.71329	500	11.25	PV	<100	LOW	On intertidal ledges and reef area off the northwest side of island.		false	2026-09-19T01:06:00.46634+00:00
-391	Allan Island/NW End	San Juan Islands (Rosario Strait)	48.46749	-122.71296	500	11.26	PV	<100	LOW	On intertidal rocks and reef area off the northwest side of island.		false	2026-09-19T01:06:00.46634+00:00
-392	Williamson Rocks	San Juan Islands (Rosario Strait)	48.44965	-122.70596	500	11.27	PV	100-500	LOW	On intertidal ledges and reef areas around Williamson Rocks (USFWS ID 81). Nursery area.		false	2026-09-19T01:06:00.46634+00:00
-393	Castle Rock Area	San Juan Islands (Rosario Strait)	48.42149	-122.82179	500	11.28	PV	<100	LOW	On scattered intertidal rocks and reef areas around Castle Rock area.		false	2026-09-19T01:06:00.46634+00:00
-394	Colville Island	San Juan Islands (Rosario Strait)	48.41432	-122.82196	500	11.29	PV	100-500	LOW	On intertidal ledges and rocks on south side of Colville Island USFWS ID 82).		false	2026-09-19T01:06:00.46634+00:00
-395	Aleck Bay Area	San Juan Islands (Rosario Strait)	48.41949	-122.85646	500	11.30	PV	<100	LOW	Intertidal rocks and reef areas off Aleck Bay.		false	2026-09-19T01:06:00.46634+00:00
-396	Aleck Bay Area	San Juan Islands (Rosario Strait)	48.41832	-122.84812	500	11.30	PV	<100	LOW	Intertidal ledges and reef areas around unnamed rock (USFWS ID 10) at entrance to Aleck Bay.		false	2026-09-19T01:06:00.46634+00:00
-397	Aleck Bay Area	San Juan Islands (Rosario Strait)	48.42215	-122.84962	500	11.30	PV	<100	LOW	Intertidal ledges and reef areas around unnamed rock (USFWS ID 11) at entrance to Aleck Bay.		false	2026-09-19T01:06:00.46634+00:00
-398	Iceberg Point	San Juan Islands (Rosario Strait)	48.41999	-122.89162	500	11.31	PV	<100	LOW	Intertidal ledges and reef areas just east of Iceberg Point.		false	2026-09-19T01:06:00.46634+00:00
-399	Iceberg Point	San Juan Islands (Rosario Strait)	48.41849	-122.88596	500	11.31	PV	<100	LOW	Intertidal ledges and reef area east of Iceberg Point (USFWS ID 14).		false	2026-09-19T01:06:00.46634+00:00
-400	Iceberg Point	San Juan Islands (Rosario Strait)	48.41949	-122.86796	500	11.32	PV	<100	LOW	Intertidal rocks and reef areas around unnamed rocks in bay east of Iceberg Point.		false	2026-09-19T01:06:00.46634+00:00
-401	Iceberg Island	San Juan Islands (Rosario Strait)	48.42749	-122.88962	500	11.33	PV	<100	LOW	Intertidal rocks and reef areas around Iceberg Island.		false	2026-09-19T01:06:00.46634+00:00
-402	Kellett Ledge	San Juan Islands (Rosario Strait)	48.45032	-122.79329	500	11.34	PV	<100	LOW	On intertidal reef areas around Kellett Ledge.		false	2026-09-19T01:06:00.46634+00:00
-403	Spindle Rock/N Blakely Island	San Juan Islands (Rosario Strait)	48.58816	-122.80062	500	11.35	PV	<100	LOW	Intertidal areas around Spindle Rock.		false	2026-09-19T01:06:00.46634+00:00
-404	Lummi Rocks	San Juan Islands (Rosario Strait)	48.6705	-122.66696	500	11.36	PV	<100	LOW	Intertidal rocks and reef areas around Lummi Rocks.		false	2026-09-19T01:06:00.46634+00:00
-405	Vendovi Island	San Juan Islands (Rosario Strait)	48.61683	-122.61228	500	11.37	PV	100-500	LOW	Intertidal rocks and reef areas off northwest side of island.		false	2026-09-19T01:06:00.46634+00:00
-406	Hall Island Area	San Juan Islands (San Juan Channel)	48.43515	-122.91212	500	12.01	PV	<100	LOW	Intertidal rocks and reefs around Hall Island (USFWS ID 15).		false	2026-09-19T01:06:00.46634+00:00
-407	Rock NW of Hall Island	San Juan Islands (San Juan Channel)	48.43582	-122.91479	500	12.02	PV	<100	LOW	Rock (USFWS ID 16) and intertidal reef area northwest of Hall Island.		false	2026-09-19T01:06:00.46634+00:00
-408	Secar Rock	San Juan Islands (San Juan Channel)	48.43799	-122.90679	500	12.03	PV	<100	LOW	On intertidal areas around Secar Rock (USFWS ID 17), east of Charles Island.		false	2026-09-19T01:06:00.46634+00:00
-409	Rocks E of Charles Island	San Juan Islands (San Juan Channel)	48.44065	-122.90246	500	12.04	PV	<100	LOW	Intertidal areas around rock (USFWS ID 18) and reef east of Charles Island.		false	2026-09-19T01:06:00.46634+00:00
-410	SE of Long Island	San Juan Islands (San Juan Channel)	48.43849	-122.91762	500	12.05	PV	<100	LOW	Intertidal areas around rock (USFWS ID 19) southeast of Long Island.		false	2026-09-19T01:06:00.46634+00:00
-411	Reef S of Long Island	San Juan Islands (San Juan Channel)	48.43765	-122.92662	500	12.06	PV	<100	LOW	Intertidal areas around reef south of Long Island.		false	2026-09-19T01:06:00.46634+00:00
-412	SW of Long Island	San Juan Islands (San Juan Channel)	48.43899	-122.93196	500	12.07	PV	<100	LOW	Intertidal areas around rock (USFWS ID 20) southwest of Long Island.		false	2026-09-19T01:06:00.46634+00:00
-413	N of Long Island	San Juan Islands (San Juan Channel)	48.44349	-122.92296	500	12.08	PV	<100	LOW	Intertidal area around reef north of Long Island.		false	2026-09-19T01:06:00.46634+00:00
-414	Mummy Rock	San Juan Islands (San Juan Channel)	48.44965	-122.93012	500	12.09	PV	<100	LOW	Intertidal area around Mummy Rocks (USFWS ID 21).		false	2026-09-19T01:06:00.46634+00:00
-415	Whale Rock	San Juan Islands (San Juan Channel)	48.44715	-122.94229	500	12.10	PV	<100	LOW	Intertidal areas on Whale Rock.		false	2026-09-19T01:06:00.46634+00:00
-416	Buck Island	San Juan Islands (San Juan Channel)	48.45215	-122.92146	500	12.11	PV	<100	LOW	Intertidal areas on Buck Island (USFWS ID 83).		false	2026-09-19T01:06:00.46634+00:00
-417	Rocks off Davis Point	San Juan Islands (San Juan Channel)	48.45565	-122.93212	500	12.12	PV	<100	LOW	Intertidal areas on rocks and reef off Davis Point.		false	2026-09-19T01:06:00.46634+00:00
-418	Deadman Island	San Juan Islands (San Juan Channel)	48.45882	-122.94312	500	12.13	PV	<100	LOW	Intertidal areas on Deadman Island.		false	2026-09-19T01:06:00.46634+00:00
-419	Goose Island	San Juan Islands (San Juan Channel)	48.45865	-122.95746	500	12.14	PV	100-500	LOW	Intertidal areas around north end of Goose Island.		false	2026-09-19T01:06:00.46634+00:00
-420	Shark Reef	San Juan Islands (San Juan Channel)	48.47615	-122.94746	500	12.15	PV	<100	LOW	Intertidal areas on Shark Reef (USFWS ID 23).		false	2026-09-19T01:06:00.46634+00:00
-421	Harbor Rock	San Juan Islands (San Juan Channel)	48.46999	-122.97062	500	12.16	PV	<100	LOW	Intertidal areas on Harbor Rock (USFWS ID 24).		false	2026-09-19T01:06:00.46634+00:00
-422	North Pacific Rock	San Juan Islands (San Juan Channel)	48.47132	-122.99712	500	12.17	PV	<100	LOW	Intertidal areas on North Pacific Rocks (USFWS ID 25).		false	2026-09-19T01:06:00.46634+00:00
-423	Halftide Rocks	San Juan Islands (San Juan Channel)	48.47865	-123.00012	500	12.18	PV	<100	LOW	Intertidal areas on Halftide Rocks (USFWS ID 26).		false	2026-09-19T01:06:00.46634+00:00
-424	Low Point	San Juan Islands (San Juan Channel)	48.48465	-123.00796	500	12.19	PV	<100	LOW	Intertidal areas off Low Point.		false	2026-09-19T01:06:00.46634+00:00
-425	Reef S of Dinner Island	San Juan Islands (San Juan Channel)	48.50482	-123.00812	500	12.20	PV	100-500	LOW	Intertidal reefs and rocks just south of Dinner Island (USFWS ID 74).		false	2026-09-19T01:06:00.46634+00:00
-426	NW of Dinner Island (N Bay)	San Juan Islands (San Juan Channel)	48.50965	-123.01779	500	12.21	PV	<100	LOW	Intertidal reefs and rocks in North Bay (northwest of Dinner Island).		false	2026-09-19T01:06:00.46634+00:00
-427	Pear Point Area	San Juan Islands (San Juan Channel)	48.51465	-122.98162	500	12.22	PV	<100	LOW	Intertidal reefs off Pear Point.		false	2026-09-19T01:06:00.46634+00:00
-428	Pear Point Area	San Juan Islands (San Juan Channel)	48.51365	-122.98362	500	12.22	PV	<100	LOW	Intertidal reefs off Pear Point.		false	2026-09-19T01:06:00.46634+00:00
-429	Pear Point Area	San Juan Islands (San Juan Channel)	48.51782	-122.97762	500	12.22	PV	<100	LOW	Intertidal reefs just north of Pear Point.		false	2026-09-19T01:06:00.46634+00:00
-430	Danger Rock/NE of Pear Point	San Juan Islands (San Juan Channel)	48.52082	-122.97062	500	12.23	PV	<100	LOW	Intertidal areas around Danger Rock.		false	2026-09-19T01:06:00.46634+00:00
-431	Reef Point	San Juan Islands (San Juan Channel)	48.52815	-122.96796	500	12.24	PV	<100	LOW	Intertidal rock (USFWS ID 51) and reef area off Reef Point.		false	2026-09-19T01:06:00.46634+00:00
-432	Rock in Hicks Bay	San Juan Islands (San Juan Channel)	48.55149	-122.96912	500	12.25	PV	<100	LOW	Intertidal areas on rocks in Hicks Bay.		false	2026-09-19T01:06:00.46634+00:00
-433	Rocks NE of Point George	San Juan Islands (San Juan Channel)	48.56632	-122.98479	500	12.26	PV	<100	LOW	Intertidal areas on rocks northeast of Point George.		false	2026-09-19T01:06:00.46634+00:00
-434	Tift Rocks, S of Neck Point	San Juan Islands (San Juan Channel)	48.57832	-122.99862	500	12.27	PV	<100	LOW	Intertidal areas on Tift Rocks (south of Neck Point).		false	2026-09-19T01:06:00.46634+00:00
-435	E Of Neck Point, Shaw Island	San Juan Islands (San Juan Channel)	48.58682	-123.00762	500	12.28	PV	<100	LOW	Intertidal areas on rocks east of Neck Point.		false	2026-09-19T01:06:00.46634+00:00
-436	Bell Island/E of Crane Island	San Juan Islands (San Juan Channel)	48.59599	-122.98062	500	12.29	PV	<100	LOW	Intertidal areas on Bell Island.		false	2026-09-19T01:06:00.46634+00:00
-437	Reef W of Cliff Island	San Juan Islands (San Juan Channel)	48.58865	-123.02012	500	12.30	PV	<100	LOW	Intertidal reef area west of Cliff Island.		false	2026-09-19T01:06:00.46634+00:00
-438	Nob Island	San Juan Islands (San Juan Channel)	48.59099	-123.01862	500	12.31	PV	<100	LOW	Intertidal areas on Nob Island.		false	2026-09-19T01:06:00.46634+00:00
-439	Bird Rock/W of Crane Island	San Juan Islands (San Juan Channel)	48.59815	-123.01496	500	12.32	PV	<100	LOW	Intertidal areas on Bird Rock (USFWS ID 68).		false	2026-09-19T01:06:00.46634+00:00
-440	Reef Island	San Juan Islands (San Juan Channel)	48.60499	-123.01746	500	12.33	PV	<100	LOW	Intertidal areas on Reef Island.		false	2026-09-19T01:06:00.46634+00:00
-441	Rock W of Yellow Island	San Juan Islands (San Juan Channel)	48.59082	-123.03412	500	12.34	PV	100-500	LOW	Intertidal areas on rocks and reef west of Yellow Island (USFWS ID 69).		false	2026-09-19T01:06:00.46634+00:00
-442	Rocky Bay	San Juan Islands (San Juan Channel)	48.60065	-123.09913	500	12.35	PV	<100	LOW	Intertidal areas on reef in west Rocky Bay.		false	2026-09-19T01:06:00.46634+00:00
-443	Rocks SW of O’Neil Island	San Juan Islands (San Juan Channel)	48.60315	-123.09347	500	12.36	PV	<100	LOW	Intertidal areas on O’Neil Island in Rocky Bay.		false	2026-09-19T01:06:00.46634+00:00
-444	Blind Island	San Juan Islands (San Juan Channel)	48.58665	-122.94012	500	12.37	PV	<100	LOW	Intertidal areas on Blind Island.		false	2026-09-19T01:06:00.46634+00:00
-445	Blind Island	San Juan Islands (San Juan Channel)	48.58515	-122.93679	500	12.37	PV	<100	LOW	Intertidal areas on rocks and reefs around Blind Island.		false	2026-09-19T01:06:00.46634+00:00
-446	S of Grindstone Harbor	San Juan Islands (San Juan Channel)	48.59132	-122.90246	500	12.38	PV	<100	LOW	Intertidal rocks and reef south of Grindstone Harbor.		false	2026-09-19T01:06:00.46634+00:00
-447	Shag Rock	San Juan Islands (San Juan Channel)	48.59149	-122.87512	500	12.39	PV	<100	LOW	Intertidal areas on Shag Rock (USFWS ID 53).		false	2026-09-19T01:06:00.46634+00:00
-448	East Sound/Twin Rocks	San Juan Islands (San Juan Channel)	48.6155	-122.86496	500	12.40	PV	<100	LOW	Intertidal areas around Twin Rocks in East Sound.		false	2026-09-19T01:06:00.46634+00:00
-449	Leo Reef	San Juan Islands (San Juan Channel)	48.55299	-122.85546	500	12.41	PV	100-500	LOW	Intertidal areas around Leo Reef.		false	2026-09-19T01:06:00.46634+00:00
-450	Flower Island	San Juan Islands (San Juan Channel)	48.54615	-122.85312	500	12.42	PV	<100	LOW	Intertidal areas around Flower Island (USFWS ID 54).		false	2026-09-19T01:06:00.46634+00:00
-451	Willow Island	San Juan Islands (San Juan Channel)	48.53949	-122.82296	500	12.43	PV	<100	LOW	Intertidal areas around Willow Island (USFWS ID 55).		false	2026-09-19T01:06:00.46634+00:00
-452	Small Island	San Juan Islands (San Juan Channel)	48.49549	-122.86312	500	12.44	PV	<100	LOW	Intertidal areas on Small Island (USFWS ID 1).		false	2026-09-19T01:06:00.46634+00:00
-453	Crab Island	San Juan Islands (San Juan Channel)	48.46165	-122.84462	500	12.45	PV	<100	LOW	Intertidal areas on Crab Island (USFWS ID 5).		false	2026-09-19T01:06:00.46634+00:00
-454	Ram Island	San Juan Islands (San Juan Channel)	48.47499	-122.83346	500	12.46	PV	<100	LOW	Intertidal areas on Ram Island.		false	2026-09-19T01:06:00.46634+00:00
-455	McConnell Island	San Juan Islands (San Juan Channel)	48.59399	-123.02296	500	12.47	PV	<100	LOW	Intertidal areas around McConnell Island.		false	2026-09-19T01:06:00.46634+00:00
-456	Reef E of Jones Island	San Juan Islands (San Juan Channel)	48.61215	-123.03729	500	12.48	PV	<100	LOW	Intertidal reef areas on east side of Jones Island.		false	2026-09-19T01:06:00.46634+00:00
-457	East Sound/NW of Rosario	San Juan Islands (San Juan Channel)	48.6525	-122.88162	500	12.49	PV	<100	LOW	Intertidal reefs and rocks in East Sound.		false	2026-09-19T01:06:00.46634+00:00
-458	East Sound/NW of Rosario	San Juan Islands (San Juan Channel)	48.65683	-122.90929	500	12.49	PV	<100	LOW	Intertidal reef areas on west side of East Sound.		false	2026-09-19T01:06:00.46634+00:00
-459	Low Island	San Juan Islands (San Juan Channel)	48.58915	-123.02562	500	12.50	PV	<100	LOW	Intertidal areas around Low Island.		false	2026-09-19T01:06:00.46634+00:00
-460	Turn Rock	San Juan Islands (San Juan Channel)	48.53549	-122.96446	500	12.51	PV	<100	LOW	Intertidal areas on Turn Rock.		false	2026-09-19T01:06:00.46634+00:00
-461	Sucia Island Area	San Juan Islands (Haro Strait)	48.77066	-122.9028	500	13.01	PV	<100	LOW	Intertidal ledges along north side of island.		false	2026-09-19T01:06:00.46634+00:00
-462	Sucia Island Area	San Juan Islands (Haro Strait)	48.756	-122.92013	500	13.01	PV	<100	LOW	Intertidal rocks off southwest side of island.		false	2026-09-19T01:06:00.46634+00:00
-463	Echo Bay, Ewing Island	San Juan Islands (Haro Strait)	48.76266	-122.87763	500	13.02	PV	<100	LOW	Intertidal areas during pupping season.		false	2026-09-19T01:06:00.46634+00:00
-464	Echo Bay, Finger Islands	San Juan Islands (Haro Strait)	48.7575	-122.88997	500	13.03	PV	<100	LOW	Intertidal ledges along north side of island.		false	2026-09-19T01:06:00.46634+00:00
-465	Echo Bay, Finger Islands	San Juan Islands (Haro Strait)	48.75266	-122.8823	500	13.03	PV	<100	LOW	Intertidal ledges along south east side of island.		false	2026-09-19T01:06:00.46634+00:00
-466	Clements Reef	San Juan Islands (Haro Strait)	48.77566	-122.88813	500	13.04	PV	100-500	LOW	Intertidal areas on reef (USFWS ID 44).		false	2026-09-19T01:06:00.46634+00:00
-467	Reef SE of Clements	San Juan Islands (Haro Strait)	48.76966	-122.87863	500	13.05	PV	100-500	LOW	Intertidal areas on reef (USFWS ID 45) south east of Clements Reef.		false	2026-09-19T01:06:00.46634+00:00
-468	Parker Reef	San Juan Islands (Haro Strait)	48.72583	-122.89413	500	13.06	PV	100-500	LOW	Intertidal areas on reef (USFWS ID 46).		false	2026-09-19T01:06:00.46634+00:00
-469	Patos Island	San Juan Islands (Haro Strait)	48.78883	-122.96947	500	13.07	PV	<100	LOW	Intertidal ledges and reef areas on north side.		false	2026-09-19T01:06:00.46634+00:00
-470	Bare Island	San Juan Islands (Haro Strait)	48.72966	-123.01447	500	13.08	PV	<100	LOW	Intertidal ledges around Bare Island (USFWS ID 84).		false	2026-09-19T01:06:00.46634+00:00
-471	Reef E of Skipjack Is.	San Juan Islands (Haro Strait)	48.73033	-123.02163	500	13.09	PV	100-500	LOW	Intertidal reef area between Bare and Skipjack Islands.		false	2026-09-19T01:06:00.46634+00:00
-472	Skipjack Island	San Juan Islands (Haro Strait)	48.73283	-123.03897	500	13.11	PV	<100	LOW	Intertidal ledges on northwest side of island (USFWS ID 42).		false	2026-09-19T01:06:00.46634+00:00
-473	Skipjack Island	San Juan Islands (Haro Strait)	48.73316	-123.0353	500	13.11	PV	100-500	LOW	Intertidal ledges on northeast side of island (USFWS ID 42).		false	2026-09-19T01:06:00.46634+00:00
-474	Reef E of Skipjack	San Juan Islands (Haro Strait)	48.733	-123.02963	500	13.11	PV	<100	LOW	Intertidal ledges and reef area around unnamed rock (USFWS ID 43) east of the Skipjack Island.		false	2026-09-19T01:06:00.46634+00:00
-475	White Rock Area	San Juan Islands (Haro Strait)	48.67099	-123.07513	500	13.12	PV	<100	LOW	Intertidal areas on the north White Rock (USFWS ID 40).		false	2026-09-19T01:06:00.46634+00:00
-476	White Rock Area	San Juan Islands (Haro Strait)	48.66949	-123.07313	500	13.12	PV	100-500	LOW	Intertidal areas on the middle White Rock (USFWS ID 40).		false	2026-09-19T01:06:00.46634+00:00
-477	White Rock Area	San Juan Islands (Haro Strait)	48.66665	-123.07047	500	13.12	PV	100-500	LOW	Intertidal areas on the south White Rock (USFWS ID 40).		false	2026-09-19T01:06:00.46634+00:00
-478	White Rock Area	San Juan Islands (Haro Strait)	48.66799	-123.07147	500	13.12	PV	<100	LOW	Intertidal areas on the reef off the south end of White Rock.		false	2026-09-19T01:06:00.46634+00:00
-479	Flattop Island	San Juan Islands (Haro Strait)	48.64549	-123.08713	500	13.13	PV	<100	LOW	Intertidal areas on west end of Flattop Island (USFWS ID 39).		false	2026-09-19T01:06:00.46634+00:00
-480	Ftlattop Island	San Juan Islands (Haro Strait)	48.64799	-123.07797	500	13.13	PV	<100	LOW	Intertidal areas on east end of island.		false	2026-09-19T01:06:00.46634+00:00
-481	Flattop Island	San Juan Islands (Haro Strait)	48.64499	-123.08263	500	13.13	PV	100-500	LOW	Intertidal ledges and reef on south side of island.		false	2026-09-19T01:06:00.46634+00:00
-482	Gull Rock	San Juan Islands (Haro Strait)	48.65099	-123.0898	500	13.14	PV	100-500	LOW	Intertidal areas around rock (USFWS ID 38).		false	2026-09-19T01:06:00.46634+00:00
-483	Stuart Is./Reid Harbor	San Juan Islands (Haro Strait)	48.66315	-123.16863	500	13.15	PV	<100	LOW	Intertidal ledges and reefs around entrance into Reid Harbor.		false	2026-09-19T01:06:00.46634+00:00
-484	Satellite Is./Prevost Harbor	San Juan Islands (Haro Strait)	48.67782	-123.18463	500	13.16	PV	<100	LOW	Intertidal ledges and reef areas around Satellite Island in Prevost Harbor.		false	2026-09-19T01:06:00.46634+00:00
-485	Ripple Island	San Juan Islands (Haro Strait)	48.65615	-123.13113	500	13.17	PV	100-500	LOW	Intertidal areas around island (USFWS ID 35).		false	2026-09-19T01:06:00.46634+00:00
-486	Gull Reff	San Juan Islands (Haro Strait)	48.65465	-123.14663	500	13.18	PV	<100	LOW	Intertidal rocks and reef areas around Gull Reef (USFWS ID 34).		false	2026-09-19T01:06:00.46634+00:00
-487	Shag Reef	San Juan Islands (Haro Strait)	48.65415	-123.1333	500	13.19	PV	<100	LOW	Intertidal areas around Shag Reef (USFWS ID 36).		false	2026-09-19T01:06:00.46634+00:00
-488	Little Cactus Island	San Juan Islands (Haro Strait)	48.65015	-123.13547	500	13.20	PV	<100	LOW	Intertidal ledges and rocks around Little Cactus Island (USFSW ID 37).		false	2026-09-19T01:06:00.46634+00:00
-489	Cactus Island Area	San Juan Islands (Haro Strait)	48.64799	-123.12913	500	13.21	PV	<100	LOW	Intertidal ledges and reef areas on south side of Cactus Island.		false	2026-09-19T01:06:00.46634+00:00
-490	Cactus Island Area	San Juan Islands (Haro Strait)	48.64815	-123.12647	500	13.21	PV	<100	LOW	Intertidal ledges and reef areas on east end of Cactus Island.		false	2026-09-19T01:06:00.46634+00:00
-491	Rocks SE of Cactus	San Juan Islands (Haro Strait)	48.64799	-123.12513	500	13.22	PV	<100	LOW	Intertidal rocks and reef areas off southeast end of Cactus Island.		false	2026-09-19T01:06:00.46634+00:00
-492	Rf Betw Gull Rf & Cactus	San Juan Islands (Haro Strait)	48.65349	-123.14297	500	13.23	PV	<100	LOW	Intertidal rocks and reef areas between Gull Reef and Little Cactus Island.		false	2026-09-19T01:06:00.46634+00:00
-493	Sentinel Island	San Juan Islands (Haro Strait)	48.63999	-123.15247	500	13.24	PV	<100	LOW	Intertidal ledges around Sentinel Island.		false	2026-09-19T01:06:00.46634+00:00
-494	Sentinel Rock	San Juan Islands (Haro Strait)	48.63999	-123.15713	500	13.25	PV	100-500	LOW	Intertidal rocks and reef areas around Sentinel Rock (USFWS ID 32).		false	2026-09-19T01:06:00.46634+00:00
-495	Posey Is, Reef N of Pearl	San Juan Islands (Haro Strait)	48.61849	-123.16747	500	13.26	PV	<100	LOW	Intertidal rocks and reef areas on north side of Pearl Island.		false	2026-09-19T01:06:00.46634+00:00
-496	Barren Island	San Juan Islands (Haro Strait)	48.62299	-123.16097	500	13.27	PV	<100	LOW	Intertidal rocks and reef areas around Barren Island (USFWS ID 30).		false	2026-09-19T01:06:00.46634+00:00
-497	Battleship Island	San Juan Islands (Haro Strait)	48.62415	-123.1848	500	13.28	PV	100-500	LOW	Intertidal ledges and reef areas around Battleship Island (USFWS ID 31).		false	2026-09-19T01:06:00.46634+00:00
-498	Rocks off Mccracken Pt	San Juan Islands (Haro Strait)	48.61965	-123.18163	500	13.29	PV	<100	LOW	Intertidal rocks and reef areas southwest of McCracken Point.		false	2026-09-19T01:06:00.46634+00:00
-499	So Henry Island Area	San Juan Islands (Haro Strait)	48.58215	-123.17113	500	13.30	PV	<100	LOW	Intertidal rocks and reef areas around south entrance to Mosquito Pass.		false	2026-09-19T01:06:00.46634+00:00
-500	So Henry Island Area	San Juan Islands (Haro Strait)	48.58332	-123.18063	500	13.30	PV	<100	LOW	Intertidal rocks and reef areas off southeast end of Henry Island.		false	2026-09-19T01:06:00.46634+00:00
-501	Mosquito Pass Area	San Juan Islands (Haro Strait)	48.59749	-123.17047	500	13.31	PV	<100	LOW	Intertidal rocks and reef areas along Mosquito Pass.		false	2026-09-19T01:06:00.46634+00:00
-502	False Bay Area	San Juan Islands (Haro Strait)	48.48099	-123.07762	500	13.32	PV	<100	LOW	Intertidal rocks and reef area on unnamed rock (USFWS ID 27) off False Bay.		false	2026-09-19T01:06:00.46634+00:00
-503	Freeman Island	San Juan Islands (Haro Strait)	48.69933	-122.95197	500	13.33	PV	<100	LOW	Intertidal ledges and reef areas around Freeman Island.		false	2026-09-19T01:06:00.46634+00:00
-504	Speiden Island	San Juan Islands (Haro Strait)	48.64115	-123.14397	500	13.34	PV	<100	LOW	Intertidal ledges on south side of Speiden Island.		false	2026-09-19T01:06:00.46634+00:00
-505	Speiden Island	San Juan Islands (Haro Strait)	48.63932	-123.1398	500	13.34	PV	<100	LOW	Intertidal ledges on south side of Speiden Island.		false	2026-09-19T01:06:00.46634+00:00
-506	Speiden Island	San Juan Islands (Haro Strait)	48.63832	-123.13713	500	13.34	PV	<100	LOW	Intertidal ledges on south side of Speiden Island.		false	2026-09-19T01:06:00.46634+00:00
-507	Eagle Point Area	San Juan Islands (Haro Strait)	48.45815	-123.03612	500	13.35	PV	<100	LOW	Intertidal rocks and reef areas off Eagle Point.		false	2026-09-19T01:06:00.46634+00:00
-508	Pt. Doughty	San Juan Islands (Haro Strait)	48.71216	-122.95097	500	13.36	PV	<100	LOW	Intertidal ledges and rocks along south side of Point Doughty.		false	2026-09-19T01:06:00.46634+00:00
-509	Boiling Reef	British Columbia (Fraser River to Race Rocks)	48.78866	-123.03913	500	14.01	PV	100-500	LOW	Intertidal rocks and reef areas around Boiling Reef.		false	2026-09-19T01:06:00.46634+00:00
-510	Race Rocks	British Columbia (Fraser River to Race Rocks)	48.29631	-123.53063	500	14.02	PV,ZC,EJ	100-500	LOW	Intertidal rocks and reef areas around Race Rocks.		false	2026-09-19T01:06:00.46634+00:00
-511	Chain Islets	British Columbia (Fraser River to Race Rocks)	48.42049	-123.26513	500	14.03	PV	100-500	LOW	On scattered intertidal rocks and reef areas around Chain Islets.		false	2026-09-19T01:06:00.46634+00:00
-512	Trial Island	British Columbia (Fraser River to Race Rocks)	48.40465	-123.3008	500	14.04	PV,ZC,EJ	100-500	LOW	Intertidal rocks and reef areas around Trail Island.		false	2026-09-19T01:06:00.46634+00:00
-513	Kelp Reefs	British Columbia (Fraser River to Race Rocks)	48.55599	-123.24663	500	14.05	PV	<100	LOW	Intertidal rocks and reef areas around Kelp Reef.		false	2026-09-19T01:06:00.46634+00:00
-514	D’Arcy Island	British Columbia (Fraser River to Race Rocks)	48.55399	-123.2783	500	14.06	PV	<100	LOW	Intertidal rocks and reef areas around D’Arcy Island.		false	2026-09-19T01:06:00.46634+00:00
-515	Sallas Rocks	British Columbia (Fraser River to Race Rocks)	48.58499	-123.2923	500	14.07	PV	100-500	LOW	Intertidal rocks and reef areas around Sallas Rocks.		false	2026-09-19T01:06:00.46634+00:00
-516	Little D’Arcy	British Columbia (Fraser River to Race Rocks)	48.57049	-123.26047	500	14.08	PV	<100	LOW	Intertidal rocks and reef areas around Little D’Arcy Island.		false	2026-09-19T01:06:00.46634+00:00
-517	Cooper Reef	British Columbia (Fraser River to Race Rocks)	48.67282	-123.27347	500	14.09	PV	100-500	LOW	Intertidal rocks and reef areas around Cooper Reef.		false	2026-09-19T01:06:00.46634+00:00
-518	Java Islets	British Columbia (Fraser River to Race Rocks)	48.75933	-123.1048	500	14.10	PV	<100	LOW	Intertidal rocks and reef areas around the Java Islets.		false	2026-09-19T01:06:00.46634+00:00
-519	Tumbo Island Area	British Columbia (Fraser River to Race Rocks)	48.7995	-123.09447	500	14.11	PV	<100	LOW	Intertidal rocks and reef areas off west end of Tumbo Island.		false	2026-09-19T01:06:00.46634+00:00
-520	Tumbo Island Area	British Columbia (Fraser River to Race Rocks)	48.803	-123.11397	500	14.11	PV	<100	LOW	Intertidal rocks and reef areas off west end of Tumbo Island.		false	2026-09-19T01:06:00.46634+00:00
-521	Belle Chain Area	British Columbia (Fraser River to Race Rocks)	48.82599	-123.17698	500	14.12	PV,EJ	100-500	LOW	Intertidal rocks and reef areas of the Belle Chain.		false	2026-09-19T01:06:00.46634+00:00
-522	Belle Chain Area	British Columbia (Fraser River to Race Rocks)	48.82765	-123.19398	500	14.12	PV	<100	LOW	Intertidal rocks and reef areas just west of Belle Chain.		false	2026-09-19T01:06:00.46634+00:00
-523	Belle Chain Area	British Columbia (Fraser River to Race Rocks)	48.84015	-123.21214	500	14.12	PV	<100	LOW	Intertidal rocks and reef areas on north end of Belle Chain.		false	2026-09-19T01:06:00.46634+00:00
-524	Gossip Island	British Columbia (Fraser River to Race Rocks)	48.89182	-123.31364	500	14.13	PV	<100	LOW	Intertidal ledges and reef areas around Gossip Island.		false	2026-09-19T01:06:00.46634+00:00
-525	Fraser R./Roberts Bank	British Columbia (Fraser River to Race Rocks)	49.1105	-123.20081	500	14.14	PV	100-500	LOW	Intertidal channels and shoals along Reifel Island.		false	2026-09-19T01:06:00.46634+00:00
-526	Fraser R./Roberts Bank	British Columbia (Fraser River to Race Rocks)	49.10383	-123.19314	500	14.14	PV	100-500	LOW	Intertidal channels and shoals along southeast side of Reifel Island.		false	2026-09-19T01:06:00.46634+00:00
-527	Fraser R./Roberts Bank	British Columbia (Fraser River to Race Rocks)	49.0645	-123.19764	500	14.14	PV	100-500	LOW	Intertidal channels and shoals on Roberts Bank.		false	2026-09-19T01:06:00.46634+00:00
-528	Fraser R./Roberts Bank	British Columbia (Fraser River to Race Rocks)	49.069	-123.16481	500	14.14	PV	<100	LOW	Intertidal channels and shoals on Roberts Bank.		false	2026-09-19T01:06:00.46634+00:00
-529	Tsawwassen Ferry	British Columbia (Fraser River to Race Rocks)	49.011	-123.11414	500	14.15	PV	<100	LOW	Intertidal areas around jetty just south of Tswwassen ferry terminal.		false	2026-09-19T01:06:00.46634+00:00
-530	Se Mayne/Edith Point	British Columbia (Fraser River to Race Rocks)	48.85665	-123.25414	500	14.16	PV	<100	LOW	Intertidal ledges and rocks off Edith Point on Mayne Island.		false	2026-09-19T01:06:00.46634+00:00
-531	Fraser R./Sand Heads Jetty	British Columbia (Fraser River to Race Rocks)	49.10665	-123.30148	500	14.17	ZC	100-500	ALL	On end of jetty near Sand Heads light during spring months.		false	2026-09-19T01:06:00.46634+00:00
+170	Waadah Island	Strait of Juan de Fuca-West	48.38196	-124.59302	500	6.01	PV	<100	LOW	Reef area on east side of Waadah Island.		true	2026-09-19T01:06:00.46634+00:00
+171	N Waadah Island	Strait of Juan de Fuca-West	48.38562	-124.60102	500	6.01	ZC	<100	ALL	On north tip of island.		true	2026-09-19T01:06:00.46634+00:00
+172	Seal and Sail Rock Area	Strait of Juan de Fuca-West	48.36162	-124.54701	500	6.02	PV	<100	LOW	Intertidal areas on Seal Rock.		true	2026-09-19T01:06:00.46634+00:00
+173	Seal and Sail Rock Area	Strait of Juan de Fuca-West	48.35896	-124.54517	500	6.02	PV	<100	LOW	Intertidal areas on Sail Rock.		true	2026-09-19T01:06:00.46634+00:00
+174	Seal and Sail Rock Area	Strait of Juan de Fuca-West	48.35246	-124.53301	500	6.02	PV	<100	LOW	Intertidal reef areas of Sail Rock.		true	2026-09-19T01:06:00.46634+00:00
+175	W of Seiku River Mouth	Strait of Juan de Fuca-West	48.30097	-124.41401	500	6.03	PV	<100	LOW	Intertidal reef areas west of Sekiu River.		true	2026-09-19T01:06:00.46634+00:00
+176	W of Seiku River Mouth	Strait of Juan de Fuca-West	48.3048	-124.42101	500	6.03	PV	<100	LOW	Intertidal reef areas west of Sekiu River.		true	2026-09-19T01:06:00.46634+00:00
+177	Eagle Point Area	Strait of Juan de Fuca-West	48.27897	-124.342	500	6.04	PV	<100	LOW	Intertidal ledges east of Eagle Point.		true	2026-09-19T01:06:00.46634+00:00
+178	Eagle Point Area	Strait of Juan de Fuca-West	48.27613	-124.33416	500	6.04	PV	<100	LOW	Intertidal ledges east of Eagle Point.		true	2026-09-19T01:06:00.46634+00:00
+179	Eagle Point Area	Strait of Juan de Fuca-West	48.27447	-124.326	500	6.04	PV	<100	LOW	Intertidal ledges east of Eagle Point.		true	2026-09-19T01:06:00.46634+00:00
+180	Ship Point Area	Strait of Juan de Fuca-West	48.26197	-124.23516	500	6.05	PV	<100	LOW	Intertidal ledges east of Slip Point.		true	2026-09-19T01:06:00.46634+00:00
+181	Ship Point Area	Strait of Juan de Fuca-West	48.25713	-124.22516	500	6.05	PV	<100	LOW	Intertidal ledges east of Slip Point.		true	2026-09-19T01:06:00.46634+00:00
+182	Ship Point Area	Strait of Juan de Fuca-West	48.2503	-124.2075	500	6.05	PV	<100	LOW	Intertidal ledges east of Slip Point.		true	2026-09-19T01:06:00.46634+00:00
+183	W of Pillar Point Area	Strait of Juan de Fuca-West	48.22147	-124.11899	500	6.06	PV	<100	LOW	Intertidal ledges west of Pillar Point.		true	2026-09-19T01:06:00.46634+00:00
+184	W of Pillar Point Area	Strait of Juan de Fuca-West	48.21763	-124.10215	500	6.06	PV	<100	LOW	Intertidal ledges west of Pillar Point.		true	2026-09-19T01:06:00.46634+00:00
+185	W of Pillar Point Area	Strait of Juan de Fuca-West	48.22713	-124.13899	500	6.06	PV	<100	LOW	Intertidal ledges west of Pillar Point.		true	2026-09-19T01:06:00.46634+00:00
+186	Deep Creek Area	Strait of Juan de Fuca-West	48.17814	-124.04415	500	6.07	PV	<100	LOW	Reef areas off Deep Creek.		true	2026-09-19T01:06:00.46634+00:00
+187	Deep Creek Area	Strait of Juan de Fuca-West	48.17581	-124.02599	500	6.07	PV	<100	LOW	Reef areas off Deep Creek.		true	2026-09-19T01:06:00.46634+00:00
+188	Deep Creek Area	Strait of Juan de Fuca-West	48.17298	-124.00532	500	6.07	PV	<100	LOW	Reef areas off Deep Creek.		true	2026-09-19T01:06:00.46634+00:00
+189	Low Point/Lyre River Area	Strait of Juan de Fuca-West	48.16014	-123.83264	500	6.08	PV	<100	LOW	Scattered rocks and reef areas east of Lyre River.		true	2026-09-19T01:06:00.46634+00:00
+190	Crescent Bay/Tongue Point	Strait of Juan de Fuca-West	48.16764	-123.70964	500	6.09	PV	<100	LOW	Intertidal areas of Tongue Point.		true	2026-09-19T01:06:00.46634+00:00
+191	Striped Peak Area	Strait of Juan de Fuca-West	48.16398	-123.68131	500	6.10	PV	<100	LOW	Intertidal ledges north of Striped Peak.		true	2026-09-19T01:06:00.46634+00:00
+192	Striped Peak Area	Strait of Juan de Fuca-West	48.16398	-123.69014	500	6.10	PV	<100	LOW	Intertidal ledges north of Striped Peak.		true	2026-09-19T01:06:00.46634+00:00
+193	Striped Peak Area	Strait of Juan de Fuca-West	48.16198	-123.66848	500	6.10	PV	<100	LOW	Intertidal ledges north of Striped Peak.		true	2026-09-19T01:06:00.46634+00:00
+194	Striped Peak Area	Strait of Juan de Fuca-West	48.15981	-123.66214	500	6.10	PV	<100	LOW	Intertidal ledges north of Striped Peak.		true	2026-09-19T01:06:00.46634+00:00
+195	Port Angeles Area	Strait of Juan de Fuca-West	48.11764	-123.41247	500	6.11	PV	<100	LOW	Log booms off the ITT-Rayonier mill site (mill closed in 1997)		true	2026-09-19T01:06:00.46634+00:00
+196	Port Angeles Area	Strait of Juan de Fuca-West	48.13664	-123.45897	500	6.12	PV	<100	LOW	Log booms on inside of Ediz Hook in Port Angeles harbor.		true	2026-09-19T01:06:00.46634+00:00
+197	Rocks E of Pysht River	Strait of Juan de Fuca-West	48.19747	-124.08882	500	6.13	PV	<100	LOW	Scattered intertidal rocks and reef areas east of the Pysht River.		true	2026-09-19T01:06:00.46634+00:00
+198	Twin River Area	Strait of Juan de Fuca-West	48.16248	-123.91898	500	6.14	PV	<100	LOW	Scattered intertidal rocks and reef areas near Twin Rivers.		true	2026-09-19T01:06:00.46634+00:00
+199	Twin River Area	Strait of Juan de Fuca-West	48.16348	-123.87948	500	6.14	PV	<100	LOW	Scattered intertidal rocks and reef areas near Twin Rivers.		true	2026-09-19T01:06:00.46634+00:00
+200	Seabird Rocks	Strait of Juan de Fuca-West	48.7483	-125.1567	500	6.15	PV	<100	LOW	Intertidal rocks and reef areas around Seabird Rocks.		true	2026-09-19T01:06:00.46634+00:00
+201	Sombrio Point Reef	Strait of Juan de Fuca-West	48.49513	-124.30116	500	6.16	PV	<100	LOW	Intertidal rocks and reef areas around Sombrio Point.		true	2026-09-19T01:06:00.46634+00:00
+202	Sombrio Point	Strait of Juan de Fuca-West	48.48497	-124.28883	500	6.16	PV,ZC	<100	LOW	Intertidal ledges near Sombrio Point.		true	2026-09-19T01:06:00.46634+00:00
+203	Rock W of Carmanah Point	Strait of Juan de Fuca-West	48.61579	-124.76169	500	6.17	EJ	100-500	LOW	Rock W of Carmanah Point.		true	2026-09-19T01:06:00.46634+00:00
+204	Dare Point Reef	Strait of Juan de Fuca-West	48.64379	-124.80319	500	6.18	PV	<100	LOW	Reef area off Dare Point.		true	2026-09-19T01:06:00.46634+00:00
+205	Sooke Harbor	Strait of Juan de Fuca-West	48.35514	-123.72514	500	6.19	PV	<100	LOW	Sooke Harbor area.		true	2026-09-19T01:06:00.46634+00:00
+206	Sooke Harbor	Strait of Juan de Fuca-West	48.37081	-123.71631	500	6.19	PV	<100	LOW	Intertidal area off Sooke Harbor.		true	2026-09-19T01:06:00.46634+00:00
+207	Otter Point	Strait of Juan de Fuca-West	48.35781	-123.82514	500	6.21	PV	<100	LOW	Intertidal rocks and reef areas off Otter Point.		true	2026-09-19T01:06:00.46634+00:00
+208	NW of Church Point	Strait of Juan de Fuca-West	48.31298	-123.5913	500	6.22	PV	<100	LOW	Intertidal rocks and reef areas off Church Point.		true	2026-09-19T01:06:00.46634+00:00
+209	Becher Bay	Strait of Juan de Fuca-West	48.32781	-123.61047	500	6.23	PV	<100	LOW	Intertidal rocks and reef areas around small island in Becher Bay.		true	2026-09-19T01:06:00.46634+00:00
+210	Muir Point	Strait of Juan de Fuca-West	48.37898	-123.87214	500	6.24	PV	<100	LOW	Intertidal rocks and reef areas off Muir Point.		true	2026-09-19T01:06:00.46634+00:00
+211	E San Simon Point	Strait of Juan de Fuca-West	48.43348	-124.09265	500	6.25	PV	<100	LOW	Intertidal ledges and rocks east of San Simon Point.		true	2026-09-19T01:06:00.46634+00:00
+212	Owen Point	Strait of Juan de Fuca-West	48.54447	-124.50117	500	6.26	PV	<100	LOW	Intertidal ledges and rocks off Owen Point.		true	2026-09-19T01:06:00.46634+00:00
+213	W Tsuquanah Point	Strait of Juan de Fuca-West	48.67312	-124.88319	500	6.27	PV	<100	LOW	Intertidal rocks and reef areas west of Tsuquanah Point.		true	2026-09-19T01:06:00.46634+00:00
+214	Pachena Point	Strait of Juan de Fuca-West	48.71997	-125.08154	500	6.28	PV,EJ	<100	LOW	Intertidal rocks and reef areas around Pachena Point.		true	2026-09-19T01:06:00.46634+00:00
+215	E of Cape Beale	Strait of Juan de Fuca-West	48.78363	-125.17654	500	6.29	PV	<100	LOW	Intertidal rocks and reef areas east of Cape Beale.		true	2026-09-19T01:06:00.46634+00:00
+216	Cullite Cove	Strait of Juan de Fuca-West	48.56846	-124.61968	500	6.30	PV	<100	LOW	Intertidal rocks and reef areas off Cullite Cove.		true	2026-09-19T01:06:00.46634+00:00
+217	Walbran Creek	Strait of Juan de Fuca-West	48.57996	-124.66652	500	6.31	PV	<100	LOW	Intertidal rocks and reef areas off Walbran Creek.		true	2026-09-19T01:06:00.46634+00:00
+218	Cerrantes Rocks	Strait of Juan de Fuca-West	48.52763	-124.45417	500	6.32	PV	<100	LOW	Intertidal ledges and reef areas at Cerantes Rocks.		true	2026-09-19T01:06:00.46634+00:00
+219	Graveyard Spit	Strait of Juan de Fuca-East	48.16065	-123.14896	500	07.01	PV	100-500	LOW	Beach areas around Graveyard Spit in Dungeness Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+220	Dungeness Spit End	Strait of Juan de Fuca-East	48.18432	-123.10096	500	07.02	PV,MA	100-500	LOW	On beach at tip of Dungeness Spit.		true	2026-09-19T01:06:00.46634+00:00
+221	Dungeness Bay Area	Strait of Juan de Fuca-East	48.16732	-123.14396	500	07.03	PV	<100	LOW	Along beach on east side of Dungeness Bay.		true	2026-09-19T01:06:00.46634+00:00
+222	Dungeness Bay Area	Strait of Juan de Fuca-East	48.16065	-123.15696	500	07.03	PV	<100	LOW	Along north side of main channel in Dungeness Bay.		true	2026-09-19T01:06:00.46634+00:00
+223	Gray’s Marsh (Kulakala Point)	Strait of Juan de Fuca-East	48.11881	-123.06112	500	07.04	PV	<100	LOW	Beach and intertidal sand bars near Gray’s Marsh (Kulakala Point)		true	2026-09-19T01:06:00.46634+00:00
+224	Protection Island, Kanem Spit	Strait of Juan de Fuca-East	48.11865	-122.94628	500	07.05	PV,MA	100-500	LOW	On beach and spit areas around Kanem Spit. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+225	Protection Island, Violet Spit	Strait of Juan de Fuca-East	48.12699	-122.90911	500	07.06	PV,MA	100-500	LOW	On beach area around Violet Spit. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+226	Smith Island Area	Strait of Juan de Fuca-East	48.31782	-122.83796	500	07.07	PV	<100	LOW	On beaches and rocks on south side of Smith Island.		true	2026-09-19T01:06:00.46634+00:00
+227	Smith Island Area	Strait of Juan de Fuca-East	48.31999	-122.83629	500	07.07	PV	100-500	LOW	On scattered rocks along north side of Smith Island.		true	2026-09-19T01:06:00.46634+00:00
+228	Minor Island Area	Strait of Juan de Fuca-East	48.32199	-122.82412	500	07.08	PV	500>	LOW	On cobble beach along south side of Minor Island. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+229	Minor Island Area	Strait of Juan de Fuca-East	48.32415	-122.81746	500	07.08	PV,MA	<100	LOW	On beach along north side of Minor Island. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+230	Kilisut Harbor Spit	Strait of Juan de Fuca-East	48.08849	-122.73445	500	07.09	PV	100-500	LOW	Along beach and spit at entrance to Kilisut Harbor.		true	2026-09-19T01:06:00.46634+00:00
+231	East of Marrowstone Island	Strait of Juan de Fuca-East	48.04748	-122.67994	500	07.10	PV	<100	LOW	Scattered intertidal rocks along the northeast side of Marrowstone Island.	The atlas's descriptions of its two sites off Marrowstone Island appear to be swapped. Its tables and its map all put this one off the southeast side of the island, and [the other](/haulouts/232/east-of-marrowstone-island) off the northeast side.	true	2026-09-19T01:06:00.46634+00:00
+232	East of Marrowstone Island	Strait of Juan de Fuca-East	48.07799	-122.68644	500	07.10	PV	<100	LOW	Scattered intertidal rocks along southeast side of Marrowstone Island.	The atlas's descriptions of its two sites off Marrowstone Island appear to be swapped. Its tables and its map all put this one off the northeast side of the island, and [the other](/haulouts/231/east-of-marrowstone-island) off the southeast side.	true	2026-09-19T01:06:00.46634+00:00
+233	Sequim Bay, Kiapot Point	Strait of Juan de Fuca-East	48.07881	-123.04146	500	07.12	PV	<100	LOW	West end of Kiapot Point at entrance to Sequim Bay.		true	2026-09-19T01:06:00.46634+00:00
+234	Discovery Bay Area	Strait of Juan de Fuca-East	48.04764	-122.87261	500	07.14	PV	<100	LOW	Along beaches and spit on west side of Discovery Bay.		true	2026-09-19T01:06:00.46634+00:00
+235	Klas and Colvos Rocks Area	Strait of Juan de Fuca-East	47.96231	-122.67194	500	08.01	PV	<100	LOW	Intertidal reef and shoals around Klas Rock.		true	2026-09-19T01:06:00.46634+00:00
+236	Klas and Colvos Rocks Area	Strait of Juan de Fuca-East	47.94914	-122.66727	500	08.01	PV	100-500	LOW	Intertidal shoals and rocks around Colvos Rocks.		true	2026-09-19T01:06:00.46634+00:00
+237	Port Gamble Bay	Hood Canal	47.83965	-122.58293	500	08.02	PV	<100	ALL	North log booms along west side of Port Gamble Bay.		true	2026-09-19T01:06:00.46634+00:00
+238	Port Gamble Bay	Hood Canal	47.83332	-122.58293	500	08.02	PV	<100	ALL	South log booms along west side of Port Gamble Bay.		true	2026-09-19T01:06:00.46634+00:00
+239	Quilcene Bay	Hood Canal	47.81414	-122.8521	500	08.03	PV	<100	HIGH	Log booms on east side of bay.		true	2026-09-19T01:06:00.46634+00:00
+240	Quilcene Bay	Hood Canal	47.82364	-122.85911	500	08.03	PV	<100	HIGH	Along channels during high tides.		true	2026-09-19T01:06:00.46634+00:00
+241	Quilcene Bay	Hood Canal	47.79231	-122.8511	500	08.03	PV	100-500	ALL	On net pens and rafts along west side of Bolton Peninsula.		true	2026-09-19T01:06:00.46634+00:00
+242	Dosewallips River	Hood Canal	47.68564	-122.8971	500	08.04	PV	100-500	HIGH	Along channels north of river mouth during high tides.		true	2026-09-19T01:06:00.46634+00:00
+243	Dosewallips River	Hood Canal	47.68948	-122.89544	500	08.04	PV	<100	HIGH	Areas along channels at mouth of river during high tides.		true	2026-09-19T01:06:00.46634+00:00
+244	Duckabush River	Hood Canal	47.64864	-122.9336	500	08.05	PV	100-500	HIGH	Areas along channels north of river mouth during high tides.		true	2026-09-19T01:06:00.46634+00:00
+245	Duckabush River	Hood Canal	47.65081	-122.93244	500	08.05	PV	<100	HIGH	Along channels and beach areas north of river during high tides.		true	2026-09-19T01:06:00.46634+00:00
+246	Hamma Hamma River	Hood Canal	47.54498	-123.0376	500	08.06	PV	100-500	HIGH	Along channels and beaches west of river mouth during high tides.		true	2026-09-19T01:06:00.46634+00:00
+247	Jorsted Creek	Hood Canal	47.52848	-123.04894	500	08.07	PV	<100	ALL	On log booms off Jorstad Creek.		true	2026-09-19T01:06:00.46634+00:00
+248	Skokomish River	Hood Canal	47.34265	-123.11794	500	08.08	PV	100-500	HIGH	Along channels off reiver mouth during high tides.		true	2026-09-19T01:06:00.46634+00:00
+249	Skokomish River	Hood Canal	47.34115	-123.12394	500	08.08	PV	100-500	HIGH	Along channels and beaches west of river mouth during high tides.		true	2026-09-19T01:06:00.46634+00:00
+250	Belfair Floats	Hood Canal	47.41732	-122.87309	500	08.09	PV	<100	ALL	On rafts and floats along south side.		true	2026-09-19T01:06:00.46634+00:00
+251	Belfair Floats	Hood Canal	47.40715	-122.88993	500	08.09	PV	<100	ALL	On rafts and floats along south side.		true	2026-09-19T01:06:00.46634+00:00
+252	Belfair Floats	Hood Canal	47.40215	-122.89609	500	08.09	PV	<100	ALL	On rafts and floats along south side.		true	2026-09-19T01:06:00.46634+00:00
+253	Rocks off Tala Point	Strait of Juan de Fuca-East	47.92665	-122.65477	500	08.10	PV	<100	ALL	Scattered intertidal rocks off Tala Point.		true	2026-09-19T01:06:00.46634+00:00
+254	Dabob Bay/Long Spit	Hood Canal	47.84748	-122.81027	500	08.11	PV	<100	HIGH	Beach and floats at Long Spit during high tides.		true	2026-09-19T01:06:00.46634+00:00
+255	Dabob Bay/Broad Spit	Hood Canal	47.81881	-122.82344	500	08.12	PV	<100	HIGH	On rafts and floats on east side of Bolton Peninsula at Broad Spit.		true	2026-09-19T01:06:00.46634+00:00
+256	Dabob Bay/Pulali Point	Hood Canal	47.73681	-122.8586	500	08.13	PV	<100	HIGH	Intertidal rocks off Pulali Point in Dabob Bay.		true	2026-09-19T01:06:00.46634+00:00
+257	Point Roberts/SE Rocks	Eastern Bays (Boundary Bay to Port Gardner)	48.97416	-123.02014	500	09.02	PV	<100	LOW	Scattered intertidal rocks off southeast corner of Point Roberts		true	2026-09-19T01:06:00.46634+00:00
+258	West Boundary Bay	Eastern Bays (Boundary Bay to Port Gardner)	49.04366	-123.00648	500	09.03	PV	<100	LOW	Along channels in northwest Boundary Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+259	Boundary Bay, off Runway	Eastern Bays (Boundary Bay to Port Gardner)	49.04066	-122.9908	500	09.04	PV	500>	LOW	Main channel south of Boundary Bay airport. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+260	E Boundary Bay (Mud Bay)	Eastern Bays (Boundary Bay to Port Gardner)	49.047	-122.92747	500	09.05	PV	100-500	LOW	Channels northwest of Cresent Beach in Mud Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+261	E Boundary Bay (Mud Bay)	Eastern Bays (Boundary Bay to Port Gardner)	49.06966	-122.89763	500	09.05	PV	<100	LOW	Channels in Mud Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+262	Rocks off Kwomais Point	Eastern Bays (Boundary Bay to Port Gardner)	49.02883	-122.87663	500	09.06	PV	<100	LOW	Scattered intertidal rocks off Kwomais Point.		true	2026-09-19T01:06:00.46634+00:00
+263	Drayton Harbor	Eastern Bays (Boundary Bay to Port Gardner)	48.9715	-122.73462	500	09.07	PV	<100	LOW	Channels along Dakota Creek in Drayton Harbor.		true	2026-09-19T01:06:00.46634+00:00
+264	Drayton Harbor	Eastern Bays (Boundary Bay to Port Gardner)	48.97866	-122.75246	500	09.07	PV	<100	LOW	On intertidal shoals and tideflats in central Drayton Harbor.		true	2026-09-19T01:06:00.46634+00:00
+265	Drayton Harbor	Eastern Bays (Boundary Bay to Port Gardner)	48.985	-122.77496	500	09.08	PV	100-500	ALL	On floats at Semiahmoo Marina in Drayton Harbor.		true	2026-09-19T01:06:00.46634+00:00
+266	Rocks off Birch Point	Eastern Bays (Boundary Bay to Port Gardner)	48.9485	-122.82196	500	09.09	PV	<100	LOW	Scattered intertidal rocks off Birch Point.		true	2026-09-19T01:06:00.46634+00:00
+267	Point Whitehorn	Eastern Bays (Boundary Bay to Port Gardner)	48.884	-122.78546	500	09.10	PV	<100	LOW	Scattered intertidal rocks off Point Whitehorn.		true	2026-09-19T01:06:00.46634+00:00
+268	Lummi Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.783	-122.68496	500	09.11	PV	<100	LOW	Intertidal areas and shoals in Lummi Bay.		true	2026-09-19T01:06:00.46634+00:00
+269	Bellingham Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.73783	-122.49828	500	09.12	PV	<100	ALL	On log booms in Bellingham Bay.		true	2026-09-19T01:06:00.46634+00:00
+270	Bellingham Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.73516	-122.50061	500	09.12	PV	<100	ALL	On log booms in Bellingham Bay.		true	2026-09-19T01:06:00.46634+00:00
+271	Bellingham Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.72366	-122.50845	500	09.12	PV	<100	ALL	On log booms in Bellingham Bay.		true	2026-09-19T01:06:00.46634+00:00
+272	Spit N of Portage Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.72666	-122.63196	500	09.13	PV	<100	LOW	Beach areas along spit north of Portage Bay.		true	2026-09-19T01:06:00.46634+00:00
+273	Nooksack River Mouth	Eastern Bays (Boundary Bay to Port Gardner)	48.768	-122.59962	500	09.14	PV	<100	LOW	On shoals and along channels at mouth of Nooksack River.		true	2026-09-19T01:06:00.46634+00:00
+274	Chuckanut Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.683	-122.50211	500	09.15	PV	<100	LOW	Scattered intertidal rocks and reefs in Chuckanut Bay.		true	2026-09-19T01:06:00.46634+00:00
+275	Rocks off Wildcat Cove	Eastern Bays (Boundary Bay to Port Gardner)	48.6535	-122.49678	500	09.16	PV	<100	LOW	Scattered intertidal rocks and reefs off Larabee State Park.		true	2026-09-19T01:06:00.46634+00:00
+276	Eliza Rocks	Eastern Bays (Boundary Bay to Port Gardner)	48.64366	-122.57795	500	09.17	PV	100-500	LOW	Intertidal rocks and reef areas off southeast corner of Eliza Island.		true	2026-09-19T01:06:00.46634+00:00
+277	Samish Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.55933	-122.47028	500	09.18	PV	<100	LOW	Along channels at mouth of Samish River.		true	2026-09-19T01:06:00.46634+00:00
+278	Samish Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.57216	-122.46111	500	09.19	PV	100-500	LOW	Along channels north of Edison Slough, Samish Bay.		true	2026-09-19T01:06:00.46634+00:00
+279	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.55666	-122.52161	500	09.20	PV	<100	LOW	Along channels in north Padilla Bay.		true	2026-09-19T01:06:00.46634+00:00
+280	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.53883	-122.51395	500	09.21	PV	100-500	LOW	Along channels east of Saddlebag Island in Padilla Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+281	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.52	-122.49661	500	09.22	PV	<100	LOW	Along channels of Joe Leary Slough in Padilla Bay.		true	2026-09-19T01:06:00.46634+00:00
+282	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.4805	-122.48795	500	09.23	PV	<100	LOW	Along channels in southeast Padilla Bay.		true	2026-09-19T01:06:00.46634+00:00
+283	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.47583	-122.48445	500	09.23	PV	<100	LOW	Along channels in southeast Padilla Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+284	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.47566	-122.49061	500	09.23	PV	<100	LOW	Along channels in southeast Padilla Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+285	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.47266	-122.51595	500	09.24	PV	100-500	LOW	Along channels east of Swinomish Slough in Padilla Bay.		true	2026-09-19T01:06:00.46634+00:00
+286	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.46816	-122.51695	500	09.24	PV	<100	LOW	Along channels east of Swinomish Slough in Padilla Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+287	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.48366	-122.51461	500	09.24	PV	<100	LOW	Along channels east of Swinomish Slough in Padilla Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+288	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.48483	-122.54378	500	09.25	PV	<100	LOW	Along channels west of Swinomish Slough in Padilla Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+289	Padilla Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.48583	-122.54045	500	09.25	PV	<100	LOW	Along channels west of Swinomish Slough in Padilla Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+290	Fidalgo Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.4955	-122.60028	500	09.27	PV	<100	ALL	On log booms at mill on west side of Fidalgo Bay.		true	2026-09-19T01:06:00.46634+00:00
+291	Fidalgo Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.498	-122.58561	500	09.27	PV	100-500	ALL	On log booms anchored in middle of Fidalgo Bay.		true	2026-09-19T01:06:00.46634+00:00
+292	Similk Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.44066	-122.55861	500	09.28	PV	<100	ALL	On log booms in Similk Bay.		true	2026-09-19T01:06:00.46634+00:00
+293	Seal Rocks	Eastern Bays (Boundary Bay to Port Gardner)	48.37415	-122.56311	500	09.29	PV	<100	LOW	On intertidal rocks and reef area around Seal Rocks.		true	2026-09-19T01:06:00.46634+00:00
+294	N Skagit Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.35765	-122.52295	500	09.30	PV	<100	LOW	Along channels south of Goat Island in Skagit Bay.		true	2026-09-19T01:06:00.46634+00:00
+295	S Skagit Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.28465	-122.3851	500	09.31	PV	<100	LOW	Along channels off south arms of Skagit River in Skagit Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+296	S Skagit Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.29699	-122.4101	500	09.31	PV	<100	LOW	Along channels off south arms of Skagit River in Skagit Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+297	S Skagit Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.29199	-122.4041	500	09.31	PV	<100	LOW	Along channels off south arms of Skagit River in Skagit Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+298	S Skagit Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.28482	-122.40494	500	09.31	PV	<100	LOW	Along channels off south arms of Skagit River in Skagit Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+299	S Skagit Bay Area	Eastern Bays (Boundary Bay to Port Gardner)	48.29749	-122.38727	500	09.31	PV	<100	LOW	Along channels off south arms of Skagit River in Skagit Bay. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+300	Skagit Bay/N of Point Brown	Eastern Bays (Boundary Bay to Port Gardner)	48.27149	-122.4436	500	09.32	PV	100-500	LOW	On intertidal shoals north of Point Brown in Skagit Bay.		true	2026-09-19T01:06:00.46634+00:00
+301	Port Susan/Livingston Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.22199	-122.43244	500	09.33	PV	<100	LOW	Along channels in Livingston Bay.		true	2026-09-19T01:06:00.46634+00:00
+302	Port Susan/Livingston Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.20965	-122.3971	500	09.34	PV	100-500	LOW	Along channels of South Pass into Port Susan.		true	2026-09-19T01:06:00.46634+00:00
+303	Port Susan/Livingston Bay	Eastern Bays (Boundary Bay to Port Gardner)	48.20032	-122.38993	500	09.34	PV	<100	LOW	Along channels off mouth of Stillaguamish River in Port Susan.		true	2026-09-19T01:06:00.46634+00:00
+304	Gedney Island marina	Eastern Bays (Boundary Bay to Port Gardner)	48.02065	-122.32108	500	09.35	PV	<100	ALL	On bargeand log boom breakwater at Gedney Island marina.		true	2026-09-19T01:06:00.46634+00:00
+305	Snohomish River log booms	Eastern Bays (Boundary Bay to Port Gardner)	48.04332	-122.20692	500	09.36	PV	<100	ALL	Log booms along Snohomish River.		true	2026-09-19T01:06:00.46634+00:00
+306	Everett Harbor Area	Eastern Bays (Boundary Bay to Port Gardner)	47.99315	-122.22258	500	09.37	ZC,PV	100-500	ALL	Log booms at Port of Everett/Navy Homeport.		true	2026-09-19T01:06:00.46634+00:00
+307	Baby Island	Eastern Bays (Boundary Bay to Port Gardner)	48.09949	-122.52727	500	09.38	PV	<100	LOW	Beaches and intertidal areas around Baby Island.		true	2026-09-19T01:06:00.46634+00:00
+308	Penn Cove/Oak Harbor	Eastern Bays (Boundary Bay to Port Gardner)	48.26765	-122.62411	500	09.39	PV	<100	LOW	Scattered intertidal rocks and reef areas near Oak Harbor.		true	2026-09-19T01:06:00.46634+00:00
+309	Everett Harbor Buoys	Eastern Bays (Boundary Bay to Port Gardner)	47.99065	-122.24975	500	09.40	ZC	<10	ALL	Everett Harbor bouy.		true	2026-09-19T01:06:00.46634+00:00
+310	Everett Harbor Buoys	Eastern Bays (Boundary Bay to Port Gardner)	47.98049	-122.24625	500	09.40	ZC			Everett Harbor bouy.		true	2026-09-19T01:06:00.46634+00:00
+311	Liberty Bay/Poulsbo Marina	Puget Sound (Whidbey Island to Olympia)	47.73065	-122.64809	500	10.01	PV	<100	ALL	On floats and log booms at the Poulsbo marina.		true	2026-09-19T01:06:00.46634+00:00
+312	Blakely Rocks	Puget Sound (Whidbey Island to Olympia)	47.59449	-122.48057	500	10.02	PV	<100	LOW	On intertidal rocks and reef areas around Blakely Rocks.		true	2026-09-19T01:06:00.46634+00:00
+313	Cutts Island	Puget Sound (Whidbey Island to Olympia)	47.32215	-122.68641	500	10.03	PV	100-500	LOW	On spit on north end of island.		true	2026-09-19T01:06:00.46634+00:00
+314	Horsehead Bay Floats	Puget Sound (Whidbey Island to Olympia)	47.29065	-122.68591	500	10.04	PV	<100	ALL	On floats and rafts in Horsehead Bay.		true	2026-09-19T01:06:00.46634+00:00
+315	Wykoff Shoals	Puget Sound (Whidbey Island to Olympia)	47.23799	-122.71141	500	10.05	PV	<100	LOW	On intertidal areas around Wykoff Shoals.		true	2026-09-19T01:06:00.46634+00:00
+316	Gertrude Island	Puget Sound (Whidbey Island to Olympia)	47.21565	-122.66141	500	10.06	PV	500>	LOW	Along beaches and intertidal areas around island. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+317	Eagle Island Area	Puget Sound (Whidbey Island to Olympia)	47.18899	-122.69574	500	10.07	PV	100-500	LOW	On beach and shoals around Eagle Island.		true	2026-09-19T01:06:00.46634+00:00
+318	Eagle Island Area	Puget Sound (Whidbey Island to Olympia)	47.19215	-122.70191	500	10.07	ZC	<10	ALL	On green bouy west of Eagle Island.		true	2026-09-19T01:06:00.46634+00:00
+319	Nisqually Delta Area	Puget Sound (Whidbey Island to Olympia)	47.10015	-122.70057	500	10.08	PV	100-500	LOW	Along channels at mouth of river during high tides.		true	2026-09-19T01:06:00.46634+00:00
+320	Nisqually Delta Buoy	Puget Sound (Whidbey Island to Olympia)	47.11382	-122.69757	500	10.08	ZC	<10	ALL	On green bouy off Nisqually Delta.		true	2026-09-19T01:06:00.46634+00:00
+321	Woodard Bay	Puget Sound (Whidbey Island to Olympia)	47.13849	-122.83942	500	10.09	PV	100-500	ALL	On log booms in Woodard Bay (at old Weyerhauser site).		true	2026-09-19T01:06:00.46634+00:00
+322	McMicken Island	Puget Sound (Whidbey Island to Olympia)	47.24615	-122.86508	500	10.10	PV	<100	LOW	Beach and intertidal areas around island.		true	2026-09-19T01:06:00.46634+00:00
+323	Totten Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.13299	-123.01993	500	10.11	PV	<100	ALL	On rafts and floats on west side of inlet.		true	2026-09-19T01:06:00.46634+00:00
+324	Totten Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.14765	-122.97426	500	10.11	PV	<100	ALL	On rafts and log booms on east side of inlet.		true	2026-09-19T01:06:00.46634+00:00
+325	Totten Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.14965	-122.96843	500	10.11	PV	<100	ALL	On log booms on east side of inlet.		true	2026-09-19T01:06:00.46634+00:00
+326	Totten Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.13399	-123.00409	500	10.11	PV	<100	ALL	On rafts and net pens off Gallager Cove.		true	2026-09-19T01:06:00.46634+00:00
+327	Budd Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.07149	-122.91908	500	10.12	PV	<100	ALL	On log booms on west side of Budd Inlet.		true	2026-09-19T01:06:00.46634+00:00
+328	Budd Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.06632	-122.90592	500	10.12	PV	<100	ALL	On shoal area west of Priest Point State Park.		true	2026-09-19T01:06:00.46634+00:00
+329	Eld Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.06915	-123.01093	500	10.13	PV	<100	ALL	On rafts and floats in Mud Bay.		true	2026-09-19T01:06:00.46634+00:00
+330	Eld Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.09715	-122.98359	500	10.13	PV	<100	ALL	On rafts and floats on west side of Eld Inlet.		true	2026-09-19T01:06:00.46634+00:00
+331	Eld Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.09265	-122.96358	500	10.13	PV	<100	ALL	On rafts and floats on east side of Eld Inlet.		true	2026-09-19T01:06:00.46634+00:00
+332	Eld Inlet Area	Puget Sound (Whidbey Island to Olympia)	47.09649	-122.95875	500	10.13	PV	<100	ALL	On rafts and float on east side of Eld Inlet.		true	2026-09-19T01:06:00.46634+00:00
+333	Hammersly Inlet/Shelton	Puget Sound (Whidbey Island to Olympia)	47.21065	-123.08443	500	10.14	PV	<100	ALL	On log booms off mill at Shelton.		true	2026-09-19T01:06:00.46634+00:00
+334	Hammersly Inlet/Shelton	Puget Sound (Whidbey Island to Olympia)	47.22749	-123.04643	500	10.14	PV	<100	ALL	On log booms in Chapman Bay.		true	2026-09-19T01:06:00.46634+00:00
+335	Rosedale Beach Floats	Puget Sound (Whidbey Island to Olympia)	47.33599	-122.66174	500	10.15	PV	<100	ALL	On rafts and floats off Rosedale.		true	2026-09-19T01:06:00.46634+00:00
+336	Edmonds Wreck/Scuba Float	Puget Sound (Whidbey Island to Olympia)	47.81465	-122.38391	500	10.16	ZC,PV	<100	ALL	On rafts and floats north of ferry dock.		true	2026-09-19T01:06:00.46634+00:00
+337	Bremerton/Dyes Inlet	Puget Sound (Whidbey Island to Olympia)	47.59065	-122.68292	500	10.17	PV	<100	ALL	On rafts and floats in Dyes Inlet.		true	2026-09-19T01:06:00.46634+00:00
+338	Commencement Bay	Puget Sound (Whidbey Island to Olympia)	47.29165	-122.41391	500	10.18	PV,ZC	<100	ALL	On bouys and floats in northeast Commencement Bay.		true	2026-09-19T01:06:00.46634+00:00
+339	Commencement Bay	Puget Sound (Whidbey Island to Olympia)	47.28915	-122.41106	500	10.18	PV	<100	ALL	On log booms in northeast Commencement Bay.		true	2026-09-19T01:06:00.46634+00:00
+340	Shilshole Bay Area	Puget Sound (Whidbey Island to Olympia)	47.68499	-122.40757	500	10.19	ZC	<10	ALL	On floats and bouys of Shilshole Bay jetty.		true	2026-09-19T01:06:00.46634+00:00
+341	Shilshole Bay Area	Puget Sound (Whidbey Island to Olympia)	47.67799	-122.41241	500	10.19	ZC	<100	ALL	On south tip of Shilshole Bay jetty.		true	2026-09-19T01:06:00.46634+00:00
+342	NW McNeil Island Buoy	Puget Sound (Whidbey Island to Olympia)	47.23765	-122.68557	500	10.20	ZC	<10	ALL	On white mooring bouy off northwest side of McNeil Island.		true	2026-09-19T01:06:00.46634+00:00
+343	NE McNeil/Hyde Point Buoy	Puget Sound (Whidbey Island to Olympia)	47.21832	-122.64307	500	10.21	ZC	<10	ALL	On white mooring bouy off Hyde Point on northeast side of McNeil Island.		true	2026-09-19T01:06:00.46634+00:00
+344	Toliva Shoals Buoy	Puget Sound (Whidbey Island to Olympia)	47.20232	-122.60541	500	10.22	ZC,EJ	<10	ALL	On Toliva Shoals bouy.		true	2026-09-19T01:06:00.46634+00:00
+345	Yellow ‘TC’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.32482	-122.45651	500	10.23	ZC	<10	ALL	On yellow ‘TC’ bouy off southeast Maury Island.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Separation Lane Lighted Buoy TC (December 2026). The atlas's coordinates, 47.32367, −122.45583, are about 140 m to the south.	true	2026-09-19T01:06:00.46634+00:00
+346	Yellow ‘TB’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.3851	-122.35346	500	10.24	ZC	<10	ALL	On yellow ‘TB’ bouy off Pt. Robinson.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Lane Separation Lighted Buoy TB (December 2026). The atlas's coordinates, 47.38517, −122.35183, are about 120 m to the east.	true	2026-09-19T01:06:00.46634+00:00
+347	Yellow ‘TA’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.44788	-122.40457	500	10.25	ZC	<10	ALL	On yellow ‘TA’ bouy off Three Tree Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Separation Lane Lighted Buoy TA (December 2026). The atlas's coordinates, 47.44783, −122.40183, are about 210 m to the east.	true	2026-09-19T01:06:00.46634+00:00
+348	Yellow ‘T’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.57593	-122.45124	500	10.26	ZC	<10	ALL	On yellow ‘T’ bouy off Alki Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Lane Separation Lighted Buoy T (December 2026). The atlas's coordinates, 47.57567, −122.44933, are about 150 m to the east.	true	2026-09-19T01:06:00.46634+00:00
+349	West Point Buoy	Puget Sound (Whidbey Island to Olympia)	47.6601	-122.44122	500	10.27	ZC	<10	ALL	On green bouy just off West Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put West Point Lighted Buoy 1 (December 2026). The atlas's coordinates, 47.66, −122.43683, are about 330 m to the east.	true	2026-09-19T01:06:00.46634+00:00
+350	Yellow ‘SG’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.66142	-122.46453	500	10.28	ZC	<10	ALL	On yellow ‘SG’ bouy between West Point and Skiff Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Lane Separation Lighted Buoy SG (December 2026). The atlas's coordinates, 47.66183, −122.46333, are about 100 m to the northeast.	true	2026-09-19T01:06:00.46634+00:00
+351	Meadow Pt Buoy	Puget Sound (Whidbey Island to Olympia)	47.69626	-122.4096	500	10.29	ZC	<10	ALL	On green Meadow Point bouy.	This haul-out is a buoy, so it is mapped where NOAA's charts put Meadow Point Lighted Buoy 1 (December 2026). The atlas's coordinates, 47.69667, −122.40767, are about 150 m to the east.	true	2026-09-19T01:06:00.46634+00:00
+352	Yellow ‘SF’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.76514	-122.43761	500	10.30	ZC	<10	ALL	On yellow ‘SF’ bouy east of Jefferson Head.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Separation Lane Lighted Buoy SF (December 2026). The atlas's coordinates, 47.76517, −122.43617, are about 110 m to the east.	true	2026-09-19T01:06:00.46634+00:00
+353	Possession Point Buoy	Puget Sound (Whidbey Island to Olympia)	47.89672	-122.38544	500	10.31	ZC	<10	ALL	On green bouy off Possession Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Possession Point Lighted Bell Buoy 1 (December 2026). The atlas's coordinates, 47.89733, −122.38417, are about 120 m to the northeast.	true	2026-09-19T01:06:00.46634+00:00
+354	Scatchet Head Buoy	Puget Sound (Whidbey Island to Olympia)	47.90819	-122.43829	500	10.32	ZC	<10	ALL	On red Scatchet Head bouy.	This haul-out is a buoy, so it is mapped where NOAA's charts put Scatchet Head Lighted Gong Buoy 1 (December 2026). The atlas's coordinates, 47.90933, −122.43567, are about 230 m to the northeast. The atlas calls the buoy red; the one on today's charts is green.	true	2026-09-19T01:06:00.46634+00:00
+355	Yellow ‘SE’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.92344	-122.49205	500	10.33	ZC	<10	ALL	On yellow ‘SE’ bouy off Point No Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Lane Separation Lighted Buoy SE (December 2026). The atlas's coordinates, 47.92467, −122.49317, are about 160 m to the northwest.	true	2026-09-19T01:06:00.46634+00:00
+356	Double Bluff Buoy	Puget Sound (Whidbey Island to Olympia)	47.96623	-122.55452	500	10.34	ZC	<10	ALL	On green bouy off Double Bluff.	This haul-out is a buoy, so it is mapped where NOAA's charts put Double Bluff Lighted Buoy 1 (December 2026). The atlas's coordinates, 47.96633, −122.552, are about 190 m to the east.	true	2026-09-19T01:06:00.46634+00:00
+357	Yellow ‘SD’ Buoy	Puget Sound (Whidbey Island to Olympia)	47.96454	-122.5796	500	10.35	ZC	<10	ALL	On yellow ‘SD’ bouy just north of Foulweather Bluff.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Separation Lane Lighted Buoy SD (December 2026). The atlas's coordinates, 47.96617, −122.57883, are about 190 m to the north.	true	2026-09-19T01:06:00.46634+00:00
+358	Foulweather Bluff Buoy	Puget Sound (Whidbey Island to Olympia)	47.94723	-122.60164	500	10.36	ZC	<10	ALL	On red bouy off Foulweather Bluff.	This haul-out is a buoy, so it is mapped where NOAA's charts put Foulweather Bluff Lighted Bell Buoy 2 (December 2026). The atlas's coordinates, 47.94667, −122.602, are about 70 m to the southwest.	true	2026-09-19T01:06:00.46634+00:00
+359	Yellow ‘SC’ Buoy	Puget Sound (Whidbey Island to Olympia)	48.03027	-122.63642	500	10.37	ZC	<10	ALL	On yellow ‘SC’ bouy west of Bush Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Puget Sound Traffic Separation Lane Lighted Buoy SC (December 2026). The atlas's coordinates, 48.03117, −122.63567, are about 110 m to the northeast.	true	2026-09-19T01:06:00.46634+00:00
+360	Restoration Point Buoy	Puget Sound (Whidbey Island to Olympia)	47.5822	-122.47606	500	10.38	ZC	<10	ALL	On red bouy off Restoration Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Decatur Reef Lighted Buoy 2 (December 2026). The atlas's coordinates, 47.58367, −122.47567, are about 170 m to the north.	true	2026-09-19T01:06:00.46634+00:00
+361	Rich Passage Buoy	Puget Sound (Whidbey Island to Olympia)	47.56818	-122.51903	500	10.39	ZC	<10	ALL	On red ‘4’ bouy off Orchard Point.	This haul-out is a buoy, so it is mapped where NOAA's charts put Bainbridge Reef Lighted Buoy 4 (December 2026). The atlas's coordinates, 47.56783, −122.52133, are about 180 m to the west.	true	2026-09-19T01:06:00.46634+00:00
+362	Rich Passage Buoy	Puget Sound (Whidbey Island to Olympia)	47.57417	-122.53382	500	10.39	ZC	<10	ALL	On red bouy in Rich Passage.	This haul-out is a buoy, so it is mapped where NOAA's charts put Orchard Rocks Lighted Buoy 6 (December 2026). The atlas's coordinates, 47.576, −122.53433, are about 210 m to the north.	true	2026-09-19T01:06:00.46634+00:00
+363	Matia Island Area	San Juan Islands (Rosario Strait)	48.74916	-122.83513	500	11.01	PV	<100	LOW	On interti1dal ledges and reef areas along north side of island.		true	2026-09-19T01:06:00.46634+00:00
+364	Matia Island Area	San Juan Islands (Rosario Strait)	48.74383	-122.82713	500	11.01	PV	<100	LOW	On intertidal rocks and reef areas off east end of island.		true	2026-09-19T01:06:00.46634+00:00
+365	Puffin Island Area	San Juan Islands (Rosario Strait)	48.745	-122.82297	500	11.02	PV	<100	LOW	On intertidal rocks and reef area on west end of Puffin Island.		true	2026-09-19T01:06:00.46634+00:00
+366	Puffin Island Area	San Juan Islands (Rosario Strait)	48.7455	-122.82163	500	11.02	PV	<100	LOW	On intertidal ledges on north side of Puffin Island. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+367	Reef East of Puffin Island	San Juan Islands (Rosario Strait)	48.74383	-122.81713	500	11.03	PV	100-500	LOW	On reef area just east of Puffin Island. Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+368	Lummi Island/Point Migley	San Juan Islands (Rosario Strait)	48.74816	-122.71729	500	11.04	PV	100-500	LOW	On rocks and reef area off Point Migley.		true	2026-09-19T01:06:00.46634+00:00
+369	Barnes Island	San Juan Islands (Rosario Strait)	48.70366	-122.77512	500	11.05	PV	<100	LOW	On intertidal rocks and reef areas on north end of island.		true	2026-09-19T01:06:00.46634+00:00
+370	Clark Island	San Juan Islands (Rosario Strait)	48.70816	-122.76596	500	11.06	PV	100-500	LOW	On intertidal rocks and reef areas on north end of island.		true	2026-09-19T01:06:00.46634+00:00
+371	The Sisters Area	San Juan Islands (Rosario Strait)	48.69166	-122.76012	500	11.07	PV	<100	LOW	On intertidal rocks and reef areas off southeast end of Barnes Island.		true	2026-09-19T01:06:00.46634+00:00
+372	The Sisters Area	San Juan Islands (Rosario Strait)	48.69333	-122.75762	500	11.07	PV	<100	LOW	On intertidal area around The Sisters Rock (USFWS ID 47).		true	2026-09-19T01:06:00.46634+00:00
+373	Little Sister	San Juan Islands (Rosario Strait)	48.68983	-122.75946	500	11.08	PV	<100	LOW	On intertidal area around Little Sister Rock (USFWS ID 48).		true	2026-09-19T01:06:00.46634+00:00
+374	Middle Peapod Rock	San Juan Islands (Rosario Strait)	48.64	-122.75196	500	11.09	PV	<100	LOW	On intertidal rocks and reef areas around Middle Peapod Rock (USFWS ID 63).		true	2026-09-19T01:06:00.46634+00:00
+375	North Peapod Rock	San Juan Islands (Rosario Strait)	48.642	-122.74646	500	11.10	PV	<100	LOW	On intertidal rocks and reef areas around North Peapod Rock (USFWS ID 64).		true	2026-09-19T01:06:00.46634+00:00
+376	South Peapod Rock	San Juan Islands (Rosario Strait)	48.63383	-122.75879	500	11.11	PV	100-500	LOW	On intertidal rocks and reef areas around South Peapod Rock (USFWS ID 62).		true	2026-09-19T01:06:00.46634+00:00
+377	Boulder Reef Area	San Juan Islands (Rosario Strait)	48.635	-122.69046	500	11.12	PV	100-500	LOW	On intertidal rocks and reef area at Boulder Reef		true	2026-09-19T01:06:00.46634+00:00
+378	Buckeye Shoal	San Juan Islands (Rosario Strait)	48.62383	-122.72996	500	11.13	PV	<100	LOW	On intertidal reef area at Buckeye Shoal.		true	2026-09-19T01:06:00.46634+00:00
+379	Cypress Reef	San Juan Islands (Rosario Strait)	48.61616	-122.72029	500	11.14	PV	<100	LOW	On intertidal rocks and shoals at Cypress Reef.		true	2026-09-19T01:06:00.46634+00:00
+380	Cone Island	San Juan Islands (Rosario Strait)	48.59216	-122.67946	500	11.15	PV	<100	LOW	On intertidal areas around Cone Islands.		true	2026-09-19T01:06:00.46634+00:00
+381	Sinclair Island, SE	San Juan Islands (Rosario Strait)	48.61266	-122.65812	500	11.16	PV	<100	LOW	On intertidal rocks and reef areas on southeast end of island.		true	2026-09-19T01:06:00.46634+00:00
+382	Viti Island	San Juan Islands (Rosario Strait)	48.6325	-122.62229	500	11.17	PV	<100	LOW	On intertidal rocks and reef areas around Viti Island (USFWS ID 66).		true	2026-09-19T01:06:00.46634+00:00
+383	Black Rock	San Juan Islands (Rosario Strait)	48.54616	-122.76546	500	11.18	PV	<100	LOW	On intertidal rocks and reef areas around Black Rock.		true	2026-09-19T01:06:00.46634+00:00
+384	Pointer Island	San Juan Islands (Rosario Strait)	48.53815	-122.78212	500	11.19	PV	<100	LOW	On intertidal rocks and reef areas around Pointer Island (USFWS ID 57).		true	2026-09-19T01:06:00.46634+00:00
+385	Lawson Rock	San Juan Islands (Rosario Strait)	48.53099	-122.78862	500	11.20	PV	<100	LOW	On intertidal rocks and reef areas around Lawson Rock (USFWS ID 56).		true	2026-09-19T01:06:00.46634+00:00
+386	Belle Rock	San Juan Islands (Rosario Strait)	48.49299	-122.75279	500	11.21	PV	<100	LOW	On intertidal areas around Belle Rock.		true	2026-09-19T01:06:00.46634+00:00
+387	Bird Rocks	San Juan Islands (Rosario Strait)	48.48482	-122.76212	500	11.22	PV	<100	LOW	On intertidal rocks and reef areas around south Bird Rocks (USFWS ID 80).		true	2026-09-19T01:06:00.46634+00:00
+388	Bird Rocks	San Juan Islands (Rosario Strait)	48.48582	-122.76146	500	11.22	PV	<100	LOW	On intertidal rocks and reef areas around middle Bird Rocks (USFWS ID 80).		true	2026-09-19T01:06:00.46634+00:00
+389	Bird Rocks	San Juan Islands (Rosario Strait)	48.48699	-122.76062	500	11.22	PV	<100	LOW	On intertidal rocks and reef areas around north Bird Rocks (USFWS ID 80).		true	2026-09-19T01:06:00.46634+00:00
+390	Burrows Island/West Side	San Juan Islands (Rosario Strait)	48.48365	-122.71329	500	11.25	PV	<100	LOW	On intertidal ledges and reef area off the northwest side of island.		true	2026-09-19T01:06:00.46634+00:00
+391	Allan Island/NW End	San Juan Islands (Rosario Strait)	48.46749	-122.71296	500	11.26	PV	<100	LOW	On intertidal rocks and reef area off the northwest side of island.		true	2026-09-19T01:06:00.46634+00:00
+392	Williamson Rocks	San Juan Islands (Rosario Strait)	48.44965	-122.70596	500	11.27	PV	100-500	LOW	On intertidal ledges and reef areas around Williamson Rocks (USFWS ID 81). Nursery area.		true	2026-09-19T01:06:00.46634+00:00
+393	Castle Rock Area	San Juan Islands (Rosario Strait)	48.42149	-122.82179	500	11.28	PV	<100	LOW	On scattered intertidal rocks and reef areas around Castle Rock area.		true	2026-09-19T01:06:00.46634+00:00
+394	Colville Island	San Juan Islands (Rosario Strait)	48.41432	-122.82196	500	11.29	PV	100-500	LOW	On intertidal ledges and rocks on south side of Colville Island USFWS ID 82).		true	2026-09-19T01:06:00.46634+00:00
+395	Aleck Bay Area	San Juan Islands (Rosario Strait)	48.41949	-122.85646	500	11.30	PV	<100	LOW	Intertidal rocks and reef areas off Aleck Bay.		true	2026-09-19T01:06:00.46634+00:00
+396	Aleck Bay Area	San Juan Islands (Rosario Strait)	48.41832	-122.84812	500	11.30	PV	<100	LOW	Intertidal ledges and reef areas around unnamed rock (USFWS ID 10) at entrance to Aleck Bay.		true	2026-09-19T01:06:00.46634+00:00
+397	Aleck Bay Area	San Juan Islands (Rosario Strait)	48.42215	-122.84962	500	11.30	PV	<100	LOW	Intertidal ledges and reef areas around unnamed rock (USFWS ID 11) at entrance to Aleck Bay.		true	2026-09-19T01:06:00.46634+00:00
+398	Iceberg Point	San Juan Islands (Rosario Strait)	48.41999	-122.89162	500	11.31	PV	<100	LOW	Intertidal ledges and reef areas just east of Iceberg Point.		true	2026-09-19T01:06:00.46634+00:00
+399	Iceberg Point	San Juan Islands (Rosario Strait)	48.41849	-122.88596	500	11.31	PV	<100	LOW	Intertidal ledges and reef area east of Iceberg Point (USFWS ID 14).		true	2026-09-19T01:06:00.46634+00:00
+400	Iceberg Point	San Juan Islands (Rosario Strait)	48.41949	-122.86796	500	11.32	PV	<100	LOW	Intertidal rocks and reef areas around unnamed rocks in bay east of Iceberg Point.		true	2026-09-19T01:06:00.46634+00:00
+401	Iceberg Island	San Juan Islands (Rosario Strait)	48.42749	-122.88962	500	11.33	PV	<100	LOW	Intertidal rocks and reef areas around Iceberg Island.		true	2026-09-19T01:06:00.46634+00:00
+402	Kellett Ledge	San Juan Islands (Rosario Strait)	48.45032	-122.79329	500	11.34	PV	<100	LOW	On intertidal reef areas around Kellett Ledge.		true	2026-09-19T01:06:00.46634+00:00
+403	Spindle Rock/N Blakely Island	San Juan Islands (Rosario Strait)	48.58816	-122.80062	500	11.35	PV	<100	LOW	Intertidal areas around Spindle Rock.		true	2026-09-19T01:06:00.46634+00:00
+404	Lummi Rocks	San Juan Islands (Rosario Strait)	48.6705	-122.66696	500	11.36	PV	<100	LOW	Intertidal rocks and reef areas around Lummi Rocks.		true	2026-09-19T01:06:00.46634+00:00
+405	Vendovi Island	San Juan Islands (Rosario Strait)	48.61683	-122.61228	500	11.37	PV	100-500	LOW	Intertidal rocks and reef areas off northwest side of island.		true	2026-09-19T01:06:00.46634+00:00
+406	Hall Island Area	San Juan Islands (San Juan Channel)	48.43515	-122.91212	500	12.01	PV	<100	LOW	Intertidal rocks and reefs around Hall Island (USFWS ID 15).		true	2026-09-19T01:06:00.46634+00:00
+407	Rock NW of Hall Island	San Juan Islands (San Juan Channel)	48.43582	-122.91479	500	12.02	PV	<100	LOW	Rock (USFWS ID 16) and intertidal reef area northwest of Hall Island.		true	2026-09-19T01:06:00.46634+00:00
+408	Secar Rock	San Juan Islands (San Juan Channel)	48.43799	-122.90679	500	12.03	PV	<100	LOW	On intertidal areas around Secar Rock (USFWS ID 17), east of Charles Island.		true	2026-09-19T01:06:00.46634+00:00
+409	Rocks E of Charles Island	San Juan Islands (San Juan Channel)	48.44065	-122.90246	500	12.04	PV	<100	LOW	Intertidal areas around rock (USFWS ID 18) and reef east of Charles Island.		true	2026-09-19T01:06:00.46634+00:00
+410	SE of Long Island	San Juan Islands (San Juan Channel)	48.43849	-122.91762	500	12.05	PV	<100	LOW	Intertidal areas around rock (USFWS ID 19) southeast of Long Island.		true	2026-09-19T01:06:00.46634+00:00
+411	Reef S of Long Island	San Juan Islands (San Juan Channel)	48.43765	-122.92662	500	12.06	PV	<100	LOW	Intertidal areas around reef south of Long Island.		true	2026-09-19T01:06:00.46634+00:00
+412	SW of Long Island	San Juan Islands (San Juan Channel)	48.43899	-122.93196	500	12.07	PV	<100	LOW	Intertidal areas around rock (USFWS ID 20) southwest of Long Island.		true	2026-09-19T01:06:00.46634+00:00
+413	N of Long Island	San Juan Islands (San Juan Channel)	48.44349	-122.92296	500	12.08	PV	<100	LOW	Intertidal area around reef north of Long Island.		true	2026-09-19T01:06:00.46634+00:00
+414	Mummy Rock	San Juan Islands (San Juan Channel)	48.44965	-122.93012	500	12.09	PV	<100	LOW	Intertidal area around Mummy Rocks (USFWS ID 21).		true	2026-09-19T01:06:00.46634+00:00
+415	Whale Rock	San Juan Islands (San Juan Channel)	48.44715	-122.94229	500	12.10	PV	<100	LOW	Intertidal areas on Whale Rock.		true	2026-09-19T01:06:00.46634+00:00
+416	Buck Island	San Juan Islands (San Juan Channel)	48.45215	-122.92146	500	12.11	PV	<100	LOW	Intertidal areas on Buck Island (USFWS ID 83).		true	2026-09-19T01:06:00.46634+00:00
+417	Rocks off Davis Point	San Juan Islands (San Juan Channel)	48.45565	-122.93212	500	12.12	PV	<100	LOW	Intertidal areas on rocks and reef off Davis Point.		true	2026-09-19T01:06:00.46634+00:00
+418	Deadman Island	San Juan Islands (San Juan Channel)	48.45882	-122.94312	500	12.13	PV	<100	LOW	Intertidal areas on Deadman Island.		true	2026-09-19T01:06:00.46634+00:00
+419	Goose Island	San Juan Islands (San Juan Channel)	48.45865	-122.95746	500	12.14	PV	100-500	LOW	Intertidal areas around north end of Goose Island.		true	2026-09-19T01:06:00.46634+00:00
+420	Shark Reef	San Juan Islands (San Juan Channel)	48.47615	-122.94746	500	12.15	PV	<100	LOW	Intertidal areas on Shark Reef (USFWS ID 23).		true	2026-09-19T01:06:00.46634+00:00
+421	Harbor Rock	San Juan Islands (San Juan Channel)	48.46999	-122.97062	500	12.16	PV	<100	LOW	Intertidal areas on Harbor Rock (USFWS ID 24).		true	2026-09-19T01:06:00.46634+00:00
+422	North Pacific Rock	San Juan Islands (San Juan Channel)	48.47132	-122.99712	500	12.17	PV	<100	LOW	Intertidal areas on North Pacific Rocks (USFWS ID 25).		true	2026-09-19T01:06:00.46634+00:00
+423	Halftide Rocks	San Juan Islands (San Juan Channel)	48.47865	-123.00012	500	12.18	PV	<100	LOW	Intertidal areas on Halftide Rocks (USFWS ID 26).		true	2026-09-19T01:06:00.46634+00:00
+424	Low Point	San Juan Islands (San Juan Channel)	48.48465	-123.00796	500	12.19	PV	<100	LOW	Intertidal areas off Low Point.		true	2026-09-19T01:06:00.46634+00:00
+425	Reef S of Dinner Island	San Juan Islands (San Juan Channel)	48.50482	-123.00812	500	12.20	PV	100-500	LOW	Intertidal reefs and rocks just south of Dinner Island (USFWS ID 74).		true	2026-09-19T01:06:00.46634+00:00
+426	NW of Dinner Island (N Bay)	San Juan Islands (San Juan Channel)	48.50965	-123.01779	500	12.21	PV	<100	LOW	Intertidal reefs and rocks in North Bay (northwest of Dinner Island).		true	2026-09-19T01:06:00.46634+00:00
+427	Pear Point Area	San Juan Islands (San Juan Channel)	48.51465	-122.98162	500	12.22	PV	<100	LOW	Intertidal reefs off Pear Point.		true	2026-09-19T01:06:00.46634+00:00
+428	Pear Point Area	San Juan Islands (San Juan Channel)	48.51365	-122.98362	500	12.22	PV	<100	LOW	Intertidal reefs off Pear Point.		true	2026-09-19T01:06:00.46634+00:00
+429	Pear Point Area	San Juan Islands (San Juan Channel)	48.51782	-122.97762	500	12.22	PV	<100	LOW	Intertidal reefs just north of Pear Point.		true	2026-09-19T01:06:00.46634+00:00
+430	Danger Rock/NE of Pear Point	San Juan Islands (San Juan Channel)	48.52082	-122.97062	500	12.23	PV	<100	LOW	Intertidal areas around Danger Rock.		true	2026-09-19T01:06:00.46634+00:00
+431	Reef Point	San Juan Islands (San Juan Channel)	48.52815	-122.96796	500	12.24	PV	<100	LOW	Intertidal rock (USFWS ID 51) and reef area off Reef Point.		true	2026-09-19T01:06:00.46634+00:00
+432	Rock in Hicks Bay	San Juan Islands (San Juan Channel)	48.55149	-122.96912	500	12.25	PV	<100	LOW	Intertidal areas on rocks in Hicks Bay.		true	2026-09-19T01:06:00.46634+00:00
+433	Rocks NE of Point George	San Juan Islands (San Juan Channel)	48.56632	-122.98479	500	12.26	PV	<100	LOW	Intertidal areas on rocks northeast of Point George.		true	2026-09-19T01:06:00.46634+00:00
+434	Tift Rocks, S of Neck Point	San Juan Islands (San Juan Channel)	48.57832	-122.99862	500	12.27	PV	<100	LOW	Intertidal areas on Tift Rocks (south of Neck Point).		true	2026-09-19T01:06:00.46634+00:00
+435	E Of Neck Point, Shaw Island	San Juan Islands (San Juan Channel)	48.58682	-123.00762	500	12.28	PV	<100	LOW	Intertidal areas on rocks east of Neck Point.		true	2026-09-19T01:06:00.46634+00:00
+436	Bell Island/E of Crane Island	San Juan Islands (San Juan Channel)	48.59599	-122.98062	500	12.29	PV	<100	LOW	Intertidal areas on Bell Island.		true	2026-09-19T01:06:00.46634+00:00
+437	Reef W of Cliff Island	San Juan Islands (San Juan Channel)	48.58865	-123.02012	500	12.30	PV	<100	LOW	Intertidal reef area west of Cliff Island.		true	2026-09-19T01:06:00.46634+00:00
+438	Nob Island	San Juan Islands (San Juan Channel)	48.59099	-123.01862	500	12.31	PV	<100	LOW	Intertidal areas on Nob Island.		true	2026-09-19T01:06:00.46634+00:00
+439	Bird Rock/W of Crane Island	San Juan Islands (San Juan Channel)	48.59815	-123.01496	500	12.32	PV	<100	LOW	Intertidal areas on Bird Rock (USFWS ID 68).		true	2026-09-19T01:06:00.46634+00:00
+440	Reef Island	San Juan Islands (San Juan Channel)	48.60499	-123.01746	500	12.33	PV	<100	LOW	Intertidal areas on Reef Island.		true	2026-09-19T01:06:00.46634+00:00
+441	Rock W of Yellow Island	San Juan Islands (San Juan Channel)	48.59082	-123.03412	500	12.34	PV	100-500	LOW	Intertidal areas on rocks and reef west of Yellow Island (USFWS ID 69).		true	2026-09-19T01:06:00.46634+00:00
+442	Rocky Bay	San Juan Islands (San Juan Channel)	48.60065	-123.09913	500	12.35	PV	<100	LOW	Intertidal areas on reef in west Rocky Bay.		true	2026-09-19T01:06:00.46634+00:00
+443	Rocks SW of O’Neil Island	San Juan Islands (San Juan Channel)	48.60315	-123.09347	500	12.36	PV	<100	LOW	Intertidal areas on O’Neil Island in Rocky Bay.		true	2026-09-19T01:06:00.46634+00:00
+444	Blind Island	San Juan Islands (San Juan Channel)	48.58665	-122.94012	500	12.37	PV	<100	LOW	Intertidal areas on Blind Island.		true	2026-09-19T01:06:00.46634+00:00
+445	Blind Island	San Juan Islands (San Juan Channel)	48.58515	-122.93679	500	12.37	PV	<100	LOW	Intertidal areas on rocks and reefs around Blind Island.		true	2026-09-19T01:06:00.46634+00:00
+446	S of Grindstone Harbor	San Juan Islands (San Juan Channel)	48.59132	-122.90246	500	12.38	PV	<100	LOW	Intertidal rocks and reef south of Grindstone Harbor.		true	2026-09-19T01:06:00.46634+00:00
+447	Shag Rock	San Juan Islands (San Juan Channel)	48.59149	-122.87512	500	12.39	PV	<100	LOW	Intertidal areas on Shag Rock (USFWS ID 53).		true	2026-09-19T01:06:00.46634+00:00
+448	East Sound/Twin Rocks	San Juan Islands (San Juan Channel)	48.6155	-122.86496	500	12.40	PV	<100	LOW	Intertidal areas around Twin Rocks in East Sound.		true	2026-09-19T01:06:00.46634+00:00
+449	Leo Reef	San Juan Islands (San Juan Channel)	48.55299	-122.85546	500	12.41	PV	100-500	LOW	Intertidal areas around Leo Reef.		true	2026-09-19T01:06:00.46634+00:00
+450	Flower Island	San Juan Islands (San Juan Channel)	48.54615	-122.85312	500	12.42	PV	<100	LOW	Intertidal areas around Flower Island (USFWS ID 54).		true	2026-09-19T01:06:00.46634+00:00
+451	Willow Island	San Juan Islands (San Juan Channel)	48.53949	-122.82296	500	12.43	PV	<100	LOW	Intertidal areas around Willow Island (USFWS ID 55).		true	2026-09-19T01:06:00.46634+00:00
+452	Small Island	San Juan Islands (San Juan Channel)	48.49549	-122.86312	500	12.44	PV	<100	LOW	Intertidal areas on Small Island (USFWS ID 1).		true	2026-09-19T01:06:00.46634+00:00
+453	Crab Island	San Juan Islands (San Juan Channel)	48.46165	-122.84462	500	12.45	PV	<100	LOW	Intertidal areas on Crab Island (USFWS ID 5).		true	2026-09-19T01:06:00.46634+00:00
+454	Ram Island	San Juan Islands (San Juan Channel)	48.47499	-122.83346	500	12.46	PV	<100	LOW	Intertidal areas on Ram Island.		true	2026-09-19T01:06:00.46634+00:00
+455	McConnell Island	San Juan Islands (San Juan Channel)	48.59399	-123.02296	500	12.47	PV	<100	LOW	Intertidal areas around McConnell Island.		true	2026-09-19T01:06:00.46634+00:00
+456	Reef E of Jones Island	San Juan Islands (San Juan Channel)	48.61215	-123.03729	500	12.48	PV	<100	LOW	Intertidal reef areas on east side of Jones Island.		true	2026-09-19T01:06:00.46634+00:00
+457	East Sound/NW of Rosario	San Juan Islands (San Juan Channel)	48.6525	-122.88162	500	12.49	PV	<100	LOW	Intertidal reefs and rocks in East Sound.		true	2026-09-19T01:06:00.46634+00:00
+458	East Sound/NW of Rosario	San Juan Islands (San Juan Channel)	48.65683	-122.90929	500	12.49	PV	<100	LOW	Intertidal reef areas on west side of East Sound.		true	2026-09-19T01:06:00.46634+00:00
+459	Low Island	San Juan Islands (San Juan Channel)	48.58915	-123.02562	500	12.50	PV	<100	LOW	Intertidal areas around Low Island.		true	2026-09-19T01:06:00.46634+00:00
+460	Turn Rock	San Juan Islands (San Juan Channel)	48.53549	-122.96446	500	12.51	PV	<100	LOW	Intertidal areas on Turn Rock.		true	2026-09-19T01:06:00.46634+00:00
+461	Sucia Island Area	San Juan Islands (Haro Strait)	48.77066	-122.9028	500	13.01	PV	<100	LOW	Intertidal ledges along north side of island.		true	2026-09-19T01:06:00.46634+00:00
+462	Sucia Island Area	San Juan Islands (Haro Strait)	48.756	-122.92013	500	13.01	PV	<100	LOW	Intertidal rocks off southwest side of island.		true	2026-09-19T01:06:00.46634+00:00
+463	Echo Bay, Ewing Island	San Juan Islands (Haro Strait)	48.76266	-122.87763	500	13.02	PV	<100	LOW	Intertidal areas during pupping season.		true	2026-09-19T01:06:00.46634+00:00
+464	Echo Bay, Finger Islands	San Juan Islands (Haro Strait)	48.7575	-122.88997	500	13.03	PV	<100	LOW	Intertidal ledges along north side of island.		true	2026-09-19T01:06:00.46634+00:00
+465	Echo Bay, Finger Islands	San Juan Islands (Haro Strait)	48.75266	-122.8823	500	13.03	PV	<100	LOW	Intertidal ledges along south east side of island.		true	2026-09-19T01:06:00.46634+00:00
+466	Clements Reef	San Juan Islands (Haro Strait)	48.77566	-122.88813	500	13.04	PV	100-500	LOW	Intertidal areas on reef (USFWS ID 44).		true	2026-09-19T01:06:00.46634+00:00
+467	Reef SE of Clements	San Juan Islands (Haro Strait)	48.76966	-122.87863	500	13.05	PV	100-500	LOW	Intertidal areas on reef (USFWS ID 45) south east of Clements Reef.		true	2026-09-19T01:06:00.46634+00:00
+468	Parker Reef	San Juan Islands (Haro Strait)	48.72583	-122.89413	500	13.06	PV	100-500	LOW	Intertidal areas on reef (USFWS ID 46).		true	2026-09-19T01:06:00.46634+00:00
+469	Patos Island	San Juan Islands (Haro Strait)	48.78883	-122.96947	500	13.07	PV	<100	LOW	Intertidal ledges and reef areas on north side.		true	2026-09-19T01:06:00.46634+00:00
+470	Bare Island	San Juan Islands (Haro Strait)	48.72966	-123.01447	500	13.08	PV	<100	LOW	Intertidal ledges around Bare Island (USFWS ID 84).		true	2026-09-19T01:06:00.46634+00:00
+471	Reef E of Skipjack Is.	San Juan Islands (Haro Strait)	48.73033	-123.02163	500	13.09	PV	100-500	LOW	Intertidal reef area between Bare and Skipjack Islands.		true	2026-09-19T01:06:00.46634+00:00
+472	Skipjack Island	San Juan Islands (Haro Strait)	48.73283	-123.03897	500	13.11	PV	<100	LOW	Intertidal ledges on northwest side of island (USFWS ID 42).		true	2026-09-19T01:06:00.46634+00:00
+473	Skipjack Island	San Juan Islands (Haro Strait)	48.73316	-123.0353	500	13.11	PV	100-500	LOW	Intertidal ledges on northeast side of island (USFWS ID 42).		true	2026-09-19T01:06:00.46634+00:00
+474	Reef E of Skipjack	San Juan Islands (Haro Strait)	48.733	-123.02963	500	13.11	PV	<100	LOW	Intertidal ledges and reef area around unnamed rock (USFWS ID 43) east of the Skipjack Island.		true	2026-09-19T01:06:00.46634+00:00
+475	White Rock Area	San Juan Islands (Haro Strait)	48.67099	-123.07513	500	13.12	PV	<100	LOW	Intertidal areas on the north White Rock (USFWS ID 40).		true	2026-09-19T01:06:00.46634+00:00
+476	White Rock Area	San Juan Islands (Haro Strait)	48.66949	-123.07313	500	13.12	PV	100-500	LOW	Intertidal areas on the middle White Rock (USFWS ID 40).		true	2026-09-19T01:06:00.46634+00:00
+477	White Rock Area	San Juan Islands (Haro Strait)	48.66665	-123.07047	500	13.12	PV	100-500	LOW	Intertidal areas on the south White Rock (USFWS ID 40).		true	2026-09-19T01:06:00.46634+00:00
+478	White Rock Area	San Juan Islands (Haro Strait)	48.66799	-123.07147	500	13.12	PV	<100	LOW	Intertidal areas on the reef off the south end of White Rock.		true	2026-09-19T01:06:00.46634+00:00
+479	Flattop Island	San Juan Islands (Haro Strait)	48.64549	-123.08713	500	13.13	PV	<100	LOW	Intertidal areas on west end of Flattop Island (USFWS ID 39).		true	2026-09-19T01:06:00.46634+00:00
+480	Ftlattop Island	San Juan Islands (Haro Strait)	48.64799	-123.07797	500	13.13	PV	<100	LOW	Intertidal areas on east end of island.		true	2026-09-19T01:06:00.46634+00:00
+481	Flattop Island	San Juan Islands (Haro Strait)	48.64499	-123.08263	500	13.13	PV	100-500	LOW	Intertidal ledges and reef on south side of island.		true	2026-09-19T01:06:00.46634+00:00
+482	Gull Rock	San Juan Islands (Haro Strait)	48.65099	-123.0898	500	13.14	PV	100-500	LOW	Intertidal areas around rock (USFWS ID 38).		true	2026-09-19T01:06:00.46634+00:00
+483	Stuart Is./Reid Harbor	San Juan Islands (Haro Strait)	48.66315	-123.16863	500	13.15	PV	<100	LOW	Intertidal ledges and reefs around entrance into Reid Harbor.		true	2026-09-19T01:06:00.46634+00:00
+484	Satellite Is./Prevost Harbor	San Juan Islands (Haro Strait)	48.67782	-123.18463	500	13.16	PV	<100	LOW	Intertidal ledges and reef areas around Satellite Island in Prevost Harbor.		true	2026-09-19T01:06:00.46634+00:00
+485	Ripple Island	San Juan Islands (Haro Strait)	48.65615	-123.13113	500	13.17	PV	100-500	LOW	Intertidal areas around island (USFWS ID 35).		true	2026-09-19T01:06:00.46634+00:00
+486	Gull Reff	San Juan Islands (Haro Strait)	48.65465	-123.14663	500	13.18	PV	<100	LOW	Intertidal rocks and reef areas around Gull Reef (USFWS ID 34).		true	2026-09-19T01:06:00.46634+00:00
+487	Shag Reef	San Juan Islands (Haro Strait)	48.65415	-123.1333	500	13.19	PV	<100	LOW	Intertidal areas around Shag Reef (USFWS ID 36).		true	2026-09-19T01:06:00.46634+00:00
+488	Little Cactus Island	San Juan Islands (Haro Strait)	48.65015	-123.13547	500	13.20	PV	<100	LOW	Intertidal ledges and rocks around Little Cactus Island (USFSW ID 37).		true	2026-09-19T01:06:00.46634+00:00
+489	Cactus Island Area	San Juan Islands (Haro Strait)	48.64799	-123.12913	500	13.21	PV	<100	LOW	Intertidal ledges and reef areas on south side of Cactus Island.		true	2026-09-19T01:06:00.46634+00:00
+490	Cactus Island Area	San Juan Islands (Haro Strait)	48.64815	-123.12647	500	13.21	PV	<100	LOW	Intertidal ledges and reef areas on east end of Cactus Island.		true	2026-09-19T01:06:00.46634+00:00
+491	Rocks SE of Cactus	San Juan Islands (Haro Strait)	48.64799	-123.12513	500	13.22	PV	<100	LOW	Intertidal rocks and reef areas off southeast end of Cactus Island.		true	2026-09-19T01:06:00.46634+00:00
+492	Rf Betw Gull Rf & Cactus	San Juan Islands (Haro Strait)	48.65349	-123.14297	500	13.23	PV	<100	LOW	Intertidal rocks and reef areas between Gull Reef and Little Cactus Island.		true	2026-09-19T01:06:00.46634+00:00
+493	Sentinel Island	San Juan Islands (Haro Strait)	48.63999	-123.15247	500	13.24	PV	<100	LOW	Intertidal ledges around Sentinel Island.		true	2026-09-19T01:06:00.46634+00:00
+494	Sentinel Rock	San Juan Islands (Haro Strait)	48.63999	-123.15713	500	13.25	PV	100-500	LOW	Intertidal rocks and reef areas around Sentinel Rock (USFWS ID 32).		true	2026-09-19T01:06:00.46634+00:00
+495	Posey Is, Reef N of Pearl	San Juan Islands (Haro Strait)	48.61849	-123.16747	500	13.26	PV	<100	LOW	Intertidal rocks and reef areas on north side of Pearl Island.		true	2026-09-19T01:06:00.46634+00:00
+496	Barren Island	San Juan Islands (Haro Strait)	48.62299	-123.16097	500	13.27	PV	<100	LOW	Intertidal rocks and reef areas around Barren Island (USFWS ID 30).		true	2026-09-19T01:06:00.46634+00:00
+497	Battleship Island	San Juan Islands (Haro Strait)	48.62415	-123.1848	500	13.28	PV	100-500	LOW	Intertidal ledges and reef areas around Battleship Island (USFWS ID 31).		true	2026-09-19T01:06:00.46634+00:00
+498	Rocks off Mccracken Pt	San Juan Islands (Haro Strait)	48.61965	-123.18163	500	13.29	PV	<100	LOW	Intertidal rocks and reef areas southwest of McCracken Point.		true	2026-09-19T01:06:00.46634+00:00
+499	So Henry Island Area	San Juan Islands (Haro Strait)	48.58215	-123.17113	500	13.30	PV	<100	LOW	Intertidal rocks and reef areas around south entrance to Mosquito Pass.		true	2026-09-19T01:06:00.46634+00:00
+500	So Henry Island Area	San Juan Islands (Haro Strait)	48.58332	-123.18063	500	13.30	PV	<100	LOW	Intertidal rocks and reef areas off southeast end of Henry Island.		true	2026-09-19T01:06:00.46634+00:00
+501	Mosquito Pass Area	San Juan Islands (Haro Strait)	48.59749	-123.17047	500	13.31	PV	<100	LOW	Intertidal rocks and reef areas along Mosquito Pass.		true	2026-09-19T01:06:00.46634+00:00
+502	False Bay Area	San Juan Islands (Haro Strait)	48.48099	-123.07762	500	13.32	PV	<100	LOW	Intertidal rocks and reef area on unnamed rock (USFWS ID 27) off False Bay.		true	2026-09-19T01:06:00.46634+00:00
+503	Freeman Island	San Juan Islands (Haro Strait)	48.69933	-122.95197	500	13.33	PV	<100	LOW	Intertidal ledges and reef areas around Freeman Island.		true	2026-09-19T01:06:00.46634+00:00
+504	Speiden Island	San Juan Islands (Haro Strait)	48.64115	-123.14397	500	13.34	PV	<100	LOW	Intertidal ledges on south side of Speiden Island.		true	2026-09-19T01:06:00.46634+00:00
+505	Speiden Island	San Juan Islands (Haro Strait)	48.63932	-123.1398	500	13.34	PV	<100	LOW	Intertidal ledges on south side of Speiden Island.		true	2026-09-19T01:06:00.46634+00:00
+506	Speiden Island	San Juan Islands (Haro Strait)	48.63832	-123.13713	500	13.34	PV	<100	LOW	Intertidal ledges on south side of Speiden Island.		true	2026-09-19T01:06:00.46634+00:00
+507	Eagle Point Area	San Juan Islands (Haro Strait)	48.45815	-123.03612	500	13.35	PV	<100	LOW	Intertidal rocks and reef areas off Eagle Point.		true	2026-09-19T01:06:00.46634+00:00
+508	Pt. Doughty	San Juan Islands (Haro Strait)	48.71216	-122.95097	500	13.36	PV	<100	LOW	Intertidal ledges and rocks along south side of Point Doughty.		true	2026-09-19T01:06:00.46634+00:00
+509	Boiling Reef	British Columbia (Fraser River to Race Rocks)	48.78866	-123.03913	500	14.01	PV	100-500	LOW	Intertidal rocks and reef areas around Boiling Reef.		true	2026-09-19T01:06:00.46634+00:00
+510	Race Rocks	British Columbia (Fraser River to Race Rocks)	48.29631	-123.53063	500	14.02	PV,ZC,EJ	100-500	LOW	Intertidal rocks and reef areas around Race Rocks.		true	2026-09-19T01:06:00.46634+00:00
+511	Chain Islets	British Columbia (Fraser River to Race Rocks)	48.42049	-123.26513	500	14.03	PV	100-500	LOW	On scattered intertidal rocks and reef areas around Chain Islets.		true	2026-09-19T01:06:00.46634+00:00
+512	Trial Island	British Columbia (Fraser River to Race Rocks)	48.40465	-123.3008	500	14.04	PV,ZC,EJ	100-500	LOW	Intertidal rocks and reef areas around Trail Island.		true	2026-09-19T01:06:00.46634+00:00
+513	Kelp Reefs	British Columbia (Fraser River to Race Rocks)	48.55599	-123.24663	500	14.05	PV	<100	LOW	Intertidal rocks and reef areas around Kelp Reef.		true	2026-09-19T01:06:00.46634+00:00
+514	D’Arcy Island	British Columbia (Fraser River to Race Rocks)	48.55399	-123.2783	500	14.06	PV	<100	LOW	Intertidal rocks and reef areas around D’Arcy Island.		true	2026-09-19T01:06:00.46634+00:00
+515	Sallas Rocks	British Columbia (Fraser River to Race Rocks)	48.58499	-123.2923	500	14.07	PV	100-500	LOW	Intertidal rocks and reef areas around Sallas Rocks.		true	2026-09-19T01:06:00.46634+00:00
+516	Little D’Arcy	British Columbia (Fraser River to Race Rocks)	48.57049	-123.26047	500	14.08	PV	<100	LOW	Intertidal rocks and reef areas around Little D’Arcy Island.		true	2026-09-19T01:06:00.46634+00:00
+517	Cooper Reef	British Columbia (Fraser River to Race Rocks)	48.67282	-123.27347	500	14.09	PV	100-500	LOW	Intertidal rocks and reef areas around Cooper Reef.		true	2026-09-19T01:06:00.46634+00:00
+518	Java Islets	British Columbia (Fraser River to Race Rocks)	48.75933	-123.1048	500	14.10	PV	<100	LOW	Intertidal rocks and reef areas around the Java Islets.		true	2026-09-19T01:06:00.46634+00:00
+519	Tumbo Island Area	British Columbia (Fraser River to Race Rocks)	48.7995	-123.09447	500	14.11	PV	<100	LOW	Intertidal rocks and reef areas off west end of Tumbo Island.		true	2026-09-19T01:06:00.46634+00:00
+520	Tumbo Island Area	British Columbia (Fraser River to Race Rocks)	48.803	-123.11397	500	14.11	PV	<100	LOW	Intertidal rocks and reef areas off west end of Tumbo Island.		true	2026-09-19T01:06:00.46634+00:00
+521	Belle Chain Area	British Columbia (Fraser River to Race Rocks)	48.82599	-123.17698	500	14.12	PV,EJ	100-500	LOW	Intertidal rocks and reef areas of the Belle Chain.		true	2026-09-19T01:06:00.46634+00:00
+522	Belle Chain Area	British Columbia (Fraser River to Race Rocks)	48.82765	-123.19398	500	14.12	PV	<100	LOW	Intertidal rocks and reef areas just west of Belle Chain.		true	2026-09-19T01:06:00.46634+00:00
+523	Belle Chain Area	British Columbia (Fraser River to Race Rocks)	48.84015	-123.21214	500	14.12	PV	<100	LOW	Intertidal rocks and reef areas on north end of Belle Chain.		true	2026-09-19T01:06:00.46634+00:00
+524	Gossip Island	British Columbia (Fraser River to Race Rocks)	48.89182	-123.31364	500	14.13	PV	<100	LOW	Intertidal ledges and reef areas around Gossip Island.		true	2026-09-19T01:06:00.46634+00:00
+525	Fraser R./Roberts Bank	British Columbia (Fraser River to Race Rocks)	49.1105	-123.20081	500	14.14	PV	100-500	LOW	Intertidal channels and shoals along Reifel Island.		true	2026-09-19T01:06:00.46634+00:00
+526	Fraser R./Roberts Bank	British Columbia (Fraser River to Race Rocks)	49.10383	-123.19314	500	14.14	PV	100-500	LOW	Intertidal channels and shoals along southeast side of Reifel Island.		true	2026-09-19T01:06:00.46634+00:00
+527	Fraser R./Roberts Bank	British Columbia (Fraser River to Race Rocks)	49.0645	-123.19764	500	14.14	PV	100-500	LOW	Intertidal channels and shoals on Roberts Bank.		true	2026-09-19T01:06:00.46634+00:00
+528	Fraser R./Roberts Bank	British Columbia (Fraser River to Race Rocks)	49.069	-123.16481	500	14.14	PV	<100	LOW	Intertidal channels and shoals on Roberts Bank.		true	2026-09-19T01:06:00.46634+00:00
+529	Tsawwassen Ferry	British Columbia (Fraser River to Race Rocks)	49.011	-123.11414	500	14.15	PV	<100	LOW	Intertidal areas around jetty just south of Tswwassen ferry terminal.		true	2026-09-19T01:06:00.46634+00:00
+530	Se Mayne/Edith Point	British Columbia (Fraser River to Race Rocks)	48.85665	-123.25414	500	14.16	PV	<100	LOW	Intertidal ledges and rocks off Edith Point on Mayne Island.		true	2026-09-19T01:06:00.46634+00:00
+531	Fraser R./Sand Heads Jetty	British Columbia (Fraser River to Race Rocks)	49.10665	-123.30148	500	14.17	ZC	100-500	ALL	On end of jetty near Sand Heads light during spring months.		true	2026-09-19T01:06:00.46634+00:00
