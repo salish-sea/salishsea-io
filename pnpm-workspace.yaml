@@ -20,3 +20,10 @@ allowBuilds:
   # --frozen-lockfile` in every workflow. Every package with a build script must
   # appear here as either true or false. Flip to true if a config is ever added.
   exifreader: false
+
+# htmlparser2 10, which linkedom needs, asks for domutils 3, and the advisories of December
+# 2026 (GHSA-42h4-gpjh-8xhf and five more) are fixed only in 4.1. htmlparser2 uses it for
+# reading RSS feeds alone, which nothing here does. Drop this once linkedom takes
+# htmlparser2 12.
+overrides:
+  'htmlparser2@10>domutils': ^4.1.2
