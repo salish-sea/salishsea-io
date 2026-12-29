@@ -8,12 +8,14 @@ Push to `main` → GitHub Actions [`deploy.yml`](../../.github/workflows/deploy.
 
 A pull request merges into `main` only once the **build** check has passed on it: the [Build workflow](../../.github/workflows/build.yml), which builds the site and runs the site's, the read-path graphs' and `infra/`'s tests on the pull request. A repository ruleset requires it ("main: tests pass before merge", under Settings → Rules), with no one allowed to bypass it. So `gh pr merge --auto` waits for the check, and a commit pushed straight to `main` is refused, since nothing has checked it; even a one-line bookkeeping change goes through a pull request. After the merge, the Deploy workflow runs the same tests again on the commit that landed on `main` (its *Test* job) before it changes production. Before 2026-11-25 nothing was required, and an automatic merge happened at once, before the tests had finished.
 
+Every pull request also gets the **image** check, [`image.yml`](../../.github/workflows/image.yml): `fly/deploy.sh check` builds the production image and pushes nothing. The build check can't see a fault in the image, because it runs on a full checkout and the image is built without what `.dockerignore` names. The ruleset doesn't require this check, so look at it before merging.
+
 ### The site people see is the Fly app, and the same workflow deploys it
 
 CloudFront's default origin is the `salishsea-io` Fly app ([decision 061](../decisions/061-ingest-and-derivation-move-into-the-build.md), `salish-xv35.16`). It serves the site, runs the read-path build and holds the write API. The workflow's **Fly app** job deploys it on every push to `main`, after the deploy job has updated AWS (`salish-t3g.5`). It runs [`fly/deploy.sh`](../../fly/deploy.sh), and the same script redeploys by hand from a clean checkout:
 
 ```sh
-fly/deploy.sh      # build, then switch; `build` or `switch` alone. See its header.
+fly/deploy.sh      # build, then switch; `build` or `switch` alone, `check` to build and push nothing. See its header.
 ```
 
 The job authenticates with `FLY_API_TOKEN`, a secret in the `production` environment holding an app-scoped deploy token. That token can also `fly ssh` to the machine, which is how the machine's locks are taken. The **Fly image** job uses it first, so a missing or broken token fails the run there, before anything changes. To rotate it:
