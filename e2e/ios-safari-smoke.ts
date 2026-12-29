@@ -16,6 +16,7 @@
  * GitHub's runner (2026-10-22), and a screenshot needs only the simulator.
  * iOS 26.5's simulator accepted PST8PDT, so the iOS version matters; the workflow boots
  * the newest one the runner has. macOS-only: it reads the screenshot through sips.
+ * The simulator has to be in light mode, as a new one is: in dark mode the site's teal is lighter.
  */
 
 import { execFileSync } from 'node:child_process';
