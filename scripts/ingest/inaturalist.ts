@@ -488,7 +488,8 @@ export function isKillerWhale(o: NormalizedObservation): boolean {
  * Decision 036's rule, extended to iNaturalist by [044](docs/decisions/044-inat-ingest-scope.md):
  * killer whales are kept from the whole fetch box — the Southern Resident range,
  * which is why the box reaches central California — and everything else only inside
- * `salishSeaExtent`. The map's Salish Sea region is narrower: the sea's own watershed (decision 022).
+ * `salishSeaExtent`. The map's Salish Sea region is another shape: the
+ * outline of the sea's watershed, which reaches further inland and less far out to sea (decision 022).
  *
  * The fetch box does not narrow. Asking iNaturalist a narrower question would drop
  * the Californian orcas the width is there to hold, and it would make the ingest's

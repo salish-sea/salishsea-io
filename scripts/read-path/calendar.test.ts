@@ -3,9 +3,9 @@
  * no location, not even for "Everywhere"; and what they count is what the browser shows.
  */
 
-import { beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { DuckDBInstance } from '@duckdb/node-api';
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -39,6 +39,7 @@ const EDGES: [name: string, lon: number, lat: number, inside: boolean][] = [
 for (const [id, lon, lat] of EDGES) ROWS.push({id, observed_at: '2025-04-10T20:00:00Z', location: {lon, lat}});
 
 let dir: string;
+afterAll(() => rm(dir, {recursive: true, force: true}));
 
 beforeAll(async () => {
     dir = await mkdtemp(path.join(tmpdir(), 'read-path-calendar-'));
@@ -60,10 +61,12 @@ beforeAll(async () => {
     conn.closeSync();
     // built on 2025-05-01 at 01:00 Pacific: May has begun and has no sightings yet
     await writeCalendar(snapshot, dir, new Date('2025-05-01T08:00:00Z'));
-    // The day files are of located reports: the real table holds no other.
-    const edit = await (await DuckDBInstance.create(snapshot)).connect();
+    // The day files' step expects a place on every report, so the one without goes.
+    const editing = await DuckDBInstance.create(snapshot);
+    const edit = await editing.connect();
     await edit.run('DELETE FROM build.occurrences WHERE location IS NULL');
     edit.closeSync();
+    editing.closeSync();
     await writeDays(snapshot, dir, null);
 });
 
@@ -108,7 +111,7 @@ describe('writeCalendar', () => {
         }
     });
 
-    test('the same counts make the same bytes', async () => {
+    test('regions and days are written in a fixed order', async () => {
         const [region] = Object.keys(await month('2025-03'));
         expect(region).toBe(REGIONS[0]!.slug);
         const days = Object.keys((await month('2025-03'))['everywhere']!);

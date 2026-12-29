@@ -41,8 +41,7 @@ export async function writeCalendar(snapshot: string, exportDir: string, now: Da
 
     // A region's slug and a day, and the reports there that day.
     const counts = new Map<string, Map<string, number>>(REGIONS.map(({slug}) => [slug, new Map()]));
-    // Measured on 63,762 occurrences: runs out at 32 MB, completes at 64; uncapped it
-    // peaked at 275 MB, and at 96 MB it peaks at 239.
+    // Measured on 64,000 made-up occurrences at this cap: the whole process peaks at about 155 MB.
     await withSnapshot(snapshot, {memory: '96MB'}, async conn => {
         const rows = await conn.stream(`
             SELECT ${dayOf('observed_at')}, location.lon, location.lat

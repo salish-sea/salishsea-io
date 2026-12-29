@@ -48,7 +48,7 @@ const REPORTS_SQL = `
     SELECT id, ${dayOf('observed_at')} AS day, location.lon AS lon, location.lat AS lat,
            json_extract_string(doc, '$.taxon.entity_id') AS taxon
     FROM store.build.occurrences
-    WHERE observed_at IS NOT NULL AND location.lon IS NOT NULL AND location.lat IS NOT NULL
+    WHERE id IS NOT NULL AND observed_at IS NOT NULL AND location.lon IS NOT NULL AND location.lat IS NOT NULL
       AND coalesce(json_extract_string(doc, '$.confirmation'), '') <> 'disputed';`;
 
 /**

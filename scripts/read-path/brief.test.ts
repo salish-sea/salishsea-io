@@ -115,7 +115,7 @@ describe('briefMonths', () => {
         expect(months.get('2026-08.json')?.things).toEqual({[HW]: {kind: 'species', label: 'Humpback whale', under: []}});
     });
 
-    test('each region counts only reports inside its box', async () => {
+    test('each region counts only reports inside it', async () => {
         const snapshot = await makeSnapshot(await fresh(), [
             ['a1', '2026-07-01T20:00:00Z', HW, AWAY],
             ['h1', '2026-07-05T20:00:00Z', HW],
@@ -124,6 +124,21 @@ describe('briefMonths', () => {
         expect(gaps?.['everywhere']?.[HW]).toBe(4);
         expect(gaps?.['salish-sea']?.[HW]).toBeNull();
         expect(gaps?.['puget-sound']).toBeUndefined();
+    });
+
+    test("the Salish Sea is the outline of its watershed, not the box around it", async () => {
+        // Tofino was in the box the region used to be; the head of Bute Inlet was not
+        const TOFINO = '{lat: 49.153, lon: -125.905}', BUTE = '{lat: 50.90, lon: -124.87}';
+        const snapshot = await makeSnapshot(await fresh(), [
+            ['t1', '2026-07-01T20:00:00Z', HW, TOFINO],
+            ['b1', '2026-07-03T20:00:00Z', HW, BUTE],
+            ['h1', '2026-07-06T20:00:00Z', HW],
+        ]);
+        const months = await briefMonths(snapshot);
+        expect(day(months, '2026-07-01')?.gaps['salish-sea']).toBeUndefined();
+        expect(day(months, '2026-07-03')?.gaps['salish-sea']).toEqual({[HW]: null});
+        expect(day(months, '2026-07-06')?.gaps['salish-sea']).toEqual({[HW]: 3});
+        expect(day(months, '2026-07-06')?.gaps['everywhere']).toEqual({[HW]: 3});
     });
 
     test('a report of a population names its species and the groups above it; a replaced entity counts as its replacement', async () => {

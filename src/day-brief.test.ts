@@ -194,7 +194,8 @@ describe('a real day: 2026-08-12 in the Salish Sea', () => {
     expect(b.novel).toEqual([]);
     // Five more were on the outer coasts, in the box the region was until it became the sea's
     // watershed (decision 022): two seals and two sea otters round Barkley Sound, and a porpoise
-    // off the Giants Graveyard.
+    // off the Giants Graveyard. The month's file beside the day's was built with that box, so its
+    // gaps for the Salish Sea still name sea otters; no line is made for a thing with no report.
     expect(b.rest.map(restText)).toEqual([
       'harbour seals (13 reports)', 'humpbacks (4 reports)', 'river otters (4 reports)', 'California sea lions (3 reports)',
       'gray whales (3 reports)', 'harbour porpoises (3 reports)', 'elephant seal (1 report)',

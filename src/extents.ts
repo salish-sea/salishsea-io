@@ -88,7 +88,8 @@ export const srkwExtent: Extent = [-125.5, 36, -122, 54];
 /**
  * The box records of anything but killer whales are kept from (decision 036). It was the map's
  * Salish Sea region too until decision 022 was amended: that is now the outline of the sea's
- * watershed (regions.ts), nearly all of it inside this box.
+ * watershed (regions.ts). Neither holds the other. This box takes in Barkley Sound and the open
+ * Pacific; the outline reaches past it up the Fraser, into the Cascades and up Bute Inlet.
  */
 export const salishSeaExtent: Extent = [-126, 47, -122, 50.5];
 export const salishSRKWExtent: Extent = [-124, 47, -122, 49.5];

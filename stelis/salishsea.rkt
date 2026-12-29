@@ -741,7 +741,7 @@
                                (map snapshot-relation '("social_groups" "animal_names")))
               #:outputs '(brief)
               #:invoke (snapshot-script "brief.ts"))
-   ;; The region boxes are the map's own, so the files they come from are code.
+   ;; The regions are the map's own, so the files they come from are code.
    ;; snapshot-day runs it at least daily, so a new month has its file, empty until
    ;; the month's first sighting, from its first build.
    (make-task 'calendar 'transform
