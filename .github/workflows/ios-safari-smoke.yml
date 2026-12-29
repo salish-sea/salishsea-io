@@ -24,7 +24,7 @@ jobs:
     # 2026-09-16 (actions/runner-images#14404). Move to the next one when Apple
     # ships the next iOS: the simulator has to be as new as the phones.
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -58,7 +58,7 @@ jobs:
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
 
       - name: Run Mobile Safari smoke test
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: node e2e/ios-safari-smoke.ts https://salishsea.io
 
       - name: Upload screenshots

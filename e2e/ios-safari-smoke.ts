@@ -46,8 +46,13 @@ const TEAL_AT_LEAST = 0.001;
 /** Below this share of non-white pixels the page is blank. The page that went white had exactly 0. */
 const BLANK_BELOW = 0.01;
 
-/** How long Safari gets to show a page, how often to look, and how long the page then has to finish drawing. */
-const SHOWN_WITHIN = 60;
+/**
+ * In seconds: how long Safari gets to show a page, how often to look, and how long the page
+ * then has to finish drawing. A page usually shows within ten, but GitHub's image of
+ * 2026-12-16 can leave the simulator so busy that the first one takes nearly three minutes
+ * (actions/runner-images#15609).
+ */
+const SHOWN_WITHIN = 180;
 const LOOK_EVERY = 2;
 const SETTLE = 10;
 
