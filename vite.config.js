@@ -1,5 +1,6 @@
 import { sentryVitePlugin } from "@sentry/vite-plugin";
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants as zlib } from 'node:zlib';
@@ -45,11 +46,23 @@ export function vendorChunk(id) {
   return VENDOR_CHUNKS.find(([, matches]) => matches(name))?.[0] ?? null;
 }
 
-// The whales page's shell, client-rendered until the build has written the page; and
-// the archive's page, at its datasetID (decision 104).
-function whalesRewrite(req, _res, next) {
-  if (/^\/whales\/?(\?.*)?$/.test(req.url ?? '')) req.url = '/whales.html';
+// The animals pages' shell, client-rendered until the build has written the pages
+// (decision 136); the archive's page, at its datasetID (decision 104); the page of the Send to
+// SalishSea bookmarklet (decision 117); the curators' review of a day (decision 152); and a
+// contributor's page (decision 153).
+function fieldGuideRewrite(req, _res, next) {
+  if (/^\/(animals|whales|pinnipeds)\/?(\?.*)?$/.test(req.url ?? '')) req.url = '/field-guide.html';
   else if (/^\/datasets\/occurrences-v1(\?.*)?$/.test(req.url ?? '')) req.url = '/dataset.html';
+  else if (/^\/bookmarklet(\?.*)?$/.test(req.url ?? '')) req.url = '/bookmarklet.html';
+  else if (/^\/review(\?.*)?$/.test(req.url ?? '')) req.url = req.url.replace('/review', '/review.html');
+  else if (/^\/contributors\//.test(req.url ?? '')) req.url = '/contributor.html';
+  next();
+}
+
+// The table the length chart's key links: the build emits it, so in development it is the
+// checked-in file.
+function lengthsTableInDev(req, _res, next) {
+  if ((req.url ?? '').split('?')[0] === '/field-guide/lengths.tsv') req.url = '/data/field-guide/lengths.tsv';
   next();
 }
 
@@ -61,7 +74,9 @@ function whalesRewrite(req, _res, next) {
 // production — is the not-published page. The shells are the build's templates, not
 // pages: there is nothing to client-render.
 const PROFILE_PAGE_RE = /^\/(individuals|matrilines|populations|pods|haulouts)\/(\d{1,9})(\/[^/?]*)?\/?(\?.*)?$/;
-const PROFILE_FAMILY_RE = /^\/(individuals|matrilines|populations|pods|haulouts)(\/|$)/;
+const PROFILE_FAMILY_RE = /^\/(individuals|matrilines|populations|pods|haulouts|organizations)(\/|$)/;
+// An organisation's page is named by its slug alone (decision 153).
+const ORGANIZATION_PAGE_RE = /^\/(organizations)\/([a-z0-9-]+)\/?(\?.*)?$/;
 
 export function devProfilePage(html) {
   return html
@@ -76,7 +91,7 @@ export function devProfilePage(html) {
 export const prerenderedProfiles = ({fromSource}) => function prerenderedProfiles(req, res, next) {
   const url = req.url ?? '';
   if (!PROFILE_FAMILY_RE.test(url)) return next();
-  const match = url.match(PROFILE_PAGE_RE);
+  const match = url.match(PROFILE_PAGE_RE) ?? url.match(ORGANIZATION_PAGE_RE);
   const root = process.env.READ_PATH_DIR;
   const file = match && root && realpathOrNull(resolve(root, 'profiles', match[1], `${match[2]}.html`));
   if (!file || !statSync(file).isFile()) {
@@ -136,6 +151,33 @@ function preloadReadPathManifest() {
 }
 
 /**
+ * A visitor's choice of light or dark (decision 155), put on the page before anything is drawn, so
+ * that a dark page never opens with a white flash. A classic script, because a module runs after
+ * the page is parsed and the prerendered pages drop the shell's modules. Someone who has made no
+ * choice, or whose browser refuses localStorage, is left to the page's own style. It reads the
+ * choice again when another tab changes it (or clears everything, a null key), and when Back brings the page out of the browser's
+ * cache as it was left.
+ */
+export const THEME_SCRIPT = "{const f=()=>{try{const t=localStorage.getItem('theme'),d=document.documentElement.dataset;if(t==='light'||t==='dark')d.theme=t;else delete d.theme}catch{}};f();addEventListener('storage',e=>(e.key==='theme'||e.key===null)&&f());addEventListener('pageshow',e=>e.persisted&&f())}";
+
+/**
+ * A page with the script inlined after its content security policy, which must allow it: the
+ * policy refuses inline scripts but for one whose hash it names. A page that sets its own
+ * data-theme, as the curators' review page does, keeps it and gets no script.
+ */
+export function withThemeScript(html, page) {
+  if (/<html[^>]*\sdata-theme=/.test(html)) return html;
+  const hash = createHash('sha256').update(THEME_SCRIPT).digest('base64');
+  let found = 0;
+  const out = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*?script-src 'self')([^"]*">)/g, (_, before, after) => {
+    found++;
+    return `${before} 'sha256-${hash}'${after}\n    <script>${THEME_SCRIPT}</script>`;
+  });
+  if (found !== 1) throw new Error(`${page}: expected one content security policy with script-src 'self', found ${found}`);
+  return out;
+}
+
+/**
  * A Brotli copy beside every text file in the build, which Caddy serves to a browser
  * that accepts it (fly/Caddyfile, `precompressed br`). Caddy can't compress Brotli on
  * the fly, so without these CloudFront got gzip, about 17% larger.
@@ -174,8 +216,11 @@ export default defineConfig({
         about: resolve(__dirname, 'about.html'),
         dataset: resolve(__dirname, 'dataset.html'),
         terms: resolve(__dirname, 'terms.html'),
+        bookmarklet: resolve(__dirname, 'bookmarklet.html'),
+        review: resolve(__dirname, 'review.html'),
+        contributor: resolve(__dirname, 'contributor.html'),
         profile: resolve(__dirname, 'profile.html'),
-        whales: resolve(__dirname, 'whales.html'),
+        'field-guide': resolve(__dirname, 'field-guide.html'),
         'not-published': resolve(__dirname, 'not-published.html'),
         'not-in-catalog': resolve(__dirname, 'not-in-catalog.html'),
         // The search field in the nav (GH #640), an island on every prerendered page and
@@ -213,11 +258,12 @@ export default defineConfig({
       name: 'profile-pages',
       configureServer(server) {
         server.middlewares.use(prerenderedProfiles({fromSource: true}));
-        server.middlewares.use(whalesRewrite);
+        server.middlewares.use(fieldGuideRewrite);
+        server.middlewares.use(lengthsTableInDev);
       },
       configurePreviewServer(server) {
         server.middlewares.use(prerenderedProfiles({fromSource: false}));
-        server.middlewares.use(whalesRewrite);
+        server.middlewares.use(fieldGuideRewrite);
       },
     },
     {
@@ -227,6 +273,19 @@ export default defineConfig({
       },
       configurePreviewServer(server) {
         server.middlewares.use(readPathFiles);
+      },
+    },
+    {
+      // The animals pages' lengths, every figure with its source, linked under the chart
+      // (decision 136): the checked-in table itself, so the page and the file can't differ.
+      name: 'field-guide-lengths',
+      apply: 'build',
+      generateBundle() {
+        this.emitFile({
+          type: 'asset',
+          fileName: 'field-guide/lengths.tsv',
+          source: readFileSync(resolve(__dirname, 'data/field-guide/lengths.tsv'), 'utf8'),
+        });
       },
     },
     {
@@ -261,7 +320,9 @@ export default defineConfig({
           { loc: 'https://salishsea.io/about.html', changefreq: 'monthly', priority: '0.5' },
           { loc: 'https://salishsea.io/datasets/occurrences-v1', changefreq: 'daily', priority: '0.5' },
           { loc: 'https://salishsea.io/terms.html', changefreq: 'yearly', priority: '0.3' },
+          { loc: 'https://salishsea.io/animals', changefreq: 'daily', priority: '0.6' },
           { loc: 'https://salishsea.io/whales', changefreq: 'daily', priority: '0.6' },
+          { loc: 'https://salishsea.io/pinnipeds', changefreq: 'daily', priority: '0.6' },
         ];
         const urls = pages.map(p => `  <url>
     <loc>${p.loc}</loc>
@@ -319,6 +380,10 @@ ${urls}
       },
     },
     preloadReadPathManifest(),
+    {
+      name: 'theme-script',
+      transformIndexHtml: {order: 'post', handler: (html, ctx) => withThemeScript(html, ctx.path)},
+    },
     sentryVitePlugin({
       // The plugin would otherwise write the release into every chunk, which is
       // the per-commit churn release.json exists to avoid. It still names the
@@ -341,5 +406,11 @@ ${urls}
     allowedHosts: ['peters-macbook-air.local'],
     port: 3131,
     strictPort: true,
+    fs: {
+      // The dev server serves files from the checkout, and a local build writes what must
+      // stay private to data/private/ there (contributor-figures.ts, decision 153). Setting
+      // `deny` replaces Vite's own list, so that list is repeated here.
+      deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/data/private/**'],
+    },
   },
 });

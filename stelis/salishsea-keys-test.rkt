@@ -67,7 +67,20 @@
     (build.individual_occurrences "226")
     (build.group_occurrences "18")
     (build.ecotype_occurrences "1")
-    (build.haulout_occurrences "170")))
+    (build.haulout_occurrences "170")
+    ;; by the Pacific day: 23:30 on 7 December and 00:30 on 8 December, PST
+    (build.occurrence_animals "2026-12-07" "2026-12-08")
+    (snapshot.day_clock "2026-12-07" "2026-12-08")))
+
+;; The two relations occurrence-days is told the days of (salishsea decision 134) are typed
+;; tables, not a `doc' column.
+(define typed-ddl
+  (string-append
+   "CREATE TABLE build.occurrence_animals (id VARCHAR, observed_at TIMESTAMPTZ, animals VARCHAR[]);"
+   "INSERT INTO build.occurrence_animals VALUES "
+   "('a', '2026-12-08T07:30:00Z', ['0000101']), ('b', '2026-12-08T08:30:00Z', ['0000101', '0000102']);"
+   "CREATE TABLE snapshot.day_clock (day VARCHAR, now TIMESTAMPTZ);"
+   "INSERT INTO snapshot.day_clock VALUES ('2026-12-07', '2026-12-08T08:30:00Z'), ('2026-12-08', '2026-12-08T08:30:00Z');"))
 
 (test-equal? "every keyed relation but the occurrences is checked here"
              (sort (remove 'build.occurrences (hash-keys salishsea-keyed-relations)) symbol<?)
@@ -88,7 +101,8 @@
          (format "CREATE TABLE ~a (doc VARCHAR); INSERT INTO ~a VALUES ~a;"
                  (car t) (car t)
                  (string-join (for/list ([d (in-list (cdr t))]) (format "(~a)" (sql-string d)))
-                              ", "))))))
+                              ", "))))
+      typed-ddl))
    (define-values (p _o _i e) (subprocess #f #f #f duckdb (path->string db) "-c" ddl))
    (subprocess-wait p)
    (unless (zero? (subprocess-status p)) (error 'fixture "duckdb: ~a" (port->string e)))

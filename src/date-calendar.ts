@@ -2,7 +2,7 @@ import { css, html, LitElement, type PropertyValues } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { classMap } from "lit/directives/class-map.js";
 import { styleMap } from "lit/directives/style-map.js";
-import { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill/implementation";
 import { fetchCalendarCounts } from "./read-path.ts";
 import { chevronLeftIcon, chevronRightIcon } from "./icons.ts";
 import { monthGrid, volumeScale, WEEKDAY_INITIALS } from "./calendar.ts";
@@ -68,6 +68,13 @@ export const stepButtonStyles = css`
     outline-offset: 1px;
   }
 `;
+
+/**
+ * The `date-selected` event, whose detail is the ISO date. `byArrowKey` marks a move
+ * through the grid by the keyboard, which selects the day but leaves a grid that
+ * folds away (obs-panel) open; a day pressed or clicked is the choice that closes it.
+ */
+export type DateSelectedEvent = CustomEvent<string> & {byArrowKey?: boolean};
 
 /**
  * A month calendar for picking the observation date, where each day carries a
@@ -362,8 +369,10 @@ export class DateCalendar extends LitElement {
     `;
   }
 
-  private selectDate(iso: string) {
-    this.dispatchEvent(new CustomEvent('date-selected', {bubbles: true, composed: true, detail: iso}));
+  private selectDate(iso: string, byArrowKey = false) {
+    const event: DateSelectedEvent = new CustomEvent('date-selected', {bubbles: true, composed: true, detail: iso});
+    event.byArrowKey = byArrowKey;
+    this.dispatchEvent(event);
   }
 
   private pageMonth(delta: number) {
@@ -392,7 +401,7 @@ export class DateCalendar extends LitElement {
       return;
     e.preventDefault();
     this.#pendingFocus = target.toString();
-    this.selectDate(target.toString());
+    this.selectDate(target.toString(), true);
   }
 
   private async fetchCounts(month: Temporal.PlainYearMonth) {

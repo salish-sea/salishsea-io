@@ -1,6 +1,6 @@
 // Implements CONTEXT decisions D-04 (HEAD-on-open metadata fetch), D-10 (Last-Modified source),
 // D-11 (relative-time formatting with 7-day absolute fallback), D-12 (failure discrimination).
-import { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill/implementation";
 
 // Discriminated union: ok:true carries size/timestamp metadata; ok:false signals failure.
 export type DownloadInfo =

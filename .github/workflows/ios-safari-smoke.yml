@@ -4,7 +4,7 @@ name: Mobile Safari Smoke Test
 # smoke test (smoke.yml) passed for eleven days while iPhones on iOS 27 got a white
 # page: Safari there refused the time-zone name PST8PDT, which Chromium accepts
 # (SALISHSEA-IO-44). iOS 26.5's simulator accepted it too, so this runs the newest iOS
-# the runner offers; the script screenshots each page and fails on a blank one.
+# the runner offers; the script screenshots each page and fails on one that isn't ours.
 #
 # macOS minutes cost nothing on a public repository, but a macOS job is slow to start,
 # so this runs beside the Chromium test rather than gating the deploy: daily, by hand,
@@ -24,7 +24,7 @@ jobs:
     # 2026-09-16 (actions/runner-images#14404). Move to the next one when Apple
     # ships the next iOS: the simulator has to be as new as the phones.
     runs-on: xcode-27
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
 
       # The script uses Node's built-ins alone, so nothing is installed.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
 
@@ -58,7 +58,7 @@ jobs:
           echo "SIMULATOR_UDID=$udid" >> "$GITHUB_ENV"
 
       - name: Run Mobile Safari smoke test
-        timeout-minutes: 12
+        timeout-minutes: 20
         run: node e2e/ios-safari-smoke.ts https://salishsea.io
 
       - name: Upload screenshots

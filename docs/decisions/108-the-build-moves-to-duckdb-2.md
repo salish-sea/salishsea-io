@@ -2,6 +2,8 @@
 
 **Status:** accepted · **Decided:** 2026-11-04, by Peter ("I'm comfortable moving this project to duckdb 2") · **Work:** bd `salish-vyq7`, measured under `salish-mvzg`
 
+*Amended 2026-11-29 (`salish-nvhg`):* the library and the command-line program move to 2.0.1 together (`@duckdb/node-api` 2.0.1-r.1), for its fixes to how 2.0.0 stores and recovers data ([the release notes](https://duckdb.org/2026/11/20/announcing-duckdb-201)). One full build per version on Hostess, from a copy of production's inputs, ran every task in the same time and within a few MB of the same peak, except the Darwin Core archive. Its DuckDB memory floor rose from 80–96 MB to 152–160 MB, because 2.0.1 plans `dwc.export_coverage`'s nested correlated subqueries differently, so its limit in [`dwca.ts`](../../scripts/read-path/dwca.ts) rose from 128 MB to 192 MB. Turning `delim_join_as_cte` off brought the floor only to 112–128 MB. Of the 9,600 files published, the ones that differ are the manifest's snapshot time, the GeoParquet file's writer name, and two Maplify sightings' longitude or latitude in the sixth decimal place: `round(x, 6)` now rounds a double's exact value, so −122.46296649999999 becomes −122.462966, not −122.462967. The snapshot file held no views or macros, so nothing in it keeps 1.5's old lambda syntax.
+
 ## Context
 
 The read-path build runs every DuckDB step in Node through `@duckdb/node-api`, and Stelis digests the build's relations with the DuckDB command-line program; both were on 1.5 (the library 1.5.4-r.1, the program 1.5.5). DuckDB 2.0.0 and `@duckdb/node-api` 2.0.0-r.1 came out on 2026-10-21. Which release line Peter's projects share is undecided across them (workbench `workbench-gp3`); this record is SalishSea.io's choice alone.

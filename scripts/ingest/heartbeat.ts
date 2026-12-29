@@ -84,6 +84,31 @@ const ARCHIVE_URL = process.env['ARCHIVE_URL'] ?? 'https://salishsea.io/dwca/sal
 const ARCHIVE_MINUTES = Number(process.env['ARCHIVE_MINUTES'] ?? 26 * 60);
 
 /**
+ * The file the stretches task writes on every run (scripts/read-path/stretches.ts, decision
+ * 125), at the address the site serves it from. The task runs at least daily and is not a
+ * manifest input, so nothing else would say it had been failing for a week.
+ */
+const STRETCHES_URL = process.env['STRETCHES_URL'] ?? 'https://salishsea.io/read-path/stretches/built.json';
+
+/** As the archive's: written at least daily, with the build that crosses midnight UTC allowed for. */
+const STRETCHES_MINUTES = Number(process.env['STRETCHES_MINUTES'] ?? 26 * 60);
+
+/** The day in brief's marker (scripts/read-path/brief.ts, decision 138), for the stretches' reason. */
+const BRIEF_URL = process.env['BRIEF_URL'] ?? 'https://salishsea.io/read-path/brief/built.json';
+
+/** As the stretches'. */
+const BRIEF_MINUTES = Number(process.env['BRIEF_MINUTES'] ?? 26 * 60);
+
+/**
+ * The marker the forecasts task writes on every run (scripts/read-path/forecasts.ts, decision 149).
+ * The task is not a manifest input, so the build goes on publishing while it fails.
+ */
+const FORECASTS_URL = process.env['FORECASTS_URL'] ?? 'https://salishsea.io/read-path/forecasts-built.json';
+
+/** As the manifest's: the task runs in every build, so half an hour is six missed. */
+const FORECASTS_MINUTES = Number(process.env['FORECASTS_MINUTES'] ?? 30);
+
+/**
  * Sources the ingest pipeline must keep fresh. The register too (decision 064): the build
  * asks for its newest release every run, and a run that fails without being transient —
  * an edition refused because it would un-name Maplify sightings — is a curator's to fix.
@@ -127,6 +152,12 @@ export type Thresholds = {
     readonly publishedMinutes?: number;
     /** How old the Darwin Core archive may be; unchecked when absent. */
     readonly archiveMinutes?: number;
+    /** How old the stretches' marker file may be; unchecked when absent. */
+    readonly stretchesMinutes?: number;
+    /** How old the day in brief's marker file may be; unchecked when absent. */
+    readonly briefMinutes?: number;
+    /** How long ago the forecasts task may have last finished; unchecked when absent. */
+    readonly forecastsMinutes?: number;
 };
 
 export type SuccessAt = {
@@ -182,16 +213,23 @@ export type HeartbeatInput = {
     readonly recentDefects?: readonly DefectAt[];
     /**
      * When the build last published: the manifest's snapshot time, which the build
-     * writes after every other file. Null when nothing is published; absent when not
-     * checked.
+     * writes after the files the manifest waits for (stelis/salishsea.rkt). Null when
+     * nothing is published; absent when not checked.
      */
     readonly publishedAt?: Date | null;
     /** When the build last wrote the Darwin Core archive; null when there is none. */
     readonly archivedAt?: Date | null;
+    /** When the build last ran the stretches task (the marker file's Last-Modified); null when there is none. */
+    readonly stretchesAt?: Date | null;
+    /** When the build last ran the brief task (the marker file's Last-Modified); null when there is none. */
+    readonly briefAt?: Date | null;
+    /** When the forecasts task last finished (the marker's built_at); null when there is none. */
+    readonly forecastsAt?: Date | null;
 };
 
 export type Finding = {
-    readonly kind: 'never_succeeded' | 'stale' | 'stuck' | 'gap' | 'upstream_outage' | 'unpublished' | 'archive_stale'
+    readonly kind: 'never_succeeded' | 'stale' | 'stuck' | 'gap' | 'upstream_outage' | 'unpublished' | 'archive_stale' | 'stretches_stale' | 'brief_stale'
+        | 'forecasts_stale'
         | 'maintenance_overrun' | 'defect';
     readonly source: string;
     readonly message: string;
@@ -352,10 +390,11 @@ export function evaluateHeartbeat(input: HeartbeatInput, thresholds: Thresholds)
         }
     }
 
-    // Every published file waits on the ingests and the derivation; a task that fails
+    // The day files wait on the ingests and the derivation; a task that fails
     // after the ingests (a gate refusing a register edition, a derivation running out
     // of memory) leaves the ingests fresh and the map frozen. The manifest is written
-    // last, so its age is how long the files have stood still, whatever the reason.
+    // after the day files and the rest of what it waits for, so its age is how long
+    // those have stood still, whatever the reason.
     if (input.publishedAt !== undefined && thresholds.publishedMinutes !== undefined) {
         const age = input.publishedAt === null ? null : minutesBetween(input.publishedAt, input.now);
         if (age === null || age > thresholds.publishedMinutes) {
@@ -380,6 +419,41 @@ export function evaluateHeartbeat(input: HeartbeatInput, thresholds: Thresholds)
                 message: age === null
                     ? 'the Darwin Core archive has not been written'
                     : `the Darwin Core archive was last written ${age}m ago (threshold ${thresholds.archiveMinutes}m)`,
+            });
+        }
+    }
+    // The stretches of Orcasound detections and the day in brief are not published files the
+    // manifest waits on either, and their tasks run at least daily, so a marker older than that
+    // means the task fails.
+    const markers = [
+        {at: input.stretchesAt, minutes: thresholds.stretchesMinutes, kind: 'stretches_stale', source: 'stretches',
+         what: 'the stretches of Orcasound detections'},
+        {at: input.briefAt, minutes: thresholds.briefMinutes, kind: 'brief_stale', source: 'brief',
+         what: "the day in brief's files"},
+    ] as const;
+    for (const {at, minutes, kind, source, what} of markers) {
+        if (at === undefined || minutes === undefined) continue;
+        const age = at === null ? null : minutesBetween(at, input.now);
+        if (age === null || age > minutes) {
+            findings.push({
+                kind, source,
+                message: age === null
+                    ? `${what} have not been written`
+                    : `${what} were last written ${age}m ago (threshold ${minutes}m)`,
+            });
+        }
+    }
+    // The forecasts are not waited on either, but their task runs in every build, so their
+    // marker is held to a threshold like the manifest's.
+    if (input.forecastsAt !== undefined && thresholds.forecastsMinutes !== undefined) {
+        const age = input.forecastsAt === null ? null : minutesBetween(input.forecastsAt, input.now);
+        if (age === null || age > thresholds.forecastsMinutes) {
+            findings.push({
+                kind: 'forecasts_stale',
+                source: 'forecasts',
+                message: age === null
+                    ? 'the forecasts task has not recorded a finished run'
+                    : `the forecasts task last finished ${age}m ago (threshold ${thresholds.forecastsMinutes}m)`,
             });
         }
     }
@@ -450,13 +524,26 @@ export function heartbeatInput(file: RunsFile, now: Date, lookbackMinutes = LOOK
 
 /** When the build last published, or null when it has published nothing. */
 export async function fetchPublishedAt(url = MANIFEST_URL): Promise<Date | null> {
+    return fetchTimeIn(url, 'snapshot_taken_at');
+}
+
+/** When the forecasts task last finished, or null when it never has. */
+export async function fetchForecastsAt(url = FORECASTS_URL): Promise<Date | null> {
+    return fetchTimeIn(url, 'built_at');
+}
+
+/**
+ * The time a published JSON file states in `field`, or null when there is no file. Read from the
+ * body rather than from Last-Modified, for the checks held to half an hour.
+ */
+async function fetchTimeIn(url: string, field: string): Promise<Date | null> {
     const response = await fetch(url, {signal: AbortSignal.timeout(30_000)});
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
-    const taken = (await response.json() as {snapshot_taken_at?: unknown}).snapshot_taken_at;
-    const at = typeof taken === 'string' ? new Date(taken) : new Date(NaN);
+    const stated = (await response.json() as Record<string, unknown>)[field];
+    const at = typeof stated === 'string' ? new Date(stated) : new Date(NaN);
     // An unreadable time would make every age NaN and quietly pass the check.
-    if (Number.isNaN(at.getTime())) throw new Error(`${url}: no readable snapshot_taken_at`);
+    if (Number.isNaN(at.getTime())) throw new Error(`${url}: no readable ${field}`);
     return at;
 }
 
@@ -466,6 +553,21 @@ export async function fetchArchivedAt(url = ARCHIVE_URL): Promise<Date | null> {
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
     const at = new Date(response.headers.get('last-modified') ?? NaN);
+    if (Number.isNaN(at.getTime())) throw new Error(`${url}: no readable Last-Modified`);
+    return at;
+}
+
+/**
+ * When a task that writes a marker last ran (the marker's Last-Modified), or null when there is
+ * none: a 404, as before the task's first run, or a response with no Last-Modified.
+ */
+export async function fetchMarkerAt(url: string): Promise<Date | null> {
+    const response = await fetch(url, {method: 'HEAD', signal: AbortSignal.timeout(30_000)});
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    const modified = response.headers.get('last-modified');
+    if (modified === null) return null;
+    const at = new Date(modified);
     if (Number.isNaN(at.getTime())) throw new Error(`${url}: no readable Last-Modified`);
     return at;
 }
@@ -500,6 +602,18 @@ function reportBody(findings: readonly Finding[], input: HeartbeatInput): string
         `passes; \`fly logs -a salishsea-io\` names the task.\n` +
         `archive_stale: the Darwin Core archive (the dwca task) has not been rebuilt in over\n` +
         `a day, though it is at least daily; \`fly logs -a salishsea-io\` names why.\n` +
+        `stretches_stale: the stretches of Orcasound detections (the stretches task) have not\n` +
+        `been written in over a day, though the task runs at least daily and holds nothing else\n` +
+        `back; \`fly logs -a salishsea-io\` names the failure. The cards for those detections are\n` +
+        `frozen at the last good files until it passes.\n` +
+        `brief_stale: the day in brief's files (the brief task) have not been written in over a\n` +
+        `day, for the same reasons; the brief gives stale reasons, or none for new months, until\n` +
+        `it passes.\n` +
+        `forecasts_stale: the forecasts task has not finished a run in over half an hour, though it\n` +
+        `runs in every build and holds nothing else back, so the map goes on receiving reports while\n` +
+        `the shade on the water disappears. A failure of the stretches task skips this one too, so\n` +
+        `this may be a stretches failure seen early (stretches_stale follows only after a day).\n` +
+        `\`fly logs -a salishsea-io\` names the failing task.\n` +
         `defect: a scheduled run failed for a reason of ours, not the source's: a bug, a\n` +
         `response we can't parse, or the register refusing an edition. Runs either side of it\n` +
         `may have succeeded, which is why nothing else reports it (decision 042). It keeps\n` +
@@ -544,6 +658,9 @@ export async function main(): Promise<void> {
         ...heartbeatInput(await fetchRuns(), new Date()),
         publishedAt: await fetchPublishedAt(),
         archivedAt: await fetchArchivedAt(),
+        stretchesAt: await fetchMarkerAt(STRETCHES_URL),
+        briefAt: await fetchMarkerAt(BRIEF_URL),
+        forecastsAt: await fetchForecastsAt(),
     };
 
     const thresholds: Thresholds = {
@@ -552,6 +669,9 @@ export async function main(): Promise<void> {
         upstreamMinutes: UPSTREAM_MINUTES,
         publishedMinutes: PUBLISHED_MINUTES,
         archiveMinutes: ARCHIVE_MINUTES,
+        stretchesMinutes: STRETCHES_MINUTES,
+        briefMinutes: BRIEF_MINUTES,
+        forecastsMinutes: FORECASTS_MINUTES,
     };
     const findings = evaluateHeartbeat(input, thresholds);
 

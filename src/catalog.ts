@@ -189,7 +189,7 @@ export function podPath(group: { entity_id: string | null; designation: string }
 // The shared shape of individual_occurrences and group_occurrences rows. A group's
 // row has a via_group when it is a sub-lineage's report and a via_member when it is a
 // member's (salish-fwyt.7); an individual's never has a via_member.
-type OccurrenceRow =
+export type OccurrenceRow =
   Pick<IndividualOccurrence, 'occurrence_id' | 'observed_at' | 'location' | 'is_present' | 'status' | 'vitality'>
   & { via_group?: string | null; via_member?: string | null; certainty?: IndividualOccurrence['certainty'] };
 
@@ -286,6 +286,8 @@ export type AnimalName = {
    * something that has not been saved yet and must look as it will once it is.
    */
   inaturalist_scientific_name: string | null;
+  /** The iNaturalist species of that taxon, as the build gives a native report's `taxon.species_id`. Absent from files written before it. */
+  species_id?: number | null;
 };
 
 export function groupChain<G extends SocialGroup>(groupId: number, groupsById: Map<number, G>): G[] {

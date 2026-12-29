@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest';
-import { Intl as TemporalIntl, Temporal } from 'temporal-polyfill';
+import { Intl as TemporalIntl, Temporal } from 'temporal-polyfill/implementation';
 
 import { formatDate } from './date-format.ts';
 

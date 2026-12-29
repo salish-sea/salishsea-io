@@ -30,7 +30,11 @@ export const newPhotoId = (): string => v7();
 
 export async function readExif(file: File) {
   const {load} = await import('exifreader');
-  const {exif, gps} = await load(file, {async: true, expanded: true});
+  // exifreader throws on a file it can't parse: anything dropped on the form
+  // that isn't an image it knows. That photo has no date or position to offer,
+  // and is still sent, so the API can store it or say why it won't (salish-4ulc).
+  // Thrown here, it left the photo 'uploading' for good and Save disabled.
+  const {exif, gps} = await load(file, {async: true, expanded: true}).catch(() => ({exif: undefined, gps: undefined}));
   let coordinates: [number, number] | undefined;
 
   // signed decimals

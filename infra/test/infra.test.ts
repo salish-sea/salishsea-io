@@ -1,12 +1,10 @@
+import { beforeAll, describe, expect, it } from 'vitest';
 import * as cdk from 'aws-cdk-lib';
-import * as fs from 'node:fs';
-import * as os from 'node:os';
-import * as path from 'node:path';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import {
-  DEV_SITE_BUCKET_NAME, DOWNLOADS_BUCKET_NAME, InfraStack, MEDIA_BUCKET_NAME, STORE_REPLICA_BUCKET_NAME, assertEdgeHandlerBuilt,
+  DEV_SITE_BUCKET_NAME, DOWNLOADS_BUCKET_NAME, InfraStack, MEDIA_BUCKET_NAME, STORE_REPLICA_BUCKET_NAME,
   cardRendererSource, edgeSecretFromContext, stubAllowedFromContext,
-} from '../lib/infra-stack';
+} from '../lib/infra-stack.ts';
 
 const EDGE_SECRET = 'test-edge-secret-0123456789abcdef0123';
 
@@ -42,84 +40,6 @@ describe('cardRendererSource', () => {
   });
 });
 
-/**
- * What actually reaches Lambda@Edge (salish-7iu).
- *
- * `Code.fromAsset` is pointed at the edge-handler SOURCE directory, which holds
- * `index.ts`, `index.test.ts` and everything `tsc` emits beside them — so the
- * asset is defined by its `exclude` and by nothing else. Two reasons that
- * matters, and neither of them announces itself:
- *
- *   - A viewer-request function has a hard 1 MB code limit, and `index.test.js`
- *     alone is 152 KB against the handler's 81 KB.
- *   - Every publish of an edge function is a CloudFront distribution update, so
- *     shipping test files means editing a test republishes the distribution.
- *
- * Drop the `exclude` and nothing fails: the deploy succeeds, the handler works,
- * and the asset quietly carries the whole source tree. This is the only place
- * that would notice.
- */
-describe('assertEdgeHandlerBuilt', () => {
-  it('passes once tsc has emitted the handler', () => {
-    expect(() => assertEdgeHandlerBuilt(true)).not.toThrow();
-  });
-
-  it('refuses a synth that would ship an edge function with no handler', () => {
-    // Found while writing the asset test below: on an unbuilt tree the asset
-    // stages cleanly with nothing in it, and nothing —
-    // CDK, CloudFormation, CloudFront — objects until a viewer request arrives.
-    expect(() => assertEdgeHandlerBuilt(false)).toThrow(/pnpm run build/);
-  });
-});
-
-describe('the edge-handler asset carries only the runtime', () => {
-  let files: string[];
-  let bytes: number;
-
-  beforeAll(() => {
-    // A real synth into a scratch outdir: asset staging is what we are asserting
-    // on, and Template.fromStack alone does not stage.
-    const outdir = fs.mkdtempSync(path.join(os.tmpdir(), 'infra-asset-'));
-    const app = new cdk.App({ outdir, context: { allowStubCardRenderer: true, edgeSecret: EDGE_SECRET } });
-    new InfraStack(app, 'AssetStack', { env: { account: '648183724555', region: 'us-east-1' } });
-    app.synth();
-
-    const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true })
-      .flatMap((e) => e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]);
-
-    // Identified by content, not by hash: the hash changes with every handler
-    // edit, and the card renderer is the only other asset (it has handler.js,
-    // fonts and node_modules, so index.js tells them apart).
-    const staged = fs.readdirSync(outdir)
-      .filter((n) => n.startsWith('asset.'))
-      .map((n) => path.join(outdir, n))
-      .map((dir) => walk(dir).map((f) => path.relative(dir, f)));
-    const edge = staged.find((f) => f.includes('index.js') && !f.includes('handler.js'));
-    if (!edge) throw new Error(`no edge-handler asset staged; saw ${JSON.stringify(staged.map(f => f.slice(0, 3)))}`);
-    files = edge;
-
-    const dir = fs.readdirSync(outdir).filter((n) => n.startsWith('asset.'))
-      .map((n) => path.join(outdir, n))
-      .find((d) => fs.existsSync(path.join(d, 'index.js')) && !fs.existsSync(path.join(d, 'handler.js')))!;
-    bytes = files.reduce((sum, f) => sum + fs.statSync(path.join(dir, f)).size, 0);
-  });
-
-  it('is exactly the handler', () => {
-    expect(files).toEqual(['index.js']);
-  });
-
-  it('carries no test file and no TypeScript source', () => {
-    // Asserted separately from the list above so a failure says which rule broke.
-    expect(files.filter((f) => f.includes('.test.'))).toEqual([]);
-    expect(files.filter((f) => f.endsWith('.ts'))).toEqual([]);
-  });
-
-  it('stays well under the 1 MB Lambda@Edge viewer-request limit', () => {
-    expect(bytes).toBeGreaterThan(1024); // a stub or an empty stage would also "pass" the checks above
-    expect(bytes).toBeLessThan(500 * 1024);
-  });
-});
-
 describe('edgeSecretFromContext', () => {
   it('passes a secret long enough to be one', () => {
     expect(edgeSecretFromContext(EDGE_SECRET)).toBe(EDGE_SECRET);
@@ -146,29 +66,23 @@ describe('InfraStack', () => {
     template = Template.fromStack(stack);
   });
 
-  it('creates the OG meta and card renderer functions', () => {
-    template.resourceCountIs('AWS::Lambda::Function', 2);
-  });
-
-  // CloudFormation can't delete a version CloudFront still replicates (salish-v6xq).
-  it("keeps the OG meta function's old versions rather than trying to delete them", () => {
-    template.hasResource('AWS::Lambda::Version', { DeletionPolicy: 'Retain', UpdateReplacePolicy: 'Retain' });
+  // The card renderer is the stack's only function; the edge function that answered
+  // crawlers went in decision 129's step 4.
+  it('creates the card renderer and no other function', () => {
+    template.resourceCountIs('AWS::Lambda::Function', 1);
+    template.resourceCountIs('AWS::Lambda::Version', 0);
   });
 
   it("creates salishsea.io's distribution and dev.salishsea.io's", () => {
     template.resourceCountIs('AWS::CloudFront::Distribution', 2);
   });
 
-  it('attaches Lambda@Edge on VIEWER_REQUEST to the default behavior', () => {
-    template.hasResourceProperties('AWS::CloudFront::Distribution', {
-      DistributionConfig: {
-        DefaultCacheBehavior: {
-          LambdaFunctionAssociations: [
-            { EventType: 'viewer-request' },
-          ],
-        },
-      },
-    });
+  // Decision 129: a crawler gets the page a person gets, so no behavior runs code at the edge.
+  it('attaches no edge function to any behavior', () => {
+    const config = distConfig();
+    for (const behavior of [config.DefaultCacheBehavior, ...(config.CacheBehaviors ?? [])]) {
+      expect(behavior.LambdaFunctionAssociations).toBeUndefined();
+    }
   });
 
   // salish-xv35.16: salishsea.io reads the Fly app; only the nightly archive stays on S3.
@@ -206,7 +120,8 @@ describe('InfraStack', () => {
           CookiesConfig: { CookieBehavior: 'all' },
           HeadersConfig: {
             HeaderBehavior: 'whitelist',
-            Headers: ['Origin', 'Content-Type', 'CloudFront-Viewer-Address'],
+            // Content-Encoding says a post sent from Facebook is gzipped (decision 117).
+            Headers: ['Origin', 'Content-Type', 'Content-Encoding', 'CloudFront-Viewer-Address'],
           },
         }),
       });
@@ -313,6 +228,56 @@ describe('InfraStack', () => {
     });
   });
 
+  // Decision 129, step 2: a map link's query reaches the preview handler on the Fly machine.
+  describe("the map page's behavior (decision 129)", () => {
+    const MANAGED_CACHING_OPTIMIZED = '658327ea-f89d-4fab-a63d-7e88639e58f6';
+    const mapPage = () => behavior('/index.html');
+
+    it('exists, with the path pattern that CloudFront matches after applying the default root object', () => {
+      expect(mapPage()).toBeDefined();
+      expect(distConfig().CacheBehaviors.filter((b: any) => b.PathPattern === '/').length).toBe(0);
+    });
+
+    it('is the default behavior in everything but its cache policy', () => {
+      const { CachePolicyId: _a, PathPattern: _b, ...twin } = mapPage();
+      const { CachePolicyId: defaultPolicy, ...defaults } = distConfig().DefaultCacheBehavior;
+      expect(defaultPolicy).toBe(MANAGED_CACHING_OPTIMIZED);
+      expect(twin).toEqual(defaults);
+      // spelled out, so that a change to both at once still has to be meant
+      expect(twin.Compress).toBe(true);
+      expect(twin.ViewerProtocolPolicy).toBe('redirect-to-https');
+      expect(JSON.stringify(twin.ResponseHeadersPolicyId)).toContain('SecurityHeaders');
+    });
+
+    it('keys its cache on o, d, x, y and z and on nothing else but the encoding', () => {
+      const policies = template.findResources('AWS::CloudFront::CachePolicy');
+      const mine = Object.entries(policies).find(([id]) => JSON.stringify(mapPage().CachePolicyId).includes(id)) as [string, any];
+      const config = mine[1].Properties.CachePolicyConfig;
+      const key = config.ParametersInCacheKeyAndForwardedToOrigin;
+      expect(key.QueryStringsConfig).toEqual({ QueryStringBehavior: 'whitelist', QueryStrings: ['o', 'd', 'x', 'y', 'z'] });
+      expect(key.HeadersConfig).toEqual({ HeaderBehavior: 'none' });
+      expect(key.CookiesConfig).toEqual({ CookieBehavior: 'none' });
+      expect(key.EnableAcceptEncodingBrotli).toBe(true);
+      expect(key.EnableAcceptEncodingGzip).toBe(true);
+    });
+
+    it("has the managed CachingOptimized policy's lifetimes", () => {
+      // https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html
+      template.hasResourceProperties('AWS::CloudFront::CachePolicy', {
+        CachePolicyConfig: Match.objectLike({ Name: 'salishsea-map-page', MinTTL: 1, DefaultTTL: 86400, MaxTTL: 31536000 }),
+      });
+    });
+
+    it('is the only behavior that keys on a query string, and no other behavior is on this policy', () => {
+      const others = [distConfig().DefaultCacheBehavior, ...distConfig().CacheBehaviors.filter((b: any) => b.PathPattern !== '/index.html')];
+      expect(others.some((b: any) => JSON.stringify(b.CachePolicyId) === JSON.stringify(mapPage().CachePolicyId))).toBe(false);
+    });
+
+    it("is not on the dev distribution, whose app comes from a bucket and has no handler", () => {
+      expect(distFor('dev.salishsea.io').CacheBehaviors.find((b: any) => b.PathPattern === '/index.html')).toBeUndefined();
+    });
+  });
+
   describe('dev.salishsea.io (decision 072)', () => {
     const dev = () => distFor('dev.salishsea.io');
     const devBehavior = (pattern: string) => dev().CacheBehaviors.find((b: any) => b.PathPattern === pattern);
@@ -374,12 +339,6 @@ describe('InfraStack', () => {
           ]),
         },
       });
-    });
-
-    it('keeps the OG edge function off the card behavior', () => {
-      // The OG handler's job is to NAME card URLs. Letting it intercept them is
-      // how preview images broke before (an HTML body served as an image).
-      expect(behavior('/cards/*').LambdaFunctionAssociations).toBeUndefined();
     });
 
     it('reaches the renderer only through CloudFront, via IAM auth + OAC', () => {

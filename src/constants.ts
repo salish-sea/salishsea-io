@@ -1,4 +1,4 @@
-import { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill/implementation";
 import { type Extent, acartiaExtent, pugetSoundExtent, sanJuansExtent, srkwExtent, salishSeaExtent, salishSRKWExtent } from './extents.ts';
 
 /**
@@ -30,9 +30,31 @@ export function observedDate(instant: string): Temporal.PlainDate {
   return inObservationZone(instant).toPlainDate();
 }
 
-/** An instant's local clock time to the minute, as a card shows it: "14:05". */
-export function observedClock(instant: string): string {
+/** The name of Washington's clock at an instant: "PST" in winter, "PDT" in summer. */
+export function observedZoneName(instant: string): 'PST' | 'PDT' {
+  return inObservationZone(instant).offsetNanoseconds === -7 * 3600e9 ? 'PDT' : 'PST';
+}
+
+/** An instant's time on Washington's clock to the minute, with no zone named: "14:05". For a time whose zone is named elsewhere. */
+export function observedClockBare(instant: string): string {
   return inObservationZone(instant).toPlainTime().toString({smallestUnit: 'minute', roundingMode: 'halfCeil'});
+}
+
+/** An instant's time on Washington's clock to the minute, as a card shows it, naming the clock: "14:05 PST" (decision 127). */
+export function observedClock(instant: string): string {
+  return `${observedClockBare(instant)} ${observedZoneName(instant)}`;
+}
+
+/**
+ * Two instants' times on Washington's clock, naming the clock once, after the end: "04:17–07:48 PST".
+ * The times are one when they read the same minute on the same clock: "04:17 PST". When the two are on
+ * different clocks (a range across the change in the fall or spring), each names its own:
+ * "01:30 PDT–01:30 PST".
+ */
+export function observedClockRange(from: string, to: string, separator = '–'): string {
+  const start = observedClockBare(from);
+  if (observedZoneName(from) !== observedZoneName(to)) return `${observedClock(from)}${separator}${observedClock(to)}`;
+  return start === observedClockBare(to) ? observedClock(to) : `${start}${separator}${observedClock(to)}`;
 }
 
 /**
@@ -49,7 +71,7 @@ export function observedClock(instant: string): string {
  * Dropping the bound to meet them would add some 250 months of all-but-empty
  * grid to page through, and a month-at-a-time control is the wrong instrument
  * for a corpus that thin. They are not lost either: `parseUrlParams` does not
- * clamp, so a hand-edited `?d=` renders them. Unreachable through the controls,
+ * clamp at this end, so a hand-edited `?d=` renders them. Unreachable through the controls,
  * not unreachable.
  *
  * Deliberately no earliest DATE here, and no animal. This comment has named one

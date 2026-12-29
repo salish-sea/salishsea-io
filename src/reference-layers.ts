@@ -13,15 +13,20 @@
  * and `l=` with nothing after it means every layer off.
  */
 
-export type ReferenceLayer = 'viewpoints' | 'hydrophones' | 'salmon' | 'haulouts' | 'regions';
+export type ReferenceLayer = 'viewpoints' | 'hydrophones' | 'salmon' | 'anchorages' | 'habitat' | 'regions';
 
 export const REFERENCE_LAYERS: readonly {id: ReferenceLayer, label: string, visibleByDefault: boolean}[] = [
   {id: 'viewpoints', label: 'Viewing locations', visibleByDefault: true},
   {id: 'hydrophones', label: 'Hydrophones', visibleByDefault: true},
   {id: 'salmon', label: 'Salmon counting sites', visibleByDefault: true},
-  // Off by default: 362 sites along every shoreline would bury the sightings,
-  // and the question they answer ("is this a known haul-out?") is occasional.
-  {id: 'haulouts', label: 'Haul-out sites', visibleByDefault: false},
+  // The basemap's anchorages, where tankers and cargo ships wait (its decision 032): off by
+  // default (Peter, 2026-12-15), for a visitor who wants them.
+  {id: 'anchorages', label: 'Anchorages', visibleByDefault: false},
+  // Where the animals live, as one layer (Peter, 2026-12-16): the basemap's kelp and eelgrass
+  // beds (its decision 033) and our haul-out sites (decision 040), which had a row of their own.
+  // Off by default: 362 sites along every shoreline would bury the sightings, and the question
+  // the layer answers ("is this a known haul-out? is there kelp here?") is occasional.
+  {id: 'habitat', label: 'Habitat', visibleByDefault: false},
   // The basemap's water regions, one per water name it labels (its decision 027), off by
   // default: shown to review the names a sighting will be given (salish-fwyt.2). Offered only
   // by a basemap version that has them.
@@ -35,6 +40,12 @@ export const DEFAULT_LAYERS: ReadonlySet<ReferenceLayer> =
 
 const isReferenceLayer = (s: string): s is ReferenceLayer => REFERENCE_LAYERS.some(l => l.id === s);
 
+/** A layer's former name, which a link made before it changed still carries. */
+const FORMER_NAMES: Readonly<Record<string, ReferenceLayer>> = {
+  // Haul-out sites had a row of their own until they were folded into Habitat (2026-12-16).
+  haulouts: 'habitat',
+};
+
 /**
  * The visible set a URL asks for. An unknown name is dropped rather than
  * failing the rest, so a link survives a layer being renamed or retired.
@@ -42,7 +53,7 @@ const isReferenceLayer = (s: string): s is ReferenceLayer => REFERENCE_LAYERS.so
 export function parseLayersParam(value: string | null): Set<ReferenceLayer> {
   if (value === null)
     return new Set(DEFAULT_LAYERS);
-  return new Set(value.split(/[\s,]+/).filter(isReferenceLayer));
+  return new Set(value.split(/[\s,]+/).map(name => FORMER_NAMES[name] ?? name).filter(isReferenceLayer));
 }
 
 /** The `l=` value for a visible set, or null when it is the default and the parameter should go. */

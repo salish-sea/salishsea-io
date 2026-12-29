@@ -16,7 +16,8 @@ import { me, signIn, type Me } from './users.ts';
 
 const JPEG: Buffer<ArrayBuffer> = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 const JP2: Buffer<ArrayBuffer> = Buffer.from([0x00, 0x00, 0x00, 0x0c, 0x6a, 0x50, 0x20, 0x20, 0x0d, 0x0a, 0x87, 0x0a, 0x00]);
-const PNG: Buffer<ArrayBuffer> = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG: Buffer<ArrayBuffer> = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+const GIF: Buffer<ArrayBuffer> = Buffer.from('GIF89a');
 const SIGHTING = '01977c2a-b313-77a9-8433-ffccbd56bf57';
 
 describe('SigV4, as AWS documents it', () => {
@@ -48,14 +49,17 @@ describe('SigV4, as AWS documents it', () => {
 });
 
 describe('a photo, as the media bucket and its policies took one', () => {
-    test('JPEG and JPEG 2000 are known by their bytes; anything else is not', () => {
-        expect([sniff(JPEG), sniff(JP2), sniff(PNG), sniff(Buffer.alloc(0))]).toEqual(['image/jpeg', 'image/jp2', null, null]);
+    test('JPEG, PNG and JPEG 2000 are known by their bytes; anything else is not', () => {
+        expect([sniff(JPEG), sniff(PNG), sniff(JP2), sniff(GIF), sniff(PNG.subarray(0, 7)), sniff(Buffer.alloc(0))])
+            .toEqual(['image/jpeg', 'image/png', 'image/jp2', null, null, null]);
     });
 
     test('the type said and the bytes must agree, and be one of the two', () => {
         expect(photoType('image/jpeg', JPEG)).toBe('image/jpeg');
         expect(photoType('image/JP2; x=y', JP2)).toBe('image/jp2');
-        expect(() => photoType('image/png', PNG)).toThrow(/JPEG or a JPEG 2000/);
+        expect(photoType('image/png', PNG)).toBe('image/png');
+        expect(() => photoType('image/gif', GIF)).toThrow(/a JPEG, a PNG or a JPEG 2000/);
+        expect(() => photoType('image/png', JPEG)).toThrow(/not the image\/png it says/);
         expect(() => photoType('image/jpeg', PNG)).toThrow(/not the image\/jpeg it says/);
         expect(() => photoType('image/jpeg', Buffer.alloc(0))).toThrow(/empty/);
     });
@@ -64,6 +68,7 @@ describe('a photo, as the media bucket and its policies took one', () => {
         expect(photoName(' IMG 0042 (1).JPG ', 'image/jpeg')).toBe('img_0042__1_.jpg');
         expect(photoName('..', 'image/jpeg')).toMatch(/^[0-9a-f-]{36}\.jpg$/);
         expect(photoName(null, 'image/jp2')).toMatch(/\.jp2$/);
+        expect(photoName(null, 'image/png')).toMatch(/\.png$/);
     });
 
     test("a photo goes under its contributor's folder and its sighting's", () => {
@@ -113,12 +118,16 @@ describe('POST /api/photos', () => {
             expect(await ok.json()).toEqual({url});
             expect(put).toEqual([{key: `media/${owner.contributor.id}/${SIGHTING}/img_1.jpg`, size: JPEG.length,
                 contentType: 'image/jpeg', cacheControl: 'max-age=259200'}]);
-            expect((await upload(PNG, 'image/png', good)).status).toBe(415);
+            const png = await upload(PNG, 'image/png', `sighting=${SIGHTING}&name=Screenshot 1.png`);
+            expect(png.status).toBe(201);
+            expect(put[1]).toEqual({key: `media/${owner.contributor.id}/${SIGHTING}/screenshot_1.png`, size: PNG.length,
+                contentType: 'image/png', cacheControl: 'max-age=259200'});
+            expect((await upload(GIF, 'image/gif', good)).status).toBe(415);
             expect((await upload(PNG, 'image/jpeg', good)).status).toBe(415);
             expect((await upload(JPEG, 'image/jpeg', 'sighting=nope&name=a.jpg')).status).toBe(400);
             const big = Buffer.concat([JPEG, Buffer.alloc(8 * 1024 * 1024)]);
             expect((await upload(big, 'image/jpeg', good)).status).toBe(413);
-            expect(put).toHaveLength(1);
+            expect(put).toHaveLength(2);   // the JPEG and the PNG; nothing refused was stored
         } finally {
             server.close();
         }

@@ -32,7 +32,11 @@
  * outside the padded fetch (the straddle decision 041 found, closed the other way round).
  * An observation is rewritten when anything about it or its photos differs, unless the copy
  * fetched is older than the mirror's; its photos are replaced with it. (Postgres's persist
- * rewrites only when `updated_at` moved, which a photo's re-licensing doesn't do.) A fetch
+ * rewrites only when `updated_at` moved, which a photo's re-licensing doesn't do.) One photo
+ * can be on two observations, so a photo's row is keyed on the observation and the photo's id,
+ * and each observation keeps its own (decision 156; an older mirror is rebuilt on open). What
+ * describes the photo itself (its URL, license, attribution and the rest) is written to every
+ * observation that carries it whenever one of them is, so the copies don't differ. A fetch
  * only ever adds taxa; what changes one is the rolling refresh below (salish-xv35.9.3),
  * which also fetches every taxon the register names, so the derivation needs no copy of
  * Postgres's.
@@ -78,12 +82,18 @@ const SCHEMA = `
         quality_metrics TEXT, annotations TEXT, name TEXT
     );
     CREATE INDEX IF NOT EXISTS observations_observed_ms ON observations (observed_ms);
+    -- id is the photo's, which iNaturalist lets two observations carry, so it names a row only
+    -- with observation_id; the key serves the lookups by observation (decision 156).
+    -- A row that stays keeps its rowid: applyFetch updates it where it is rather than deleting
+    -- and inserting it. DuckDB can read a table in several queries over ranges of rowids, each
+    -- seeing the latest commit, so a read that overlaps a write would miss rows that moved.
+    -- The table can't be WITHOUT ROWID instead: DuckDB then fails to count its rows.
     CREATE TABLE IF NOT EXISTS observation_photos (
-        id INTEGER PRIMARY KEY, observation_id INTEGER NOT NULL, seq INTEGER NOT NULL,
+        id INTEGER NOT NULL, observation_id INTEGER NOT NULL, seq INTEGER NOT NULL,
         attribution TEXT NOT NULL, hidden INTEGER NOT NULL, license TEXT, height INTEGER,
-        width INTEGER, url TEXT NOT NULL
+        width INTEGER, url TEXT NOT NULL,
+        PRIMARY KEY (observation_id, id)
     );
-    CREATE INDEX IF NOT EXISTS observation_photos_observation ON observation_photos (observation_id);
     -- Who identified an observation as what, and what anyone wrote on it (decision 075;
     -- rights-policy §5.5): kept to derive a confidence of ours and the animals people
     -- name, never published. taxon_id is not held to the taxa: someone else's
@@ -157,11 +167,15 @@ export function observationRow(o: NormalizedObservation): ObservationRow {
     };
 }
 
+/** The observation's photos. One it carries twice is kept once, at its first position. */
 export function photoRows(o: NormalizedObservation): PhotoRow[] {
-    return o.photos.map(p => ({
-        id: p.id, observation_id: o.id, seq: p.seq, attribution: p.attribution, hidden: Number(p.hidden),
-        license: p.license, height: p.height, width: p.width, url: p.url,
-    }));
+    const byId = new Map<number, PhotoRow>();
+    for (const p of o.photos.toSorted((a, b) => a.seq - b.seq))
+        if (!byId.has(p.id)) byId.set(p.id, {
+            id: p.id, observation_id: o.id, seq: p.seq, attribution: p.attribution, hidden: Number(p.hidden),
+            license: p.license, height: p.height, width: p.width, url: p.url,
+        });
+    return [...byId.values()];
 }
 
 export function identificationRows(o: NormalizedObservation): IdentificationRow[] {
@@ -193,6 +207,34 @@ const insert = (db: DatabaseSync, table: string, row: Record<string, unknown>, v
         .run(...(Object.values(row) as (string | number | null)[]));
 };
 
+/**
+ * Rebuild a mirror whose `observation_photos` is keyed on the photo's id alone into the shape
+ * keyed on (observation_id, id), keeping every row (decision 156). Under the old key a photo two
+ * observations carry had one row, which moved to whichever was written last; the one left without
+ * it gains it back when it is next fetched. Does nothing on a new mirror, on one already in the
+ * new shape, and so on a second run. One transaction: a failure leaves the old table as it was.
+ */
+export function migratePhotosKey(db: DatabaseSync): boolean {
+    const key = (db.prepare(`SELECT name FROM pragma_table_info('observation_photos') WHERE pk > 0 ORDER BY pk`)
+        .all() as {name: string}[]).map(c => c.name);
+    if (key.length !== 1 || key[0] !== 'id') return false;
+    const columns = 'id, observation_id, seq, attribution, hidden, license, height, width, url';
+    db.exec('BEGIN');
+    try {
+        // The index goes first: a rename would carry it along to the old table, and the new key
+        // replaces it.
+        db.exec('DROP INDEX IF EXISTS observation_photos_observation; ALTER TABLE observation_photos RENAME TO observation_photos_old');
+        db.exec(SCHEMA);
+        db.exec(`INSERT INTO observation_photos (${columns}) SELECT ${columns} FROM observation_photos_old;
+                 DROP TABLE observation_photos_old`);
+        db.exec('COMMIT');
+    } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+    }
+    return true;
+}
+
 /** Open (creating if need be) the mirror at `path`. */
 export function openMirror(path: string): DatabaseSync {
     mkdirSync(dirname(path), {recursive: true});
@@ -201,6 +243,10 @@ export function openMirror(path: string): DatabaseSync {
     // last commit rather than waiting out this one: the derive build runs beside the ingest
     // build (salish-uh0y). It stays set in the file.
     db.exec('PRAGMA journal_mode = WAL');
+    if (migratePhotosKey(db)) {
+        const {n} = db.prepare('SELECT count(*) AS n FROM observation_photos').get() as {n: number};
+        console.log(`inaturalist: rekeyed observation_photos on (observation_id, id), ${n} rows`);
+    }
     db.exec(SCHEMA);
     // A mirror from before the rolling refresh (salish-xv35.9.3) has no checked_at; every
     // taxon in it is then due, and the refresh works through them a run at a time.
@@ -338,6 +384,29 @@ export function refreshTaxa(
 
 export type ApplyResult = {written: number, deleted: number, taxa: number};
 
+/** What a photo's row says of the photo itself. `seq` says where an observation shows it. */
+const PHOTO_FIELDS = ['attribution', 'hidden', 'license', 'height', 'width', 'url'] as const;
+
+/**
+ * Give every row of each photo in `written`, on whichever observation, the photo's fields as
+ * just written, so that a relicensing or a takedown (which changes the URL, decision 081)
+ * reaches the other observations that carry it without their being fetched. The key leads with
+ * observation_id, so this asks for all the ids at once and reads the table once.
+ */
+function spreadPhotoFields(db: DatabaseSync, written: readonly PhotoRow[]): void {
+    if (written.length === 0) return;
+    const photos = new Map(written.map(p => [p.id, p]));
+    const rows = db.prepare('SELECT * FROM observation_photos WHERE id IN (SELECT value FROM json_each(?))')
+        .all(JSON.stringify([...photos.keys()])) as unknown as PhotoRow[];
+    const update = db.prepare(`UPDATE observation_photos SET ${PHOTO_FIELDS.map(f => `${f} = ?`).join(', ')}
+        WHERE observation_id = ? AND id = ?`);
+    for (const row of rows) {
+        const photo = photos.get(row.id)!;
+        if (PHOTO_FIELDS.some(f => row[f] !== photo[f]))
+            update.run(...PHOTO_FIELDS.map(f => photo[f]), row.observation_id, row.id);
+    }
+}
+
 /**
  * Write a complete fetch into the mirror in one transaction: the taxa it reaches (added,
  * never changed), each observation whose `updated_at` is newer than the mirror's (with its
@@ -398,17 +467,32 @@ export function applyFetch(
             if (before === 0) { insert(db, 'taxa', {...taxonRow(t), checked_at: now.toISOString()}, 'INSERT'); added++; }
         }
         const dropPhotos = db.prepare('DELETE FROM observation_photos WHERE observation_id = ?');
+        // Of a rewritten observation only the photos it no longer carries are deleted, and the
+        // rest are updated where they are, keeping their rowids (see SCHEMA).
+        const dropGonePhotos = db.prepare(`DELETE FROM observation_photos
+            WHERE observation_id = ? AND id NOT IN (SELECT value FROM json_each(?))`);
+        const writePhoto = db.prepare(`
+            INSERT INTO observation_photos (id, observation_id, seq, ${PHOTO_FIELDS.join(', ')})
+            VALUES (?, ?, ?, ${PHOTO_FIELDS.map(() => '?').join(', ')})
+            ON CONFLICT (observation_id, id) DO UPDATE SET
+                ${['seq', ...PHOTO_FIELDS].map(f => `${f} = excluded.${f}`).join(', ')}`);
         const dropIdentifications = db.prepare('DELETE FROM identifications WHERE observation_id = ?');
         const dropComments = db.prepare('DELETE FROM comments WHERE observation_id = ?');
+        const writtenPhotos: PhotoRow[] = [];
         for (const o of newer) {
             insert(db, 'observations', observationRow(o));
-            dropPhotos.run(o.id);
-            for (const p of photoRows(o)) insert(db, 'observation_photos', p);
+            const photos = photoRows(o);
+            dropGonePhotos.run(o.id, JSON.stringify(photos.map(p => p.id)));
+            for (const p of photos) {
+                writePhoto.run(p.id, p.observation_id, p.seq, ...PHOTO_FIELDS.map(f => p[f]));
+                writtenPhotos.push(p);
+            }
             dropIdentifications.run(o.id);
             for (const i of identificationRows(o)) insert(db, 'identifications', i);
             dropComments.run(o.id);
             for (const c of commentRows(o)) insert(db, 'comments', c);
         }
+        spreadPhotoFields(db, writtenPhotos);
         const dropObservation = db.prepare('DELETE FROM observations WHERE id = ?');
         for (const id of deleteIds) {
             dropPhotos.run(id);

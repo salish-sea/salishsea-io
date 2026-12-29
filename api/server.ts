@@ -24,20 +24,44 @@
  *   PUT    /api/sightings/<id>  a sighting      save it (sightings.ts): 401 signed out, 403 not
  *                                             the owner's or an editor's
  *   DELETE /api/sightings/<id>                 delete it, likewise; 404 if there is none
- *   POST   /api/photos?sighting=<id>&name=<file>  a JPEG's or JPEG 2000's bytes, at most
+ *   POST   /api/photos?sighting=<id>&name=<file>  a JPEG's, PNG's or JPEG 2000's bytes, at most
  *                                             8 MiB (photos.ts): put in the photo bucket;
  *                                             answers {url}, at salishsea.io/media/
  *   POST   /api/feedback        a message       anyone (039), a few per sender per window;
  *                                             notifier.ts files it as a GitHub issue
  *   POST   /api/searches        a search        anyone (078), what the search field found and
  *                                             what was chosen (searches.ts); a cap per sender
- *   POST   /api/facebook-posts  {html, url, sent_at}
+ *   POST   /api/facebook-posts?time_zone=<zone>  {html, url, sent_at}, gzipped
+ *                                             (Content-Encoding: gzip) or plain
  *                                             a post from the Orca Network Community Group,
  *                                             sent by the bookmarklet's window (117,
  *                                             facebook-sends.ts): 401 signed out, 403 not a
  *                                             sender; 201 {send_id, post_id, lines, comments,
- *                                             collapsed, sort} read, 422 {send_id, error} not
- *                                             (the 201's fields may change with salish-i1a.3.5)
+ *                                             collapsed, sort, new_lines, new_comments,
+ *                                             changed_comments} read, 422 {send_id, error}
+ *                                             not. What the post says is kept
+ *                                             (facebook-merge.ts), and only the next route
+ *                                             returns it
+ *   GET    /api/review/posts?day=YYYY-MM-DD   {day, posts, reports}: the posts with a line or
+ *                                             comment first seen on that Pacific day, members'
+ *                                             comments and names included (120), and what
+ *                                             curators have decided about them: 401 signed
+ *                                             out, 403 not a curator, 400 not a date
+ *   POST   /api/review/changes                {report, base_version, change, approval?,
+ *                                             reader_said}: a curator's decision (152, 154),
+ *                                             review-store.ts; answers {report}, the state made;
+ *                                             401, 403, 400, 404, 413, 422 (approval without a
+ *                                             time or place), 409 {error, reason, report} when
+ *                                             the version, a wording or the undo is not current
+ *   GET    /api/contributors/<id>              a contributor's page (153, contributor-page.ts):
+ *                                             {name, orcid, published, viewer, figures}, for
+ *                                             its owner and curators, and for anyone once it
+ *                                             is public; otherwise the same 404 as for no
+ *                                             such contributor
+ *   PUT    /api/me/page  {published, contributor}
+ *                                             make your own page public or private; answers
+ *                                             {published}; 401 signed out, 409 when
+ *                                             `contributor` is not the account's own
  *
  * A change to a sighting wakes the build (BUILD_COMMAND: the snapshot and what derives from
  * it, fly/start.sh) at once, so the published files follow within seconds: a running
@@ -52,18 +76,25 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
+import { promisify } from 'node:util';
+import { gunzip as gunzipCallback } from 'node:zlib';
+
+import { Temporal } from 'temporal-polyfill/implementation';
 
 import { WORKFLOW_AUTHOR } from '../scripts/feedback/filing.ts';
 import { ownOccurrence } from '../src/own-occurrence.ts';
 import { TERMS_VERSION } from '../src/terms.ts';
 import { BuildCoalescer, commandBuild, SAVE_OPTIONS } from '../scripts/read-path/coalesce.ts';
 import { animalNames, type NamesLookup } from './animal-names.ts';
-import { isFacebookSender, MAX_SEND_BYTES, parseSend, receiveSend, sweepSends } from './facebook-sends.ts';
+import { contributorFigures, contributorPage, publishPage, type FiguresLookup } from './contributor-page.ts';
+import { postsSeenOn } from './facebook-merge.ts';
+import { MAX_SEND_BYTES, MAX_UNZIPPED_SEND_BYTES, parseSend, receiveSend, sweepSends } from './facebook-sends.ts';
 import { parseFeedback, rateLimiter, submitFeedback } from './feedback.ts';
 import { googleKeys, InvalidToken, verifyIdToken, type KeySource } from './google.ts';
 import { startNotifier, storeQueue } from './notifier.ts';
 import { MAX_PHOTO_BYTES, PHOTO_CACHE_CONTROL, photoFolder, photoName, photoType } from './photos.ts';
 import { putObject } from './s3.ts';
+import { Conflict, decisionsFor, makeChange, MAX_CHANGE_BYTES, parseChange, sweepMissingWords, Unacceptable } from './review-store.ts';
 import { parseSearch, recordSearch } from './searches.ts';
 import { Refused, deleteSighting, ownSightings, parseSighting, publicSighting, saveSighting } from './sightings.ts';
 import { cookie, mint, readCookie, signingKey, verifySession } from './session.ts';
@@ -72,6 +103,7 @@ import { agreeToTerms, me, sessionEpoch, signIn, signOut, type Me } from './user
 
 export const DEFAULT_ORIGINS = ['https://salishsea.io', 'https://salishsea-io.fly.dev'];
 const MAX_BODY = 64 * 1024;
+const gunzip = promisify(gunzipCallback);
 
 export type Api = {
     store: DatabaseSync, key: Buffer, keys: KeySource, origins: ReadonlySet<string>, clientId?: string,
@@ -88,6 +120,8 @@ export type Api = {
     facebookSends?: {dir: string, allowed?: (userId: string) => boolean},
     /** The species names the build published, for a public sighting read; none without it. */
     names?: NamesLookup,
+    /** The figures the build wrote for contributors' pages; without it every page has none. */
+    figures?: FiguresLookup,
     /**
      * The secret CloudFront adds to every request it forwards (an origin custom header,
      * x-origin-verify). Only a request carrying it is believed about the viewer's address.
@@ -146,9 +180,31 @@ async function bytes(req: IncomingMessage, max: number): Promise<Buffer<ArrayBuf
     return Buffer.concat(chunks);
 }
 
-async function json(req: IncomingMessage, max = MAX_BODY): Promise<Record<string, unknown>> {
+/** A gzipped body unzipped, stopping at `max` bytes. */
+async function unzip(body: Buffer, max: number): Promise<Buffer> {
+    try {
+        return await gunzip(body, {maxOutputLength: max});
+    } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE') throw new HttpError(413, 'too large');
+        throw new HttpError(400, 'not a gzipped body');
+    }
+}
+
+/**
+ * The JSON object a request carries, of at most `max` bytes. A route that gives
+ * `maxUnzipped` also takes it gzipped, of at most `max` bytes as it arrives and
+ * `maxUnzipped` unzipped, and refuses any other Content-Encoding. There, a body that starts
+ * as gzip does is taken as gzipped without the header too, so sending doesn't rest on what
+ * is in between forwarding it: CloudFront drops the headers it isn't told to pass on.
+ */
+async function json(req: IncomingMessage, max = MAX_BODY, maxUnzipped?: number): Promise<Record<string, unknown>> {
     if (!/^application\/json\b/.test(req.headers['content-type'] ?? '')) throw new HttpError(415, 'send JSON');
-    const raw = await bytes(req, max);
+    const encoding = maxUnzipped === undefined ? undefined : req.headers['content-encoding']?.toLowerCase();
+    if (encoding !== undefined && encoding !== 'gzip') throw new HttpError(415, 'send the body gzipped or plain');
+    let raw: Buffer = await bytes(req, max);
+    // No JSON starts with gzip's two bytes, 1f 8b.
+    const gzipped = encoding === 'gzip' || (maxUnzipped !== undefined && raw[0] === 0x1f && raw[1] === 0x8b);
+    if (gzipped) raw = await unzip(raw, maxUnzipped!);
     try {
         const body = JSON.parse(raw.toString('utf8'));
         if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error();
@@ -163,6 +219,16 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
     res.end(JSON.stringify(body));
 }
 
+/** A date written YYYY-MM-DD, or a 400. */
+function calendarDay(given: string | null): Temporal.PlainDate {
+    try {
+        if (given !== null && /^\d{4}-\d{2}-\d{2}$/.test(given)) return Temporal.PlainDate.from(given);
+    } catch {
+        // a month or a day that no calendar has
+    }
+    throw new HttpError(400, 'send ?day=YYYY-MM-DD');
+}
+
 /**
  * The signed-in user a request carries, or null: a session cookie that is ours, unexpired,
  * for a user still in the store, at the epoch the store has for them.
@@ -171,6 +237,14 @@ export function currentUser(api: Api, req: IncomingMessage): Me | null {
     const session = verifySession(api.key, readCookie(req.headers['cookie']));
     if (session === null || sessionEpoch(api.store, session.userId) !== session.epoch) return null;
     return me(api.store, session.userId);
+}
+
+/** The signed-in curator, or a 401 or 403. */
+function curatorOf(api: Api, req: IncomingMessage): Me {
+    const who = currentUser(api, req);
+    if (who === null) throw new HttpError(401, 'sign in first');
+    if (!who.contributor.curator) throw new HttpError(403, 'this account may not review posts');
+    return who;
 }
 
 /** Handle one request. Exported for tests, which call it without a socket. */
@@ -205,6 +279,28 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
         if (url.pathname === '/api/me' && method === 'GET') {
             const who = currentUser(api, req);
             return send(res, 200, who);
+        }
+        if (url.pathname.startsWith('/api/contributors/') && method === 'GET') {
+            // The id is read from the address as sent: `url` has already resolved `..`.
+            const id = /^\/api\/contributors\/([1-9][0-9]*)(?:\?.*)?$/.exec(req.url ?? '')?.[1];
+            const page = id === undefined ? null : contributorPage(api.store, api.figures, currentUser(api, req), id);
+            // noindex: a public page is for whoever has its address, not for search engines (153).
+            const headers = {'cache-control': 'private, no-store', 'x-robots-tag': 'noindex'};
+            // One answer for every page that isn't to be seen, so none shows it exists.
+            if (page === null) return send(res, 404, {error: 'no such page'}, headers);
+            return send(res, 200, page, headers);
+        }
+        if (url.pathname === '/api/me/page' && method === 'PUT') {
+            const who = currentUser(api, req);
+            if (who === null) throw new HttpError(401, 'sign in first');
+            const body = await json(req);
+            const {published, contributor} = body;
+            if (Object.keys(body).length !== 2 || typeof published !== 'boolean'
+                || typeof contributor !== 'number' || !Number.isSafeInteger(contributor) || contributor < 1)
+                throw new HttpError(400, 'send {published: true or false, contributor: <number>}');
+            if (!publishPage(api.store, who, contributor, published))
+                throw new HttpError(409, 'this account is not that contributor\'s');
+            return send(res, 200, {published}, {'cache-control': 'private, no-store'});
         }
         if (url.pathname === '/api/terms' && method === 'POST') {
             // Agreeing to the terms of use apart from a save: asked at sign-in (#739).
@@ -288,19 +384,37 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
         if (url.pathname === '/api/facebook-posts' && method === 'POST') {
             const who = currentUser(api, req);
             if (who === null) throw new HttpError(401, 'sign in first');
-            if (!isFacebookSender(api.store, who)) throw new HttpError(403, 'this account may not send posts from Facebook');
+            if (!who.contributor.facebook_sender) throw new HttpError(403, 'this account may not send posts from Facebook');
             if (!api.facebookSends) throw new HttpError(503, 'sending posts from Facebook is not configured');
-            const body = await json(req, MAX_SEND_BYTES);
+            const body = await json(req, MAX_SEND_BYTES, MAX_UNZIPPED_SEND_BYTES);
             const receivedAt = new Date();
-            const input = parseSend(body, receivedAt);
+            // The gzipped body is what the bookmarklet packed, so the window puts its
+            // browser's time zone in the address; a window opened before that put it in the body.
+            const zone = url.searchParams.get('time_zone');
+            const input = parseSend(zone === null ? body : {...body, time_zone: zone}, receivedAt);
             if (api.facebookSends.allowed && !api.facebookSends.allowed(who.user_id))
                 throw new HttpError(429, 'too many sends; try again in a few minutes');
             const answer = await receiveSend(api.store, api.facebookSends.dir, who, input, receivedAt);
             return send(res, answer.status, answer.body);
         }
+        if (url.pathname === '/api/review/posts' && method === 'GET') {
+            const who = curatorOf(api, req);
+            const day = calendarDay(url.searchParams.get('day'));
+            const posts = postsSeenOn(api.store, day);
+            const reports = decisionsFor(api.store, posts.map(p => p.postId), who.contributor.id);
+            return send(res, 200, {day: day.toString(), posts, reports}, {'cache-control': 'private, no-store'});
+        }
+        if (url.pathname === '/api/review/changes' && method === 'POST') {
+            const who = curatorOf(api, req);
+            const report = makeChange(api.store, who.contributor.id, parseChange(await json(req, MAX_CHANGE_BYTES)));
+            return send(res, 200, {report}, {'cache-control': 'private, no-store'});
+        }
         throw new HttpError(404, 'no such route');
     } catch (error) {
-        if (error instanceof HttpError || error instanceof Refused) return send(res, error.status, {error: error.message});
+        if (error instanceof Conflict)
+            return send(res, 409, {error: error.message, reason: error.reason, report: error.report}, {'cache-control': 'private, no-store'});
+        if (error instanceof HttpError || error instanceof Refused || error instanceof Unacceptable)
+            return send(res, error.status, {error: error.message});
         console.error(error);
         return send(res, 500, {error: 'internal error'});
     }
@@ -352,6 +466,10 @@ if (import.meta.main) {
     // (animal-names.ts); without it the read still answers, species unnamed.
     const exportDir = process.env['READ_PATH_EXPORT_DIR'] || undefined;
     if (!exportDir) console.warn('api: READ_PATH_EXPORT_DIR is not set, so a public sighting read names no species');
+    // The build's private directory, for the figures of contributors' pages
+    // (contributor-page.ts); without it a page answers with none.
+    const privateDir = process.env['READ_PATH_PRIVATE_DIR'] || undefined;
+    if (!privateDir) console.warn('api: READ_PATH_PRIVATE_DIR is not set, so contributors\' pages have no figures');
     // SAVE_OPTIONS (salish-9uu.6): no quiet period — a save is one signal, and a visitor
     // who has just saved is about to share the link — and a spacing that bounds the
     // machine's work, not forgery.
@@ -377,6 +495,7 @@ if (import.meta.main) {
         // Generous: a search is a few seconds' typing, and a cap only stops a script.
         searchesAllowed: rateLimiter(120, 10 * 60_000),
         names: exportDir ? animalNames(exportDir) : undefined,
+        figures: privateDir ? contributorFigures(privateDir) : undefined,
         edgeSecret,
         // Up to five posts a day, each sent again every few minutes while they grow (117):
         // 300 an hour leaves room for that, and only stops a loop.
@@ -392,6 +511,16 @@ if (import.meta.main) {
         void sweep();
         setInterval(sweep, 60 * 60_000).unref();
     }
+    // The words of a comment a week missing are erased from curators' decisions (decision 154).
+    const erase = () => {
+        try {
+            sweepMissingWords(db);
+        } catch (error) {
+            console.error('api: erasing deleted comments\' words:', error);
+        }
+    };
+    erase();
+    setInterval(erase, 60 * 60_000).unref();
     // The machine stopping (decision 066): Litestream passes on SIGTERM. Finish the requests
     // in flight, so the final sync Litestream makes once this exits carries their writes. Ten
     // seconds at most, inside fly.toml's kill_timeout with the sync's own thirty.

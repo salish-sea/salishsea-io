@@ -45,29 +45,6 @@ export function cardRendererSource(bundleExists: boolean, stubAllowed: boolean):
   );
 }
 
-/**
- * Whether the edge handler has been compiled, or the synth should refuse.
- *
- * The same shape as {@link cardRendererSource} and for the same reason, found
- * while writing the asset test (salish-7iu). `Code.fromAsset` points at the
- * handler's SOURCE directory and excludes `*.ts`, so on a tree where `tsc` has
- * not run there is no `index.js` to ship — and the asset still stages happily,
- * empty. CDK does not mind. CloudFront does not mind. Every viewer request then hits a
- * Lambda@Edge function with no handler.
- *
- * Unlike the card renderer there is no stub worth deploying: a viewer-request
- * function that fails is not a degraded preview, it is the site. So this only
- * refuses.
- */
-export function assertEdgeHandlerBuilt(handlerExists: boolean): void {
-  if (handlerExists) return;
-  throw new Error(
-    'edge handler not compiled: lib/edge-handler/index.js is missing. Run `pnpm run build` ' +
-    'in infra/ first (the CDK deploy step in .github/workflows/deploy.yml does this, and ' +
-    "infra's `pnpm test` does the `tsc` half so the asset test sees what a deploy would ship).",
-  );
-}
-
 /** Holds the Postgres backups, the final one among them (final/postgres-2026-10-09/, salish-9uu.14). */
 export const BACKUP_BUCKET_NAME = 'salishsea-io-backups';
 
@@ -112,48 +89,13 @@ export class InfraStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
-    // Log group for the Lambda@Edge function. The named group below is the
-    // CFN-managed one, but Lambda@Edge REPLICAS auto-create a group with this
-    // same NAME in whichever region executed the request (us-east-2 for an ORD
-    // hit, etc.) — to read edge logs, search for this name in the region
-    // nearest the POP, not (only) here. Auto-created twins default to
-    // never-expire retention; the setting below governs only this group.
-    const ogLogGroup = new logs.LogGroup(this, 'OgMetaFunctionLogGroup', {
-      logGroupName: '/salishsea/edge-og-meta',
-      retention: logs.RetentionDays.THREE_MONTHS,
-      removalPolicy: cdk.RemovalPolicy.DESTROY,
-    });
-
-    // Lambda@Edge function — automatically provisioned in us-east-1 regardless of stack region
-    assertEdgeHandlerBuilt(fs.existsSync(path.join(__dirname, 'edge-handler', 'index.js')));
-    const ogFunction = new cloudfront.experimental.EdgeFunction(this, 'OgMetaFunction', {
-      runtime: lambda.Runtime.NODEJS_24_X,
-      handler: 'index.handler',
-      // Ship only the runtime .js — a test-file edit must not republish the
-      // edge function (each publish is a CloudFront distribution update).
-      code: lambda.Code.fromAsset(path.join(__dirname, 'edge-handler'), {
-        exclude: ['*.ts', '*.test.*'],
-      }),
-      // DO NOT set environment — Lambda@Edge does not support environment variables
-      // 5s is the maximum for viewer-request; the handler's own fetch deadline
-      // (FETCH_TIMEOUT_MS) must stay comfortably below it (salish-g9e)
-      timeout: cdk.Duration.seconds(5),
-      logGroup: ogLogGroup,
-      // Keep each published version when the next replaces it. CloudFormation's
-      // delete of the old one fails while CloudFront still holds its replicas,
-      // and it retried for six minutes on every deploy before giving up
-      // (salish-v6xq). Old versions are pruned by hand once the replicas clear.
-      currentVersionOptions: { removalPolicy: cdk.RemovalPolicy.RETAIN },
-    });
-
     // --- Card renderer: map images for link previews (decision 020) ---
-    // A regional Lambda, not another edge function: it needs sharp, ~18 tile
-    // fetches and a second of CPU, none of which fit the 128MB/5s viewer-request
-    // budget. The edge handler only names the URL; this renders it.
+    // A regional Lambda: it needs sharp, ~18 tile fetches and a second of CPU.
+    // The preview handler on the Fly machine names a card's URL; this renders it.
     // Built by `npm run build` (scripts/bundle-card-renderer.mjs), which pins
     // sharp's native binary to linux/x64/glibc to match `architecture` below.
     // The bundle is gitignored, so a clean checkout has none until that runs.
-    const cardBundle = path.join(__dirname, 'card-renderer', 'bundle');
+    const cardBundle = path.join(import.meta.dirname, 'card-renderer', 'bundle');
 
     const cardRendererCode =
       cardRendererSource(
@@ -164,7 +106,7 @@ export class InfraStack extends cdk.Stack {
         : lambda.Code.fromInline('exports.handler = async () => ({ statusCode: 503 });');
 
     const cardRenderer = new lambda.Function(this, 'CardRenderer', {
-      runtime: lambda.Runtime.NODEJS_24_X,
+      runtime: lambda.Runtime.NODEJS_26_X,
       architecture: lambda.Architecture.X86_64,
       handler: 'handler.handler',
       code: cardRendererCode,
@@ -390,6 +332,41 @@ export class InfraStack extends cdk.Stack {
       },
     });
 
+    // What the site's pages are answered with: the Fly app, the security headers and
+    // compression. A crawler gets the same page as a person, with a map link's tags written in
+    // by the preview handler on the Fly machine (decision 129).
+    // The default behavior and the map page's behavior below both start from this, and differ
+    // only in their cache policy, so they cannot drift apart.
+    const sitePages = {
+      origin: flyOrigin,
+      viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+      responseHeadersPolicy: securityHeaders,
+      compress: true,
+    } satisfies cloudfront.BehaviorOptions;
+
+    // The map page's cache policy (decision 129, step 2). Everything is as in the managed
+    // CachingOptimized policy the default behavior uses (minimum TTL 1 second, default 24
+    // hours, maximum 365 days, Brotli and gzip in the key, no headers or cookies; values from
+    // https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/using-managed-cache-policies.html)
+    // except that the five query strings a map link can carry are in the key, and so reach
+    // the origin: `o` (a sighting) and `d` (a day) make the preview handler's page differ, and
+    // `x`, `y` and `z` are the view the card is framed on. No other query string is forwarded.
+    // The origin answers `Cache-Control: no-cache`; with a minimum TTL above zero CloudFront
+    // keeps the page for that minimum, one second, and then asks the origin again with the
+    // ETag it holds (https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/Expiration.html).
+    const mapPageCachePolicy = new cloudfront.CachePolicy(this, 'MapPageCachePolicy', {
+      cachePolicyName: 'salishsea-map-page',
+      comment: 'The map page: CachingOptimized, keyed also on the map link\'s o, d, x, y and z (decision 129)',
+      minTtl: cdk.Duration.seconds(1),
+      defaultTtl: cdk.Duration.days(1),
+      maxTtl: cdk.Duration.days(365),
+      queryStringBehavior: cloudfront.CacheQueryStringBehavior.allowList('o', 'd', 'x', 'y', 'z'),
+      cookieBehavior: cloudfront.CacheCookieBehavior.none(),
+      headerBehavior: cloudfront.CacheHeaderBehavior.none(),
+      enableAcceptEncodingGzip: true,
+      enableAcceptEncodingBrotli: true,
+    });
+
     // CloudFront Distribution — reconstructed to match production config
     new cloudfront.Distribution(this, 'SalishSeaDist', {
       logBucket,
@@ -403,28 +380,16 @@ export class InfraStack extends cdk.Stack {
         `arn:aws:acm:us-east-1:${ACCOUNT_ID}:certificate/8cfdef8d-648b-42ba-a525-045f7b1a7762`,
       ),
       defaultBehavior: {
-        origin: flyOrigin,
-        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
-        responseHeadersPolicy: securityHeaders,
-        compress: true,
+        ...sitePages,
         cachePolicy: cloudfront.CachePolicy.fromCachePolicyId(
           this, 'CachePolicy', '658327ea-f89d-4fab-a63d-7e88639e58f6',
         ),
-        edgeLambdas: [
-          {
-            functionVersion: ogFunction.currentVersion,
-            eventType: cloudfront.LambdaEdgeEventType.VIEWER_REQUEST,
-          },
-        ],
       },
       additionalBehaviors: {
         // The Darwin Core archive (/dwca/*) has no behavior of its own since
         // 2026-10-04: the read-path build writes it and the Fly app serves it under
-        // the default behavior, whose edge function passes every path but / through
-        // untouched, so a crawler still gets the bytes.
-        // Preview card images. No edge function here: the OG handler's whole job
-        // is to name these URLs, and letting it intercept its own images is the
-        // bug that broke previews once already.
+        // the default behavior.
+        // Preview card images, rendered by the card renderer Lambda (decision 020).
         '/cards/*': {
           origin: cardOrigin,
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -480,13 +445,12 @@ export class InfraStack extends cdk.Stack {
             comment: 'The write API: its session cookie, the Origin it checks, the viewer address it rate-limits by',
             cookieBehavior: cloudfront.OriginRequestCookieBehavior.all(),
             headerBehavior: cloudfront.OriginRequestHeaderBehavior.allowList(
-              'Origin', 'Content-Type', 'CloudFront-Viewer-Address',
+              'Origin', 'Content-Type', 'Content-Encoding', 'CloudFront-Viewer-Address',
             ),
             queryStringBehavior: cloudfront.OriginRequestQueryStringBehavior.all(),
           }),
         },
-        // Users' photos, from their bucket (decision 065). No edge function: the OG
-        // handler names pages, not images. JPEG is already compressed.
+        // Users' photos, from their bucket (decision 065). JPEG is already compressed.
         '/media/*': {
           origin: origins.S3BucketOrigin.withOriginAccessControl(mediaBucket),
           viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -506,6 +470,16 @@ export class InfraStack extends cdk.Stack {
           allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
           cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         },
+        // The map page (decision 129, step 2). CloudFront applies the default root object
+        // before it matches a behavior, so this pattern answers `/`, `/?o=...` and
+        // `/index.html?...` alike (measured on the dev distribution, 2026-12-01); a pattern
+        // of `/` matches nothing. It is the default behavior's twin (`sitePages`) with a
+        // cache policy that keys on the map link's query, so the preview handler on the Fly
+        // machine sees `o` and `d`. Listed last so that no existing behavior or origin moves.
+        '/index.html': {
+          ...sitePages,
+          cachePolicy: mapPageCachePolicy,
+        },
       },
     });
 
@@ -517,9 +491,11 @@ export class InfraStack extends cdk.Stack {
     //
     // Read-only by construction. /api/* is GET and HEAD only, with no cookies forwarded,
     // so /api/me answers "nobody" and nothing can be written; the API would refuse a
-    // write from this origin anyway (DEFAULT_ORIGINS in api/server.ts). No edge function,
-    // so no preview cards, and no profile pages: Fly prerenders them around its own
-    // build's hashed assets, which this bucket doesn't have.
+    // write from this origin anyway (DEFAULT_ORIGINS in api/server.ts). No preview
+    // cards, and no behavior for `/index.html` either: production's (decision
+    // 129, step 2) exists to reach the preview handler on the Fly machine, and this app
+    // comes from a bucket, which has no handler. No profile pages: Fly prerenders them
+    // around its own build's hashed assets, which this bucket doesn't have.
     const devSiteBucket = new s3.Bucket(this, 'DevSiteBucket', {
       bucketName: DEV_SITE_BUCKET_NAME,
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
@@ -670,7 +646,7 @@ export class InfraStack extends cdk.Stack {
 
     // Save every infra/athena/*.sql file as a named query (source of truth = the .sql files).
     // human_pageviews_view.sql is one of these — run it once after deploy to (re)create the view.
-    const athenaDir = path.join(__dirname, '..', 'athena');
+    const athenaDir = path.join(import.meta.dirname, '..', 'athena');
     for (const file of fs.readdirSync(athenaDir).filter((f) => f.endsWith('.sql')).sort()) {
       const slug = file.replace(/\.sql$/, '');
       const namedQuery = new athena.CfnNamedQuery(this, 'NamedQuery' + slug.replace(/[^a-zA-Z0-9]/g, ''), {

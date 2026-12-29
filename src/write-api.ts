@@ -7,27 +7,36 @@
  */
 
 import { TERMS_VERSION } from './terms.ts';
+import type { ContributorPage } from '../api/contributor-page.ts';
+import type { ChangeRequest, Decision } from './review-decision.ts';
+import type { SeenPost } from './facebook-merged-post.ts';
 import type { Occurrence, UpsertObservationArgs } from './types.ts';
 
 /** Who is signed in, as GET /api/me answers. */
 export type Me = {
   user_id: string,
   contributor: {id: number, name: string, picture: string | null, editor: boolean, orcid: string | null,
-    terms_version: number | null},
+    terms_version: number | null, facebook_sender: boolean, curator: boolean},
 };
 
 import type { OwnSighting } from './own-occurrence.ts';
+import { withinRegion } from './read-path.ts';
+import type { Extent } from './extents.ts';
 export { ownOccurrence, type OwnSighting, type SpeciesNames } from './own-occurrence.ts';
 
 export class ApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** The answer's JSON, for a refusal that says more than its message (a 409's). */
+  readonly body: unknown;
+  constructor(status: number, message: string, body: unknown = null) {
     super(message);
     this.status = status;
+    this.body = body;
   }
 }
 
-async function call<T>(method: string, path: string, init: {json?: unknown, body?: Blob, contentType?: string} = {}): Promise<T> {
+async function call<T>(method: string, path: string,
+  init: {json?: unknown, body?: Blob, contentType?: string, contentEncoding?: string} = {}): Promise<T> {
   const headers: Record<string, string> = {};
   let body: BodyInit | undefined;
   if (init.json !== undefined) {
@@ -36,6 +45,7 @@ async function call<T>(method: string, path: string, init: {json?: unknown, body
   } else if (init.body) {
     headers['content-type'] = init.contentType ?? init.body.type;
     body = init.body;
+    if (init.contentEncoding) headers['content-encoding'] = init.contentEncoding;
   }
   const response = await fetch(path, {method, headers, body, credentials: 'same-origin'});
   const text = await response.text();
@@ -43,7 +53,7 @@ async function call<T>(method: string, path: string, init: {json?: unknown, body
   try { parsed = text ? JSON.parse(text) : null; } catch { /* not JSON: the status says it */ }
   if (!response.ok) {
     const message = (parsed as {error?: string} | null)?.error ?? `${method} ${path}: HTTP ${response.status}`;
-    throw new ApiError(response.status, message);
+    throw new ApiError(response.status, message, parsed);
   }
   return parsed as T;
 }
@@ -96,6 +106,20 @@ export async function uploadPhoto(file: File, sightingId: string): Promise<strin
 export const submitFeedback = (feedback: {name: string, email: string | null, message: string, page_url: string,
   user_agent: string, release: string}) => call<unknown>('POST', '/api/feedback', {json: feedback});
 
+/** What the API found in a post sent from Facebook: counts, never what it says (decision 117). */
+export type SentPost = {lines: number, comments: number, collapsed: number, sort: string | null,
+  new_lines: number, new_comments: number, changed_comments: number};
+
+/**
+ * Send a post the bookmarklet took, as the gzipped JSON it packed: unzipped, a long post is
+ * several times larger. A 422 means Facebook's page couldn't be read. The time zone is this
+ * browser's, the one Facebook's page gives each comment's date and time in; the window adds
+ * it to the address, so that installed bookmarklets needn't send it.
+ */
+export const sendFacebookPost = (zipped: Uint8Array<ArrayBuffer>) =>
+  call<SentPost>('POST', `/api/facebook-posts?${new URLSearchParams({time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone})}`,
+    {body: new Blob([zipped]), contentType: 'application/json', contentEncoding: 'gzip'});
+
 /** The signed-in contributor's own sightings observed in [since, until). */
 export async function fetchOwnSightings(since: Date, until: Date): Promise<OwnSighting[]> {
   const params = new URLSearchParams({since: since.toISOString(), until: until.toISOString()});
@@ -123,13 +147,73 @@ export async function fetchPublicSighting(id: string): Promise<Occurrence | null
  * that is theirs goes (a sighting since deleted or changed must not linger), and their
  * sightings as saved come in, newest first as the files are.
  */
-export function overlayOwn<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string}>(
+export function overlayOwn<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string, follows?: string, meets?: string}>(
   file: T[], own: T[], contributorId: number): T[] {
   // A sighting the build has already published keeps its segment on the live copy
-  // (decision 111), so it stays with the others of its track; a new one has none and
-  // joins them when the day is grouped (daySegments).
-  const published = new Map(file.flatMap(o => o.segment === undefined ? [] : [[o.id, o.segment] as const]));
-  const live = own.map(o => published.has(o.id) ? {...o, segment: published.get(o.id)!} : o);
-  return [...file.filter(o => o.contributor_id !== contributorId), ...live]
+  // (decision 111), so it stays with the others of its track, and its links (decision
+  // 134), so the line still runs to it; a new one has none and joins them when the day
+  // is grouped (daySegments).
+  const published = new Map(file.flatMap(o => o.segment === undefined ? [] : [[o.id, o] as const]));
+  const live = own.map(o => {
+    const filed = published.get(o.id);
+    return filed ? {...o, segment: filed.segment!, ...(filed.follows !== undefined && {follows: filed.follows}), ...(filed.meets !== undefined && {meets: filed.meets})} : o;
+  });
+  // A sighting of theirs the file holds that they no longer have is gone from the day. A report
+  // that followed it follows what it followed, and likewise for a meet, so the line closes the
+  // gap instead of beginning again. A link to a report a region left out is another matter: that
+  // report is not in the file's rows at all, so it is never here to be relinked.
+  const kept = new Set(own.map(o => o.id));
+  const gone = new Map(file.filter(o => o.contributor_id === contributorId && !kept.has(o.id)).map(o => [o.id, o]));
+  const across = (target: string | undefined, via: 'follows' | 'meets'): string | undefined => {
+    const seen = new Set<string>();
+    while (target !== undefined && gone.has(target) && !seen.has(target)) { seen.add(target); target = gone.get(target)![via]; }
+    return target !== undefined && gone.has(target) ? undefined : target;
+  };
+  const relink = (o: T): T => {
+    if (gone.size === 0 || !(gone.has(o.follows ?? '') || gone.has(o.meets ?? ''))) return o;
+    const {follows: _f, meets: _m, ...bare} = o;
+    const follows = across(o.follows, 'follows'), meets = across(o.meets, 'meets');
+    return {...bare, ...(follows !== undefined && {follows}), ...(meets !== undefined && {meets})} as T;
+  };
+  return [...file.filter(o => o.contributor_id !== contributorId), ...live].map(relink)
     .sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at));
 }
+
+/**
+ * The day a signed-in tab shows: the whole day's file with the contributor's own sightings laid
+ * over it (`overlayOwn`), then the region's groups (`withinRegion`, decision 022 as amended by
+ * 134). The overlay comes first because a contributor's sighting can move: the group it is in now
+ * is the one to show or hide, so the file is not cut by the region before it. With no contributor,
+ * or their own sightings failing to load (`own` null), the file alone.
+ */
+export function signedInDay<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string, follows?: string, meets?: string, location: {lon: number | null, lat: number | null} | null}>(
+  file: T[], own: T[] | null, contributorId: number | null, extent: Extent | null): T[] {
+  return withinRegion(contributorId !== null && own ? overlayOwn(file, own, contributorId) : file, extent);
+}
+
+/**
+ * The posts with a line or comment first seen on a Pacific day, members' comments and names
+ * included (decisions 120 and 152): for curators only, and never to be stored or logged.
+ */
+export const fetchReviewDay = async (day: string) => {
+  const answer = await call<{day: string, posts: SeenPost[], reports?: Decision[]}>('GET', `/api/review/posts?${new URLSearchParams({day})}`);
+  return {posts: answer.posts, reports: answer.reports ?? []};
+};
+
+/** Record a curator's decision; a 409 carries the report as it now stands. */
+export const sendReviewChange = async (change: ChangeRequest) =>
+  (await call<{report: Decision}>('POST', '/api/review/changes', {json: change})).report;
+
+/**
+ * A contributor's page (decision 153), if the person asking may see it. A 404 means "no such
+ * page, or not yours to see", and the two can't be told apart.
+ */
+export const fetchContributorPage = (id: string) =>
+  call<ContributorPage>('GET', `/api/contributors/${encodeURIComponent(id)}`);
+
+/**
+ * Make your own contributor page public or private. `contributor` is the number of the page
+ * meant: a 409 means the browser is signed in as someone else by now, and nothing changed.
+ */
+export const publishContributorPage = (contributor: number, published: boolean) =>
+  call<{published: boolean}>('PUT', '/api/me/page', {json: {published, contributor}});

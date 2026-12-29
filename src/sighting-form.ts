@@ -1,8 +1,9 @@
 import { css, html, LitElement, type PropertyValues } from "lit";
 import { customElement, property, query, state } from "lit/decorators.js";
 import { consume } from "@lit/context";
-import { licenseCodes, OBSERVATION_TIME_ZONE } from './constants.ts';
-import { Temporal } from "temporal-polyfill";
+import { licenseCodes } from './constants.ts';
+import { deviceClockNote, momentOnDeviceClock } from './device-clock.ts';
+import { Temporal } from "temporal-polyfill/implementation";
 import { distanceLabel, MAX_ACCURACY_M, SUGGESTED_FRACTION, SUGGESTED_MIN_M, sightingDraftsContext, type DraftPoints, type LonLat, type SightingDraft, type SightingDrafts } from "./sighting-drafts.ts";
 import { repeat } from "lit/directives/repeat.js";
 import { classMap } from "lit/directives/class-map.js";
@@ -17,9 +18,10 @@ import { type Contributor, type License, type TravelDirection, type UpsertObserv
 import { contributorContext } from "./identity.ts";
 import { agreedToCurrent, TERMS_PATH, TERMS_VERSION } from "./terms.ts";
 import { fetchAnimalNames } from "./read-path.ts";
-import { saveSighting } from "./write-api.ts";
+import { ApiError, saveSighting } from "./write-api.ts";
 import { reportError } from "./report-error.ts";
-import { geolocationErrorIsReportable, geolocationMessage } from "./geolocation-message.ts";
+import { reportGeolocationError } from "./geolocation-message.ts";
+import { watchLocation } from "./watch-location.ts";
 import {
   accuracyValidator, ENTITY_OPTIONS, latLonInBoundsValidator, newSighting, OFFERED_ENTITIES, parseAccuracy, parseLonLat,
   rememberEntityChoice, rememberPhotoLicense, sightingPayload, type SightingFormData,
@@ -80,6 +82,10 @@ export default class SightingForm extends LitElement {
   @property({attribute: false, type: Object})
   initialValues: Partial<SightingFormData> = {}
 
+  /** The instant of the saved sighting being edited, kept while its time field is as it was shown; a copy, which is a new sighting, has none. */
+  @property({attribute: false})
+  savedInstant: string | null = null
+
   /** True for a sighting not yet saved, a blank one or a copy of another; false while editing a saved one. */
   @property({attribute: false, type: Boolean})
   isNew = true
@@ -107,6 +113,17 @@ export default class SightingForm extends LitElement {
   #draft: SightingDraft | undefined
 
   /**
+   * Stops the search "My location" started, while it is still looking. The
+   * rule for how long to look is the map's locate button's (`watch-location.ts`):
+   * a single 5 s request gave up on a desktop whose browser was merely slow
+   * (SALISHSEA-IO-53, bd salish-7tgi).
+   */
+  #stopLocating: (() => void) | undefined
+
+  @state()
+  private locating = false
+
+  /**
    * True while the accuracy field holds our suggestion rather than the author's value:
    * from the start for a new sighting, until the author sets or clears it (decision 077).
    * Kept here as well as on the draft, so a draft made again keeps suggesting.
@@ -126,6 +143,7 @@ export default class SightingForm extends LitElement {
       padding: 0.5rem;
     }
     button {
+      color: var(--color-text);
       align-items: center;
       cursor: pointer;
       display: inline-flex;
@@ -135,7 +153,7 @@ export default class SightingForm extends LitElement {
       vertical-align: middle;
       border: 1px solid var(--color-border-strong);
       border-radius: 4px;
-      background: white;
+      background: var(--color-surface-raised);
       font-family: inherit;
       font-size: var(--fs-caption);
       font-weight: 400;
@@ -169,7 +187,9 @@ export default class SightingForm extends LitElement {
     input[type="number"],
     select,
     textarea {
+      background: var(--color-surface);
       box-sizing: border-box;
+      color: var(--color-text);
       max-width: 100%;
       padding: 0.375rem 0.5rem;
       border: 1px solid var(--color-border-field);
@@ -198,7 +218,15 @@ export default class SightingForm extends LitElement {
       min-height: 3rem;
       grid-column: 1 / -1;
     }
+    /* Looking for a position: the map's locate button's pulse (obs-map.ts), held
+       still for anyone who has asked for less motion. */
+    button.locating svg { animation: locate-pulse 1.2s ease-in-out infinite alternate; color: var(--color-primary); }
+    @keyframes locate-pulse { from { opacity: 1; } to { opacity: 0.3; } }
+    @media (prefers-reduced-motion: reduce) {
+      button.locating svg { animation: none; opacity: 0.5; }
+    }
     .inline-icon {
+      fill: currentColor;
       height: 1rem;
       vertical-align: middle;
       width: 1rem;
@@ -242,6 +270,13 @@ export default class SightingForm extends LitElement {
       font-weight: 400;
       margin-top: 0.25rem;
     }
+    /* Which clock the time is read on (decision 127): a plain note like a hint, with the time's own mono size. */
+    .clock-note {
+      color: var(--color-text-muted);
+      font-size: var(--fs-caption);
+      font-weight: 400;
+      margin-left: 0.5rem;
+    }
     .field-error {
       color: var(--color-error);
       font-size: var(--fs-caption);
@@ -279,12 +314,12 @@ export default class SightingForm extends LitElement {
       padding: 0.5rem 1rem;
     }
     .actions button[type="submit"] {
-      background: var(--color-primary);
-      color: white;
-      border-color: var(--color-primary);
+      background: var(--color-primary-fill);
+      color: var(--color-on-primary);
+      border-color: var(--color-primary-fill);
     }
     .actions button[type="submit"]:hover:not(:disabled) {
-      background: var(--color-primary-hover);
+      background: var(--color-primary-fill-hover);
     }
     .actions button[type="submit"]:disabled {
       background: var(--color-text-disabled);
@@ -321,7 +356,7 @@ export default class SightingForm extends LitElement {
     defaultValues: newSighting(),
     onSubmit: ({value}) => {
       const payload = sightingPayload(value, {
-        id: this.sightingId, date: this.date, photos: this.photos,
+        id: this.sightingId, date: this.date, photos: this.photos, saved: this.savedInstant,
         observer: this.#draft?.observer ?? null, subject: this.#draft?.subject ?? null,
       });
       this._saveTask.run([this.mustAgree && this.agreeing ? {...payload, agree_terms: TERMS_VERSION} : payload]);
@@ -350,7 +385,7 @@ export default class SightingForm extends LitElement {
       && this.photos.filter(photo => photo.state === 'failed' || photo.state === 'uploading').length === 0
       && (!this.mustAgree || this.agreeing);
     return html`
-      <input ${ref(this.photosInputRef)} @change=${this.onFilesChanged} type="file" name="photos" accept="image/jpeg" multiple>
+      <input ${ref(this.photosInputRef)} @change=${this.onFilesChanged} type="file" name="photos" accept="image/jpeg,image/png" multiple>
       <form
         @submit=${(e: Event) => {
           e.preventDefault();
@@ -406,9 +441,11 @@ export default class SightingForm extends LitElement {
             if (str.length === 0)
               return;
             try {
-              const observedAt = Temporal.PlainDate.from(this.date)
-                .toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: str});
-              if (Temporal.ZonedDateTime.compare(observedAt, Temporal.Now.zonedDateTimeISO()) > 0) {
+              // The time is read on the device's clock, within the selected Washington day (decision 127).
+              const observedAt = momentOnDeviceClock(this.date, str, undefined, this.savedInstant ? Temporal.Instant.from(this.savedInstant) : null);
+              if (!observedAt)
+                return "That time doesn't occur on the selected day";
+              if (Temporal.Instant.compare(observedAt, Temporal.Now.instant()) > 0) {
                 return "Must be in the past";
               }
             } catch (e) {
@@ -420,6 +457,7 @@ export default class SightingForm extends LitElement {
             <span class="label">Time</span>
             <div>
               <input type="time" name="${field.name}" step="1" required .value=${field.state.value} @change=${(e: InputEvent) => field.handleChange((e.target as HTMLInputElement).value)}>
+              <span class="clock-note">${deviceClockNote(this.date, field.state.value)}</span>
               ${field.state.meta.errors.map(err => html`<div class="field-error">${err}</div>`)}
             </div>
           </label>
@@ -442,7 +480,7 @@ export default class SightingForm extends LitElement {
                   this.onObserverInputChange(value);
                 }}>
                 <button @click=${this.placeObserver} title="Locate on map" type="button"><svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">${clickTargetIcon}</svg></button>
-                <button @click=${this.locateMe} ?disabled=${!('geolocation' in navigator)} title="My location" type="button"><svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">${locateMeIcon}</svg></button>
+                <button @click=${this.locateMe} ?disabled=${!('geolocation' in navigator)} class=${this.locating ? 'locating' : ''} title=${this.locating ? 'Finding your location…' : 'My location'} aria-label=${this.locating ? 'Finding your location…' : 'My location'} aria-busy=${this.locating ? 'true' : 'false'} type="button"><svg class="inline-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 -960 960 960">${locateMeIcon}</svg></button>
               </div>
               ${field.state.meta.errors.map(err => html`<div class="field-error">${err}</div>`)}
             </div>
@@ -578,22 +616,32 @@ export default class SightingForm extends LitElement {
   }
 
   private locateMe() {
-    const geo = navigator.geolocation;
-    geo.getCurrentPosition(({coords: {latitude, longitude}}) => {
-      this.#draft?.set('observer', [longitude, latitude]);
-    }, error => {
+    // On and off, as the map's button is: a tap while looking stops looking.
+    if (this.#stopLocating) {
+      this.#stopLocating();
+      this.#stopLocating = undefined;
+      this.locating = false;
+      return;
+    }
+    this.locating = true;
+    const stop = watchLocation({
+      // One position is all the marker needs.
+      onPosition: ({latitude, longitude}) => {
+        stop();
+        this.#stopLocating = undefined;
+        this.locating = false;
+        this.#draft?.set('observer', [longitude, latitude]);
+      },
       // The button offers to place the observer marker for you; when it can't,
       // the marker simply stays put, which is indistinguishable from a slow
       // fix. Say which of the two it is, and why.
-      reportError(this, geolocationMessage(error, 'place your marker'), {
-        cause: error,
-        capture: geolocationErrorIsReportable(error),
-      });
-    }, {
-      maximumAge: 1000 * 10,
-      timeout: 1000 * 5,
-      enableHighAccuracy: false,
+      onGiveUp: (error, {waitedMs}) => {
+        this.#stopLocating = undefined;
+        this.locating = false;
+        reportGeolocationError(this, error, {action: 'place your marker', control: 'report-form', waitedMs});
+      },
     });
+    this.#stopLocating = stop;
   }
 
   private onDragOver(e: DragEvent) {
@@ -686,9 +734,13 @@ export default class SightingForm extends LitElement {
         // Say so, to both audiences (decision 031). The failed thumbnail alone
         // left the person to guess what a red border meant and left us with
         // nothing at all — bd salish-16b, which is why we cannot say what went
-        // wrong for the report that prompted this.
+        // wrong for the report that prompted this. When the API refused the
+        // photo (a 4xx), trying again won't help, so give its reason instead
+        // (salish-4ulc: a screenshot dropped onto the form, refused for its type).
+        const name = file.name || 'that photo';
+        const refused = error instanceof ApiError && error.status >= 400 && error.status < 500;
         if (this.#settlePhoto(id, errored))
-          reportError(this, `Couldn't upload ${file.name || 'that photo'}. Remove it and try again.`, {cause: error});
+          reportError(this, refused ? `Couldn't upload ${name}: ${error.message}.` : `Couldn't upload ${name}. Remove it and try again.`, {cause: error});
       });
     }
   }
@@ -819,6 +871,9 @@ export default class SightingForm extends LitElement {
 
   disconnectedCallback(): void {
     super.disconnectedCallback();
+    this.#stopLocating?.();
+    this.#stopLocating = undefined;
+    this.locating = false;
     this.#draft?.remove();
     this.#draft = undefined;
   }

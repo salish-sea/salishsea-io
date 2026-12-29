@@ -57,3 +57,43 @@ export function legacyMaplifyAliases(ids: Iterable<string>): Map<string, string>
   for (const [old, id] of named) if (id !== null) aliases.set(old, id);
   return aliases;
 }
+
+/**
+ * How to read the build's files for a sighting's lookup: the browser reads them over HTTP
+ * (src/read-path.ts), the preview handler from disk (scripts/read-path/preview.ts). Each
+ * returns what the file holds, parsed, or null when the build has no such file.
+ */
+export type OccurrenceReaders<T> = {
+  /** `ids/<shard>.json`: the id index's file for a shard, id to day. */
+  ids(shard: string): Promise<unknown | null>;
+  /** `aliases/<shard>.json`: old-form Maplify ids to the current ones. */
+  aliases(shard: string): Promise<unknown | null>;
+  /** `days/<day>.json`: that day's occurrences. */
+  day(day: string): Promise<T[]>;
+};
+
+/** An own property's value: an id comes from a link, and `constructor` must not find an inherited one. */
+function ownValue(table: unknown, key: string): unknown {
+  return table && typeof table === 'object' && Object.hasOwn(table, key)
+    ? (table as Record<string, unknown>)[key]
+    : undefined;
+}
+
+async function findIndexed<T extends {id: string}>(id: string, read: OccurrenceReaders<T>): Promise<T | null> {
+  const day = ownValue(await read.ids(idShard(id)), id);
+  if (typeof day !== 'string') return null;
+  return (await read.day(day)).find(o => o.id === id) ?? null;
+}
+
+/**
+ * The occurrence an id names, from the id index and then that day's file; null when the
+ * build has none. An old-form Maplify id the index doesn't hold is looked up in the
+ * aliases, and the occurrence returned carries its current id. One function for the
+ * browser and the preview handler, so they cannot disagree about which sighting a link names.
+ */
+export async function findOccurrenceWith<T extends {id: string}>(id: string, read: OccurrenceReaders<T>): Promise<T | null> {
+  const found = await findIndexed(id, read);
+  if (found || !isLegacyMaplifyId(id)) return found;
+  const current = ownValue(await read.aliases(idShard(id)), id);
+  return typeof current === 'string' ? findIndexed(current, read) : null;
+}

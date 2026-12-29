@@ -1,6 +1,6 @@
 # Measuring how sighting text is read
 
-The gold set ([`scripts/read-path/fixtures/gold/`](../read-path/fixtures/gold/README.md), decision [102](../../docs/decisions/102-reading-sighting-text-is-measured-against-a-gold-set.md)) says what 200 Maplify reports state. The scripts here read those reports with several readers and score each against the gold labels, so the question "which reader should the build use" is answered by a table, not an argument.
+The gold set ([`scripts/read-path/fixtures/gold/`](../read-path/fixtures/gold/README.md), decision [102](../../docs/decisions/102-reading-sighting-text-is-measured-against-a-gold-set.md)) says what 202 Maplify reports state (and, in a second file read only for how the animals were known, 151 more). The scripts here read those reports with several readers and score each against the gold labels, so the question "which reader should the build use" is answered by a table, not an argument.
 
 ```sh
 node scripts/gold/measure.ts regex tokens              # the two readers that need nothing

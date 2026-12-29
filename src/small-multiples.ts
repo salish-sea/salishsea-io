@@ -58,6 +58,8 @@ const BASEMAP = (() => {
   for (let ty = Math.floor(Y0 / TILE); ty * TILE < Y1; ty++)
     for (let tx = Math.floor(X0 / TILE); tx * TILE < X1; tx++)
       tiles.push(`<image href="${tileUrl(ZOOM, tx, ty)}" x="${tx * TILE - X0}" y="${ty * TILE - Y0}" width="${TILE}" height="${TILE}"></image>`);
+  // Dims the picture on a dark page (decision 155); the dots go over it.
+  tiles.push('<rect class="picture-shade" width="100%" height="100%"></rect>');
   return tiles.join('');
 })();
 
@@ -126,24 +128,27 @@ export const smallMapStyles = css`
     white-space: nowrap;
   }
   ul.small-maps .count {
-    color: #64748b;
+    color: var(--color-text-muted);
     font-size: var(--fs-body2);
     font-weight: 400;
     margin-left: 0.25rem;
   }
   svg.small-map {
-    background: #c3deeb;
-    border: 1px solid #e2e8f0;
+    background: #c3deeb padding-box;
+    border: 1px solid var(--color-border);
     display: block;
     height: auto;
     margin-top: 0.25rem;
     width: 100%;
   }
+  svg.small-map .picture-shade {
+    fill: var(--picture-map-shade);
+  }
   svg.small-map circle {
     fill: #1a1a1a;
   }
   .small-maps-credit {
-    color: #94a3b8;
+    color: var(--color-text-muted);
     font-size: var(--fs-caption);
     font-weight: 400;
     margin: 0.75rem 0 0;

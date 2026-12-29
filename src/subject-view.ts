@@ -7,7 +7,7 @@ import { individualStyles, individualTitle, renderIndividualProfile, renderIndiv
 import { renderMatrilineProfile, renderMatrilineSightings, type MatrilineProfileData } from './matriline-profile.ts';
 import { latestLink, profileStyles } from './profile-shared.ts';
 import { fetchManifest, findOccurrence, READ_PATH_BASE } from './read-path.ts';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import type { Occurrence } from './types.ts';
 import type { SubjectSighting } from './obs-map.ts';
 import { kindOf } from './profile-map.ts';
@@ -54,8 +54,15 @@ type Loaded = {subject: Subject, links: OccurrenceLink[], encounters: Encounter[
 export class SubjectView extends LitElement {
   static styles = [profileStyles, individualStyles, css`
     :host {
+      /* The legend here is the main map's, not a picture's of the light map. */
+      --report-own: var(--map-report-own);
+      --report-sub-lineage: var(--map-report-sub-lineage);
+      --report-members: var(--map-report-members);
       box-sizing: border-box;
       display: block;
+      /* Its content slides in sideways when it opens (src/sidebar-motion.ts): hidden, so that
+         doesn't show a horizontal scrollbar for the moment it is out of place. */
+      overflow-x: hidden;
       overflow-y: auto;
       overscroll-behavior: contain;
       padding: 0 0.75rem 5.5rem;
@@ -99,8 +106,8 @@ export class SubjectView extends LitElement {
       background: var(--color-surface-subtle);
     }
     .scope button[aria-pressed="true"] {
-      background: var(--color-primary);
-      color: var(--color-surface);
+      background: var(--color-primary-fill);
+      color: var(--color-on-primary);
     }
     .scope button:focus-visible {
       outline: 2px solid var(--color-primary);

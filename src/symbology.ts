@@ -23,25 +23,27 @@ export type GroupKey =
   | 'seal' | 'sealion' | 'otter' | 'unknown';
 
 /**
- * The palette is Okabe–Ito, chosen for separation under the common forms of
- * colour vision deficiency and for holding up against the basemap's pale
- * ocean. Orca is near-black because that is what an orca looks like.
- *
  * `label` is the fallback display name for an animal identified no further than
  * its group, and the accessible name for the marker. It is deliberately a
  * category, not a species: "Baleen Whale" claims less than any species would.
  */
-export const GROUPS: Record<GroupKey, {label: string, color: string}> = {
-  orca:     {label: 'Killer whale',  color: '#1a1a1a'},
-  baleen:   {label: 'Baleen whale',  color: '#0072B2'},
-  toothed:  {label: 'Toothed whale', color: '#5B2C8D'},
-  dolphin:  {label: 'Dolphin',       color: '#56B4E9'},
-  porpoise: {label: 'Porpoise',      color: '#009E73'},
-  seal:     {label: 'Seal',          color: '#E69F00'},
-  sealion:  {label: 'Sea lion',      color: '#D55E00'},
-  otter:    {label: 'Otter',         color: '#CC79A7'},
-  unknown:  {label: 'Marine mammal', color: '#6B7280'},
+export const GROUPS: Record<GroupKey, {label: string}> = {
+  orca:     {label: 'Killer whale'},
+  baleen:   {label: 'Baleen whale'},
+  toothed:  {label: 'Toothed whale'},
+  dolphin:  {label: 'Dolphin'},
+  porpoise: {label: 'Porpoise'},
+  seal:     {label: 'Seal'},
+  sealion:  {label: 'Sea lion'},
+  otter:    {label: 'Otter'},
+  unknown:  {label: 'Marine mammal'},
 };
+
+/**
+ * A group's colour as a page's style names it, a role in src/site.css, so it is right in light and
+ * in dark (decision 155). The map has the same colours in src/map-palette.ts.
+ */
+export const animalColour = (group: GroupKey): string => `var(--animal-${group})`;
 
 /**
  * Exhaustive over the distinct scientific names in the corpus as of 2026-08-26.
@@ -290,6 +292,36 @@ export function labelForSegment(occurrences: readonly Pick<Occurrence, 'identifi
 }
 
 /**
+ * A segment's label (`labelForSegment`) as the plural a sentence names the animals by, for the
+ * day in brief (decision 138): "Biggs" is "Bigg's killer whales", "SRKW" "Southern Residents",
+ * a pod is itself. A hedged label keeps its "?". Kept beside the label so the two can't drift.
+ */
+export function segmentNoun(label: string): string {
+  const hedged = label.endsWith('?');
+  const plain = hedged ? label.slice(0, -1) : label;
+  const noun = plain === 'Biggs' ? "Bigg's killer whales"
+    : plain === 'SRKW' ? 'Southern Residents'
+    : plain === 'Resident' ? 'Resident killer whales'
+    : /^[JKL] pod$/.test(plain) ? plain
+    : pluralName(plain);
+  return hedged ? `${noun}?` : noun;
+}
+
+/** Words a species' name starts with that are names of people or places, kept capitalised inside a sentence. */
+const PROPER = /^(California|Steller|Dall's|Bigg's|Pacific|Baird's|Risso's|Cuvier's|Stejneger's|Hubbs')/;
+
+/** A common name inside a sentence: lower case, unless it starts with a person's or a place's name. */
+export function inSentence(name: string): string {
+  return PROPER.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1);
+}
+
+/** A common name as a plural inside a sentence: "humpback whales", "Dall's porpoises". */
+export function pluralName(name: string): string {
+  const lower = inSentence(name);
+  return /s$/.test(lower) ? lower : `${lower}s`;
+}
+
+/**
  * The identifiers a label lists after its name: those the name doesn't already say
  * (decision 121). "J pod" leaves out "J pod" and "J pod?", and, when the pod is plain,
  * the Southern Resident population too; "Biggs" or "Biggs?" leaves out "Bigg's" and
@@ -354,14 +386,15 @@ export function labelFor(occurrence: Pick<Occurrence, 'identifiers' | 'taxon'>):
 }
 
 /**
- * "Seen 3× over 10h" — the second line of a multi-point track's label.
+ * "Seen 3× over 10h" — the second line of a multi-point track's label. A track with no
+ * sighting, only bouts and reports of what a hydrophone heard, says "Heard" (salish-42ia).
  *
  * The unit is named deliberately. An earlier form read `Gray whale (3)`, and a
  * bare number beside an animal's name reads as a count of ANIMALS — which is
  * exactly what `count` means elsewhere on the same record. On a map whose job is
  * reporting how many animals are where, that is a misreading with consequences.
  */
-export function trackSummary(points: number, spanHours: number): string {
+export function trackSummary(points: number, spanHours: number, verb: 'Seen' | 'Heard' = 'Seen'): string {
   const span = spanHours < 1 ? 'in under an hour' : `over ${spanHours.toFixed(0)}h`;
-  return `Seen ${points}× ${span}`;
+  return `${verb} ${points}× ${span}`;
 }

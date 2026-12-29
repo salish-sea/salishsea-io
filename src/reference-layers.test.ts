@@ -6,8 +6,8 @@ describe('parseLayersParam', () => {
     expect(parseLayersParam(null)).toEqual(new Set(DEFAULT_LAYERS));
   });
 
-  it('keeps haul-outs off by default', () => {
-    expect(DEFAULT_LAYERS.has('haulouts')).toBe(false);
+  it('keeps habitat off by default', () => {
+    expect(DEFAULT_LAYERS.has('habitat')).toBe(false);
     expect(DEFAULT_LAYERS.has('viewpoints')).toBe(true);
   });
 
@@ -16,12 +16,16 @@ describe('parseLayersParam', () => {
   });
 
   it('drops a name it does not know and keeps the rest', () => {
-    expect(parseLayersParam('herring haulouts')).toEqual(new Set(['haulouts']));
+    expect(parseLayersParam('herring habitat')).toEqual(new Set(['habitat']));
+  });
+
+  it('reads a link from before haul-out sites were folded into habitat as habitat', () => {
+    expect(parseLayersParam('viewpoints haulouts')).toEqual(new Set(['viewpoints', 'habitat']));
   });
 
   it('reads the + a URL spells a space with, and a typed comma', () => {
-    expect(parseLayersParam(new URLSearchParams('l=viewpoints+haulouts').get('l'))).toEqual(new Set(['viewpoints', 'haulouts']));
-    expect(parseLayersParam('viewpoints,haulouts')).toEqual(new Set(['viewpoints', 'haulouts']));
+    expect(parseLayersParam(new URLSearchParams('l=viewpoints+habitat').get('l'))).toEqual(new Set(['viewpoints', 'habitat']));
+    expect(parseLayersParam('viewpoints,habitat')).toEqual(new Set(['viewpoints', 'habitat']));
   });
 });
 
@@ -31,7 +35,7 @@ describe('layersParam', () => {
   });
 
   it('writes the visible layers in a fixed order', () => {
-    expect(layersParam(new Set(['haulouts', 'viewpoints']))).toBe('viewpoints haulouts');
+    expect(layersParam(new Set(['habitat', 'viewpoints']))).toBe('viewpoints habitat');
   });
 
   it('writes an empty value when every layer is off', () => {
@@ -39,12 +43,12 @@ describe('layersParam', () => {
   });
 
   it('reads as + in a URL, not an escaped comma', () => {
-    const params = new URLSearchParams({l: layersParam(new Set(['viewpoints', 'haulouts']))!});
-    expect(params.toString()).toBe('l=viewpoints+haulouts');
+    const params = new URLSearchParams({l: layersParam(new Set(['viewpoints', 'habitat']))!});
+    expect(params.toString()).toBe('l=viewpoints+habitat');
   });
 
   it('round-trips through the parser', () => {
-    const visible = new Set(['hydrophones', 'haulouts'] as const);
+    const visible = new Set(['hydrophones', 'habitat'] as const);
     expect(parseLayersParam(layersParam(visible))).toEqual(visible);
   });
 });

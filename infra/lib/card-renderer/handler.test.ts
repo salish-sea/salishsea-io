@@ -1,9 +1,10 @@
-import { INCOMPLETE, SETTLED } from './cache-control';
-import { renderDayCard, renderOccurrenceCard } from './cards.js';
-import { handler } from './handler';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { INCOMPLETE, SETTLED } from './cache-control.ts';
+import { renderDayCard, renderOccurrenceCard } from './cards.ts';
+import { handler } from './handler.ts';
 
-jest.mock('./cards.js', () => ({ renderOccurrenceCard: jest.fn(), renderDayCard: jest.fn() }));
-jest.mock('./data.js', () => ({
+vi.mock('./cards.ts', () => ({ renderOccurrenceCard: vi.fn(), renderDayCard: vi.fn() }));
+vi.mock('./data.ts', () => ({
   // A sighting from long ago, whose card would otherwise be cached for a month.
   fetchOccurrence: async (id: string) => ({
     id, location: { lon: -123.09, lat: 48.61 }, observedAt: '2025-06-03T18:00:00Z', species: 'Orca', count: 3,
@@ -12,7 +13,7 @@ jest.mock('./data.js', () => ({
 }));
 
 const drawn = (failedTiles: number) =>
-  jest.mocked(renderOccurrenceCard).mockResolvedValue({ jpeg: Buffer.from('jpeg'), failedTiles });
+  vi.mocked(renderOccurrenceCard).mockResolvedValue({ jpeg: Buffer.from('jpeg'), failedTiles });
 const cacheControl = async () =>
   (await handler({ rawPath: '/cards/o/inaturalist%3A1.jpg' })).headers['cache-control'];
 
@@ -29,12 +30,12 @@ describe('a card for a settled sighting', () => {
 });
 
 describe('a day card framed on a shared view', () => {
-  beforeEach(() => jest.mocked(renderDayCard).mockReset().mockResolvedValue({ jpeg: Buffer.from('jpeg'), failedTiles: 0 }));
+  beforeEach(() => vi.mocked(renderDayCard).mockReset().mockResolvedValue({ jpeg: Buffer.from('jpeg'), failedTiles: 0 }));
 
   it('is centred on the view and drawn at its zoom', async () => {
     const result = await handler({ rawPath: '/cards/day/2026-11-10/-13638453,6082529,11.jpg' });
     expect(result.statusCode).toBe(200);
-    const frame = jest.mocked(renderDayCard).mock.calls[0]![2]!;
+    const frame = vi.mocked(renderDayCard).mock.calls[0]![2]!;
     expect(frame.z).toBe(11);
     expect(frame.center.lon).toBeCloseTo(-122.516, 3);
     expect(frame.center.lat).toBeCloseTo(47.854, 3);
@@ -55,17 +56,17 @@ describe("a sighting's card at a shared view's zoom", () => {
   beforeEach(() => drawn(0));
 
   it('is drawn at that zoom', async () => {
-    jest.mocked(renderOccurrenceCard).mockClear();
+    vi.mocked(renderOccurrenceCard).mockClear();
     const result = await handler({ rawPath: '/cards/o/maplify%3Awhale_alert%3A263239/12.jpg' });
     expect(result.statusCode).toBe(200);
-    expect(jest.mocked(renderOccurrenceCard).mock.calls[0]![0].id).toBe('maplify:whale_alert:263239');
-    expect(jest.mocked(renderOccurrenceCard).mock.calls[0]![1]).toBe(12);
+    expect(vi.mocked(renderOccurrenceCard).mock.calls[0]![0].id).toBe('maplify:whale_alert:263239');
+    expect(vi.mocked(renderOccurrenceCard).mock.calls[0]![1]).toBe(12);
   });
 
   it('is drawn at the default zoom without one', async () => {
-    jest.mocked(renderOccurrenceCard).mockClear();
+    vi.mocked(renderOccurrenceCard).mockClear();
     await handler({ rawPath: '/cards/o/maplify%3Awhale_alert%3A263239.jpg' });
-    expect(jest.mocked(renderOccurrenceCard).mock.calls[0]![1]).toBeUndefined();
+    expect(vi.mocked(renderOccurrenceCard).mock.calls[0]![1]).toBeUndefined();
   });
 
   it('is not drawn at a zoom past the basemap', async () => {

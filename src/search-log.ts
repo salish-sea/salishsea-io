@@ -30,8 +30,19 @@ export function pageKind(pathname: string): string {
   return pathname.split('/').filter(Boolean)[0]?.replace(/\.html$/, '') ?? 'map';
 }
 
+let recording = true;
+
+/**
+ * For a page where what is typed must go nowhere, such as the curators' review of a day, whose
+ * text is what members wrote: no search made on it is recorded.
+ */
+export function recordNoSearches(): void {
+  recording = false;
+}
+
 /** Send a record to the write API; keepalive, so a choice that leaves the page still arrives. */
 export function sendSearch(record: SearchRecord): void {
+  if (!recording) return;
   void fetch('/api/searches', {
     method: 'POST', keepalive: true,
     headers: { 'content-type': 'application/json' },

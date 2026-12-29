@@ -10,13 +10,13 @@ import { css, html, nothing, type TemplateResult } from 'lit';
 import { when } from 'lit/directives/when.js';
 import { unsafeHTML } from 'lit/directives/unsafe-html.js';
 import { marked } from 'marked';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import {
   ATLAS_SPECIES, distanceKm, hauloutPath, mapUrl, mediumPhotoUrl, type Haulout, type HauloutReport,
 } from './catalog.ts';
 import { isUnconfirmed } from './occurrence.ts';
 import { formatDate } from './date-format.ts';
-import { renderPresenceTable } from './profile-shared.ts';
+import { PHOTO_STRIP_LIMIT, renderPresenceTable } from './profile-shared.ts';
 import { renderProfileMap } from './profile-map.ts';
 import { observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
 
@@ -66,7 +66,6 @@ const NEIGHBOUR_KM = 8;
 const NEIGHBOUR_LIMIT = 6;
 
 const REPORT_LIST_LIMIT = 40;
-const PHOTO_STRIP_LIMIT = 12;
 
 const ATLAS_URL = 'https://github.com/user-attachments/files/31973228/Jeffries%2B2000.pdf';
 
@@ -262,6 +261,17 @@ export function renderHauloutVitals(site: Haulout, reports: HauloutReport[] | nu
   return html`<p class="vitals">${species.join(', ')} · ${plural(reports.length, 'report')} from ${plural(observers, 'observer')}, ${monthYear(first.observed_at)}${first.observed_at !== last.observed_at ? ` to ${monthYear(last.observed_at)}` : ''}</p>`;
 }
 
+/** The strip's photos: each report's first that no report before it has put there (decision 156). */
+function stripPhotos(reports: HauloutReport[]) {
+  const shown = new Set<string>();
+  return reports.flatMap(report => {
+    const photo = report.photos.find(p => p.src && !shown.has(p.src));
+    if (!photo) return [];
+    shown.add(photo.src!);
+    return [{ report, photo }];
+  }).slice(0, PHOTO_STRIP_LIMIT);
+}
+
 /**
  * The Reports section's content once the reports are known. `currentYear` pins the
  * grids' newest year, so a build renders the year of its snapshot, not of the clock.
@@ -274,7 +284,7 @@ export function renderHauloutReports(
   if (!reports?.length)
     return html`<p class="placeholder">No pinniped reports within ${site.radius_m} m of this point. The atlas listed it; nobody on iNaturalist has reported animals here in anything we hold.</p>`;
   const groups = speciesGroups(reports);
-  const photos = reports.flatMap(r => r.photos.filter(p => p.src).slice(0, 1).map(p => ({ report: r, photo: p }))).slice(0, PHOTO_STRIP_LIMIT);
+  const photos = stripPhotos(reports);
   return html`
     ${groups.map(g => {
       // Per SPECIES, not per site: a site whose sea lions go back to

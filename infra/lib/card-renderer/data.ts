@@ -6,7 +6,7 @@
 // decide *which* card URL to name — and it keeps a card URL self-describing and
 // cacheable by id alone.
 
-import type { LonLat } from './mercator.js';
+import type { LonLat } from './mercator.ts';
 
 export interface Occurrence {
   id: string;
@@ -18,8 +18,25 @@ export interface Occurrence {
   speciesId?: number | null;
   /** The travel segment the build put it in (decision 111): the id of the segment's oldest report. */
   segment?: string;
-  /** The route by sea from the segment's previous report, `[lon, lat]`, both ends included, where the straight line crosses land (decision 113). */
+  /** The report it follows on its track (decision 134), which the line is drawn along; absent on a track's first, and in a file from before it. */
+  follows?: string;
+  /** The second report it follows, where two branches meet at it (decision 134). */
+  meets?: string;
+  /** The route by sea from the sighting it follows, `[lon, lat]`, both ends included, where the straight line crosses land (decision 113). */
   leg?: [number, number][];
+  /** The same from the sighting it meets. */
+  meetLeg?: [number, number][];
+  /** No line from the sighting before it (decision 126): a bout between the two says the animals were in its range, and the route does not pass through it. */
+  gap?: true;
+  /** When it ended, for a bout (its `observed_until`). */
+  observedUntil?: string | null;
+  /** The radius of the range the animals may have been in, when it is an area, not a point (decision 126). */
+  areaM?: number;
+  /** The Orcasound hydrophone it only relays (decision 128): it stays in its track, and its point is not a vertex of the track's line. */
+  relays?: string;
+  /** A track's tie at its end, on the area that ends it, and at its start, on the area that begins it (decision 126). */
+  tie?: [number, number][];
+  tieStart?: [number, number][];
   /** The water region it was in, as the build names it ("Haro Strait", "off Vancouver Island"). */
   place?: string | null;
   /** The name reporters use nearest it, in that region ("Lime Kiln Point"); only with a place. */
@@ -30,14 +47,23 @@ export interface Occurrence {
   identifiers?: string[];
 }
 
-interface OccurrenceRow {
+export interface OccurrenceRow {
   id: string;
   location: { lon: number; lat: number } | null;
   observed_at: string;
   count: number | null;
   taxon: { vernacular_name?: string; species_id?: number | null } | null;
   segment?: string;
+  follows?: string;
+  meets?: string;
   leg?: [number, number][];
+  meet_leg?: [number, number][];
+  gap?: true;
+  observed_until?: string | null;
+  area_m?: number;
+  relays?: string;
+  tie?: [number, number][];
+  tie_start?: [number, number][];
   place?: string | null;
   landmark?: string | null;
   pods?: string[];
@@ -71,7 +97,7 @@ async function readPath(path: string): Promise<Response> {
   return await fetch(`${READ_PATH}${path}`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
 }
 
-function toOccurrence(row: OccurrenceRow): Occurrence {
+export function toOccurrence(row: OccurrenceRow): Occurrence {
   return {
     id: row.id,
     location: row.location ? { lon: row.location.lon, lat: row.location.lat } : null,
@@ -80,7 +106,16 @@ function toOccurrence(row: OccurrenceRow): Occurrence {
     count: row.count,
     speciesId: row.taxon?.species_id ?? null,
     ...(row.segment !== undefined && { segment: row.segment }),
+    ...(row.follows !== undefined && { follows: row.follows }),
+    ...(row.meets !== undefined && { meets: row.meets }),
     ...(row.leg && { leg: row.leg }),
+    ...(row.meet_leg && { meetLeg: row.meet_leg }),
+    ...(row.gap && { gap: true as const }),
+    ...(row.observed_until && { observedUntil: row.observed_until }),
+    ...(row.area_m && { areaM: row.area_m }),
+    ...(row.relays && { relays: row.relays }),
+    ...(row.tie && { tie: row.tie }),
+    ...(row.tie_start && { tieStart: row.tie_start }),
     place: row.place ?? null,
     landmark: row.landmark ?? null,
     pods: row.pods ?? [],

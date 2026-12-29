@@ -15,12 +15,13 @@
 @import "@fontsource/noto-sans-mono/400.css";
 
 :root {
-  font-family: "Work Sans", Helvetica, Arial, sans-serif;
+  font-family: var(--font-sans);
   font-weight: 300;
   line-height: 1.5;
   color: var(--color-text);
   background-color: var(--color-surface);
 
+  --font-sans: "Work Sans", Helvetica, Arial, sans-serif;
   --font-mono: "Noto Sans Mono", ui-monospace, monospace;
 
   --fs-h4: 2.125rem;
@@ -38,36 +39,130 @@
   --kelp-green: #a4d3d1;
   --pacific-teal: #258dad;
 
-  /* Colours, by role, and why each is what it is: docs/style-guide.md, "Colour". */
-  --color-text: var(--orca-black);
-  --color-text-secondary: #475569;
-  --color-text-muted: #607086;
-  --color-text-disabled: #cbd5e1;
-  --color-primary: #1f7893;
-  --color-primary-hover: var(--deep-blue);
-  --color-primary-tint: #eff7f7;
-  --color-surface: #ffffff;
-  --color-surface-subtle: #f1f5f9;
-  --color-surface-tint: rgba(128, 128, 128, 0.1);
-  --color-fill: rgba(0, 0, 0, 0.06);
-  --color-fill-strong: rgba(0, 0, 0, 0.09);
-  --color-border: rgba(0, 0, 0, 0.12);
-  --color-border-strong: rgba(0, 0, 0, 0.32);
-  --color-border-field: #7f8ca0;
+  /* Colours, by role, and why each is what it is: docs/style-guide.md, "Colour". light-dark()
+     gives the light page's colour, then the dark page's. The build rewrites it for browsers that
+     lack it, but only in this file and only on :root, so it is used nowhere else. */
+  --color-text: light-dark(var(--orca-black), #eceef1);
+  --color-text-secondary: light-dark(#475569, #b6c0cc);
+  --color-text-muted: light-dark(#607086, #94a1b1);
+  --color-text-disabled: light-dark(#cbd5e1, #4a5563);
+  --color-primary: light-dark(#1f7893, #5fc0dc);
+  --color-primary-hover: light-dark(var(--deep-blue), var(--kelp-green));
+  --color-primary-tint: light-dark(#eff7f7, #0a1f28);
+  --color-primary-fill: #1f7893;
+  --color-primary-fill-hover: var(--deep-blue);
+  --color-on-primary: #ffffff;
+  --color-surface: light-dark(#ffffff, #0e1318);
+  --color-surface-raised: light-dark(#ffffff, #161c22);
+  --color-surface-subtle: light-dark(#f1f5f9, #1a2027);
+  --color-surface-tint: light-dark(rgba(128, 128, 128, 0.1), rgba(0, 0, 0, 0.3));
+  --color-fill: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.07));
+  --color-fill-strong: light-dark(rgba(0, 0, 0, 0.09), rgba(255, 255, 255, 0.11));
+  --color-border: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.13));
+  --color-border-strong: light-dark(rgba(0, 0, 0, 0.32), rgba(255, 255, 255, 0.3));
+  --color-border-field: light-dark(#7f8ca0, #66768a);
   --color-chrome: var(--orca-black);
   --color-chrome-accent: var(--kelp-green);
-  --color-error: #d81f2b;
+  --color-on-chrome: #ffffff;
+  --color-button: light-dark(var(--orca-black), #eceef1);
+  --color-on-button: light-dark(#ffffff, #000000);
+  --color-error: light-dark(#d81f2b, #ff8087);
   --color-error-border: #e9222f;
-  --color-error-tint: #fdedee;
-  --color-warning: #9f5e22;
+  --color-error-tint: light-dark(#fdedee, #2a1215);
+  --color-warning: light-dark(#9f5e22, #f2a35e);
   --color-warning-border: #f79234;
-  --color-warning-tint: #fef6ef;
-  --color-success: #007f48;
-  --color-scrim: rgb(0 0 0 / 0.4);
+  --color-warning-tint: light-dark(#fef6ef, #27190c);
+  --color-success: light-dark(#007f48, #4cc38a);
+  --color-scrim: light-dark(rgb(0 0 0 / 0.4), rgb(0 0 0 / 0.65));
 
-  --shadow-popover: 0 4px 12px rgb(0 0 0 / 0.18);
-  --shadow-float: 0 2px 8px rgb(0 0 0 / 0.3);
-  --shadow-dialog: 0 4px 24px rgb(0 0 0 / 0.35);
+  /* Data colours. Each kind of animal's (decision 029), which the map has too, in
+     src/map-palette.ts, and a test holds the two together. */
+  --animal-orca: light-dark(#1a1a1a, #f4f1e8);
+  --animal-baleen: light-dark(#0072B2, #008eff);
+  --animal-toothed: light-dark(#5B2C8D, #ceadff);
+  --animal-dolphin: light-dark(#56B4E9, #b1e5f1);
+  --animal-porpoise: light-dark(#009E73, #22c37d);
+  --animal-seal: light-dark(#E69F00, #ffce24);
+  --animal-sealion: light-dark(#D55E00, #e96a3a);
+  --animal-otter: light-dark(#CC79A7, #ff99c1);
+  --animal-unknown: light-dark(#6B7280, #848890);
+  /* A matriline's reports by how each reached it (decision 110): its own, a sub-lineage's in a
+     lighter blue, and those naming only members in grey, the quietest for the least direct.
+     Own is also every dot on another profile's map. The main map has them too, as it has the
+     animals'. The same by day and by night, because the profiles' maps are pictures of the light
+     map in both. */
+  --report-own: #1976d2;
+  --report-sub-lineage: #5c9fd6;
+  --report-members: #8e9aab;
+  /* The same three on the main map, which turns dark, for the legend beside it (subject-view.ts). */
+  --map-report-own: light-dark(#1976d2, #7cc0ff);
+  --map-report-sub-lineage: light-dark(#5c9fd6, #3f8fe0);
+  --map-report-members: #8e9aab;
+  /* A sighting's dot in a list: inside an unconfirmed one (decision 080)
+     and round a confirmed one, as on the map, and the hairline
+     round every one, which darkens under the pointer. */
+  --mark-inside: light-dark(#ffffff, #0b1117);
+  --mark-ring: light-dark(rgba(15, 23, 42, 0.25), rgba(255, 255, 255, 0.25));
+  --mark-ring-hover: light-dark(rgba(15, 23, 42, 0.55), rgba(255, 255, 255, 0.6));
+  /* The presence table's steps: the interface's teal over the page at 15%, 30% and 50%. */
+  --presence-1: light-dark(#ddebef, #12262f);
+  --presence-2: light-dark(#bcd6df, #163946);
+  --presence-3: light-dark(#8fbcc9, #1b5265);
+  /* The length chart: a typical adult, up to the longest, and a person to compare with. */
+  --length-typical: light-dark(#334155, #94a3b8);
+  --length-up-to: light-dark(#94a3b8, #5b6a80);
+  --length-person: light-dark(#e65100, #ff8a3d);
+
+  /* Over the small maps, which are pictures of the light map, and under their dots. */
+  --picture-map-shade: light-dark(transparent, rgb(14 19 24 / 0.45));
+  /* The main map's buttons and credits: MapLibre's own colours by day. */
+  --map-control-icon: light-dark(#333333, #eceef1);
+  --map-control-edge: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.13));
+  --map-control-line: light-dark(#dddddd, rgba(255, 255, 255, 0.13));
+  --map-control-hover: light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.07));
+  --map-credit-link: light-dark(rgba(0, 0, 0, 0.75), #b6c0cc);
+  /* Behind an organisation's logo, drawn for white paper. */
+  --logo-plate: light-dark(transparent, #ffffff);
+
+  /* A shadow hardly shows on a dark page, so there a hairline goes round what floats. */
+  --shadow-popover: 0 4px 12px light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.6));
+  --shadow-float: 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.13)), 0 2px 8px light-dark(rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.6));
+  --shadow-dialog: 0 0 0 1px light-dark(transparent, rgb(255 255 255 / 0.13)), 0 4px 24px light-dark(rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.8));
+}
+
+/*
+ * Which of each pair above is used (decision 155): the device's setting, unless the root says
+ * otherwise, for a choice made in the account menu. The curators' review page says "light" itself.
+ */
+:root {
+  color-scheme: light dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --link-weight: 400;
+}
+/* A link in running text is Regular on a dark page: the Light weight's thin strokes blur into the
+   background there. By day this is unset, and a link has the weight of the text around it. */
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --link-weight: 400;
+  }
+}
+/* Paper is white, and a browser leaves out the page's dark background when it prints. */
+@media print {
+  :root, :root[data-theme] {
+    color-scheme: light;
+    --link-weight: initial;
+  }
+}
+
+/* Google's sign-in prompt is a light page in a frame. In a dark page's scheme a browser would put a
+   white box behind it. */
+iframe {
+  color-scheme: light;
 }
 
 /* Emphasis is Regular over Light, never Bold at text size. */
@@ -90,6 +185,7 @@ h2 {
 /* Links (style guide, rule 8): src/icons.ts's linkStyles, for the plain pages. */
 a {
   color: var(--color-primary);
+  font-weight: var(--link-weight, inherit);
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
@@ -112,4 +208,60 @@ a[target="_blank"]:not(:has(img))::after {
   mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%20-960%20960%20960%22%3E%3Cpath%20d%3D%22M200-120q-33%200-56.5-23.5T120-200v-560q0-33%2023.5-56.5T200-840h280v80H200v560h560v-280h80v280q0%2033-23.5%2056.5T760-120H200Zm188-212-56-56%20372-372H560v-80h280v280h-80v-144L388-332Z%22%2F%3E%3C%2Fsvg%3E") center / contain no-repeat;
   vertical-align: -0.05em;
   width: 0.85em;
+}
+
+/*
+ * Motion (docs/style-guide.md, "Motion"): how long a move takes and with what curve, on every
+ * page. src/card-motion.ts reads these two for the day's cards.
+ */
+:root {
+  --motion-duration: 200ms;
+  --motion-easing: ease;
+}
+
+/*
+ * Moving from one of the site's pages to another cross-fades the two instead of blanking the
+ * screen, and the header holds still where both pages have the same one (salish-gnrf.3). Every
+ * page links this file, which both pages of a move must do. The header is named from here
+ * because a name set inside a shadow root is ignored by Firefox and Safari: on the plain pages
+ * (About, Terms, the dataset) it is the page's own nav; on the animals and profile pages it is the
+ * nav in the page component's shadow root, which src/site-nav.ts marks part="site-nav". The map's
+ * header is a black bar with the logo and the account menu, not the white row the other pages
+ * have, so it is left out and fades with the rest of its page.
+ */
+/*
+ * The plain pages' column is 40rem, a measure for reading prose; the animals and profile pages'
+ * is 44rem. The header row of a plain page reaches out to the wider column, as far as the window
+ * allows (nothing on a phone, where both columns are the window's width), so the header is in the
+ * same place on all of them and holds still between them. Only a nav outside a shadow root, that
+ * is a plain page's, matches; `body` makes this rule outrank the page's own `nav.site-nav` margin.
+ */
+body nav.site-nav {
+  --reach: clamp(0px, (100vw - 42rem) / 2, 2rem);
+  margin-left: calc(-10px - var(--reach));
+  margin-right: calc(-1 * var(--reach));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+
+  nav.site-nav,
+  :not(salish-sea)::part(site-nav) {
+    view-transition-name: site-nav;
+  }
+
+  /* A header out of view on either page isn't held still: it would slide in from off the screen (src/page-transitions.ts). */
+  html.header-out-of-view nav.site-nav,
+  html.header-out-of-view :not(salish-sea)::part(site-nav) {
+    view-transition-name: none;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation-duration: var(--motion-duration);
+    animation-timing-function: var(--motion-easing);
+  }
 }

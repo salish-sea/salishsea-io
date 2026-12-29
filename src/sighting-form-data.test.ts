@@ -44,6 +44,9 @@ describe('latLonInBoundsValidator', () => {
 });
 
 // The request a save sends (salish-h2n). #742 was the accuracy going missing on this road.
+// The device's zone is passed in, so these tests read the same on a machine in any zone (CI's is UTC).
+const WASHINGTON_DEVICE = 'America/Los_Angeles';
+
 describe('sightingPayload', () => {
   const subject: [number, number] = [-123.1501, 48.5102];
   const observer: [number, number] = [-123.1201, 48.5402];
@@ -53,7 +56,7 @@ describe('sightingPayload', () => {
   });
 
   it('carries every field the author filled in, the accuracy included', () => {
-    expect(sightingPayload(filled(), {id: 'abc', date: '2026-07-04', observer, subject, photos: []})).toEqual({
+    expect(sightingPayload(filled(), {id: 'abc', date: '2026-07-04', observer, subject, photos: []}, WASHINGTON_DEVICE)).toEqual({
       id: 'abc', body: 'J pod heading north', count: 12, direction: 'north',
       // 13:45 on 4 July in Pacific daylight time
       observed_at: '2026-07-04T20:45:00Z',
@@ -62,8 +65,8 @@ describe('sightingPayload', () => {
     });
   });
 
-  it('reads the time in Pacific time whatever the season', () => {
-    const payload = sightingPayload({...filled(), observed_time: '13:45'}, {id: 'abc', date: '2026-01-15', observer, subject, photos: []});
+  it("reads the time on a Washington device's clock whatever the season", () => {
+    const payload = sightingPayload({...filled(), observed_time: '13:45'}, {id: 'abc', date: '2026-01-15', observer, subject, photos: []}, WASHINGTON_DEVICE);
     expect(payload.observed_at).toBe('2026-01-15T21:45:00Z');
   });
 
@@ -119,5 +122,28 @@ describe('sightingPayload', () => {
       taxon: {entity_id: 'SSA:0000901', species_id: 41566, scientific_name: null, vernacular_name: null},
     } as unknown as Occurrence;
     expect(observationToFormData(inat).accuracy).toBe('');
+  });
+
+  it("doesn't carry another provider's observer's location into a copy: it is a stranger's phone position (decision 124)", () => {
+    // a placed Whale Alert or iNaturalist occurrence has the reported point as observed_from
+    for (const provider_slug of ['maplify', 'inaturalist']) {
+      const placed = {
+        id: provider_slug + ':1', body: null, count: null, direction: null, url: null,
+        location: {lon: -123.1501, lat: 48.5102}, observed_from: {lon: -123.1401, lat: 48.5102}, observed_at: '2026-07-04T20:45:00Z',
+        accuracy: 3000, provider_slug, photos: [],
+        taxon: {entity_id: 'SSA:0000901', species_id: 41566, scientific_name: null, vernacular_name: null},
+      } as unknown as Occurrence;
+      expect(observationToFormData(placed).observer_location, provider_slug).toBe('');
+    }
+  });
+
+  it("carries a sighting of our own's observer's location into a copy", () => {
+    const own = {
+      id: 'abc', body: null, count: null, direction: null, url: null,
+      location: {lon: -123.1501, lat: 48.5102}, observed_from: {lon: -123.1201, lat: 48.5402}, observed_at: '2026-07-04T20:45:00Z',
+      accuracy: 250, provider_slug: 'direct', photos: [],
+      taxon: {entity_id: 'SSA:0000901', species_id: 41566, scientific_name: null, vernacular_name: null},
+    } as unknown as Occurrence;
+    expect(observationToFormData(own).observer_location).toBe('48.5402, -123.1201');
   });
 });

@@ -52,6 +52,7 @@ vi.mock('./photo-attachment.ts', async (importOriginal) => {
 
 const { captureException } = await import('@sentry/browser');
 const { SightingDrafts } = await import('./sighting-drafts.ts');
+const { ApiError } = await import('./write-api.ts');
 await import('./sighting-form.ts');
 /**
  * The surface these tests drive. `appendPhotos` and `removePhoto` are the
@@ -203,6 +204,18 @@ describe('a failed upload (salish-16b)', () => {
 
     expect(el.photos.map((p) => p.state)).toEqual(['failed']);
     expect(reported).toEqual(["Couldn't upload doomed.jpg. Remove it and try again."]);
+    expect(captureException).toHaveBeenCalledTimes(1);
+  });
+
+  test('gives the reason when the API refused the photo', async () => {
+    const reported: string[] = [];
+    el.addEventListener('report-error', (e) => reported.push((e as CustomEvent<{message: string}>).detail.message));
+    uploads.behaviour.set('drawing.gif', () => Promise.reject(new ApiError(415, 'a photo must be a JPEG, a PNG or a JPEG 2000')));
+
+    await el.appendPhotos([jpeg('drawing.gif')]);
+    await settle();
+
+    expect(reported).toEqual(["Couldn't upload drawing.gif: a photo must be a JPEG, a PNG or a JPEG 2000."]);
     expect(captureException).toHaveBeenCalledTimes(1);
   });
 

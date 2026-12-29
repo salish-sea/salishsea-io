@@ -1,6 +1,6 @@
 # 103 — What a port needs is where whales may be in the next half hour, not the reports; the file of recent sightings waits
 
-**Status:** accepted · **Decided:** 2026-10-31, by Peter · **Work:** GitHub [#738](https://github.com/salish-sea/salishsea-io/issues/738) (kept open, set aside) · **Amends:** [086](086-what-we-know-now-is-a-file-to-poll.md) (what we know now is a file to poll)
+**Status:** accepted · **Amended by:** [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md) (the forecast is built now, scored against the next report) · **Decided:** 2026-10-31, by Peter · **Work:** GitHub [#738](https://github.com/salish-sea/salishsea-io/issues/738) (kept open, set aside) · **Amends:** [086](086-what-we-know-now-is-a-file-to-poll.md) (what we know now is a file to poll)
 
 ## Context
 
@@ -30,7 +30,7 @@
 
 - **How a forecast reaches a port system:** a file of rings or areas, a layer, or something else; and whether a forecast is a public product at all or made with one partner first.
 - **How a forecast states its confidence,** and its age: a ring drawn from a sighting five hours old means something different from one drawn from a sighting five minutes old. The map shows this by fading the ring; a machine reader needs it said.
-- **When to start.** Nothing is scheduled.
+- **When to start.** Now, decided 2026-12-24 by [147](147-a-forecast-of-where-a-group-may-be-next-is-built-now-and-scored-against-the-next-report.md). Until then this read: ~~Nothing is scheduled.~~
 
 ## Consequences
 

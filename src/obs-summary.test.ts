@@ -167,7 +167,7 @@ describe('an unconfirmed sighting', () => {
     // what the dot is filled with, not only its class: an inline fill once overrode the class's
     const dot = root.querySelector<HTMLElement>('.focus-occurrence')!;
     return {word: [...root.querySelectorAll('.confirmation')].map(e => e.textContent).join(' · ') || null,
-            outlined: dot.classList.contains('unconfirmed') && dot.style.backgroundColor === 'rgb(255, 255, 255)'};
+            outlined: dot.classList.contains('unconfirmed') && dot.style.backgroundColor === 'var(--mark-inside)'};
   };
 
   it('says so beside its name, and its dot is outlined as on the map (decision 080)', async () => {
@@ -474,5 +474,111 @@ describe('the pods a report names (salish-qr32)', () => {
     const chips = [...el.shadowRoot!.querySelectorAll('ul.animals li')].map(li => li.textContent!.trim());
     el.remove();
     expect(chips).toEqual(['J27', 'J pod', 'K pod']);
+  });
+});
+
+describe('a short sighting card (decision 139)', () => {
+  const mounted = async (short: boolean) => {
+    const el = document.createElement('obs-summary') as ObsSummary;
+    (el as unknown as {sighting: Partial<Occurrence>}).sighting = {
+      id: 'maplify:1', body: 'K pod southbound past Kingston\n\nSpread out, many breaches', confirmation: 'confirmed', disagreements: null,
+      vitality: null, count: 15, observed_at: '2026-11-19T18:00:00+00:00', photos: [], provider_slug: 'maplify', provider: 'Maplify',
+      collection: 'Orca Network', observer: null, source_url: null, organization_url: 'https://www.orcanetwork.org/', url: null,
+      attribution: null, identifiers: null, place: 'Possession Sound',
+      taxon: {scientific_name: 'Orcinus orca', vernacular_name: 'Killer whale', species_id: 41521, entity_id: null},
+    };
+    el.short = short;
+    document.body.append(el);
+    await el.updateComplete;
+    const opened: unknown[] = [];
+    el.addEventListener('focus-occurrence', e => opened.push((e as CustomEvent).detail));
+    return {el, root: el.shadowRoot!, opened};
+  };
+  const press = (target: Element) => target.dispatchEvent(new MouseEvent('click', {bubbles: true, composed: true, cancelable: true}));
+  afterEach(() => { document.body.innerHTML = ''; });
+
+  it('keeps its text in a box of its own, the first line first, so the card can show only that', async () => {
+    const {root} = await mounted(true);
+    expect([...root.querySelectorAll('.body > p')].map(p => p.textContent)).toEqual(['K pod southbound past Kingston', 'Spread out, many breaches']);
+  });
+
+  it('opens on the map when pressed anywhere but a link or a button', async () => {
+    const {root, opened} = await mounted(true);
+    press(root.querySelector('p.place')!);
+    expect(opened).toHaveLength(1);
+    press(root.querySelector('cite a')!);
+    press(root.querySelector('button.more')!);
+    expect(opened).toHaveLength(1);
+  });
+
+  it('does nothing when pressed while whole', async () => {
+    const {root, opened} = await mounted(false);
+    press(root.querySelector('p.place')!);
+    expect(opened).toHaveLength(0);
+  });
+
+  it('opens when pressed while whole if it may be pressed, as a report in a track\'s list, unless it is the selected one (salish-9hjz.15)', async () => {
+    const {el, root, opened} = await mounted(false);
+    el.pressable = true;
+    press(root.querySelector('p.place')!);
+    expect(opened).toHaveLength(1);
+    press(root.querySelector('cite a')!);
+    expect(opened).toHaveLength(1);
+    (el as unknown as {focused: boolean}).focused = true;
+    await el.updateComplete;
+    press(root.querySelector('p.place')!);
+    expect(opened).toHaveLength(1);
+  });
+
+  describe('with photos (salish-9hjz.12)', () => {
+    // An IntersectionObserver that records what it watches and never reports a card near, so only a
+    // press can ask for the photos. One class for every test here, because the helper keeps the
+    // observer it first made.
+    const watched = new Set<Element>();
+    class NeverNear { observe(el: Element) { watched.add(el); } unobserve(el: Element) { watched.delete(el); } }
+    const farAway = () => { watched.clear(); vi.stubGlobal('IntersectionObserver', NeverNear); };
+    const withPhotos = async () => {
+      const el = document.createElement('obs-summary') as ObsSummary;
+      (el as unknown as {sighting: Partial<Occurrence>}).sighting = {
+        id: 'inaturalist:1', body: null, confirmation: 'confirmed', disagreements: null, vitality: null, count: null,
+        observed_at: '2026-11-19T23:30:00+00:00', photos: [{src: 'https://example.com/1.jpg', thumb: 'https://example.com/1-small.jpg', attribution: null, mimetype: null, license: null}],
+        provider_slug: 'inaturalist', provider: 'iNaturalist', collection: 'iNaturalist', observer: null, source_url: null,
+        organization_url: null, url: null, attribution: null, identifiers: null, place: 'Mouat Channel',
+        taxon: {scientific_name: 'Megaptera novaeangliae', vernacular_name: 'Humpback whale', species_id: 41482, entity_id: null},
+      };
+      el.short = true;
+      document.body.append(el);
+      await el.updateComplete;
+      return el;
+    };
+    const loading = (el: ObsSummary) => el.shadowRoot!.querySelector('ul.photos img')!.getAttribute('loading');
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('waits to load them until a press on the card begins', async () => {
+      farAway();
+      const el = await withPhotos();
+      expect(loading(el)).toBe('lazy');
+      el.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true}));
+      await el.updateComplete;
+      expect(loading(el)).toBe('eager');
+    });
+
+    it('stops watching a card that leaves the page, even if it is drawn again after', async () => {
+      farAway();
+      const el = await withPhotos();
+      expect(watched.has(el)).toBe(true);
+      el.remove();
+      expect(watched.has(el)).toBe(false);
+      el.requestUpdate();
+      await el.updateComplete;
+      expect(watched.has(el)).toBe(false);
+    });
+
+    it('loads them at once where the browser cannot tell how near the card is', async () => {
+      vi.stubGlobal('IntersectionObserver', undefined);
+      const el = await withPhotos();
+      await el.updateComplete;
+      expect(loading(el)).toBe('eager');
+    });
   });
 });

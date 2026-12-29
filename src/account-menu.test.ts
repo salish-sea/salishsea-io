@@ -92,4 +92,24 @@ describe('account-menu (GH #644)', () => {
     await menu.updateComplete;
     expect($(menu, '.menu')).toBeNull();
   });
+
+  it.each([['signed out', null], ['signed in', {name: 'Ada'}]])('%s: offers light, dark or the device\'s own, and shows the choice', async (_, who) => {
+    const menu = await mount(who);
+    await open(menu);
+    const choices = () => [...menu.shadowRoot!.querySelectorAll<HTMLButtonElement>('.choices button')];
+    const chosen = () => choices().filter(b => b.getAttribute('aria-pressed') === 'true').map(b => b.textContent);
+    expect(choices().map(b => b.textContent)).toEqual(['Device', 'Light', 'Dark']);
+    expect(chosen()).toEqual(['Device']);
+    choices()[2]!.click();
+    await new Promise(resolve => setTimeout(resolve));
+    await menu.updateComplete;
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    // Still open, so the page can be seen to change and changed back.
+    expect(chosen()).toEqual(['Dark']);
+    choices()[0]!.click();
+    await new Promise(resolve => setTimeout(resolve));
+    await menu.updateComplete;
+    expect(chosen()).toEqual(['Device']);
+    expect(document.documentElement.dataset['theme']).toBeUndefined();
+  });
 });

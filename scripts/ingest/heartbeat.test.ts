@@ -3,9 +3,10 @@
  * given from the read-path build's run log (salish-xv35.9; it read ingest.runs before).
  */
 
-import { describe, test, expect } from 'vitest';
+import { afterEach, describe, test, expect, vi } from 'vitest';
 import {
     evaluateHeartbeat,
+    fetchForecastsAt,
     heartbeatInput,
     maintenanceFinding,
     type HeartbeatInput,
@@ -374,6 +375,80 @@ describe('evaluateHeartbeat: the Darwin Core archive', () => {
         expect(evaluateHeartbeat({...healthy, archivedAt: minutesAgo(30 * 60)}, withArchive).map((f) => [f.kind, f.source]))
             .toEqual([['archive_stale', 'dwca']]);
         expect(evaluateHeartbeat({...healthy, archivedAt: null}, withArchive).map((f) => f.kind)).toEqual(['archive_stale']);
+    });
+});
+
+describe('evaluateHeartbeat: the day in brief', () => {
+    const withBrief = {...THRESHOLDS, briefMinutes: 26 * 60};
+
+    test('a marker written within the day is fine; one older, or none, is the finding', () => {
+        expect(evaluateHeartbeat({...healthy, briefAt: minutesAgo(20 * 60)}, withBrief)).toEqual([]);
+        expect(evaluateHeartbeat({...healthy, briefAt: minutesAgo(30 * 60)}, withBrief).map((f) => [f.kind, f.source]))
+            .toEqual([['brief_stale', 'brief']]);
+        expect(evaluateHeartbeat({...healthy, briefAt: null}, withBrief).map((f) => f.message))
+            .toEqual(["the day in brief's files have not been written"]);
+    });
+
+    test('is not checked when the input or the threshold is absent', () => {
+        expect(evaluateHeartbeat({...healthy, briefAt: null}, THRESHOLDS)).toEqual([]);
+        expect(evaluateHeartbeat(healthy, withBrief)).toEqual([]);
+    });
+});
+
+describe('evaluateHeartbeat: the stretches', () => {
+    const withStretches = {...THRESHOLDS, stretchesMinutes: 26 * 60};
+
+    test('a marker written within the day is fine', () => {
+        expect(evaluateHeartbeat({...healthy, stretchesAt: minutesAgo(20 * 60)}, withStretches)).toEqual([]);
+    });
+
+    test('one older than that, or none, is the finding', () => {
+        expect(evaluateHeartbeat({...healthy, stretchesAt: minutesAgo(30 * 60)}, withStretches).map((f) => [f.kind, f.source]))
+            .toEqual([['stretches_stale', 'stretches']]);
+        expect(evaluateHeartbeat({...healthy, stretchesAt: null}, withStretches).map((f) => f.kind)).toEqual(['stretches_stale']);
+    });
+
+    test('is not checked when the input or the threshold is absent', () => {
+        expect(evaluateHeartbeat({...healthy, stretchesAt: null}, THRESHOLDS)).toEqual([]);
+        expect(evaluateHeartbeat(healthy, withStretches)).toEqual([]);
+    });
+});
+
+describe('evaluateHeartbeat: the forecasts', () => {
+    const withForecasts = {...THRESHOLDS, forecastsMinutes: 30};
+
+    test('a task that finished within half an hour is fine', () => {
+        expect(evaluateHeartbeat({...healthy, forecastsAt: minutesAgo(30)}, withForecasts)).toEqual([]);
+    });
+
+    test('one older than that, or none, is the finding', () => {
+        expect(evaluateHeartbeat({...healthy, forecastsAt: minutesAgo(31)}, withForecasts).map((f) => [f.kind, f.source]))
+            .toEqual([['forecasts_stale', 'forecasts']]);
+        expect(evaluateHeartbeat({...healthy, forecastsAt: null}, withForecasts).map((f) => f.message))
+            .toEqual(['the forecasts task has not recorded a finished run']);
+    });
+
+    test('is not checked when the input or the threshold is absent', () => {
+        expect(evaluateHeartbeat({...healthy, forecastsAt: null}, THRESHOLDS)).toEqual([]);
+        expect(evaluateHeartbeat(healthy, withForecasts)).toEqual([]);
+    });
+});
+
+describe('fetchForecastsAt', () => {
+    afterEach(() => { vi.unstubAllGlobals(); });
+    const answer = (status: number, body: string) =>
+        vi.stubGlobal('fetch', async () => new Response(body, {status}));
+
+    test("is the marker's built_at, or null where there is no marker", async () => {
+        answer(200, '{"built_at":"2026-12-26T22:00:00.000Z"}');
+        expect(await fetchForecastsAt()).toEqual(new Date('2026-12-26T22:00:00Z'));
+        answer(404, '');
+        expect(await fetchForecastsAt()).toBeNull();
+    });
+
+    test('refuses a marker with no readable time', async () => {
+        answer(200, '{}');
+        await expect(fetchForecastsAt()).rejects.toThrow('no readable built_at');
     });
 });
 

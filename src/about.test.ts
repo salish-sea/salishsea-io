@@ -6,7 +6,7 @@ import { enhanceAboutDownloads, restoreMapBackLink } from './about.ts';
 function makeAboutRoot(): HTMLElement {
   const root = document.createElement('div');
   root.innerHTML = `
-    <nav class="site-nav"><a class="about-link" href="/about.html">About</a><a class="map-link" href="/">Map</a><a class="whales-link" href="/whales">Whales</a></nav>
+    <nav class="site-nav"><a class="about-link" href="/about.html">About</a><a class="map-link" href="/">Map</a><a class="animals-link" href="/animals">Animals</a></nav>
     <ul class="downloads">
       <li><a href="/dwca/salishsea-occurrences-v1.zip" download>zip</a><small data-size="zip"></small></li>
       <li><a href="/dwca/salishsea-occurrences-v1.parquet" download>parquet</a><small data-size="parquet"></small></li>

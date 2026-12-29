@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import type { Map as MapLibreMap } from 'maplibre-gl';
 import { distanceLabel, roundRadius, SightingDrafts, suggestedAccuracy, type DraftPoints, type LonLat } from './sighting-drafts.ts';
 
 // Lime Kiln, and two points due west of it: about 2 km, and about 40 m.
@@ -73,5 +74,44 @@ describe('a draft that suggests its accuracy', () => {
     const {d} = draft({observer: shore, subject: twoKm, accuracy: null});
     d.set('subject', close);
     expect(d.accuracy).toBeNull();
+  });
+});
+
+describe('a point under the pointer', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('is still lit up when the map has changed its style (decision 155)', () => {
+    vi.stubGlobal('window', new EventTarget());
+    const listeners = new Map<string, (event: unknown) => void>();
+    let lit = new Map<unknown, boolean>();
+    let loading = false;
+    const map = {
+      on: (type: string, listener: (event: unknown) => void) => { listeners.set(type, listener); },
+      project: ([lon, lat]: LonLat) => ({x: lon * 1000, y: lat * 1000}),
+      unproject: ([x, y]: LonLat) => ({toArray: () => [x / 1000, y / 1000]}),
+      getSource: () => (loading ? undefined : {setData() {}}),
+      getCanvas: () => ({style: {}}),
+      setFeatureState: ({id}: {id: unknown}, {hover}: {hover: boolean}) => { lit.set(id, hover); },
+    };
+    const drafts = new SightingDrafts();
+    drafts.create('s', () => {}, {observer: shore});
+    drafts.attach(map as unknown as MapLibreMap);
+    listeners.get('mousemove')!({type: 'mousemove', point: map.project(shore), lngLat: {toArray: () => shore}});
+    const [[id, on]] = [...lit] as [[unknown, boolean]];
+    expect(on).toBe(true);
+    // The new style has the points again, and none of what the old one knew about them.
+    lit = new Map();
+    drafts.render();
+    expect([...lit]).toEqual([[id, true]]);
+
+    // The pointer leaves while the next style is loading, so nothing is lit when it arrives.
+    loading = true;
+    listeners.get('mousemove')!({type: 'mousemove', point: {x: 0, y: 0}, lngLat: {toArray: () => [0, 0]}});
+    expect(drafts.hovering).toBe(false);
+    loading = false;
+    lit = new Map();
+    drafts.render();
+    expect(lit.size).toBe(0);
+    drafts.detach();
   });
 });

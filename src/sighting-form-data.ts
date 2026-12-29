@@ -7,9 +7,10 @@
  * form and the API (#742) went missing here.
  */
 
-import { Temporal } from "temporal-polyfill";
 import { convert as parseCoords } from 'geo-coordinates-parser';
-import { acartiaExtent, OBSERVATION_TIME_ZONE } from './constants.ts';
+import { acartiaExtent } from './constants.ts';
+import { Temporal } from "temporal-polyfill/implementation";
+import { deviceTimeZone, momentOnDeviceClock, timeOnDeviceClock } from './device-clock.ts';
 import { MAX_ACCURACY_M, type LonLat } from "./sighting-drafts.ts";
 import { newPhotoId, type Photo } from "./photo-attachment.ts";
 import type { License, Occurrence, TravelDirection, UpsertObservationArgs } from "./types.ts";
@@ -117,14 +118,22 @@ export function newSighting(): SightingFormData {
     url: '',
   };
 }
-export function observationToFormData(observation: Occurrence): SightingFormData & {id: string} {
-  const observedAt = Temporal.Instant.from(observation.observed_at).toZonedDateTimeISO(OBSERVATION_TIME_ZONE).toPlainDateTime();
+/**
+ * The form for a saved sighting. Its time is the time on the device's clock (`zone`), so that saving it
+ * unchanged leaves the instant where it was.
+ */
+export function observationToFormData(observation: Occurrence, zone: string = deviceTimeZone()): SightingFormData & {id: string, observed_at: string} {
   return {
     body: observation.body || '',
     count: observation.count || NaN,
     id: observation.id,
-    observed_time: observedAt.toPlainTime().toString(),
-    observer_location: observation.observed_from ? `${observation.observed_from.lat.toFixed(4)}, ${observation.observed_from.lon.toFixed(4)}` : '',
+    // The instant itself, which the form keeps when the time is left as it was shown (see `SightingContext.saved`).
+    observed_at: observation.observed_at,
+    observed_time: timeOnDeviceClock(observation.observed_at, zone),
+    // Only our own sighting's observer's location is the visitor's own kind of fact; on a Whale Alert or
+    // iNaturalist occurrence it is a stranger's phone position, which the build keeps as the point the
+    // animals were placed seaward of (decision 124), so a copy of one starts without it.
+    observer_location: observation.provider_slug === 'direct' && observation.observed_from ? `${observation.observed_from.lat.toFixed(4)}, ${observation.observed_from.lon.toFixed(4)}` : '',
     photo_license: observation.photos[0]?.license || getPhotoLicense(),
     photos: observation.photos.map(photo => ({id: newPhotoId(), state: 'attached' as const, thumb: photo.thumb || photo.src, url: photo.src})),
     subject_location: `${observation.location.lat.toFixed(4)}, ${observation.location.lon.toFixed(4)}`,
@@ -162,27 +171,31 @@ export function latLonInBoundsValidator(value: string) {
 /** What the form knows besides its fields: which sighting, which day, its points, and its photos. */
 export type SightingContext = {
   id: string;
-  /** The day being shown, 'YYYY-MM-DD'; the time field is a time on it, in Pacific time. */
+  /** The day being shown, 'YYYY-MM-DD'; the time field is a time on it, on the device's clock (decision 127). */
   date: string;
   observer: LonLat | null;
   subject: LonLat | null;
   photos: readonly Photo[];
+  /** The instant of the sighting being edited, kept when its time field is left as it was; a copy or a new sighting has none. */
+  saved?: string | null;
 };
 
 /**
  * The request the write API is sent when the form is saved. Throws when the subject has
  * no point, which the form's own checks stop before it gets here.
  */
-export function sightingPayload(value: SightingFormData, {id, date, observer, subject, photos}: SightingContext): UpsertObservationArgs {
+export function sightingPayload(value: SightingFormData, {id, date, observer, subject, photos, saved}: SightingContext, zone: string = deviceTimeZone()): UpsertObservationArgs {
   if (!subject)
     throw new Error("Subject coordinates not set");
-  const observedAt = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: value.observed_time});
+  const observedAt = momentOnDeviceClock(date, value.observed_time, zone, saved ? Temporal.Instant.from(saved) : null);
+  if (!observedAt)
+    throw new Error("The time doesn't occur on the selected day");
   return {
     id,
     body: value.body,
     count: isNaN(value.count) ? null : value.count,
     direction: value.travel_direction ? value.travel_direction : null,
-    observed_at: observedAt.toInstant().toString(),
+    observed_at: observedAt.toString(),
     observed_from: observer ? {lon: observer[0], lat: observer[1]} : null,
     // A photo still uploading, or whose upload failed or was removed, isn't sent.
     photos: photos

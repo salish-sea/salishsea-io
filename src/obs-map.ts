@@ -1,20 +1,22 @@
-import { LitElement, css, html, nothing } from 'lit'
+import { LitElement, css, html, nothing, unsafeCSS } from 'lit'
 import type { PropertyValues } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js'
-import { addProtocol, AttributionControl, GPUInitializationError, Map as MapLibreMap, NavigationControl, setWorkerUrl } from 'maplibre-gl';
+import { addProtocol, AttributionControl, GPUInitializationError, Map as MapLibreMap, Marker, NavigationControl, setWorkerUrl } from 'maplibre-gl';
 import { Protocol } from 'pmtiles';
-import type { GeoJSONSource, LngLatBoundsLike, MapGeoJSONFeature, MapMouseEvent, PointLike } from 'maplibre-gl';
+import type { GeoJSONSource, ImageSource, LngLatBoundsLike, MapGeoJSONFeature, MapMouseEvent, PointLike } from 'maplibre-gl';
 import maplibreCSS from 'maplibre-gl/dist/maplibre-gl.css?url';
 import maplibreWorker from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
-import type { Feature, FeatureCollection, LineString } from 'geojson';
+import type { Feature, FeatureCollection, LineString, MultiLineString } from 'geojson';
 import { circle } from '@turf/circle';
-import { Temporal } from 'temporal-polyfill';
 import './obs-panel.ts';
 import './obs-summary.ts';
 
-import { addImages, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, ringColours, SUBJECT_LAYERS, uncertaintyRadius, type SourceId } from './style.ts';
-import type { Occurrence } from './types.ts';
-import { daySegments, imputedPositions, placeInSegment, segment2travelLine, travelArrows, type TravelLineProperties } from './segments.ts';
+import { addImages, badgeImage, badgeImageId, BASEMAP_BOUNDS, BASEMAP_MIN_ZOOM, baseStyle, CLICKABLE_REFERENCE_LAYERS, HYDROPHONE_LABEL_MIN_ZOOM, OCCURRENCE_LAYERS, occurrenceProperties, REFERENCE_LAYER_IDS, REGION_FILL, SUBJECT_LAYERS, uncertaintyRadius, SHADE_LAYER, SHADE_SOURCE, type SourceId } from './style.ts';
+import { ANCHORAGE_NOTE_LAYER, anchorageNote, HABITAT_NOTE_LAYERS, habitatNote, hauloutNote } from './map-note.ts';
+import type { Occurrence, Stretch, StretchDay } from './types.ts';
+import { renderMark, markStyles } from './hydrophone-mark.ts';
+import { atHydrophone, latestStretch, markLines, markSide, lastHeardMs, speciesGroup, type Names } from './stretches.ts';
+import { daySegments, imputedPositions, isArea, placeInSegment, segment2ties, segment2travelLine, travelArrows, type Segment, type TravelLineProperties } from './segments.ts';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { compactMap } from './utils.ts';
 import type { Extent } from './constants.ts';
@@ -24,13 +26,19 @@ import { DEFAULT_LAYERS, REFERENCE_LAYERS, type ReferenceLayer } from './referen
 import { hauloutPath, type HauloutSite } from './catalog.ts';
 import { catalogCodes, loadCatalogCodes } from './individual-links.ts';
 import { formatDate } from './date-format.ts';
-import { KIND_COLOR, KINDS, type DotKind } from './profile-map.ts';
-import { fetchHauloutSites } from './read-path.ts';
+import { creditsShape, zoomInShape, zoomOutShape } from './icons.ts';
+import { PALETTES, type MapPalette, type MarkKey } from './map-palette.ts';
+import { SchemeController } from './theme.ts';
+import { KINDS, type DotKind } from './profile-map.ts';
+import { fetchHauloutSites, NO_STRETCHES } from './read-path.ts';
+import { shadePixels, type ShadePicture } from './shade.ts';
 import { reportError } from './report-error.ts';
-import { geolocationErrorIsReportable } from './geolocation-message.ts';
+import { reportGeolocationError } from './geolocation-message.ts';
 import { fromLonLat, mapZoom, permalinkZoom, toLonLat } from './map-view.ts';
 import { SightingDrafts } from './sighting-drafts.ts';
-import { observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
+import { now } from './clock.ts';
+import { observationToday, observedDate } from './constants.ts';
+import type { GroupKey } from './symbology.ts';
 
 setWorkerUrl(maplibreWorker);
 // The basemap's tiles are read from PMTiles archives on tiles.salishsea.io.
@@ -46,24 +54,10 @@ export type MapMoveDetail = {
 
 const emptyCollection = (): FeatureCollection => ({type: 'FeatureCollection', features: []});
 
-// The clock the imputed positions are measured against: now, or the time a
-// `?d=…&t=…` link asks for, so a past day can be seen as it looked then.
-let nowOverride: number | null = null;
-(() => {
-  const params = new URLSearchParams(document.location.search);
-  const d = params.get('d');
-  const t = params.get('t');
-  if (d && t) {
-    try {
-      nowOverride = Temporal.PlainDate.from(d).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: t}).epochMilliseconds;
-    } catch (e) {
-      console.error(e);
-    }
-  }
-})();
-const now = () => nowOverride ?? Date.now();
-
 /** A square of `tolerance` pixels each way around a point, for hit-testing. */
+/** A haul-out site's identity, for whether the note already names it. */
+const hauloutKey = (feature: MapGeoJSONFeature) => `haulout:${feature.properties['id']}`;
+
 const around = ({x, y}: {x: number, y: number}, tolerance: number): [PointLike, PointLike] =>
   [[x - tolerance, y - tolerance], [x + tolerance, y + tolerance]];
 
@@ -79,8 +73,14 @@ export class ObsMap extends LitElement {
   readonly #data = new Map<SourceId, FeatureCollection>();
   /** The day's occurrences by id, as placed in their segments: what a click on a dot hands on. */
   #occurrences = new Map<string, Occurrence>();
-  #travelLines: Feature<LineString, TravelLineProperties>[] = [];
+  #travelLines: Feature<LineString | MultiLineString, TravelLineProperties>[] = [];
+  /** The day's segments, whose rings are drawn again with the clock. */
+  #segments: Segment[] = [];
+  /** The tracks reported as undrawable since the data last changed, so each is reported once. */
+  #reportedTracks = new Set<string>();
   #selectedId: string | null = null;
+  /** The id of the feature drawn as selected: the occurrence's own, or its head's (`<id>~head`) where the head is drawn away from it (decision 126). */
+  #selectedFeatureId: string | null = null;
   #hauloutsLoaded: Promise<void> | null = null;
   /** A frame asked for before the map existed or had a size. */
   #pendingFrame: Extent | null = null;
@@ -89,12 +89,29 @@ export class ObsMap extends LitElement {
   #cannotDraw = false;
   /** Stops waiting for a size to frame a region in, handing the region back for the next map. */
   #stopWaitingToFrame: (() => void) | null = null;
+  /** The day's occurrences as placed in their segments, which the hearing-range rings of bouts are drawn from. */
+  #placed: Occurrence[] = [];
+  /** The day's stretches of detections, kept so the marks and rings are drawn again with the map (decision 125). */
+  #stretchDay: StretchDay = NO_STRETCHES;
+  /** Orcasound's hydrophones as loaded, before {@link #drawHydrophones} marks the one whose card is open. */
+  #hydrophones: FeatureCollection | null = null;
+  #names: Names = new Map();
+  /** The Pacific day the stretches are of, checked against today at each draw: a tab left open past midnight must stop saying "heard 2 min ago" of yesterday. */
+  #stretchesDate: string | null = null;
+  /** The shade's picture, or null for none, kept as the sources' data is, to be given to a new or restored map. */
+  #shade: ShadePicture | null = null;
+  readonly #theme = new SchemeController(this);
+  /** The colours the map is drawn in, which follow the page's in {@link #followScheme}. */
+  #palette: MapPalette = PALETTES[this.#theme.scheme];
+  /** The marks on the map, by hydrophone. */
+  readonly #marks = new Map<string, {marker: Marker, side: 'left' | 'right'}>();
 
   /** Which reference layers are drawn (GH #453). A change made with the map's own control is dispatched as `layers-change`. */
   @property({attribute: false})
   public visibleLayers: ReadonlySet<ReferenceLayer> = DEFAULT_LAYERS;
 
   private layerControl = new LayerControl({
+    palette: this.#palette,
     visible: this.visibleLayers,
     onChange: (detail: LayersChangeDetail) =>
       this.dispatchEvent(new CustomEvent('layers-change', {bubbles: true, composed: true, detail})),
@@ -102,6 +119,12 @@ export class ObsMap extends LitElement {
 
   @property({type: String, reflect: true})
   public focusedOccurrenceId: string | undefined
+  /** Which mark the focused report means, where it has two (see {@link selectsHead}); a deep link or a reload says none, so the head. */
+  @property({type: String}) focusedMark: SelectionMark = 'head';
+
+  /** The stretch whose card the list shows as open, whose line in its hydrophone's mark shows as selected. */
+  @property({attribute: false})
+  public focusedStretch: Stretch | null = null;
 
   /**
    * Lon/lat bounds of the active region, or `null` for "Everywhere".
@@ -128,7 +151,7 @@ export class ObsMap extends LitElement {
 
   mapRef = createRef<HTMLDivElement>();
 
-  static styles = css`
+  static styles = [css`
 :host {
   align-items: stretch;
   display: flex;
@@ -137,10 +160,11 @@ export class ObsMap extends LitElement {
   overflow: hidden;
   position: relative;
 }
-/* The water region under the pointer, or tapped, while the regions are shown: the name a
-   sighting there would be given (the basemap's decision 027). */
-.region-name {
-  background: var(--color-surface);
+/* What is under the pointer, or tapped (salish-o1cm): a haul-out site, the kelp or eelgrass,
+   an anchorage, and the water region, the name a sighting there would be given (the basemap's
+   decision 027), each while its layer is shown. */
+.map-note {
+  background: var(--color-surface-raised);
   border-radius: 8px;
   box-shadow: var(--shadow-float);
   font-size: var(--fs-body2);
@@ -157,10 +181,60 @@ export class ObsMap extends LitElement {
 #map {
   flex-grow: 1;
 }
+/* MapLibre's buttons and credits, in our colours. Its icons are pictures in a fixed grey, so ours
+   are masks over a colour. Where the device sets its own colours, MapLibre's own rules stand. */
+@media not (forced-colors: active) {
+  .maplibregl-ctrl-group {
+    background: var(--color-surface-raised);
+  }
+  .maplibregl-ctrl-group:not(:empty) {
+    box-shadow: 0 0 0 2px var(--map-control-edge);
+  }
+  .maplibregl-ctrl-group button + button {
+    border-top-color: var(--map-control-line);
+  }
+  .maplibregl-ctrl button:not(:disabled):hover, .maplibregl-ctrl button:not(:disabled):active {
+    background-color: var(--map-control-hover);
+  }
+  .maplibregl-ctrl button.maplibregl-ctrl-zoom-in .maplibregl-ctrl-icon,
+  .maplibregl-ctrl button.maplibregl-ctrl-zoom-out .maplibregl-ctrl-icon {
+    background: var(--map-control-icon);
+    mask: var(--shape) center / 29px 29px no-repeat;
+  }
+  .maplibregl-ctrl-zoom-in {
+    --shape: ${unsafeCSS(zoomInShape)};
+  }
+  .maplibregl-ctrl-zoom-out {
+    --shape: ${unsafeCSS(zoomOutShape)};
+  }
+  .maplibregl-ctrl-attrib.maplibregl-compact {
+    background-color: var(--color-surface-raised);
+    color: var(--color-text);
+  }
+  .maplibregl-ctrl-attrib a {
+    color: var(--map-credit-link);
+  }
+  /* The button is the circle; its picture, the i, is a mask laid over it. */
+  .maplibregl-ctrl-attrib-button, .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
+    background: none;
+  }
+  .maplibregl-ctrl-attrib-button::before {
+    background: var(--color-text);
+    content: "";
+    inset: 0;
+    mask: ${unsafeCSS(creditsShape)} center / 24px 24px no-repeat;
+    position: absolute;
+  }
+  .maplibregl-ctrl-attrib.maplibregl-compact-show .maplibregl-ctrl-attrib-button {
+    background: var(--map-control-hover);
+  }
+}
 user-location-control, layer-control {
   display: block;
 }
+/* Their colour is said here because Safari draws a button's own text in blue. */
 user-location-control svg, layer-control svg.inline-icon {
+  color: var(--color-text);
   fill: currentColor;
   height: 18px;
   vertical-align: middle;
@@ -170,7 +244,7 @@ layer-control {
   position: relative;
 }
 layer-control .layer-menu {
-  background: white;
+  background: var(--color-surface-raised);
   border: 1px solid var(--color-border);
   border-radius: 4px;
   box-shadow: var(--shadow-popover);
@@ -208,21 +282,30 @@ layer-control .marker img, layer-control .marker svg {
   max-width: 16px;
 }
 user-location-control.active svg { color: var(--color-primary); }
+/* Watching with no position yet, for up to 20 s after the first error: a
+   pulse, so a wait that long doesn't read as a dead button; held at half
+   strength for anyone who has asked for less motion. */
+user-location-control.searching svg { animation: locate-pulse 1.2s ease-in-out infinite alternate; color: var(--color-primary); }
+@keyframes locate-pulse { from { opacity: 1; } to { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) {
+  user-location-control.searching svg { animation: none; opacity: 0.5; }
+}
 user-location-control.error svg { color: var(--color-error); }
-user-location-control.inactive svg { color: var(--color-text); }
 @media (pointer: coarse) {
   layer-control label {
     font-size: var(--fs-body1);
     padding: 0.45em 0;
   }
 }
-  `
+  `, markStyles];
 
   public render() {
     return html`
       <link rel="stylesheet" href="${maplibreCSS}" type="text/css" />
       <div ${ref(this.mapRef)} id="map"></div>
-      ${this.regionName ? html`<div class="region-name" role="status">${this.regionName}</div>` : nothing}
+      ${this.notes.length
+        ? html`<div class="map-note" role="status">${this.notes.map(line => html`<div>${line}</div>`)}</div>`
+        : nothing}
     `;
   }
 
@@ -238,6 +321,7 @@ user-location-control.inactive svg { color: var(--color-text); }
 
   /** Make the map, with everything already set on the element drawn once it has loaded. */
   #build() {
+    this.#usePalette(PALETTES[this.#theme.scheme]);
     const frame = this.#pendingFrame;
     this.#pendingFrame = null;
     let map: MapLibreMap;
@@ -266,8 +350,8 @@ user-location-control.inactive svg { color: var(--color-text); }
       map.addControl(new UserLocationControl({
         onLocationUpdated: this.onLocationUpdated.bind(this),
         onLocationInactive: this.onLocationInactive.bind(this),
-        onLocationError: (message, error) =>
-          reportError(this, message, {cause: error, capture: geolocationErrorIsReportable(error)}),
+        onLocationError: (error, {waitedMs}) =>
+          reportGeolocationError(this, error, {action: 'show your location', control: 'map', waitedMs}),
       }), 'top-left');
     map.addControl(this.layerControl, 'top-right');
     map.addControl(new AttributionControl({compact: true}), 'bottom-right');
@@ -279,17 +363,15 @@ user-location-control.inactive svg { color: var(--color-text); }
     });
 
     map.on('load', () => {
-      this.#loaded = true;
-      addImages(map).catch(err => {
-        // An icon that arrived after the map was taken off the page has nowhere to go.
-        if (map === this.#map) console.error('Failed to load map icons:', err);
-      });
-      this.#drawAll(map);
       // The menu offers a layer only when the style has it: the water regions come with a
       // basemap version that has them.
       this.layerControl.available = new Set(REFERENCE_LAYERS.map(l => l.id)
         .filter(id => REFERENCE_LAYER_IDS[id].some(layer => map.getLayer(layer))));
       this.drafts.attach(map);
+      // Each later style, the one just loaded being the first: the other scheme's, or the one
+      // MapLibre rebuilds after a lost WebGL context.
+      map.on('style.load', () => this.#onStyleLoad(map));
+      this.#onStyleLoad(map);
       // OpenLayers announced the first view as a move, which is what first
       // writes a position into the URL; keep that.
       this.onMoveEnd();
@@ -299,24 +381,38 @@ user-location-control.inactive svg { color: var(--color-text); }
     // style from a copy saved at the loss, a frame or more later. Data set in
     // between waits in #data, and everything is drawn again once the style is back.
     map.on('webglcontextlost', () => { this.#loaded = false; });
-    map.on('webglcontextrestored', () => map.once('style.load', () => {
-      this.#loaded = true;
-      this.#drawAll(map);
-      this.drafts.render();
-    }));
+    // A hydrophone's badge is drawn the first time the map needs it: its name says what it shows.
+    map.setMissingStyleImageResolver(id => {
+      const image = badgeImage(id, this.#palette);
+      if (image && !map.hasImage(id)) map.addImage(id, ...image);
+    });
     map.on('click', this.onClick.bind(this));
     map.on('mousemove', this.onPointerMove.bind(this));
-    map.on('mouseout', () => { this.regionName = null; });
+    // Not a finger's: the mouse events a browser makes up after a tap end with one, which would
+    // clear the note the tap showed.
+    map.on('mouseout', () => { if (this.#pointerType !== 'touch') this.#setNotes([]); });
+    // Whether the last press or movement was a finger's, which MapLibre's events don't say: a tap
+    // on a haul-out site names it before a second tap opens its page, and the mouse events a
+    // browser makes up after a tap are not a pointer hovering.
+    for (const type of ['pointerdown', 'pointermove'] as const)
+      map.getCanvasContainer().addEventListener(type, (e: PointerEvent) => { this.#pointerType = e.pointerType; });
     map.on('moveend', this.onMoveEnd.bind(this));
+    map.on('zoom', () => this.#applyMarkZoom());
+    // A report's label is placed when the map draws, so a label's overlap is checked again once it has.
+    map.on('idle', () => this.#applyMarkZoom());
 
     // The arrows' imputed positions say where the animals are now, so they move on with the clock.
-    this.#clock = setInterval(() => this.#drawImputedPositions(), 60_000);
+    this.#clock = setInterval(() => {
+      this.#drawImputedPositions();
+      // "Heard 2 min ago" goes stale as fast.
+      this.#drawMarks();
+    }, 60_000);
   }
 
   #createMap(): MapLibreMap {
     return new MapLibreMap({
       container: this.mapRef.value!,
-      style: baseStyle(),
+      style: baseStyle(this.#palette),
       // Past the basemap's coarse map, and zoomed out further than it goes, it draws
       // nothing, and the map would look broken there.
       maxBounds: BASEMAP_BOUNDS,
@@ -354,17 +450,56 @@ user-location-control.inactive svg { color: var(--color-text); }
     const {lng, lat} = map.getCenter();
     [this.centerX, this.centerY] = fromLonLat([lng, lat]);
     this.zoom = permalinkZoom(map.getZoom());
+    this.#marks.clear();
     map.remove();
     this.#map = undefined;
     this.#loaded = false;
+  }
+
+  /** Draw everything on a style that has just loaded, unless the page has changed scheme since it was asked for. */
+  #onStyleLoad(map: MapLibreMap) {
+    this.#loaded = true;
+    if (this.#followScheme()) return;
+    const palette = this.#palette;
+    const current = () => map === this.#map && this.#loaded && palette === this.#palette;
+    addImages(map, palette, current).catch(err => {
+      // An icon that arrived after the map was taken off the page has nowhere to go.
+      if (current()) console.error('Failed to load map icons:', err);
+    });
+    this.#drawAll(map);
+    this.drafts.render();
+  }
+
+  #usePalette(palette: MapPalette) {
+    this.#palette = palette;
+    this.layerControl.palette = palette;
+  }
+
+  /**
+   * Give the map the page's colours (decision 155), and say whether that changed its style. Until
+   * the new style loads, a frame or so later, nothing can be drawn, and what is set on the element
+   * waits. While there is no style, before the first has loaded or while a phone has taken back
+   * the WebGL context, this does nothing, and {@link #onStyleLoad} asks again.
+   */
+  #followScheme(): boolean {
+    const palette = PALETTES[this.#theme.scheme];
+    if (!this.#map || !this.#loaded || palette === this.#palette) return false;
+    this.#usePalette(palette);
+    this.#loaded = false;
+    // Without `diff: false` MapLibre changes the old style in place, and keeps its images.
+    this.#map.setStyle(baseStyle(palette), {diff: false});
+    return true;
   }
 
   /** Everything set on the element, drawn on a map whose style has just loaded. */
   #drawAll(map: MapLibreMap) {
     for (const [id, data] of this.#data)
       map.getSource<GeoJSONSource>(id)!.setData(data);
+    // A new or restored style has the shade's corners and no picture.
+    this.#drawShade();
     this.#applyVisibility();
     this.#select(this.#selectedId);
+    this.#drawMarks();
   }
 
   #setData(id: SourceId, data: FeatureCollection) {
@@ -373,17 +508,39 @@ user-location-control.inactive svg { color: var(--color-text); }
       this.#map!.getSource<GeoJSONSource>(id)!.setData(data);
   }
 
+  /** Shade the water with `picture` (shade.ts), or with nothing. */
+  public setShade(picture: ShadePicture | null) {
+    this.#shade = picture;
+    this.#drawShade();
+  }
+
+  #drawShade() {
+    if (!this.#loaded) return;
+    const map = this.#map!, shade = this.#shade;
+    // MapLibre reads an ImageData's bytes itself, and premultiplies them by their alpha.
+    if (shade)
+      map.getSource<ImageSource>(SHADE_SOURCE)!.updateImage({
+        image: new ImageData(shadePixels(shade, this.#palette.shade), shade.width, shade.height), coordinates: shade.coordinates});
+    map.setLayoutProperty(SHADE_LAYER, 'visibility', shade ? 'visible' : 'none');
+  }
+
   protected onClick(evt: MapMouseEvent) {
-    if (this.drafts.takeClick())
+    if (this.drafts.takeClick() || !this.#loaded)
       return;
     // The topmost feature only: a sighting drawn over a site is the sighting's
     // click, and a site under a sighting is not opened by it.
     const [top] = this.#map!.queryRenderedFeatures(around(evt.point, 2), {
       layers: [...SUBJECT_LAYERS, ...OCCURRENCE_LAYERS, ...CLICKABLE_REFERENCE_LAYERS],
     });
-    // A phone has no pointer to hover with: a tap on open water names its region, and a tap
-    // on anything else clears the name.
-    this.regionName = top ? null : this.#regionAt(evt.point);
+    // A haul-out site opens its page. A finger can't hover to see the site's name first, so its
+    // first tap shows the note, as hovering does, and a second tap on the same site opens it.
+    if (top?.properties['kind'] === 'Haulout' && this.#pointerType === 'touch' && this.#noteFor !== hauloutKey(top)) {
+      this.#setNotes(this.#notesAt(evt.point, top), hauloutKey(top));
+      return;
+    }
+    // A phone has no pointer to hover with: a tap on open water says what is there, and a tap
+    // on anything else clears the note.
+    this.#setNotes(top ? [] : this.#notesAt(evt.point));
     // One of an open subject's sightings: to its day, selected, which closes the subject.
     if (top && SUBJECT_LAYERS.includes(top.layer.id)) {
       const detail = {date: top.properties['date'], occurrenceId: top.properties['id']};
@@ -391,21 +548,34 @@ user-location-control.inactive svg { color: var(--color-text); }
       return;
     }
     const occurrence = top && OCCURRENCE_LAYERS.includes(top.layer.id)
-      ? this.#occurrences.get(top.properties['id'])
+      ? this.#occurrences.get(top.properties['of'] ?? top.properties['id'])
       : undefined;
     if (occurrence) {
-      if (occurrence.id !== this.#selectedId) {
-        this.#select(occurrence.id);
-        this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: occurrence}));
+      // A press on a track's head, drawn at the end of its tie, selects the head there; one on the report's own dot, that dot.
+      const head = top!.properties['of'] !== undefined;
+      if (occurrence.id !== this.#selectedId || head !== (this.#selectedFeatureId !== occurrence.id)) {
+        this.#select(occurrence.id, head);
+        this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: {...occurrence, mark: head ? 'head' : 'dot'} satisfies FocusDetail}));
       }
+      return;
+    }
+    const kind = top?.properties['kind'];
+    // A hydrophone that heard something today is the mark of its day, and opens its newest
+    // stretch's card, which links to the hydrophone's page (decision 125). Handled before a
+    // selected sighting is deselected: opening the stretch takes the focus from the sighting
+    // itself, without a history entry of its own, where deselecting adds one.
+    const marked = kind === 'Hydrophone' ? this.#markedAt(top!.properties['slug']) : undefined;
+    if (marked) {
+      this.#select(null);
+      this.#openStretch(marked);
       return;
     }
     if (this.#selectedId) {
       this.#select(null);
       this.dispatchEvent(new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: null}));
     }
-    const kind = top?.properties['kind'];
-    if (kind === 'Hydrophone' || kind === 'SalmonCountingSite')
+    // A badge has no link of its own, and a tab opened on nothing is blank (GitHub #1023).
+    if ((kind === 'Hydrophone' || kind === 'SalmonCountingSite') && top!.properties['url'])
       window.open(top!.properties['url'], '_blank');
     // Our own page, so the same tab: the map's state, this layer included, is
     // in the URL, and Back returns to it.
@@ -413,13 +583,51 @@ user-location-control.inactive svg { color: var(--color-text); }
       window.location.assign(hauloutPath({id: top!.properties['id'], name: top!.properties['name']}));
   }
 
-  /** The water region's name at a point, as a card would say it, while the regions are shown. */
-  @state() private regionName: string | null = null;
+  /** The note's lines: what is under the pointer, or was tapped (salish-o1cm). */
+  @state() private notes: string[] = [];
+  /** The haul-out site the note names, so a second tap on it opens its page. */
+  #noteFor: string | null = null;
+  #pointerType = 'mouse';
 
-  #regionAt(point: {x: number, y: number}): string | null {
-    if (!this.visibleLayers.has('regions') || !this.#map?.getLayer(REGION_FILL)) return null;
-    const [region] = this.#map.queryRenderedFeatures([point.x, point.y], {layers: [REGION_FILL]});
-    return (region?.properties['name'] as string | undefined) ?? null;
+  #setNotes(notes: string[], noteFor: string | null = null) {
+    // A new array only when the lines change, so a pointer moving over one place doesn't redraw.
+    if (notes.length !== this.notes.length || notes.some((line, i) => line !== this.notes[i])) this.notes = notes;
+    this.#noteFor = noteFor;
+  }
+
+  /**
+   * What is at a point, a line each, while its layer is shown: the haul-out site on top, the
+   * kelp or eelgrass, the anchorage, then the water region, from the most particular to the
+   * broadest. Over a sighting, a hydrophone or a salmon counting site, only the region, which
+   * tells where it is; the rest would be about what lies under it.
+   */
+  #notesAt(point: {x: number, y: number}, top?: MapGeoJSONFeature): string[] {
+    const map = this.#map;
+    if (!map) return [];
+    // A basemap version without them has none of a layer's ids, and MapLibre refuses to query one it lacks.
+    const at = (layers: string[], tolerance: number) => {
+      const present = layers.filter(id => map.getLayer(id));
+      return present.length ? map.queryRenderedFeatures(around(point, tolerance), {layers: present})[0] : undefined;
+    };
+    const lines: (string | null)[] = [];
+    const haulout = top?.properties['kind'] === 'Haulout';
+    if (!top || haulout) {
+      if (haulout) lines.push(hauloutNote(top!.properties));
+      if (this.visibleLayers.has('habitat')) {
+        // A few pixels around the point, so a line along the shore can be found.
+        const shape = at(HABITAT_NOTE_LAYERS, 3);
+        if (shape) lines.push(habitatNote(shape.sourceLayer, shape.properties));
+      }
+      if (this.visibleLayers.has('anchorages')) {
+        const anchorage = at([ANCHORAGE_NOTE_LAYER], 0);
+        if (anchorage) lines.push(anchorageNote(anchorage.properties));
+      }
+    }
+    if (this.visibleLayers.has('regions')) {
+      const region = at([REGION_FILL], 0);
+      lines.push((region?.properties['name'] as string | undefined) ?? null);
+    }
+    return lines.filter((line): line is string => !!line);
   }
 
   #featureAt(point: {x: number, y: number}): MapGeoJSONFeature | undefined {
@@ -432,15 +640,18 @@ user-location-control.inactive svg { color: var(--color-text); }
   // hand where a click goes somewhere.
   protected onPointerMove(evt: MapMouseEvent) {
     const target = this.mapRef.value;
-    if (!target || this.drafts.busy || this.drafts.hovering || evt.originalEvent.buttons)
+    // A finger's movement is a drag, and the mouse events a browser makes up after a tap would clear its note.
+    if (!target || !this.#loaded || this.drafts.busy || this.drafts.hovering || evt.originalEvent.buttons || this.#pointerType === 'touch')
       return;
     const feature = this.#featureAt(evt.point);
     this.#map!.getCanvas().style.cursor = feature ? 'pointer' : '';
     const layer = feature?.layer.id ?? '';
-    target.title = CLICKABLE_REFERENCE_LAYERS.includes(layer) ? feature!.properties['name'] ?? ''
+    const haulout = feature?.properties['kind'] === 'Haulout';
+    // A haul-out site's name is in the note; a hydrophone's or a salmon counting site's, still the browser's tooltip.
+    target.title = CLICKABLE_REFERENCE_LAYERS.includes(layer) && !haulout ? feature!.properties['name'] ?? ''
       : SUBJECT_LAYERS.includes(layer) ? feature!.properties['title'] ?? ''
       : '';
-    this.regionName = this.#regionAt(evt.point);
+    this.#setNotes(this.#notesAt(evt.point, feature), haulout ? hauloutKey(feature!) : null);
   }
 
   private skipNextMoveEvent = false;
@@ -481,7 +692,12 @@ user-location-control.inactive svg { color: var(--color-text); }
   private async loadReferenceLayer(id: 'viewpoints' | 'hydrophones' | 'salmon', load: () => Promise<{default: string}>) {
     try {
       const {default: geojsonText} = await load();
-      this.#setData(id, JSON.parse(geojsonText) as FeatureCollection);
+      const collection = JSON.parse(geojsonText) as FeatureCollection;
+      if (id === 'hydrophones') {
+        this.#hydrophones = collection;
+        this.#drawHydrophones();
+      } else
+        this.#setData(id, collection);
     } catch (err) {
       console.error(`Failed to load ${id}:`, err);
     }
@@ -506,49 +722,251 @@ user-location-control.inactive svg { color: var(--color-text); }
       });
   }
 
+  /**
+   * `draw` for each segment, the ones that work. One track that cannot be drawn (a day file holds
+   * what no rule foresaw) is reported and left out, and the rest of the day's map still updates.
+   * A given track is reported once until new data arrives (`setOccurrences`), however many draws
+   * of it fail, the minute clock's included, so it is one message, not one a minute.
+   */
+  #eachSegment<T>(segments: readonly Segment[], what: string, draw: (segment: Segment) => T[]): T[] {
+    return segments.flatMap(segment => {
+      try {
+        return draw(segment);
+      } catch (err) {
+        const track = segment.occurrences[0]!.id;
+        if (!this.#reportedTracks.has(track)) {
+          this.#reportedTracks.add(track);
+          reportError(this, `Couldn't draw one track on the map (${what}). The rest is shown.`, {cause: err, fingerprint: ['track-draw-failed']});
+        }
+        return [];
+      }
+    });
+  }
+
   public setOccurrences(occurrences: Occurrence[]) {
+    this.#reportedTracks.clear();
     const segments = daySegments(occurrences);
-    const placed = segments.flatMap(placeInSegment);
+    // A track whose placing fails is drawn as its plain reports: they are still on the map.
+    const placed = this.#eachSegment(segments, 'its dots', placeInSegment);
+    const placedIds = new Set(placed.map(o => o.id));
+    placed.push(...segments.flatMap(s => s.occurrences).filter(o => !placedIds.has(o.id)));
+    this.#placed = placed;
     this.#occurrences = new Map(placed.map(occurrence => [occurrence.id, occurrence]));
-    this.#setData('occurrences', {type: 'FeatureCollection', features: compactMap(placed, occurrenceFeature)});
+    this.#drawOccurrences();
     // A label rolls its identifiers up to matrilines, which only the catalogue knows: drawn
     // again when it arrives, from whatever the map holds by then. Without it, labels stay as drawn.
     if (catalogCodes() === null)
       loadCatalogCodes().then(() => {
-        this.#setData('occurrences', {type: 'FeatureCollection', features: compactMap([...this.#occurrences.values()], occurrenceFeature)});
+        this.#drawOccurrences();
         this.#select(this.#selectedId);
       }, () => { /* labels keep every identifier, capped */ });
-    // One ring per place, radius and colour: a hydrophone that heard several bouts in a
-    // day would otherwise stack their rings into a darker one, claiming nothing more.
-    const rings = new Map(compactMap(placed, uncertaintyRing).map(ring => [JSON.stringify([ring.geometry, ring.properties]), ring]));
-    this.#setData('uncertainty', {type: 'FeatureCollection', features: [...rings.values()]});
+    this.#drawRings();
 
-    this.#travelLines = compactMap(segments, segment2travelLine);
+    this.#segments = segments;
+    this.#travelLines = this.#eachSegment(segments, 'its line', segment => compactMap([segment], segment2travelLine));
     this.#setData('travel', {type: 'FeatureCollection', features: this.#travelLines});
-    this.#setData('travel-arrows', {type: 'FeatureCollection', features: this.#travelLines.flatMap(travelArrows)});
+    this.#setData('travel-ties', {type: 'FeatureCollection', features: this.#eachSegment(segments, 'its tie', segment2ties)});
+    this.#setData('travel-arrows', {type: 'FeatureCollection', features: this.#eachSegment(segments, 'its arrows', travelArrows)});
     this.#drawImputedPositions();
 
     // Select the focused occurrence if one is set; otherwise drop a selection
     // whose occurrence is no longer on the map.
     const keep = this.focusedOccurrenceId ?? this.#selectedId;
-    this.#select(keep && this.#occurrences.has(keep) ? keep : null);
+    // What is already selected stays as it was selected; a focus set before the data came (a deep link, a
+    // reload) is selected by the rule for the mark it means.
+    const kept = keep ? this.#occurrences.get(keep) : undefined;
+    // A report focused by name is resolved again each time the data changes where its head is (a build
+    // may give it a tie after it was focused); one selected by a press stays as pressed.
+    this.#select(kept ? keep! : null, kept && keep === this.focusedOccurrenceId ? selectsHead(kept, this.focusedMark) : undefined);
+  }
+
+  /**
+   * Where the animals may have been (decision 077): a ring for each sighting that states how
+   * far, and one for each hydrophone with stretches, whatever the species (decision 125),
+   * which stands for the bouts there too. One ring per place, radius and colour: a hydrophone
+   * that heard several bouts in a day would otherwise stack their rings into a darker one,
+   * claiming nothing more.
+   */
+  #drawRings() {
+    const hydrophones = this.#stretchDay.hydrophones;
+    const rings = new Map(compactMap(this.#placed.filter(o => !(o.provider_slug === 'orcasound' && hydrophones.some(h => atHydrophone(o, h)))), uncertaintyRing)
+      .map(ring => [JSON.stringify([ring.geometry, ring.properties]), ring]));
+    for (const {id, location, hearing_range_m} of hydrophones)
+      rings.set(`hearing:${id}`, {...circle([location.lon, location.lat], hearing_range_m / 1000, {steps: 64, units: 'kilometers'}),
+        properties: {mark: 'heard' satisfies MarkKey}});
+    this.#setData('uncertainty', {type: 'FeatureCollection', features: [...rings.values()]});
+  }
+
+  /**
+   * The day's stretches of detections (decision 125): a label on the icon of each hydrophone
+   * that heard any, and the hydrophone's hearing-range ring. `date` is the Pacific day they are
+   * of: while it is today, each label says how long ago its hydrophone last heard anything.
+   */
+  public setStretches(day: StretchDay, names: Names, date: string) {
+    this.#stretchDay = day;
+    this.#names = names;
+    this.#stretchesDate = date;
+    this.#drawRings();
+    this.#drawMarks();
+    this.#drawHydrophones();
+    // Which tracks a hydrophone's label speaks for changed with the day's stretches.
+    this.#drawOccurrences();
+    this.#select(this.#selectedId);
+  }
+
+  /** The day's reports as the map holds them, each with its dot and, where its track is tied, its head. */
+  #drawOccurrences() {
+    this.#setData('occurrences', {type: 'FeatureCollection', features: [...this.#occurrences.values()].flatMap(o => occurrenceFeatures(o, this.#atLabelledHydrophone(o)))});
+  }
+
+  /**
+   * Whether a report is the head of a track with no sighting, drawn at a hydrophone that has a
+   * label that day (decision 125): from the zoom the label shows at, it speaks for the track's
+   * bouts, and the track's label is left out (salish-42ia). Otherwise the hydrophone's label,
+   * which gives way to a track's label, was hidden at the latest bout's hydrophone and shown at
+   * the others, so two hydrophones that heard the same animals looked different.
+   */
+  #atLabelledHydrophone(occurrence: Occurrence): boolean {
+    if (!occurrence.isLast || occurrence.headAt || !isArea(occurrence)) return false;
+    const day = this.#stretchDay;
+    return day.hydrophones.some(h => atHydrophone(occurrence, h) && markLines(day, h.id, this.#names).length > 0);
+  }
+
+  /**
+   * The stretch heard most recently at the hydrophone with this slug, if it has a mark. Found
+   * by slug, not by the clicked feature's position: MapLibre gives that back rounded to its
+   * tile's grid, which at its zoom 7 moves Bush Point 1.1e-4° (GitHub #1023).
+   */
+  #markedAt(slug: string | undefined): Stretch | undefined {
+    const hydrophone = slug ? this.#stretchDay.hydrophones.find(h => h.slug === slug) : undefined;
+    return hydrophone ? latestStretch(this.#stretchDay, hydrophone.id) : undefined;
+  }
+
+  /**
+   * The hydrophones' icons, the one whose stretch's card is open marked `selected`, which the
+   * style draws solid (salish-9hjz.7). Matched by slug, as a press on an icon is ({@link #markedAt}).
+   */
+  #drawHydrophones() {
+    const all = this.#hydrophones;
+    if (!all) return;
+    const focused = this.focusedStretch;
+    const open = focused ? this.#stretchDay.hydrophones.find(h => h.id === focused.hydrophone)?.slug : undefined;
+    this.#setData('hydrophones', {...all, features: all.features.map(feature =>
+      ({...feature, properties: {...feature.properties, selected: open !== undefined && feature.properties?.['slug'] === open}}))});
+  }
+
+  #openStretch(stretch: Stretch) {
+    this.dispatchEvent(new CustomEvent('focus-stretch', {bubbles: true, composed: true, detail: stretch}));
+  }
+
+  /** Labels show from this zoom (MapLibre's), and the hydrophones' badges below it. */
+  static readonly MARK_MIN_ZOOM = HYDROPHONE_LABEL_MIN_ZOOM;
+
+  /** The layers a label must not cover: every report's dot or bone, a track's label, and an open subject's sightings. */
+  static readonly MARK_AVOIDS = [...SUBJECT_LAYERS, ...OCCURRENCE_LAYERS, 'selected-dot', 'selected-bone', 'selected-label'];
+
+  /**
+   * Show each label from MARK_MIN_ZOOM, unless it would lie over a report or a track's
+   * label: then it is hidden, and the report stays readable. The hydrophone's icon still
+   * opens the stretch, and the day's list has its card. Markers and dots move together
+   * when the map pans, so this runs only on zooming and when the map settles.
+   */
+  #applyMarkZoom() {
+    const map = this.#map;
+    if (!map) return;
+    const tooFar = map.getZoom() < ObsMap.MARK_MIN_ZOOM;
+    const layers = this.#loaded ? ObsMap.MARK_AVOIDS.filter(id => map.getLayer(id)) : [];
+    const canvas = map.getContainer().getBoundingClientRect();
+    for (const {marker} of this.#marks.values()) {
+      const element = marker.getElement();
+      if (tooFar) {
+        element.hidden = true;
+        continue;
+      }
+      // Shown, to be measured.
+      element.hidden = false;
+      const box = element.getBoundingClientRect();
+      element.hidden = layers.length > 0 && map.queryRenderedFeatures(
+        [[box.left - canvas.left, box.top - canvas.top], [box.right - canvas.left, box.bottom - canvas.top]],
+        {layers},
+      ).length > 0;
+    }
+  }
+
+  #drawMarks() {
+    const map = this.#map;
+    if (!map || !this.#loaded) return;
+    const day = this.#stretchDay;
+    for (const [id, {marker}] of this.#marks)
+      if (!day.hydrophones.some(h => h.id === id)) {
+        marker.remove();
+        this.#marks.delete(id);
+      }
+    const badges: Feature[] = [];
+    for (const hydrophone of day.hydrophones) {
+      const lines = markLines(day, hydrophone.id, this.#names);
+      const latest = latestStretch(day, hydrophone.id);
+      if (!lines.length || !latest) continue;
+      badges.push({type: 'Feature', geometry: {type: 'Point', coordinates: [hydrophone.location.lon, hydrophone.location.lat]},
+        properties: {kind: 'Hydrophone', name: hydrophone.name, slug: hydrophone.slug,
+          badge: badgeImageId(lines.map(line => [speciesGroup(this.#names, line.species), line.confirmed]))}});
+      let marker = this.#marks.get(hydrophone.id)?.marker;
+      const side = markSide(day, hydrophone);
+      // A marker's anchor is fixed when it is made, so one whose side has changed (a neighbour
+      // came or went with another day) is made again, or its label would lie over the other's.
+      if (marker && this.#marks.get(hydrophone.id)!.side !== side) {
+        marker.remove();
+        this.#marks.delete(hydrophone.id);
+        marker = undefined;
+      }
+      if (!marker) {
+        const element = document.createElement('div');
+        element.className = 'hmark';
+        // The map would take a press on a label as a press on the map.
+        for (const type of ['click', 'dblclick', 'mousedown', 'pointerdown', 'touchstart'])
+          element.addEventListener(type, event => event.stopPropagation());
+        marker = new Marker({element, anchor: side === 'left' ? 'top-right' : 'top-left', offset: [side === 'left' ? -12 : 12, 12]})
+          .setLngLat([hydrophone.location.lon, hydrophone.location.lat])
+          .addTo(map);
+        this.#marks.set(hydrophone.id, {marker, side});
+      }
+      renderMark(marker.getElement(), {
+        name: hydrophone.name,
+        lines,
+        latest,
+        lastHeardMs: this.#stretchesDate === observationToday().toString() ? lastHeardMs(hydrophone) : null,
+        nowMs: now(),
+        names: this.#names,
+        focused: this.focusedStretch,
+      }, stretch => this.#openStretch(stretch));
+    }
+    this.#setData('hydrophone-badges', {type: 'FeatureCollection', features: badges});
+    this.#applyMarkZoom();
   }
 
   #drawImputedPositions() {
     const time = now();
-    this.#setData('travel-now', {type: 'FeatureCollection', features: this.#travelLines.flatMap(line => imputedPositions(line, time))});
+    this.#setData('travel-now', {type: 'FeatureCollection', features: this.#eachSegment(this.#segments, 'its rings', segment => imputedPositions(segment, time))});
   }
 
-  /** Mark an occurrence selected, drawing it again on top in the selection's style; `null` clears it. */
-  #select(id: string | null) {
-    if (this.#loaded && this.#selectedId && this.#selectedId !== id)
-      this.#map!.setFeatureState({source: 'occurrences', id: this.#selectedId}, {selected: false});
+  /**
+   * Mark an occurrence selected, drawing it again on top in the selection's style; `null`
+   * clears it. `head` selects the head of its track where that is drawn away from the
+   * report, at the end of the track's tie (decision 126), and not the report's own dot.
+   */
+  #select(id: string | null, head?: boolean) {
+    // Drawn again (the data changed) it stays as it was selected.
+    head ??= id !== null && id === this.#selectedId && !!this.#selectedFeatureId?.endsWith('~head');
+    if (this.#loaded && this.#selectedFeatureId)
+      this.#map!.setFeatureState({source: 'occurrences', id: this.#selectedFeatureId}, {selected: false});
     this.#selectedId = id;
     const occurrence = id ? this.#occurrences.get(id) : undefined;
-    const feature = occurrence && occurrenceFeature(occurrence);
+    const features = occurrence ? occurrenceFeatures(occurrence, this.#atLabelledHydrophone(occurrence)) : [];
+    const feature = (head ? features[1] : undefined) ?? features[0];
+    this.#selectedFeatureId = occurrence && feature ? String(feature.properties!['id']) : null;
     this.#setData('selected', {type: 'FeatureCollection', features: feature ? [feature] : []});
-    if (this.#loaded && id)
-      this.#map!.setFeatureState({source: 'occurrences', id}, {selected: true});
+    if (this.#loaded && this.#selectedFeatureId)
+      this.#map!.setFeatureState({source: 'occurrences', id: this.#selectedFeatureId}, {selected: true});
   }
 
   #applyVisibility() {
@@ -561,22 +979,32 @@ user-location-control.inactive svg { color: var(--color-text); }
   }
 
   protected willUpdate(changedProperties: PropertyValues): void {
+    this.#followScheme();
     if (changedProperties.has('visibleLayers')) {
       this.#applyVisibility();
-      if (!this.visibleLayers.has('regions')) this.regionName = null;
+      // What the note said may be about a layer just hidden; the next move or tap says it again.
+      this.#setNotes([]);
       this.layerControl.visible = this.visibleLayers;
-      if (this.visibleLayers.has('haulouts'))
+      if (this.visibleLayers.has('habitat'))
         this.loadHaulouts();
+    }
+    if (changedProperties.has('focusedStretch')) {
+      this.#drawMarks();
+      this.#drawHydrophones();
     }
     if (changedProperties.has('maskExtent'))
       this.#setData('mask', this.maskExtent ? maskCollection(this.maskExtent) : emptyCollection());
-    if (changedProperties.has('focusedOccurrenceId') && this.focusedOccurrenceId) {
+    if ((changedProperties.has('focusedOccurrenceId') || changedProperties.has('focusedMark')) && this.focusedOccurrenceId) {
       const occurrence = this.#occurrences.get(this.focusedOccurrenceId);
       if (occurrence) {
-        this.#select(occurrence.id);
-        this.ensureInViewport([occurrence.location.lon, occurrence.location.lat]);
+        const head = selectsHead(occurrence, this.focusedMark);
+        if (occurrence.id !== this.#selectedId || head !== this.#selectedFeatureId?.endsWith('~head')) this.#select(occurrence.id, head);
+        this.ensureInViewport(head && occurrence.headAt ? occurrence.headAt : [occurrence.location.lon, occurrence.location.lat]);
       }
     }
+    // Another kind of card opened (a stretch's): no dot is selected any more.
+    else if (changedProperties.has('focusedOccurrenceId') && !this.focusedOccurrenceId && this.#selectedId)
+      this.#select(null);
   }
 
   /**
@@ -584,14 +1012,31 @@ user-location-control.inactive svg { color: var(--color-text); }
    * sidebar (decision 096), or null to take them off. Older reports are fainter; the
    * newest is larger. When none of them is in view, the map frames them.
    */
-  public setSubjectSightings(sightings: readonly SubjectSighting[] | null, color: string) {
-    this.#setData('subject', {type: 'FeatureCollection', features: sightings ? subjectFeatures(sightings, color) : []});
+  public setSubjectSightings(sightings: readonly SubjectSighting[] | null, animal: GroupKey) {
+    this.#setData('subject', {type: 'FeatureCollection', features: sightings ? subjectFeatures(sightings, animal) : []});
     const map = this.#map;
     if (!map || !sightings?.length || sightings.some(({lon, lat}) => map.getBounds().contains([lon, lat])))
       return;
     const lons = sightings.map(s => s.lon), lats = sightings.map(s => s.lat);
     map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
       {padding: 40, maxZoom: mapZoom(12), animate: false});
+  }
+
+  /**
+   * Frame a few reports, as a line of the day in brief opens them (decision 138), with room
+   * round them for their labels, which run right of the dot; no closer than zoom 12 (in the
+   * permalinks' numbering).
+   */
+  public frameReports(lonLats: readonly [number, number][]) {
+    const map = this.#map;
+    if (!map || !lonLats.length)
+      return;
+    const lons = lonLats.map(([lon]) => lon), lats = lonLats.map(([, lat]) => lat);
+    // On a small map the room shrinks with it: padding wider than the map frames nothing.
+    const {clientWidth: w, clientHeight: h} = map.getContainer();
+    const padding = {top: Math.min(100, h * 0.2), bottom: Math.min(80, h * 0.15), left: Math.min(120, w * 0.15), right: Math.min(240, w * 0.3)};
+    map.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      {padding, maxZoom: mapZoom(12), animate: false});
   }
 
   /** Bring a point into view, zooming in to zoom 12 (in the permalinks' numbering) to show it, if it is off screen. */
@@ -661,13 +1106,60 @@ user-location-control.inactive svg { color: var(--color-text); }
 
 const bounds = ([west, south, east, north]: Extent): LngLatBoundsLike => [[west, south], [east, north]];
 
-function occurrenceFeature(occurrence: Occurrence): Feature | undefined {
+function occurrenceFeature(occurrence: Occurrence, atLabelledHydrophone = false): Feature | undefined {
   const {lat, lon} = occurrence.location;
   if (lon == null || lat == null) {
     console.error(`Occurrence ${occurrence.id} missing location: ${JSON.stringify(occurrence.location)}`);
     return undefined;
   }
-  return {type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]}, properties: occurrenceProperties(occurrence)};
+  return {type: 'Feature', geometry: {type: 'Point', coordinates: [lon, lat]},
+    properties: {...occurrenceProperties(occurrence), ...(atLabelledHydrophone && {atLabelledHydrophone})}};
+}
+
+/** What a focus of a report means where it has two marks (decision 126). */
+export type SelectionMark = 'head' | 'dot';
+
+/** What a `focus-occurrence` event carries: the report, and which mark was meant when it is known. */
+export type FocusDetail = Occurrence & {mark?: SelectionMark};
+
+/**
+ * THE RULE for which mark an action on a report means, where the report has two: its own dot at
+ * the hydrophone and, when its track is tied to its range, the track's head at the tie's end
+ * (decision 126). An action on the track or its label (a press on the head, the day list's track
+ * card, a link or a reload, which name the report and not a mark) means the head. An action on
+ * the report itself (a press on its dot, its own card in the list) means its dot. A report with
+ * one mark has the one. The mark is not in the address, so a reload after a press on the bout's
+ * own dot comes back on the head.
+ */
+export function selectsHead(occurrence: Pick<Occurrence, 'headAt'>, mark: SelectionMark): boolean {
+  return mark === 'head' && !!occurrence.headAt;
+}
+
+/**
+ * The mark that applies to the report now focused: the one an explicit press or card named for
+ * that very report, else the head. A link, Back and Forward, a reload and a change of day name a
+ * report and no mark, so after any of them the focus means the head; a press on a dot means the
+ * dot only until the focused report changes.
+ */
+export function markFor(focusedId: string | null | undefined, named: {id: string, mark: SelectionMark} | null): SelectionMark {
+  return named && named.id === focusedId ? named.mark : 'head';
+}
+
+/**
+ * An occurrence's dot, and when it is the head of a track whose tie ends away from it
+ * (decision 126), the head too, at the tie's end: larger, ringed in white and labelled,
+ * under an id of its own and naming the report it stands for, which a click opens.
+ */
+function occurrenceFeatures(occurrence: Occurrence, atLabelledHydrophone = false): Feature[] {
+  const dot = occurrenceFeature(occurrence, atLabelledHydrophone);
+  if (!dot) return [];
+  if (!occurrence.headAt) return [dot];
+  const head: Feature = {
+    type: 'Feature',
+    geometry: {type: 'Point', coordinates: occurrence.headAt},
+    properties: {...occurrenceProperties({...occurrence, headAt: undefined}), id: `${occurrence.id}~head`, of: occurrence.id},
+  };
+  return [dot, head];
 }
 
 /**
@@ -680,7 +1172,7 @@ function uncertaintyRing(occurrence: Occurrence): Feature | undefined {
   if (!radius || lon == null || lat == null)
     return undefined;
   const ring = circle([lon, lat], radius / 1000, {steps: 64, units: 'kilometers'});
-  return {...ring, properties: ringColours(occurrenceProperties(occurrence).color)};
+  return {...ring, properties: {mark: occurrenceProperties(occurrence).mark}};
 }
 
 /**
@@ -698,9 +1190,9 @@ export interface SubjectSighting {
 /**
  * The subject's sightings as the map draws them: faded from the newest to the oldest. A
  * matriline's are coloured by kind, as its page's map is, and the most direct are drawn
- * over the others; an animal's take `color`, its species'.
+ * over the others; an animal's take `animal`'s, their species'.
  */
-export function subjectFeatures(sightings: readonly SubjectSighting[], color: string): Feature[] {
+export function subjectFeatures(sightings: readonly SubjectSighting[], animal: GroupKey): Feature[] {
   const times = sightings.map(s => Date.parse(s.observed_at));
   const newest = Math.max(...times), oldest = Math.min(...times);
   const span = newest - oldest;
@@ -713,7 +1205,7 @@ export function subjectFeatures(sightings: readonly SubjectSighting[], color: st
         id: s.occurrence_id,
         date: date.toString(),
         title: `Reported ${formatDate(date, {day: 'numeric', month: 'short', year: 'numeric'})}`,
-        color: s.kind ? KIND_COLOR[s.kind] : color,
+        mark: (s.kind ?? animal) satisfies MarkKey,
         // From a quarter for the oldest to nearly whole for the newest, so the newest read first.
         opacity: span ? 0.25 + 0.7 * (times[i]! - oldest) / span : 0.95,
         newest: times[i] === newest,

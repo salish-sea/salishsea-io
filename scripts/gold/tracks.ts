@@ -4,38 +4,90 @@
  * party a report is about, and after a slash, where the party was in parts, which
  * part. Two reports with the same label belong on one track. Two reports of
  * different parties must not share one. Two parts of one party are not scored
- * against each other, and a report with no label is not scored at all.
+ * against each other, except while the day's labels record the party as divided
+ * (decision 133): then a track that holds reports of two of its parts mixes them.
+ * A report with no label is not scored at all.
  */
-export type Labelled = {id: string, track: string | null};
+export type Labelled = {id: string, track: string | null, observed_at?: string};
+
+/**
+ * A party recorded as divided into its parts from `from` until `until` (ISO times;
+ * null is the start or the end of the day). A division is `from` with no `until`;
+ * two parts meeting is `until` with no `from`.
+ */
+export type Division = {party: string, from: string | null, until: string | null, note?: string};
 
 export type DayScore = {
     /** Labels whose reports the grouping put on more than one track, with how many. */
     split: Record<string, number>,
-    /** For each track that holds reports of more than one party, those parties. */
+    /**
+     * For each track that holds reports of more than one party, those parties; and
+     * where it holds reports of two parts of a party while the party was divided,
+     * those parts in place of the party.
+     */
     mixed: string[][],
+    /**
+     * How many reports share a track with another group: on each mixed track, the reports
+     * not of its largest group (or part). Merging two mixed tracks into one can shorten
+     * `mixed` while putting more reports with the wrong group; this rises when it does.
+     */
+    misjoined: number,
 };
 
 /** The party a label names: the part before the slash. */
 export const partyOf = (track: string): string => track.split('/')[0]!;
 
-export function scoreDay(rows: readonly Labelled[], segmentOf: ReadonlyMap<string, string>): DayScore {
+/** Whether the report is of one part of a party at a time the party was divided. */
+function apart(track: string, observedAt: string | undefined, divisions: readonly Division[]): boolean {
+    if (!track.includes('/')) return false;
+    const at = observedAt === undefined ? NaN : Date.parse(observedAt);
+    return divisions.some(d => {
+        if (d.party !== partyOf(track)) return false;
+        if (Number.isNaN(at)) throw new Error(`${track} has no time to compare with the division of ${d.party}`);
+        return (d.from === null || at >= Date.parse(d.from)) && (d.until === null || at < Date.parse(d.until));
+    });
+}
+
+export function scoreDay(rows: readonly Labelled[], segmentOf: ReadonlyMap<string, string>, divisions: readonly Division[] = []): DayScore {
     const segmentsOfLabel = new Map<string, Set<string>>();
-    const partiesOfSegment = new Map<string, Set<string>>();
-    for (const {id, track} of rows) {
+    // For each track, each party on it, and the parts of that party seen on it while it was divided.
+    const partiesOfSegment = new Map<string, Map<string, Set<string>>>();
+    const rowsOfSegment = new Map<string, {track: string, apart: boolean}[]>();
+    for (const {id, track, observed_at} of rows) {
         if (track === null) continue;
         const segment = segmentOf.get(id);
         if (segment === undefined) throw new Error(`the grouping has no track for ${id}`);
         if (!segmentsOfLabel.has(track)) segmentsOfLabel.set(track, new Set());
         segmentsOfLabel.get(track)!.add(segment);
-        if (!partiesOfSegment.has(segment)) partiesOfSegment.set(segment, new Set());
-        partiesOfSegment.get(segment)!.add(partyOf(track));
+        if (!partiesOfSegment.has(segment)) partiesOfSegment.set(segment, new Map());
+        const parties = partiesOfSegment.get(segment)!;
+        if (!parties.has(partyOf(track))) parties.set(partyOf(track), new Set());
+        const isApart = apart(track, observed_at, divisions);
+        if (isApart) parties.get(partyOf(track))!.add(track);
+        if (!rowsOfSegment.has(segment)) rowsOfSegment.set(segment, []);
+        rowsOfSegment.get(segment)!.push({track, apart: isApart});
     }
     const split: Record<string, number> = {};
     for (const [track, segments] of [...segmentsOfLabel].sort(([a], [b]) => a < b ? -1 : 1))
         if (segments.size > 1) split[track] = segments.size;
+    const unitsOf = (parties: Map<string, Set<string>>) => [...parties].flatMap(([party, parts]) => parts.size > 1 ? [...parts] : [party]).sort();
     const mixed = [...partiesOfSegment.values()]
-        .filter(parties => parties.size > 1)
-        .map(parties => [...parties].sort())
+        .map(unitsOf)
+        .filter(units => units.length > 1)
         .sort((a, b) => a.join() < b.join() ? -1 : 1);
-    return {split, mixed};
+    let misjoined = 0;
+    for (const [segment, parties] of partiesOfSegment) {
+        const units = unitsOf(parties);
+        if (units.length < 2) continue;
+        // Every report counts in the total. The largest group is a party, or where a party's parts
+        // are told apart on this track, a part; a report of the whole party (or of a part before the
+        // party divided) belongs with every part, so it counts towards each part's size.
+        const rows = rowsOfSegment.get(segment)!;
+        const sizes = units.map(unit => rows.filter(({track, apart: isApart}) => {
+            if (!unit.includes('/')) return partyOf(track) === unit;
+            return track === unit && isApart || partyOf(track) === partyOf(unit) && !isApart;
+        }).length);
+        misjoined += rows.length - Math.max(...sizes);
+    }
+    return {split, mixed, misjoined};
 }

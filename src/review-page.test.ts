@@ -1,0 +1,357 @@
+// @vitest-environment jsdom
+/** /review: what each person sees, and how new reports arrive. The day is invented (review-fixture.ts). */
+
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+
+import { resetRelease } from './release.ts';
+import { comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post } from './review-fixture.ts';
+import { drawGoogleButton } from './google-signin.ts';
+import { sendSearch } from './search-log.ts';
+
+vi.mock('./review-map.ts', () => ({}));
+let signInWith: ((token: string, nonce: string) => void) | undefined;
+vi.mock('./google-signin.ts', () => ({drawGoogleButton: vi.fn(async (parent: HTMLElement, onCredential: typeof signInWith) => {
+  signInWith = onCredential;
+  parent.append(document.createElement('button'));
+})}));
+vi.mock('./finder-lists-browser.ts', () => ({loadFinderListsInBrowser: async () => [[
+  {name: 'Camano Head', kind: 'point', lon: -122.368, lat: 48.056, zoom: 11, otherNames: []},
+  {name: 'Kayak Point', kind: 'point', lon: -122.367, lat: 48.133, zoom: 11, otherNames: []},
+], [], []]}));
+
+let me: unknown;
+let posts: typeof FIXTURE_POSTS;
+/** Every address fetched. */
+let asked: string[];
+/** The status /api/review/posts answers with, and the release the site says it serves. */
+let status: number;
+let served: string;
+const askedPosts = () => asked.filter(url => url.startsWith('/api/review/posts'));
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status});
+
+beforeEach(() => {
+  window.history.replaceState(null, '', `/review?d=${FIXTURE_DAY}`);
+  posts = [FIXTURE_POSTS[0]!];
+  asked = [];
+  status = 200;
+  served = 'one';
+  resetRelease();
+  signInWith = undefined;
+  me = {user_id: 'u', contributor: {id: 1, name: 'Curator', curator: true}};
+  vi.stubGlobal('fetch', async (input: string) => {
+    const url = String(input);
+    asked.push(url);
+    if (url === '/release.json') return json({release: served});
+    if (url === '/api/session') return json(me);
+    if (url === '/api/me') return json(me);
+    if (url.startsWith('/api/review/posts')) return status === 200 ? json({day: FIXTURE_DAY, posts}) : json({error: 'no'}, status);
+    if (url.endsWith('manifest.json')) return json({version: 1, snapshot_taken_at: '2026-11-12T20:00:00Z', covered_through: FIXTURE_DAY});
+    if (url.includes('/days/')) return json(FIXTURE_PUBLISHED);
+    if (url.endsWith('animal-names.json')) return json(FIXTURE_NAMES);
+    return json({}, 404);
+  });
+});
+afterEach(() => {
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+async function open() {
+  await import('./review-page.ts');
+  const page = document.createElement('review-page') as HTMLElementTagNameMap['review-page'];
+  document.body.append(page);
+  return page;
+}
+const text = (root: ShadowRoot | Element) => root.textContent!.replace(/\s+/g, ' ');
+const table = (page: Element) => page.shadowRoot!.querySelector('review-table')!.shadowRoot!;
+
+describe('the review page', () => {
+  test('signed out: asks to sign in, and asks for no posts', async () => {
+    me = null;
+    const page = await open();
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign in to see the day’s reports. They are for curators only.'));
+    expect(page.shadowRoot!.querySelector('button')).not.toBeNull();
+    expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
+    expect(askedPosts()).toEqual([]);
+  });
+
+  test('signed in but no curator: one sentence', async () => {
+    me = {user_id: 'u', contributor: {curator: false}};
+    const page = await open();
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('your account isn’t one'));
+    expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
+    expect(askedPosts()).toEqual([]);
+  });
+
+  test('a curator sees the day’s reports, and new ones wait behind a bar', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelectorAll('tr.row').length).toBeGreaterThan(0));
+    const before = table(page).querySelectorAll('tr.row').length;
+    expect(text(table(page))).toContain('Orcas · Port Susan');
+    expect(page.shadowRoot!.querySelector('.bar')).toBeNull();
+
+    posts = FIXTURE_POSTS;
+    document.dispatchEvent(new Event('visibilitychange'));
+    const bar = await vi.waitFor(() => {
+      const found = page.shadowRoot!.querySelector<HTMLButtonElement>('.bar');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(text(bar)).toContain('2 new reports');
+    expect(table(page).querySelectorAll('tr.row')).toHaveLength(before);
+    bar.click();
+    await vi.waitFor(() => expect(table(page).querySelectorAll('tr.row')).toHaveLength(before + 2));
+  });
+
+  test('j selects the first report and k goes back, and the address follows', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    const press = (key: string) => window.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}));
+    press('j');
+    press('j');
+    press('k');
+    await vi.waitFor(() => expect(table(page).querySelector('tr.selected')).toBe(table(page).querySelector('tr.row')));
+    expect(named()).toBe(table(page).querySelector('tr.row')!.getAttribute('data-id'));
+    press('Escape');
+    expect(window.location.search).toBe(`?d=${FIXTURE_DAY}`);
+  });
+
+  const named = () => new URLSearchParams(window.location.search).get('r');
+  const selectedRow = (page: Element) => table(page).querySelector('tr.selected')?.getAttribute('data-id') ?? null;
+  const rowOf = (page: Element, id: string) => table(page).querySelector<HTMLTableRowElement>(`tr.row[data-id="${id}"]`)!;
+  /** Stands in for the table's scrolling, which jsdom has none of. */
+  const watchReveal = async () => {
+    const {ReviewTable} = await import('./review-table.ts');
+    return vi.spyOn(ReviewTable.prototype, 'reveal');
+  };
+  const openAt = (r: string) => window.history.replaceState(null, '', `/review?d=${FIXTURE_DAY}&r=${encodeURIComponent(r)}`);
+
+  test('the report the address names is selected and scrolled to on load', async () => {
+    const reveal = await watchReveal();
+    openAt('facebook:4');
+    const page = await shown();
+    await vi.waitFor(() => expect(selectedRow(page)).toBe('facebook:4'));
+    await vi.waitFor(() => expect(reveal).toHaveBeenCalledWith('facebook:4'));
+    poll();
+    await vi.waitFor(() => expect(askedPosts().length).toBeGreaterThan(2));
+    expect(reveal).toHaveBeenCalledTimes(1);
+    reveal.mockRestore();
+  });
+
+  test('an address that names only a report gets its day too, so the link keeps the day', async () => {
+    try {
+      vi.setSystemTime(new Date(`${FIXTURE_DAY}T20:00:00Z`)); // noon in Washington on the invented day, which the page takes as today
+      window.history.replaceState(null, '', `/review?r=${encodeURIComponent('facebook:4')}`);
+      const page = await shown();
+      await vi.waitFor(() => expect(selectedRow(page)).toBe('facebook:4'));
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get('d')).toBe(FIXTURE_DAY);
+      expect(params.get('r')).toBe('facebook:4');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test('selecting replaces the address, and a chosen date drops the report', async () => {
+    const page = await shown();
+    const before = window.history.length;
+    rowOf(page, 'facebook:4').click();
+    expect(named()).toBe('facebook:4');
+    rowOf(page, 'maplify:1').click();
+    expect(named()).toBe('maplify:1');
+    expect(window.history.length).toBe(before);
+    const field = page.shadowRoot!.querySelector<HTMLInputElement>('input[type=date]')!;
+    field.value = '2026-11-11';
+    field.dispatchEvent(new Event('blur'));
+    expect(window.location.search).toBe('?d=2026-11-11');
+  });
+
+  test('a line of a post is named without any of its words, and found again by that name', async () => {
+    const page = await shown();
+    const line = [...table(page).querySelectorAll<HTMLTableRowElement>('tr.row')].find(r => r.dataset['id']!.includes('Kayak Point'))!;
+    line.click();
+    expect(named()).toMatch(/^facebook:line:[0-9a-f]{8}$/);
+    const address = window.location.search;
+    page.remove();
+    window.history.replaceState(null, '', `/review${address}`);
+    const again = await shown();
+    await vi.waitFor(() => expect(selectedRow(again)).toBe(line.dataset['id']));
+  });
+
+  test('a report that isn’t on the day selects nothing', async () => {
+    openAt('facebook:999');
+    const page = await shown();
+    await page.updateComplete;
+    expect(selectedRow(page)).toBeNull();
+  });
+
+  test.each([false, true])('a report a later poll brings is selected only if nothing else is (%s)', async chose => {
+    const reveal = await watchReveal();
+    openAt('facebook:11');
+    const page = await shown();
+    if (chose) {
+      rowOf(page, 'facebook:4').click();
+      await vi.waitFor(() => expect(reveal).toHaveBeenCalled());
+    }
+    reveal.mockClear();
+    posts = FIXTURE_POSTS;
+    poll();
+    const bar = await vi.waitFor(() => {
+      const found = page.shadowRoot!.querySelector<HTMLButtonElement>('.bar');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    bar.click();
+    await vi.waitFor(() => expect(rowOf(page, 'facebook:11')).not.toBeNull());
+    await vi.waitFor(() => expect(selectedRow(page)).toBe(chose ? 'facebook:4' : 'facebook:11'));
+    expect(reveal).not.toHaveBeenCalled();
+    reveal.mockRestore();
+  });
+
+  const guideButton = (page: Element) => page.shadowRoot!.querySelector<HTMLButtonElement>('[aria-haspopup="dialog"]')!;
+  const guide = (page: Element) => page.shadowRoot!.querySelector<HTMLElement>('[role="dialog"]');
+  const escape = () => window.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}));
+
+  test('the guide opens with focus, names the keys, and Esc closes it without clearing the selection', async () => {
+    const page = await shown();
+    rowOf(page, 'facebook:4').click();
+    guideButton(page).click();
+    const open = await vi.waitFor(() => {
+      expect(guide(page)).not.toBeNull();
+      expect(page.shadowRoot!.activeElement).toBe(guide(page));
+      return guide(page)!;
+    });
+    expect(page.shadowRoot!.getElementById(open.getAttribute('aria-labelledby')!)!.textContent).toBe('How this page works');
+    expect([...open.querySelectorAll('kbd')].map(k => k.textContent)).toEqual(['j', 'k', 'Esc', 'a', 'w', 'x', 'u', 'n', 'Esc', 'Option', 'Alt', 'Option', 'u', 'Enter']);
+    escape();
+    await vi.waitFor(() => expect(guide(page)).toBeNull());
+    expect(page.shadowRoot!.activeElement).toBe(guideButton(page));
+    expect(selectedRow(page)).toBe('facebook:4');
+  });
+
+  test.each(['its close button', 'a click outside'])('the guide closes on %s and returns focus', async how => {
+    const page = await shown();
+    guideButton(page).click();
+    await vi.waitFor(() => expect(page.shadowRoot!.activeElement).toBe(guide(page)));
+    guide(page)!.querySelector('p')!.click();
+    await page.updateComplete;
+    expect(guide(page)).not.toBeNull();
+    if (how === 'a click outside') {
+      (page.shadowRoot!.activeElement as HTMLElement).blur(); // as a browser does on a press elsewhere
+      document.body.click();
+    } else guide(page)!.querySelector('button')!.click();
+    await vi.waitFor(() => expect(guide(page)).toBeNull());
+    expect(page.shadowRoot!.activeElement).toBe(guideButton(page));
+  });
+
+  test('pointing at a report marks no other, and selecting marks only that one', async () => {
+    const page = await shown();
+    const marks = () => [...table(page).querySelectorAll('tr.row')].map(r => r.getAttribute('class')!.trim().replace(/\s+/g, ' '));
+    const measured = rowOf(page, 'facebook:4'); // measured from an earlier report
+    measured.dispatchEvent(new MouseEvent('mouseenter'));
+    await page.updateComplete;
+    expect(new Set(marks())).toEqual(new Set(['row']));
+    measured.click();
+    await vi.waitFor(() => expect(marks().filter(m => m !== 'row')).toEqual(['row selected']));
+    expect(selectedRow(page)).toBe('facebook:4');
+  });
+
+  test('says when sign-in can’t load', async () => {
+    me = null;
+    vi.mocked(drawGoogleButton).mockRejectedValue(new Error('blocked'));
+    const page = await open();
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign-in couldn’t load. An ad blocker may be blocking it.'));
+    vi.mocked(drawGoogleButton).mockReset().mockImplementation(async (parent, onCredential) => {
+      signInWith = onCredential;
+      parent.append(document.createElement('button'));
+    });
+  });
+
+  test('a day that fails to load says so without the answer’s words', async () => {
+    const fetched = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: string) => String(input).startsWith('/api/review') ? new Response('{"error":"Wren wrote this"}', {status: 500}) : fetched(input));
+    const log = vi.spyOn(console, 'error');
+    const page = await open();
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('We couldn’t read this day'));
+    expect(text(page.shadowRoot!)).not.toContain('Wren');
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  const poll = () => document.dispatchEvent(new Event('visibilitychange'));
+  const shown = async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    return page;
+  };
+
+  test.each([[401, 'Sign in to see the day’s reports'], [403, 'your account isn’t one']])('a %i mid-session clears the day', async (code, says) => {
+    const page = await shown();
+    status = code;
+    poll();
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain(says));
+    expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
+    expect(text(page.shadowRoot!)).not.toContain('Camano');
+  });
+
+  test('a chosen date is loaded with the day after it, and put in the address once', async () => {
+    const page = await shown();
+    const field = page.shadowRoot!.querySelector<HTMLInputElement>('input[type=date]')!;
+    const before = window.history.length;
+    asked = [];
+    // A year half typed is before the earliest day.
+    field.value = '0002-11-11';
+    field.dispatchEvent(new Event('change'));
+    field.value = '2026-11-11';
+    field.dispatchEvent(new Event('change'));
+    expect(window.location.search).toBe(`?d=${FIXTURE_DAY}`);
+    field.dispatchEvent(new Event('blur'));
+    expect(window.location.search).toBe('?d=2026-11-11');
+    expect(window.history.length).toBe(before + 1);
+    await vi.waitFor(() => expect(askedPosts()).toEqual(['/api/review/posts?day=2026-11-11', '/api/review/posts?day=2026-11-12']));
+  });
+
+  test('a post first sent after Pacific midnight is on the day its reports happened', async () => {
+    const night = post('909', [line('Wednesday, November 11th - ORCAS (Port Susan)', 0)], [comment('91', 'Wren Example', '00:10', '23:40 orcas off Camano Head')]);
+    const fetched = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: string) => String(input).startsWith('/api/review/posts')
+      ? json({posts: String(input).endsWith('2026-11-12') ? [night] : []}) : fetched(input));
+    window.history.replaceState(null, '', '/review?d=2026-11-11');
+    const page = await shown();
+    expect(table(page).querySelector('tr.row[data-id="facebook:91"]')).not.toBeNull();
+  });
+
+  test('says when the site has been deployed since the page loaded', async () => {
+    const page = await shown();
+    const reload = vi.fn();
+    page.reload = reload;
+    served = 'two';
+    poll();
+    const bar = await vi.waitFor(() => {
+      const found = [...page.shadowRoot!.querySelectorAll<HTMLButtonElement>('.bar')].find(b => text(b).includes('has been updated'));
+      expect(found).toBeDefined();
+      return found!;
+    });
+    page.requestUpdate();
+    bar.click();
+    expect(reload).toHaveBeenCalled();
+  });
+
+  test('reloads after signing in, to leave Google’s script behind', async () => {
+    me = null;
+    const page = await open();
+    const reload = vi.fn();
+    page.reload = reload;
+    await vi.waitFor(() => expect(signInWith).toBeDefined());
+    me = {user_id: 'u', contributor: {curator: true}};
+    signInWith!('token', 'nonce');
+    await vi.waitFor(() => expect(reload).toHaveBeenCalled());
+  });
+
+  test('records no search typed on it', async () => {
+    await open();
+    asked = [];
+    sendSearch({query: 'wren', results: 0, chosen_kind: null, chosen_label: null, page: 'review'});
+    expect(asked).not.toContain('/api/searches');
+  });
+});

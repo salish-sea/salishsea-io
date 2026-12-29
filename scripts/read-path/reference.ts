@@ -47,8 +47,8 @@ const ENUMS = [
 export const REFERENCE: readonly ReferenceTable[] = [
     {
         // How far each Orcasound hydrophone can hear: a bout's ring on the map until
-        // orcasite states one per bout (decision 077, orcasound/orcasite#1080). Ours,
-        // and an estimate.
+        // orcasite states one per bout (decision 077, orcasound/orcasite#1080). Ours:
+        // an estimate, or measured from sightings where they allow it.
         table: 'public.hydrophones', file: 'hydrophones.tsv',
         columns: [['feed_id', 'VARCHAR'], ['slug', 'VARCHAR'], ['name', 'VARCHAR'], ['hearing_range_m', 'INTEGER']],
         // A feed twice would give each of its bouts' occurrences twice, and a row without
@@ -66,7 +66,11 @@ export const REFERENCE: readonly ReferenceTable[] = [
     },
     {
         table: 'public.collections', file: 'collections.tsv',
-        columns: [['id', 'INTEGER'], ['name', 'VARCHAR'], ['organization_id', 'INTEGER'], ['slug', 'VARCHAR']],
+        columns: [['id', 'INTEGER'], ['name', 'VARCHAR'], ['organization_id', 'INTEGER'], ['slug', 'VARCHAR'], ['maplify_placement', 'VARCHAR']],
+        // How the points of the Maplify reports filed under the collection are placed: by the
+        // reporting organization's staff, or by the public's phones. Empty for a collection no
+        // Maplify report is filed under (decision 124, salish-quqf.10).
+        check: {where: "maplify_placement IS NULL OR maplify_placement IN ('staff', 'public')", says: "has a maplify_placement that is neither 'staff' nor 'public'"},
     },
     {
         table: 'maplify.collection_rule', file: 'maplify-collection-rules.tsv',

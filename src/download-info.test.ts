@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import { formatBytes, formatRelativeTime, fetchArchiveMetadata } from './download-info.ts';
 
 // ---------------------------------------------------------------------------

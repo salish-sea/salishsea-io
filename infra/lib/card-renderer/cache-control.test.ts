@@ -1,7 +1,8 @@
+import { describe, expect, it } from 'vitest';
 import {
   FRESH, FRESH_WINDOW_DAYS, INCOMPLETE, MISS, SETTLED, cacheControlForDate, cacheControlForInstant,
-} from './cache-control';
-import { pacificDayRange } from './pacific-day';
+} from './cache-control.ts';
+import { pacificDayRange } from './pacific-day.ts';
 
 const NOW = new Date('2026-07-27T18:00:00Z'); // 11:00 PDT
 const daysBefore = (n: number) => new Date(NOW.getTime() - n * 24 * 3600_000).toISOString();

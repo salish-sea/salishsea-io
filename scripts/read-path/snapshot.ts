@@ -119,10 +119,17 @@ export async function snapshotStore(out: string, store: string): Promise<void> {
 }
 
 /**
- * snapshot.year and snapshot.day, from snapshot.meta, each its own relation so that the
- * snapshot's moving every build doesn't move them. The Pacific year is all a profile page
- * reads of when (salish-xv35.12); the UTC day dates the Darwin Core archive, so it reruns
+ * snapshot.year, snapshot.day and snapshot.day_clock, from snapshot.meta, each its own relation so
+ * that the snapshot's moving every build doesn't move them all. The Pacific year is all a profile
+ * page reads of when (salish-xv35.12); the UTC day dates the Darwin Core archive, so it reruns
  * once a day rather than every build.
+ *
+ * snapshot.day_clock is the clock the day files' join may read (decision 134: a meet waits until
+ * a branch has been quiet an hour by the build's clock). It has a row for each Pacific day that
+ * ended less than an hour ago, keyed by `day` and holding the snapshot's moment as `now`: today,
+ * and yesterday until 01:00. The build observes it by day, so a build tells occurrence-days to
+ * rewrite those days only; a day with no row has been over an hour, by which time every branch
+ * on it has been quiet an hour, and is joined as a past day is, with no clock.
  */
 async function whenTaken(conn: DuckDBConnection): Promise<void> {
     await conn.run(
@@ -133,7 +140,16 @@ async function whenTaken(conn: DuckDBConnection): Promise<void> {
         `CREATE OR REPLACE TABLE store.snapshot.day AS
          SELECT strftime(timezone('UTC', taken_at), '%Y-%m-%d') AS day FROM store.snapshot.meta`,
     );
+    await conn.run(DAY_CLOCK_SQL);
 }
+
+/** The days that ended less than an hour before the snapshot, today included, each with the snapshot's moment. */
+export const DAY_CLOCK_SQL = `
+    CREATE OR REPLACE TABLE store.snapshot.day_clock AS
+    SELECT strftime(timezone('${DAY_ZONE}', taken_at) - to_days(back), '%Y-%m-%d') AS day, taken_at AS now
+    FROM store.snapshot.meta, range(2) AS days(back)
+    WHERE back = 0
+       OR timezone('${DAY_ZONE}', taken_at) - date_trunc('day', timezone('${DAY_ZONE}', taken_at)) < INTERVAL 1 HOUR`;
 
 if (import.meta.main) {
     await main();

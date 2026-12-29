@@ -24,7 +24,7 @@ You don't need to edit a query, or to run `human_pageviews_view`: that one defin
 | `03_daily_human` | Page views and visitors for each day. A spike is usually a link shared somewhere. |
 | `04_referrer_hosts` | Which sites visitors arrive from (Google, Facebook, a partner's site), by page views and visitors. A visit that typed the address or came from an app usually names no site. |
 | `05_referrer_urls` | The same, by the exact page the link was on. |
-| `06_top_pages` | Which pages people read: the map (`/`), an animal's page (`/individuals/…`), a matriline's, a population's, a haul-out site's, the whales page, the about page. |
+| `06_top_pages` | Which pages people read: the map (`/`), an animal's page (`/individuals/…`), a matriline's, a population's, a haul-out site's, the animals pages, the about page. |
 | `09_hourly_human` | Visits by hour of day, in UTC: subtract 7 hours for Pacific daylight time, 8 in winter. |
 | `10_day_file_clients` | Who reads the files of each day's sightings, browsers and other programs alike. See the last section. |
 | `01_summary_all` | Every request, people and programs together, with the share that were errors: how much of the traffic isn't people. |
@@ -58,9 +58,22 @@ The map gets each day's sightings from a file the site publishes for that day, a
 - `most_days_one_ip`: the most any one address asked for. A few means someone watching recent sightings; a thousand or more means one program reading the whole record;
 - `not_found`: asks for a day with no file, such as a day with no sightings.
 
-In the 30 days to 9 November 2026, programs made about four of every five of these requests. The largest were Google's crawler, which renders the map and follows its date links; EarthAtlas, which names itself a "whale-sightings ingest" and fetched more than 1,000 days from one address; an unnamed program calling itself `node` that read 1,769 days from one address; a `curl` download of nearly every day on record in four days; and orcular, which describes itself as personal sighting alerts and checks the latest days every few minutes. Browsers, on people's visits to the map, made about 13,000.
+In the 30 days to 9 November 2026, programs made about four of every five of these requests. The largest were Google's crawler, which renders the map and follows its date links; EarthAtlas, which names itself a "whale-sightings ingest" and fetched more than 1,000 days from one address; an unnamed program calling itself `node` that read 1,769 days from one address; a `curl` download of nearly every day on record in four days; and orcular, which describes itself as personal sighting alerts and checks the latest days every few minutes. Browsers, on people's visits to the map, made about 13,000. Since December 2026 the map doesn't ask again for a day it has already drawn, and it reads the day before and the day after each day it draws, so that a step either way is instant ([decision 141](decisions/141-the-map-page-keeps-day-files-in-memory-and-checks-them-after-each-build.md)). So browsers' requests no longer count the days people looked at; the Sentry `day change` spans [below](#how-long-a-change-of-day-takes) count changes of day.
 
 The full record is published for this kind of use as a [Darwin Core archive](https://salishsea.io/datasets/occurrences-v1), with its license and how to cite it; the day files carry neither.
+
+## How long a change of day takes
+
+When a visitor moves the map to another day, the old day's list stays on screen until the new day's reports arrive, and then the new list slides in (see Motion in the [style guide](style-guide.md#motion-rule-13)). How long that takes is measured on visitors' own devices, not in these logs: each change of day sends Sentry, which the site already uses for errors, one span named `day change`, from the press to the drawing that shows the new list. To read them, sign in to Sentry (organization `beam-reach`), open **Explore → Traces**, search for `span.op:ui.day-change`, and chart `p50`, `p75` and `p95` of `span.duration`; add `user_agent.original:*Mobile*` for phones.
+
+Each span says:
+
+- `day.outcome`: `shown` when the new list was drawn; `failed` when its reports didn't load; `superseded` when the visitor pressed another day first. Only `shown` measures what people waited for.
+- `day.reports_ms`: how long the day's reports took to arrive, the part that is the network. For a visitor who isn't signed in, a day the page has already shown since the last build comes from memory (`src/read-path.ts`, decision 141), so this is close to zero; a signed-in contributor's own sightings are asked for every time, so theirs is not.
+- `day.month_wait`: whether the list also waited for the month's file of the day in brief: `kept` (the page had already tried that month, whether or not its file came, so this change didn't wait), `came_first` (it arrived before the reports), `waited` (it came within the page's wait, at most 300 ms, `MONTH_WAIT` in [`src/salish-sea.ts`](../src/salish-sea.ts)), or `ran_out` (it didn't, and the list was drawn without the brief's reasons). Many `ran_out` on phones means the wait is too short for them.
+- `day.covered` and `day.hidden`, when present: the list was drawn behind an animal's page, or in a tab in the background. Leave these out: their time says nothing about the files.
+
+The first day drawn when the page opens is no change of day and isn't counted; Sentry's `pageload` span covers it.
 
 ## For whoever maintains this
 

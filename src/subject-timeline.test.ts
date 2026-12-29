@@ -35,6 +35,15 @@ describe('the past 12 months', () => {
 });
 
 describe("a span's summary", () => {
+  test('counts a picture two encounters carry once, the first that carries it (decision 156)', () => {
+    const photo = (n: number, href: string) => ({src: `https://example.org/${n}.jpg`, thumb: null, attribution: null, href});
+    const s = summarizeSpan([
+      encounter('2026-10-25', {photos: [photo(1, 'a')]}),
+      encounter('2026-10-24', {photos: [photo(1, 'b'), photo(2, 'b')]}),
+    ], {placeOf: () => null, ownPaths: OWN, codes: [...codes]});
+    expect(s.photos).toEqual([photo(1, 'a'), photo(2, 'b')]);
+  });
+
   const list = [
     encounter('2026-10-25', {identifiers: [['T65A5', 'T37', 'T137s'], ['T65As', 'T37'], ["Bigg's"]], location: {lon: -122.66, lat: 47.35}}),
     encounter('2026-10-24', {identifiers: [['T65A5', 'T137s?']], location: {lon: -122.5, lat: 48.15}, reports: 2, ids: ['x'], as_self: 0}),
@@ -185,5 +194,27 @@ describe("an encounter's card", () => {
     card.encounter = encounter('2026-10-25', {ids: ['2026-10-25']});
     const shown = () => (card.shadowRoot!.querySelector('obs-summary') as unknown as {sighting?: {id: string}} | null)?.sighting?.id;
     await vi.waitFor(() => expect(shown()).toBe('2026-10-25'));
+  });
+
+  test("focuses the head the map draws, along the day's links (decision 134)", async () => {
+    // A bout heard from before a fork until after both branches' last sightings: in time order it would
+    // be the track's end and its head; along the links it ends neither branch, and the head is e.
+    const day = '2026-09-14';
+    const report = (id: string, minutes: number, more: Record<string, unknown> = {}) => ({
+      ...dayFile(day)[0], id, observed_at: new Date(Date.parse(`${day}T19:00:00Z`) + minutes * 60_000).toISOString(), segment: 'x', ...more,
+    });
+    const rows = [report('x', 0, {area_m: 6000, observed_until: `${day}T20:00:00Z`, tie: [[-122.5, 47.3], [-122.51, 47.3]]}), report('a', 5, {follows: 'x'}), report('b', 10, {follows: 'a'}),
+      report('c', 20, {follows: 'a'}), report('d', 30, {follows: 'b'}), report('e', 40, {follows: 'c'})];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes(`days/${day}.json`) ? Response.json(rows) : new Response('', {status: 404})));
+    const card = document.createElement('encounter-card') as EncounterCard;
+    card.encounter = encounter(day, {ids: ['a']});
+    document.body.appendChild(card);
+    await vi.waitFor(() => expect(card.shadowRoot!.querySelector('segment-summary')).not.toBeNull());
+    const summary = card.shadowRoot!.querySelector('segment-summary')!;
+    await (summary as unknown as {updateComplete: Promise<unknown>}).updateComplete;
+    const heads: string[] = [];
+    summary.addEventListener('focus-occurrence', event => heads.push((event as CustomEvent<{id: string}>).detail.id));
+    (summary.shadowRoot!.querySelector('a.dot') as HTMLElement).click();
+    expect(heads).toEqual(['e']);
   });
 });

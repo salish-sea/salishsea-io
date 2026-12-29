@@ -1,0 +1,334 @@
+{
+ "data": [
+  {
+   "attributes": {
+    "candidate_id": "cand_0357PnpMAHrngrafIRfWgQ",
+    "category": "whale",
+    "feed_id": "feed_02y0cKla21bfTG7d8DQgPl",
+    "idempotency_key": "d1c357d4-0e0e-456c-bddd-4608c9a37698",
+    "listener_count": 0,
+    "source": "machine",
+    "timestamp": "2026-12-02T00:25:29.000000Z",
+    "updated_at": "2026-12-02T00:34:30.450581Z",
+    "visible": true
+   },
+   "id": "det_0357PqsuShHEsj64IyKdd5",
+   "links": {},
+   "meta": {},
+   "type": "detection",
+   "relationships": {
+    "candidate": {
+     "links": {},
+     "meta": {}
+    },
+    "feed": {
+     "data": {
+      "id": "feed_02y0cKla21bfTG7d8DQgPl",
+      "type": "feed"
+     },
+     "links": {},
+     "meta": {}
+    }
+   }
+  },
+  {
+   "attributes": {
+    "candidate_id": "cand_0357PnpMAHrngrafIRfWgQ",
+    "category": "whale",
+    "feed_id": "feed_02y0cKla21bfTG7d8DQgPl",
+    "idempotency_key": "1ce6a5e4-ffc8-40f1-97f8-e08d1acd08ba",
+    "listener_count": 0,
+    "source": "machine",
+    "timestamp": "2026-12-02T00:23:33.000000Z",
+    "updated_at": "2026-12-02T00:36:00.958220Z",
+    "visible": true
+   },
+   "id": "det_0357PnpIqoEJkQi0pWSn7l",
+   "links": {},
+   "meta": {},
+   "type": "detection",
+   "relationships": {
+    "candidate": {
+     "links": {},
+     "meta": {}
+    },
+    "feed": {
+     "data": {
+      "id": "feed_02y0cKla21bfTG7d8DQgPl",
+      "type": "feed"
+     },
+     "links": {},
+     "meta": {}
+    }
+   }
+  },
+  {
+   "attributes": {
+    "candidate_id": "cand_0357UxXkE0XrKujYwDdqUR",
+    "category": "whale",
+    "feed_id": "feed_02y0cKla21bfTG7d8DQgPl",
+    "idempotency_key": null,
+    "listener_count": 3,
+    "source": "human",
+    "timestamp": "2026-12-02T03:54:17.000000Z",
+    "updated_at": "2026-12-02T03:55:36.387660Z",
+    "visible": true
+   },
+   "id": "det_0357UxXjFe7srJq6bGUeiv",
+   "links": {},
+   "meta": {},
+   "type": "detection",
+   "relationships": {
+    "candidate": {
+     "links": {},
+     "meta": {}
+    },
+    "feed": {
+     "data": {
+      "id": "feed_02y0cKla21bfTG7d8DQgPl",
+      "type": "feed"
+     },
+     "links": {},
+     "meta": {}
+    }
+   }
+  },
+  {
+   "attributes": {
+    "candidate_id": "cand_0357VrTvnP9snfWQOcna8f",
+    "category": "other",
+    "feed_id": "feed_02u8r4EQ4icI5bWdEhXDOT",
+    "idempotency_key": null,
+    "listener_count": 1,
+    "source": "human",
+    "timestamp": "2026-12-02T04:30:55.000000Z",
+    "updated_at": "2026-12-02T04:32:22.250777Z",
+    "visible": true
+   },
+   "id": "det_0357VrTucotdbAcXdOObfa",
+   "links": {},
+   "meta": {},
+   "type": "detection",
+   "relationships": {
+    "candidate": {
+     "links": {},
+     "meta": {}
+    },
+    "feed": {
+     "data": {
+      "id": "feed_02u8r4EQ4icI5bWdEhXDOT",
+      "type": "feed"
+     },
+     "links": {},
+     "meta": {}
+    }
+   }
+  },
+  {
+   "attributes": {
+    "feed_id": "feed_02u8r4ELz2xkCjPTc4yLWE",
+    "timestamp": "2026-12-02T17:36:32.000000Z",
+    "updated_at": "2026-12-03T06:24:52.346020Z",
+    "visible": false
+   },
+   "id": "det_0357p7pGRV3JtmGiCTPF5a",
+   "links": {},
+   "meta": {},
+   "type": "detection",
+   "relationships": {
+    "candidate": {
+     "links": {},
+     "meta": {}
+    },
+    "feed": {
+     "data": {
+      "id": "feed_02u8r4ELz2xkCjPTc4yLWE",
+      "type": "feed"
+     },
+     "links": {},
+     "meta": {}
+    }
+   }
+  },
+  {
+   "attributes": {
+    "feed_id": "feed_02u8r4ELz2xkCjPTc4yLWE",
+    "timestamp": "2026-12-02T17:44:57.000000Z",
+    "updated_at": "2026-12-03T06:37:54.556062Z",
+    "visible": false
+   },
+   "id": "det_0357pKr7BQKIL51tydJVPk",
+   "links": {},
+   "meta": {},
+   "type": "detection",
+   "relationships": {
+    "candidate": {
+     "links": {},
+     "meta": {}
+    },
+    "feed": {
+     "data": {
+      "id": "feed_02u8r4ELz2xkCjPTc4yLWE",
+      "type": "feed"
+     },
+     "links": {},
+     "meta": {}
+    }
+   }
+  }
+ ],
+ "included": [
+  {
+   "attributes": {
+    "location_point": {
+     "coordinates": [
+      -123.1735774,
+      48.5583362
+     ],
+     "crs": {
+      "properties": {
+       "name": "EPSG:4326"
+      },
+      "type": "name"
+     },
+     "type": "Point"
+    },
+    "name": "Orcasound Lab"
+   },
+   "id": "feed_02u8r4ELz2xkCjPTc4yLWE",
+   "links": {},
+   "meta": {},
+   "type": "feed",
+   "relationships": {
+    "feed_segments": {
+     "links": {},
+     "meta": {}
+    },
+    "feed_streams": {
+     "links": {},
+     "meta": {}
+    },
+    "bouts": {
+     "links": {},
+     "meta": {}
+    },
+    "audio_images": {
+     "links": {},
+     "meta": {}
+    },
+    "listener_counts": {
+     "links": {},
+     "meta": {}
+    },
+    "latest_listener_count": {
+     "links": {},
+     "meta": {}
+    }
+   }
+  },
+  {
+   "attributes": {
+    "location_point": {
+     "coordinates": [
+      -123.058779,
+      48.591294
+     ],
+     "crs": {
+      "properties": {
+       "name": "EPSG:4326"
+      },
+      "type": "name"
+     },
+     "type": "Point"
+    },
+    "name": "North San Juan Channel"
+   },
+   "id": "feed_02u8r4EQ4icI5bWdEhXDOT",
+   "links": {},
+   "meta": {},
+   "type": "feed",
+   "relationships": {
+    "feed_segments": {
+     "links": {},
+     "meta": {}
+    },
+    "feed_streams": {
+     "links": {},
+     "meta": {}
+    },
+    "bouts": {
+     "links": {},
+     "meta": {}
+    },
+    "audio_images": {
+     "links": {},
+     "meta": {}
+    },
+    "listener_counts": {
+     "links": {},
+     "meta": {}
+    },
+    "latest_listener_count": {
+     "links": {},
+     "meta": {}
+    }
+   }
+  },
+  {
+   "attributes": {
+    "location_point": {
+     "coordinates": [
+      -123.166408,
+      48.546653
+     ],
+     "crs": {
+      "properties": {
+       "name": "EPSG:4326"
+      },
+      "type": "name"
+     },
+     "type": "Point"
+    },
+    "name": "Andrews Bay"
+   },
+   "id": "feed_02y0cKla21bfTG7d8DQgPl",
+   "links": {},
+   "meta": {},
+   "type": "feed",
+   "relationships": {
+    "feed_segments": {
+     "links": {},
+     "meta": {}
+    },
+    "feed_streams": {
+     "links": {},
+     "meta": {}
+    },
+    "bouts": {
+     "links": {},
+     "meta": {}
+    },
+    "audio_images": {
+     "links": {},
+     "meta": {}
+    },
+    "listener_counts": {
+     "links": {},
+     "meta": {}
+    },
+    "latest_listener_count": {
+     "links": {},
+     "meta": {}
+    }
+   }
+  }
+ ],
+ "links": {
+  "next": null
+ },
+ "meta": {
+  "page": {
+   "limit": 1000
+  }
+ }
+}

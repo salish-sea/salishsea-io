@@ -3,6 +3,9 @@ import {
   DEFAULT_REGION_SLUG,
   isExtent,
   observedClock,
+  observedClockBare,
+  observedClockRange,
+  observedZoneName,
   observedDate,
   pugetSoundExtent,
   REGIONS,
@@ -173,8 +176,32 @@ test('observedDate: 08:01 UTC = 00:01 PDT, just past midnight Pacific', () => {
   expect(observedDate('2024-07-16T08:01:00Z').toString()).toBe('2024-07-16');
 });
 
-test('observedClock: the local time to the minute, a half minute rounding up', () => {
+test('observedClock: the time to the minute on Washington\'s clock, a half minute rounding up, naming the clock', () => {
   // 2024-07-16T01:04:30Z is 18:04:30 PDT on July 15
-  expect(observedClock('2024-07-16T01:04:30Z')).toBe('18:05');
-  expect(observedClock('2024-07-16T01:04:29Z')).toBe('18:04');
+  expect(observedClock('2024-07-16T01:04:30Z')).toBe('18:05 PDT');
+  expect(observedClock('2024-07-16T01:04:29Z')).toBe('18:04 PDT');
+  expect(observedClockBare('2024-07-16T01:04:29Z')).toBe('18:04');
+});
+
+test('the clock is named PST in winter and PDT in summer, by the instant', () => {
+  expect(observedZoneName('2026-12-05T22:05:00Z')).toBe('PST');
+  expect(observedClock('2026-12-05T22:05:00Z')).toBe('14:05 PST');
+  // Daylight time ended at 09:00Z on 1 November 2026, and began at 10:00Z on 8 March 2026.
+  expect(observedClock('2026-11-01T08:59:00Z')).toBe('01:59 PDT');
+  expect(observedClock('2026-11-01T09:00:00Z')).toBe('01:00 PST');
+  expect(observedClock('2026-03-08T09:59:00Z')).toBe('01:59 PST');
+  expect(observedClock('2026-03-08T10:00:00Z')).toBe('03:00 PDT');
+});
+
+test('observedClockRange names each clock when the two ends are on different ones, and does not collapse them', () => {
+  // The clocks went back at 09:00Z on 1 November 2026: 01:30 PDT is 08:30Z and 01:30 PST is 09:30Z.
+  expect(observedClockRange('2026-11-01T08:30:00Z', '2026-11-01T09:30:00Z')).toBe('01:30 PDT–01:30 PST');
+  expect(observedClockRange('2026-11-01T08:30:00Z', '2026-11-01T09:30:00Z', ' to ')).toBe('01:30 PDT to 01:30 PST');
+  expect(observedClockRange('2026-11-01T08:10:00Z', '2026-11-01T08:50:00Z')).toBe('01:10–01:50 PDT');
+});
+
+test('observedClockRange names the clock once, after the end, and a single time when both read the same', () => {
+  expect(observedClockRange('2026-12-05T12:17:00Z', '2026-12-05T15:48:00Z')).toBe('04:17–07:48 PST');
+  expect(observedClockRange('2026-12-05T12:17:10Z', '2026-12-05T12:17:20Z')).toBe('04:17 PST');
+  expect(observedClockRange('2026-07-05T12:17:00Z', '2026-07-05T15:48:00Z')).toBe('05:17–08:48 PDT');
 });

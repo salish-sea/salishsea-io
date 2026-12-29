@@ -20,7 +20,7 @@ export interface ErrorReport {
 export function reportError(
   source: EventTarget,
   message: string,
-  {cause, persist = false, capture = true, fingerprint}: {
+  {cause, persist = false, capture = true, fingerprint, tags, extra}: {
     cause?: unknown;
     persist?: boolean;
     /**
@@ -37,6 +37,14 @@ export function reportError(
      * the issue ignored until it escalates.
      */
     fingerprint?: string[];
+    /** Sentry tags: short values to search and group events by. */
+    tags?: Record<string, string>;
+    /**
+     * Sentry's extra data: what the event's page shows besides the stack, for
+     * facts a `cause` can't carry. Sentry only follows a `cause` that is an
+     * `Error`, so a `GeolocationPositionError`'s own message never showed.
+     */
+    extra?: Record<string, unknown>;
   } = {},
 ): void {
   // A cause that isn't an Error — a GeolocationPositionError, a plain result
@@ -44,8 +52,9 @@ export function reportError(
   // nothing to read. Wrap it so the report says what the person saw.
   if (capture) {
     const error = cause instanceof Error ? cause : new Error(message, cause === undefined ? undefined : {cause});
-    if (fingerprint)
-      captureException(error, {fingerprint});
+    const context = {...(fingerprint && {fingerprint}), ...(tags && {tags}), ...(extra && {extra})};
+    if (Object.keys(context).length)
+      captureException(error, context);
     else
       captureException(error);
   }

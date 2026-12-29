@@ -101,6 +101,7 @@ export function buildAnimalNames(t: Pick<Tables, 'animal_names'>): AnimalName[] 
         .map(n => ({
             entity_id: n['entity_id'], common_name: n['common_name'] ?? null, taxon_entity_id: n['taxon_entity_id'] ?? null,
             taxon_common_name: n['taxon_common_name'] ?? null, inaturalist_scientific_name: n['inaturalist_scientific_name'] ?? null,
+            species_id: n['species_id'] ?? null,
         }));
 }
 
@@ -144,7 +145,10 @@ export function buildCatalogCodes(t: CodeTables): CatalogCodeRows {
     };
 }
 
-/** Every published profile's canonical path, in a fixed order. */
+/**
+ * Every published profile's canonical path, in a fixed order.
+ * Organisation pages are left out: they are shown to people before the site links to them.
+ */
 export function profilePaths(t: IndexTables): string[] {
     const individuals = t.individuals.filter(i => i['entity_id']).sort(byId).map(individualAt);
     const groups = t.social_groups.filter(g => g['entity_id']).sort(byId);

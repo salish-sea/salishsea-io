@@ -19,7 +19,9 @@ test('each source, read into memory.reading by its occurrence id', async () => {
             ('wras', 4, '[Orca Network: J and K pods southbound, leaders here]'),
             ('whale_alert', 5, 'Breaching close to shore')) AS t(source, id, comments)`);
         await conn.run(`CREATE TABLE source_inaturalist_observations AS SELECT * FROM (VALUES
-            (9, 'Humpback BCX1068 lunge feeding, westbound')) AS t(id, description)`);
+            (9, 'Humpback BCX1068 lunge feeding, westbound'),
+            (10, 'T46s southbound, on an observation the map does not show')) AS t(id, description)`);
+        await conn.run(`CREATE TABLE memory.main.inaturalist_on_map AS SELECT 9 AS id`);
         await conn.run(`CREATE SCHEMA public`);
         await conn.run(`CREATE TABLE public.observations AS SELECT * FROM (VALUES
             ('0199-a', 'L pod milling')) AS t(id, body)`);

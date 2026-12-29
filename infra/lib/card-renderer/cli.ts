@@ -9,10 +9,10 @@
 // basemap and chrome. The other two read the published files, and the write API.
 
 import { writeFileSync } from 'node:fs';
-import { renderDayCard, renderOccurrenceCard } from './cards.js';
-import { fetchDayOccurrences, fetchOccurrence, type Occurrence } from './data.js';
-import { fromMetres } from './mercator.js';
-import { VIEW_ZOOMS } from './handler.js';
+import { renderDayCard, renderOccurrenceCard } from './cards.ts';
+import { fetchDayOccurrences, fetchOccurrence, type Occurrence } from './data.ts';
+import { fromMetres } from './mercator.ts';
+import { VIEW_ZOOMS } from './handler.ts';
 
 /** A zoom from the command line, held to the range the card routes accept (handler.ts). */
 function zoomArg(z: string): number {

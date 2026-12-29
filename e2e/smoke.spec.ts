@@ -39,3 +39,28 @@ test('production smoke', async ({ page }) => {
   expect(consoleErrors, 'console errors').toEqual([]);
   expect(failedRequests, 'failed requests').toEqual([]);
 });
+
+// The animals pages (decision 136): each answers with the page the build wrote, or with the
+// shell, which says the pages aren't ready. Right after the deploy that adds them, smoke
+// runs before the machine's first build, so /whales is still the page the last build wrote,
+// whose nav says Whales, and /animals and /pinnipeds are the shell. Any of those is a page
+// with its nav marking where it is; anything else, such as the map in their place, fails.
+for (const [path, heading] of [
+  ['/animals', 'Animals of the Salish Sea'],
+  ['/whales', 'Whales, dolphins and porpoises'],
+  ['/pinnipeds', 'Seals and sea lions'],
+]) {
+  test(`${path} is an animals page`, async ({ page }) => {
+    const response = await page.goto(path, { waitUntil: 'load' });
+    expect(response?.status()).toBe(200);
+    // The shell's heading is the overview's, so on a group's path it counts only from the
+    // shell, which says the pages aren't ready; a built /animals in its place fails.
+    const h1 = (await page.locator('h1').textContent())?.trim();
+    if (h1 !== heading) {
+      expect(h1).toBe('Animals of the Salish Sea');
+      await expect(page.locator('p.placeholder')).toContainText("aren't ready yet");
+    }
+    await expect(page.locator('nav.site-nav a[aria-current="page"], nav.site-nav a[aria-current="true"]'))
+      .toHaveAttribute('href', /^\/(animals|whales)$/);
+  });
+}

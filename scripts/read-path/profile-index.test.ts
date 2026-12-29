@@ -234,11 +234,11 @@ describe('animal-names.json', () => {
     test("every entity's names, by entity id, in fetchAnimalNames's columns", () => {
         expect(buildAnimalNames({animal_names: [
             {entity_id: 'SSA:0000900', common_name: 'Killer whale', taxon_entity_id: 'SSA:0000900', taxon_common_name: 'Killer whale', inaturalist_scientific_name: 'Orcinus orca'},
-            {entity_id: 'SSA:0000001', common_name: null, taxon_entity_id: 'SSA:0000900', taxon_common_name: 'Killer whale', inaturalist_scientific_name: 'Orcinus orca ater', extra: 1},
+            {entity_id: 'SSA:0000001', common_name: null, taxon_entity_id: 'SSA:0000900', taxon_common_name: 'Killer whale', inaturalist_scientific_name: 'Orcinus orca ater', species_id: 41521, extra: 1},
             {entity_id: null, common_name: 'x'},
         ]})).toEqual([
-            {entity_id: 'SSA:0000001', common_name: null, taxon_entity_id: 'SSA:0000900', taxon_common_name: 'Killer whale', inaturalist_scientific_name: 'Orcinus orca ater'},
-            {entity_id: 'SSA:0000900', common_name: 'Killer whale', taxon_entity_id: 'SSA:0000900', taxon_common_name: 'Killer whale', inaturalist_scientific_name: 'Orcinus orca'},
+            {entity_id: 'SSA:0000001', common_name: null, taxon_entity_id: 'SSA:0000900', taxon_common_name: 'Killer whale', inaturalist_scientific_name: 'Orcinus orca ater', species_id: 41521},
+            {entity_id: 'SSA:0000900', common_name: 'Killer whale', taxon_entity_id: 'SSA:0000900', taxon_common_name: 'Killer whale', inaturalist_scientific_name: 'Orcinus orca', species_id: null},
         ]);
     });
 });

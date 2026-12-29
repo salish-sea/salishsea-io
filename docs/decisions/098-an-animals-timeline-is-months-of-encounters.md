@@ -35,5 +35,5 @@ T065A5 Elsie has 1,821 reports on 324 days. Run through the map's own travel seg
 
 ## Consequences
 
-- An encounter needs every report of its day, not only the subject's, so the read-path build writes each subject's encounters, already summarized (`encounters/<kind>/<id>.json`, [scripts/read-path/encounters.ts](../../scripts/read-path/encounters.ts)). The browser fetching the day files instead would cost Elsie's 324 files, 14 MB.
+- An encounter needs every report of its day, not only the subject's, so the read-path build writes each subject's encounters, already summarized (`encounters/<kind>/<id>.json`, [scripts/read-path/encounters.ts](../../scripts/read-path/encounters.ts)). The browser fetching the day files instead would cost Elsie's 324 files, 14 MB. *Amended 2026-12-13 (`salish-2rki.12`):* the build reads each day's groups from the day files it wrote, by each report's `segment`, rather than joining the day's reports again, so a timeline's encounters are the map's groups by construction, whatever rule joins them.
 - The glossary gains **Encounter**.

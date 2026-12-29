@@ -60,17 +60,18 @@ export class TermsPrompt extends LitElement {
       padding: 0.5rem 0.875rem;
     }
     .agree {
-      background: var(--color-chrome);
-      border: 1px solid var(--color-chrome);
-      color: white;
+      background: var(--color-button);
+      border: 1px solid var(--color-button);
+      color: var(--color-on-button);
     }
     .agree:disabled {
       cursor: not-allowed;
       opacity: 0.5;
     }
     .later {
-      background: white;
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border-strong);
+      color: var(--color-text);
     }
   `];
 

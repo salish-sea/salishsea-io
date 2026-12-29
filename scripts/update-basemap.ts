@@ -1,5 +1,6 @@
-// Copies one published version of the basemap's style into src/basemap-style.json, which
-// the map is drawn from with our own sources and layers on top (src/style.ts):
+// Copies one published version of the basemap's light and dark styles into src/basemap-style.json
+// and src/basemap-style-dark.json, which the map is drawn from with our own sources and layers on
+// top (src/style.ts):
 //   node scripts/update-basemap.ts 2026.10.3
 // A published version never changes (salish-sea/basemap's decision 007), so the copy
 // can't drift from what tiles.salishsea.io serves; moving to a new version is a run of
@@ -10,7 +11,9 @@
 // have a place for, so the same pull request fixes their rows.
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
 
+import { withoutColours } from './basemap-styles.ts';
 import { parseLandmarks, placesOf, resolveLandmarks, type PlaceList } from './read-path/landmarks.ts';
 
 const version = process.argv[2];
@@ -25,6 +28,19 @@ if (!response.ok) {
   process.exit(1);
 }
 const style = await response.json();
+// The dark map (decision 155) is the same map in other colours, and the site switches between the
+// two in place, so a version whose dark style differs in more than colour is refused.
+const darkUrl = `https://tiles.salishsea.io/${version}/style-dark.json`;
+const darkResponse = await fetch(darkUrl);
+if (!darkResponse.ok) {
+  console.error(`${darkUrl} answered ${darkResponse.status}`);
+  process.exit(1);
+}
+const dark = await darkResponse.json();
+if (!isDeepStrictEqual(withoutColours(style), withoutColours(dark))) {
+  console.error(`version ${version}'s dark style differs from its light one in more than colour`);
+  process.exit(1);
+}
 // The pictures stitched from tiles use the version's image tiles (its decision 014): the
 // profile maps and small maps, and the preview cards, each of which names them once. A
 // version without them is refused before anything is written.
@@ -54,7 +70,7 @@ if (!('parks' in (named as object))) {
   console.error(`version ${version} names no list of shore parks, which the build needs to place the park rows of data/reference/landmarks.tsv`);
   process.exit(1);
 }
-style.metadata = { ...style.metadata, 'salishsea:basemap-version': version };
+for (const each of [style, dark]) each.metadata = { ...each.metadata, 'salishsea:basemap-version': version };
 /** A file with its one `export const <name>…= <value>;` line set to the value, or an exit if it has none. */
 const rewrite = (file: string, name: string, value: string) => {
   const source = readFileSync(file, 'utf8');
@@ -70,8 +86,9 @@ const updates = [
   rewrite('src/places.ts', 'PLACE_LISTS', JSON.stringify(places).replaceAll('"', "'").replaceAll(',', ', ')),
 ];
 writeFileSync('src/basemap-style.json', JSON.stringify(style) + '\n');
+writeFileSync('src/basemap-style-dark.json', JSON.stringify(dark) + '\n');
 for (const [file, updated] of updates) writeFileSync(file, updated);
-console.log(`src/basemap-style.json is now version ${version}; the pictures use ${images}; the search, ${places.length} lists of places`);
+console.log(`src/basemap-style.json and its dark twin are now version ${version}; the pictures use ${images}; the search, ${places.length} lists of places`);
 
 // A landmark row the version's lists have no place for: an OpenStreetMap row by its name
 // and kind, a gazetteer row by its name, kind and position. The build skips such a row.

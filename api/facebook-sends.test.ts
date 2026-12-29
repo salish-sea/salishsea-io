@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
-import { gunzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
@@ -60,6 +60,10 @@ describe('parseSend', () => {
         expect(() => parseSend(body('2026-11-16T20:11:00Z'), NOW)).toThrow(/future/);
         expect(parseSend(body('2026-11-16T20:03:00Z'), NOW).capturedAt).toEqual(new Date('2026-11-16T20:03:00Z'));
     });
+    test('takes the browser\'s time zone if it gives a real one', () => {
+        const zone = (z?: unknown) => parseSend({...body(NOW.toISOString()), time_zone: z}, NOW).timeZone;
+        expect([zone('Pacific/Honolulu'), zone('Mars/Olympus'), zone(3), zone()]).toEqual(['Pacific/Honolulu', null, null, null]);
+    });
     test('refuses what isn\'t a send', () => {
         expect(() => parseSend({html: '', url: PAGE, sent_at: NOW.toISOString()}, NOW)).toThrow(/send \{html, url, sent_at\}/);
         expect(() => parseSend(body('yesterday'), NOW)).toThrow(/not a time/);
@@ -69,7 +73,8 @@ describe('parseSend', () => {
 describe('receiveSend', () => {
     test('a readable post is recorded, its HTML kept gzipped, and the sender told what was read', async () => {
         const answer = await receiveSend(store, sends, sender, input(), NOW);
-        expect(answer).toEqual({status: 201, body: {send_id: 1, post_id: POST, lines: 1, comments: 1, collapsed: 0, sort: null}});
+        expect(answer).toEqual({status: 201, body: {send_id: 1, post_id: POST, lines: 1, comments: 1, collapsed: 0, sort: null,
+            new_lines: 1, new_comments: 1, changed_comments: 0}});
         const [row] = rows();
         expect(row).toMatchObject({user_id: sender.user_id, group_id: GROUP, post_id: POST, lines: 1, comments: 1, error: null,
             received_at: '2026-11-16T20:00:00.000000Z', captured_at: '2026-11-16T19:59:55.000000Z'});
@@ -202,11 +207,55 @@ describe('POST /api/facebook-posts', () => {
             expect((await post(null, send())).status).toBe(401);
             expect((await post(stranger, send())).status).toBe(403);
             const read = await post(sender, send());
-            expect([read.status, await read.json()]).toEqual([201, {send_id: 1, post_id: POST, lines: 1, comments: 1, collapsed: 0, sort: null}]);
+            expect([read.status, await read.json()]).toEqual([201, {send_id: 1, post_id: POST, lines: 1, comments: 1, collapsed: 0, sort: null,
+            new_lines: 1, new_comments: 1, changed_comments: 0}]);
             expect((await post(sender, send(UNREADABLE))).status).toBe(422);
             expect((await post(sender, send('x'.repeat(3 * 1024 * 1024)))).status).toBe(413);
             expect((await post(sender, send())).status).toBe(201);
             expect((await post(sender, send())).status).toBe(429);
+        } finally {
+            server.close();
+        }
+    });
+
+    test('takes the body gzipped, within a limit on what arrives and another on what it unzips to', async () => {
+        const key = Buffer.alloc(32, 2);
+        const server = serve({store, key, keys: async () => new Map(), origins: new Set(['https://salishsea.io']),
+            facebookSends: {dir: sends}}, 0);
+        await new Promise(r => server.once('listening', r));
+        const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+        const post = (body: Buffer | string, encoding?: string, query = '') => fetch(`${base}/api/facebook-posts${query}`, {
+            method: 'POST',
+            headers: {'content-type': 'application/json', origin: 'https://salishsea.io',
+                cookie: `salishsea_session=${mint(key, sender.user_id, 0)}`,
+                ...(encoding ? {'content-encoding': encoding} : {})},
+            body: typeof body === 'string' ? body : new Uint8Array(body),
+        });
+        const send = (h = html()) => JSON.stringify({v: 3, html: h, url: PAGE, sent_at: new Date().toISOString()});
+        const counts = {post_id: POST, lines: 1, comments: 1, collapsed: 0, sort: null};
+        try {
+            const zipped = await post(gzipSync(send()), 'gzip', '?time_zone=Pacific%2FHonolulu');
+            expect([zipped.status, await zipped.json()]).toEqual([201, {send_id: 1, ...counts, new_lines: 1, new_comments: 1, changed_comments: 0}]);
+            const plain = await post(send());
+            expect([plain.status, await plain.json()]).toEqual([201, {send_id: 2, ...counts, new_lines: 0, new_comments: 0, changed_comments: 0}]);
+            expect(rows().map(r => r['time_zone'])).toEqual(['Pacific/Honolulu', null]);
+            expect(rows()[0]!['html_sha256']).toBe(rows()[1]!['html_sha256']);
+
+            // Larger unzipped than a plain body may be.
+            const long = html() + ' '.repeat(3 * 1024 * 1024);
+            expect((await post(gzipSync(send(long)), 'gzip')).status).toBe(201);
+            const bomb = gzipSync(send('x'.repeat(16 * 1024 * 1024)));
+            expect(bomb.length).toBeLessThan(100 * 1024);
+            expect((await post(bomb, 'gzip')).status).toBe(413);
+            // Stored rather than compressed, so over the limit as it arrives.
+            expect((await post(gzipSync(send('x'.repeat(2 * 1024 * 1024)), {level: 0}), 'gzip')).status).toBe(413);
+            // The same without the header, which something in between may drop.
+            expect((await post(gzipSync(send()))).status).toBe(201);
+            expect((await post(bomb)).status).toBe(413);
+            expect((await post(gzipSync(send('x'.repeat(2 * 1024 * 1024)), {level: 0}))).status).toBe(413);
+            expect((await post(send(), 'br')).status).toBe(415);
+            expect((await post(send(), 'gzip')).status).toBe(400);
+            expect(rows()).toHaveLength(4);
         } finally {
             server.close();
         }

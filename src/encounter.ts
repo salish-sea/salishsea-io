@@ -1,5 +1,5 @@
+import { oncePerPicture } from './pictures.ts';
 import { mainPlace } from './place.ts';
-import { occurrences2segments, type DistanceM } from './segments.ts';
 import type { Occurrence, OccurrencePhoto, SegmentPlacement } from './types.ts';
 
 /**
@@ -41,7 +41,7 @@ export interface Encounter {
   location: {lon: number, lat: number} | null;
   /** The water region most of its reports were in (salish-fwyt.2); null when none was in one, absent from a file written before places. */
   place?: string | null;
-  /** Its reports' photos, oldest first, each with the page of the report it came with. */
+  /** Its reports' photos, oldest first, each picture once, with the page of the first report that carries it. */
   photos: (Pick<OccurrencePhoto, 'src' | 'thumb' | 'attribution'> & {href: string})[];
   /** How many reports came through each channel, busiest first, as a segment's card names them. */
   channels: [channel: string, reports: number][];
@@ -65,7 +65,7 @@ export interface SubjectReport<K> {
   possibly?: boolean;
 }
 
-/** What a day's file holds of an occurrence, before the map adds its own fields. */
+/** What a day's file holds of an occurrence, before the map adds its own fields: `segment` among them, the group the build put it in (decision 111). */
 export type DayOccurrence = Omit<Occurrence, 'observed_at_ms' | keyof SegmentPlacement>;
 
 /** The channel a report came through, as a segment's card names it: our own sightings are "SalishSea.io", as a card says of them, not "SalishSea.io Direct". */
@@ -74,23 +74,28 @@ export function channelOf(r: Pick<Occurrence, 'provider_slug' | 'collection' | '
 }
 
 /**
- * A day's encounters for every subject its reports name: the day joined into travel
- * segments as the map joins it (src/segments.ts, decision 063), and each segment that
- * holds a report of a subject summarized for that subject. `reportsOf` says which
- * subjects an occurrence is a report of. `distanceM` is the join's distance, which the
- * day files' writer must be given too for the two to agree (the build passes the
- * distance by sea to both).
+ * A day's encounters for every subject its reports name: the day's file grouped by the
+ * `segment` the build gave each report (decision 111), as the map groups it, and each group
+ * that holds a report of a subject summarized for that subject. `reportsOf` says which
+ * subjects an occurrence is a report of. A group's reports are oldest first, then by id, and
+ * the groups are in the order of their oldest reports.
  */
 export function dayEncounters<K>(
   day: string,
   rows: readonly DayOccurrence[],
   reportsOf: (occurrenceId: string) => readonly SubjectReport<K>[],
   firstsOf: (occurrenceId: string) => readonly (CalfFirst & {subjects: readonly K[]})[] = () => [],
-  distanceM?: DistanceM,
 ): [K, Encounter][] {
+  const at = new Map(rows.map(r => [r.id, Date.parse(r.observed_at)]));
+  const groups = new Map<string, DayOccurrence[]>();
+  for (const r of rows.toSorted((a, b) => at.get(a.id)! - at.get(b.id)! || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
+    if (r.segment === undefined) throw new Error(`report ${r.id} on ${day} has no segment: the day file is from before decision 111`);
+    const group = groups.get(r.segment);
+    if (group) group.push(r);
+    else groups.set(r.segment, [r]);
+  }
   const out: [K, Encounter][] = [];
-  const occurrences = rows.map(r => ({...r, observed_at_ms: Date.parse(r.observed_at)}) as Occurrence);
-  for (const {occurrences: reports} of occurrences2segments(occurrences, distanceM)) {
+  for (const reports of groups.values()) {
     const bySubject = new Map<K, {ids: string[], as_self: number, only_members?: number, possibly?: number}>();
     for (const r of reports) for (const {subject, via_group, via_member, possibly} of reportsOf(r.id)) {
       const mine = bySubject.get(subject) ?? bySubject.set(subject, {ids: [], as_self: 0}).get(subject)!;
@@ -112,8 +117,8 @@ export function dayEncounters<K>(
       identifiers: reports.flatMap(r => r.identifiers?.length ? [r.identifiers] : []),
       location: middle ? {lon: middle.location.lon, lat: middle.location.lat} : null,
       place: mainPlace(reports),
-      photos: reports.flatMap(r => (r.photos ?? []).map(({src, thumb, attribution}) =>
-        ({src, thumb, attribution, href: r.url || src}))),
+      photos: oncePerPicture(reports.flatMap(r => (r.photos ?? []).map(({src, thumb, attribution}) =>
+        ({src, thumb, attribution, href: r.url || src}))), p => p.src),
       // Ties by name, so the same day always writes the same bytes.
       channels: [...channels].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])),
     };

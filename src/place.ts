@@ -18,6 +18,14 @@ export function placeLine({place, landmark}: Pick<Occurrence, 'place' | 'landmar
   return landmark ? `${place}, off ${landmark}` : place;
 }
 
+/**
+ * A place set in a sentence: "in Haro Strait", "at Andrews Bay", but "off Vancouver Island",
+ * whose name already says where.
+ */
+export function atPlace(place: string, preposition: 'in' | 'at'): string {
+  return /^off /.test(place) ? place : `${preposition} ${place}`;
+}
+
 /** The place most of the reports were in, ties going to the earliest; null when none has one. */
 export function mainPlace(reports: readonly Placed[]): string | null {
   const counts = new Map<string, number>();

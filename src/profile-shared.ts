@@ -1,7 +1,7 @@
 import { css, html, nothing, type TemplateResult } from 'lit';
 import { repeat } from 'lit/directives/repeat.js';
 import { when } from 'lit/directives/when.js';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import {
   displayName, groupChain, individualPath, mapUrl, matrilinePath, monthlyPresence, type CatalogGroup, type GroupMember, type OccurrenceLink,
 } from './catalog.ts';
@@ -16,6 +16,8 @@ import { observedDate, OBSERVATION_TIME_ZONE } from './constants.ts';
 // CSSResult both pages put first in their `static styles` arrays.
 
 export const PRESENCE_YEARS = 4;
+/** How many photos a page shows of a site's reports, or of a contributor's. */
+export const PHOTO_STRIP_LIMIT = 12;
 const MONTH_INITIALS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
 const profileOwnStyles = css`
@@ -141,9 +143,9 @@ const profileOwnStyles = css`
   }
   /* Data colours: the presence ramp, light to dark with volume, the interface's teal
      (--color-primary) over white at 15%, 30% and 50%. */
-  table.presence td.p1 { background: #ddebef; }
-  table.presence td.p2 { background: #bcd6df; }
-  table.presence td.p3 { background: #8fbcc9; }
+  table.presence td.p1 { background: var(--presence-1); }
+  table.presence td.p2 { background: var(--presence-2); }
+  table.presence td.p3 { background: var(--presence-3); }
   .presence-note, .sightings-note {
     color: var(--color-text-muted);
     font-size: var(--fs-body2);
@@ -269,13 +271,14 @@ export function renderPresenceTable(
 }
 
 /**
- * A profile page around its content, whatever state the content is in. The whales page
- * shares the frame, and is the one page in it the nav names.
+ * A profile page around its content, whatever state the content is in. The animals pages
+ * share the frame, and are the pages in it the nav names: `/animals` itself, and the
+ * group pages within it.
  */
-export function renderProfileFrame(content: unknown, current: NavPage | null = null) {
+export function renderProfileFrame(content: unknown, current: NavPage | null = null, within = false) {
   return html`
       <main>
-        ${renderSiteNav(current)}
+        ${renderSiteNav(current, within)}
         ${content}
       </main>
     `;

@@ -18,17 +18,21 @@
  * The boxes are the map's own, imported from src/constants.ts, so a region can't
  * be redrawn in one place and not the other.
  *
- * A month with no occurrences in any region has no file; a day with none in a
- * region is absent from that region's map. Months, not days, because the
- * calendar draws six weeks at a time: at most three files per view, and a new
- * sighting today rewrites only this month's.
+ * Every month from the first occurrence's to the current Pacific month has a
+ * file, an empty object for a month with none: the site reads every month up to
+ * the build's coverage (src/read-path.ts), and a missing file there shows as a
+ * failed request in the browser's console, which on the first of each month
+ * failed the production smoke test until the month's first sighting arrived.
+ * A day with none in a region is absent from that region's map. Months, not
+ * days, because the calendar draws six weeks at a time: at most three files per
+ * view, and a new sighting today rewrites only this month's.
  */
 
 import * as path from 'node:path';
 
 import { REGIONS } from '../../src/constants.ts';
 import { withSnapshot } from './duckdb-budget.ts';
-import { dayOf } from './pacific-day.ts';
+import { DAY_ZONE, dayOf } from './pacific-day.ts';
 import { recoverDir, replaceDir } from './replace-dir.ts';
 
 /** occurrence_days' bounds when a region has none: the whole world. */
@@ -36,7 +40,7 @@ const WORLD = [-180, -90, 180, 90] as const;
 
 export type MonthCounts = Record<string, Record<string, number>>;
 
-export async function writeCalendar(snapshot: string, exportDir: string): Promise<{months: number}> {
+export async function writeCalendar(snapshot: string, exportDir: string, now: Date = new Date()): Promise<{months: number}> {
     const outDir = path.join(exportDir, 'calendar');
     await recoverDir(outDir);
 
@@ -65,8 +69,28 @@ export async function writeCalendar(snapshot: string, exportDir: string): Promis
         }
     });
 
-    await replaceDir(outDir, [...months].map(([month, counts]) => [`${month}.json`, JSON.stringify(counts)] as [string, string]));
+    for (const month of monthsThrough(months, pacificMonth(now))) if (!months.has(month)) months.set(month, {});
+    await replaceDir(outDir, [...months].sort(([a], [b]) => a.localeCompare(b))
+        .map(([month, counts]) => [`${month}.json`, JSON.stringify(counts)] as [string, string]));
     return {months: months.size};
+}
+
+/** The month of a moment on the Pacific calendar, as YYYY-MM. */
+export function pacificMonth(moment: Date): string {
+    const parts = new Intl.DateTimeFormat('en-CA', {timeZone: DAY_ZONE, year: 'numeric', month: '2-digit'}).formatToParts(moment);
+    return `${parts.find(p => p.type === 'year')!.value}-${parts.find(p => p.type === 'month')!.value}`;
+}
+
+/** Every YYYY-MM from the earliest month counted to `last`, inclusive; just `last` when none is counted. */
+function monthsThrough(counted: ReadonlyMap<string, unknown>, last: string): string[] {
+    const first = [...counted.keys()].sort()[0] ?? last;
+    const out: string[] = [];
+    let [year, month] = first.split('-').map(Number) as [number, number];
+    for (let m = first; m <= last; m = `${year}-${String(month).padStart(2, '0')}`) {
+        out.push(m);
+        if (++month > 12) { month = 1; year++; }
+    }
+    return out;
 }
 
 function tally(months: Map<string, MonthCounts>, region: string, day: string, count: number): void {

@@ -1,23 +1,29 @@
+import { animateCards } from './card-motion.ts';
+import { directionOf, drawnChildren, slideIn, type Direction, type Traversal } from './sidebar-motion.ts';
+import { scrollWithin } from './scroller.ts';
 import { css, html, LitElement, type PropertyValues} from "lit";
+import { Task } from "@lit/task";
 import { customElement, property, state } from "lit/decorators.js";
 import './obs-map.ts';
 import './account-menu.ts';
 import { contributorContext, userContext, type User } from "./identity.ts";
 import { provide } from "@lit/context";
-import { Temporal } from "temporal-polyfill";
+import { Temporal } from "temporal-polyfill/implementation";
 import { repeat } from "lit/directives/repeat.js";
 import { classMap } from "lit/directives/class-map.js";
 import { sightingDraftsContext, type SightingDrafts } from "./sighting-drafts.ts";
-import type { LayersChangeDetail, MapMoveDetail, ObsMap, SubjectSighting } from "./obs-map.ts";
-import { GROUPS } from './symbology.ts';
-import { daySegments } from './segments.ts';
+import { markFor, type LayersChangeDetail, type MapMoveDetail, type ObsMap, type SubjectSighting } from "./obs-map.ts";
+import { daySegments, type Links } from './segments.ts';
 import { SEGMENT_CARD_MIN } from './segment-summary.ts';
 import './segment-summary.ts';
 import { LAYERS_PARAM, layersParam, parseLayersParam, type ReferenceLayer } from "./reference-layers.ts";
 import type { CloneSightingEvent, EditSightingEvent } from "./obs-summary.ts";
-import { fetchDayOccurrences, fetchAnimalNames, findOccurrence, NotBuiltYet, watchManifest, withinExtent } from "./read-path.ts";
-import { fetchMe, fetchOwnSightings, fetchPublicSighting, overlayOwn, ownOccurrence, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
+import { fetchBriefMonth, fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, fetchForecasts, findOccurrence, NO_STRETCHES, NotBuiltYet, prefetchDay, watchManifest } from "./read-path.ts";
+import { insertStretches, stretchesWithin, type Names } from './stretches.ts';
+import './stretch-card.ts';
+import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, signedInDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
 import { initSentry } from "./sentry.ts";
+import { startInactiveSpan, type Span } from "@sentry/browser";
 import { promptGoogleSignIn } from "./google-signin.ts";
 import './error-toast.ts';
 import type ErrorToast from './error-toast.ts';
@@ -31,11 +37,18 @@ import { fromLonLat } from './map-view.ts';
 import { DEFAULT_REGION_SLUG, type Extent, isExtent, observationToday, regionBySlug, type Region, OBSERVATION_TIME_ZONE, observedDate } from "./constants.ts";
 import { ObsPanel } from "./obs-panel.ts";
 import { createRef, ref } from "lit/directives/ref.js";
-import type { Contributor, Occurrence } from "./types.ts";
+import type { BriefMonth, Contributor, Occurrence, Stretch, StretchDay } from "./types.ts";
 import lockupUrl from "./assets/lockup-dark.svg?url";
 import { renderSiteNav } from './site-nav.ts';
 import './site-search.ts';
 import './subject-view.ts';
+import './day-brief-element.ts';
+import './now-list-element.ts';
+import { linked, now } from './clock.ts';
+import { linesToday, type NowLine } from './now-list.ts';
+import { shadePicture } from './shade.ts';
+import type { ForecastFile } from './forecast.ts';
+import { dayBrief, lineFor, type BriefLine, type DayBrief } from './day-brief.ts';
 import type { OccurrenceTarget, SubjectView } from './subject-view.ts';
 import { parseSubject, readableSubject, sameSubject, SUBJECT_PARAM, subjectParam, type Subject } from './subject.ts';
 
@@ -45,21 +58,24 @@ import { parseSubject, readableSubject, sameSubject, SUBJECT_PARAM, subjectParam
  * the map's own segments (salish-fwyt.5), and every other sighting as its own. Keyed by
  * a segment's oldest report, which stays its oldest as later reports join it.
  */
-type DayItem = {key: string, at: number} & ({reports: Occurrence[], sighting?: never} | {sighting: Occurrence, reports?: never});
+type DayItem = {key: string, at: number, ms: number} & ({reports: Occurrence[], links?: Links, sighting?: never} | {sighting: Occurrence, reports?: never});
+/** A stretch's card among the day's (decision 125): placed by its last detection, as a segment is by its newest report. */
+type StretchItem = {stretch: Stretch, ms: number};
 
-function dayList(sightings: Occurrence[]): DayItem[] {
+function dayList(sightings: Occurrence[], stretches: readonly Stretch[] = []): (DayItem | StretchItem)[] {
   const position = new Map(sightings.map((s, i) => [s.id, i]));
-  return daySegments(sightings).flatMap((segment): DayItem[] => {
+  const items = daySegments(sightings).flatMap((segment): DayItem[] => {
     const reports = segment.occurrences;
     return reports.length >= SEGMENT_CARD_MIN
-      ? [{key: `segment-${reports[0]!.id}`, at: Math.min(...reports.map(r => position.get(r.id)!)), reports}]
-      : reports.map(sighting => ({key: sighting.id, at: position.get(sighting.id)!, sighting}));
+      ? [{key: `segment-${reports[0]!.id}`, at: Math.min(...reports.map(r => position.get(r.id)!)), ms: Math.max(...reports.map(r => r.observed_at_ms)), reports, ...(segment.links && {links: segment.links})}]
+      : reports.map(sighting => ({key: sighting.id, at: position.get(sighting.id)!, ms: sighting.observed_at_ms, sighting}));
   }).sort((a, b) => a.at - b.at);
+  return insertStretches(items, stretches);
 }
 
 // Every animal and group the sidebar opens is a killer whale (the register's catalogue
 // holds no other species), so its sightings take the killer whale's colour (decision 029).
-const SUBJECT_COLOR = GROUPS.orca.color;
+const SUBJECT_ANIMAL = 'orca';
 
 initSentry();
 
@@ -67,11 +83,40 @@ const viewInitiallySmall = window.innerWidth < 800;
 
 const dateRE = /^(\d\d\d\d-\d\d-\d\d)$/;
 
+/** The address's parameter for the line of the day in brief the list is narrowed to (decision 138). */
+const BRIEF_PARAM = 'b';
+/**
+ * How long a day's reports wait, once they arrive, for their month's brief file when the page
+ * has none for the month (the first day loaded, and a move into another month) before the list
+ * and the map are drawn, with a brief that gives no reasons until the file comes (salish-gnrf.4).
+ * On phones over 30 days to 2026-12-18 the file came more than 300ms after the reports in 2 of 55
+ * first loads; each change of day now says whether its wait ran out (`day.month_wait`, docs/site-usage.md).
+ */
+const MONTH_WAIT = 300;
+/** At most how long the neighbouring days' fetch waits for the page to be idle, in milliseconds. */
+const NEIGHBOURS_WAIT = 2000;
+/** A change of day being timed for Sentry (salish-pice): its day, its span, when it began, whether the tab was hidden during it. */
+/** A change of day under way; `monthKept` is whether the page had the new day's month file when its first run began. */
+type DayTiming = {date: string, span: Span, started: number, hidden: boolean, stopWatching: () => void, monthKept?: boolean};
+/** Who the day's list is for: a signed-in contributor's own sightings are laid over the file. */
+type Viewer = {user: User | undefined, contributor: Contributor | undefined};
+/** The day's reports as read, and what a run says about them. */
+type DayRead = {rows: Omit<Occurrence, 'observed_at_ms'>[], ownFailure: unknown, notBuiltYet: boolean};
+/** The day's stretches as read, or why they couldn't be. */
+type StretchResult = {day: StretchDay, names: Names | undefined} | {error: unknown};
+/** How many months' brief files the page keeps, so going back and forth across a month's end doesn't drop the reasons. */
+const BRIEF_MONTHS_KEPT = 3;
+
 function parseUrlParams(searchParams: URLSearchParams) {
+  // A link to a day that hasn't started in Washington opens on today, the last day there is to
+  // show (salish-3i7p): from 4 or 5 p.m. there until midnight, the UTC date is already tomorrow's,
+  // and a link made from it would otherwise open on an error. Both are ISO dates, so they compare
+  // as strings.
+  const today = observationToday().toString();
   const dateParam = searchParams.get('d');
-  const date = dateParam && dateRE.test(dateParam)
+  const date = dateParam && dateRE.test(dateParam) && dateParam <= today
     ? dateParam
-    : observationToday().toString();
+    : today;
 
   const x = parseFloat(searchParams.get('x') || '');
   const y = parseFloat(searchParams.get('y') || '');
@@ -90,7 +135,11 @@ function parseUrlParams(searchParams: URLSearchParams) {
   // The animal or matriline the sidebar shows in place of the day's list (salish-7ds1.1).
   const subject = parseSubject(searchParams.get(SUBJECT_PARAM));
 
+  // The line of the day in brief the list is narrowed to (decision 138).
+  const brief = searchParams.get(BRIEF_PARAM) || null;
+
   return {
+    brief,
     date,
     layers,
     subject,
@@ -107,9 +156,15 @@ function parseUrlParams(searchParams: URLSearchParams) {
 }
 
 const initialParams = parseUrlParams(new URLSearchParams(document.location.search));
-const hadDateParam = new URLSearchParams(document.location.search).has('d');
+/** Whether the address the page opened with names the day it shows, rather than no day, or one it can't show. */
+const addressHadDate = new URLSearchParams(document.location.search).get('d') === initialParams.date;
 const rawRegionParam = new URLSearchParams(document.location.search).get('r');
 const hadMapPosition = ['x', 'y', 'z'].every(k => new URLSearchParams(document.location.search).has(k));
+
+/** What the "Now" list's lines, and so the map's shade, are made from: a change in any of these remakes them. */
+const LINES_FROM = ['sightings', 'stretchDay', 'stretchNames', 'minutes'];
+/** Whether an update changes any of these properties, the private ones included. */
+const changedAny = (changed: PropertyValues, names: readonly string[]) => names.some(name => (changed as Map<PropertyKey, unknown>).has(name));
 
 @customElement('salish-sea')
 export default class SalishSea extends LitElement {
@@ -140,7 +195,7 @@ export default class SalishSea extends LitElement {
       align-self: stretch;
       border-bottom: 2px solid transparent;
       box-sizing: border-box;
-      color: white;
+      color: var(--color-on-chrome);
       display: inline-flex;
       font-size: var(--fs-body1);
       font-weight: 400;
@@ -165,21 +220,25 @@ export default class SalishSea extends LitElement {
     }
     nav.site-nav site-search {
       align-self: stretch;
-      color: white;
+      color: var(--color-on-chrome);
       margin-left: auto;
       --site-search-accent: var(--color-chrome-accent);
+    }
+    nav.site-nav share-button {
+      align-self: stretch;
+      color: var(--color-on-chrome);
     }
     /* The account button and its menu (src/account-menu.ts), last in the row: the
        nav's icon button at full strength, underlined in the teal while its menu is open. */
     account-menu {
       align-self: stretch;
-      color: white;
+      color: var(--color-on-chrome);
       flex-shrink: 0;
       --account-menu-accent: var(--color-chrome-accent);
     }
     /* A phone: the lockup's mark without its wordmark, and the nav's icons without
-       their names, so the mark, three links, search and the account button share 360
-       pixels. */
+       their names, so the mark, three links, search, share and the account button share
+       360 pixels. */
     @media (max-width: 40rem) {
       h1 img {
         height: 1.75rem;
@@ -200,7 +259,7 @@ export default class SalishSea extends LitElement {
       align-items: center;
       background-color: var(--color-chrome);
       box-sizing: border-box;
-      color: white;
+      color: var(--color-on-chrome);
       display: flex;
       justify-content: space-between;
       /* No vertical padding: the nav's items fill the header's height, so the current
@@ -212,6 +271,17 @@ export default class SalishSea extends LitElement {
       --wordmark-drop: calc(1.75rem * (291.95 / 386.57 - 0.5));
       padding: 0 0.5rem;
       width: 100%;
+    }
+    /* The narrowest phones, where the row is otherwise 7 pixels short and the share and
+       account buttons would overlap: the header gives up some of its own space, and every
+       button keeps its 44. After the header's rule, whose padding this replaces. */
+    @media (max-width: 21.5rem) {
+      header {
+        padding: 0 0.25rem;
+      }
+      nav.site-nav {
+        margin-left: 0;
+      }
     }
 
     h1 {
@@ -234,12 +304,19 @@ export default class SalishSea extends LitElement {
       flex-direction: row;
       flex-grow: 1;
       min-height: 0;
-      overflow: hidden;
+      /* Clip, not hidden: a box with overflow: hidden can still be scrolled by script.
+         Mobile Safari counts the list's content in this box's height, so a card's
+         scrollIntoView scrolled it too, sliding the map up behind the header and leaving
+         a blank gap under the list (salish-r3rw). A clipped box can't be scrolled. */
+      overflow: clip;
     }
     obs-panel {
       border-left: 1px solid var(--color-border);
       border-top: 0;
-      padding: 0.5rem 0.5rem 5.5rem 0.5rem;
+      /* Room under the last card for it to scroll to the middle, where a card the map
+         selects is put (salish-6mxa): about half the panel, which is the page's height
+         less the header's. */
+      padding: 0.5rem 0.5rem max(5.5rem, calc(50svh - 4rem)) 0.5rem;
       width: 25rem;
     }
     /* The sidebar's view of one animal or matriline, in the panel's place (salish-7ds1.1). */
@@ -253,7 +330,6 @@ export default class SalishSea extends LitElement {
       display: none;
     }
 
-    /* COMPACT_LAYOUT in obs-panel.ts, which folds the month grid away in this layout. */
     @media (max-aspect-ratio: 1) {
       main {
         flex-direction: column;
@@ -270,8 +346,14 @@ export default class SalishSea extends LitElement {
         border-top: 1px solid var(--color-border);
         flex-grow: 1;
         min-height: 0;
-        overflow: auto;
+        /* Sideways hidden, as each sets for itself: content sliding in (src/sidebar-motion.ts) shows no scrollbar. */
+        overflow-x: hidden;
+        overflow-y: auto;
         width: 100%;
+      }
+      /* Here the panel has the half of the page under the map. */
+      obs-panel {
+        padding-bottom: max(5.5rem, calc(25svh - 4rem));
       }
     }
 
@@ -283,9 +365,38 @@ export default class SalishSea extends LitElement {
   #isRestoringFromHistory = false
   #isFocusingOccurrence = false
   #mapMoveDebounceTimer: ReturnType<typeof setTimeout> | null = null
+  /** Writes the map move that is waiting on the timer into the address, while one is. */
+  #writeMapMove: (() => void) | null = null
 
   @property({attribute: false})
   private focusedOccurrenceId: string | null = initialParams.occurrenceId;
+  @property({attribute: false})
+  private focusedMark: 'head' | 'dot' = 'head';
+  /** The report an explicit press (or a card) named a mark for; the mark means nothing for any other (see `selectsHead`). */
+  #markNamed: {id: string, mark: 'head' | 'dot'} | null = null;
+
+  /** The day's stretches of Orcasound detections, in the region (decision 125); none until the file arrives, or for a day with none. */
+  @state() private stretchDay: StretchDay = NO_STRETCHES;
+  /** Names for the species and ecotypes the stretches mention, from the register's file. */
+  @state() private stretchNames: Names = new Map();
+  /**
+   * The stretch whose card a press on a hydrophone's mark opened, in the page only: it has no
+   * place in the address and makes no history entry. Named by what a reload of the day finds again.
+   */
+  @state() private focusedStretchKey: {hydrophone: string, species: string, started_at: string} | null = null;
+  private get focusedStretch(): Stretch | null {
+    const key = this.focusedStretchKey;
+    return key ? this.stretchDay.stretches.find(s => s.hydrophone === key.hydrophone && s.species === key.species && s.started_at === key.started_at) ?? null : null;
+  }
+
+  /** Counts the looks at the clock ({@link #look}): a "Now" line's words and its going away are its doing. */
+  @state() private minutes = 0;
+  /** The last forecasts file read (decision 149); null for none. */
+  @state() private forecasts: ForecastFile | null = null;
+  /** The "Now" list's lines, made once for the list and the map (now-list.ts), and the moment they were made at. */
+  #nowLines: NowLine[] = [];
+  #linesAtMs = 0;
+  #minute: ReturnType<typeof setInterval> | undefined;
 
   private mapRef = createRef<ObsMap>();
   private panelRef = createRef<ObsPanel>();
@@ -303,22 +414,38 @@ export default class SalishSea extends LitElement {
   @state()
   protected contributor: Contributor | undefined;
 
+  /**
+   * Counts the sightings {@link hydrateFromOccurrenceId} has started to open, and the lines of
+   * the brief opened since: either makes an opening still under way give way.
+   */
+  #openings = 0;
+
   #date: string = initialParams.date;
   @property({type: String, reflect: true})
   get date() { return this.#date }
   set date(d: string) {
     if (d === this.#date)
       return;
+    // The new day's list slides in from the side of the day it is on, once its reports arrive
+    // (salish-gnrf.4); not on the first drawing, which sets the day from the address.
+    if (this.#drawnList !== null) {
+      this.#dayMove = d;
+      this.#timeDayChange(d);
+    }
     this.#date = d;
+    // Another day's brief has other lines. Its detections stay, on the map and in the list, with
+    // the reports still shown, until the new day's arrive (receiveOccurrences).
+    this.briefKey = null;
+    this.focusedStretchKey = null;
     this.refetchOccurrences(d);
     if (!this.#isRestoringFromHistory) {
       if (this.#isFocusingOccurrence) {
-        setQueryParams({d});
+        setQueryParams({d}, {remove: [BRIEF_PARAM]});
       } else {
         // A user-initiated day change clears any selected observation — it belongs to
         // another day — including its ?o= in the URL (single history entry).
         this.focusedOccurrenceId = null;
-        setQueryParams({d}, {remove: ['o']});
+        setQueryParams({d}, {remove: ['o', BRIEF_PARAM]});
       }
     }
   }
@@ -334,6 +461,12 @@ export default class SalishSea extends LitElement {
     if (r.slug === this.#region.slug)
       return;
     this.#region = r;
+    // Another region's stretches are not this one's: they go with the old region's reports when
+    // the new region's arrive (receiveOccurrences), and if its stretches failed to load, none
+    // are left under it.
+    this.focusedStretchKey = null;
+    // Another region's brief has other lines.
+    this.briefKey = null;
     this.requestUpdate();
     this.refetchOccurrences(this.date);
     // The calendar invalidates its own counts when the new slug reaches it —
@@ -341,11 +474,30 @@ export default class SalishSea extends LitElement {
     // region we just left. See date-calendar's willUpdate.
     if (!this.#isRestoringFromHistory) {
       if (r.slug === DEFAULT_REGION_SLUG)
-        setQueryParams({}, {remove: ['r']});
+        setQueryParams({}, {remove: ['r', BRIEF_PARAM]});
       else
-        setQueryParams({r: r.slug});
+        setQueryParams({r: r.slug}, {remove: [BRIEF_PARAM]});
     }
   }
+
+  /**
+   * The line of the day in brief the list is narrowed to, by its key (`b=`, decision 138), or
+   * null for the whole day. A key, not the line: the line is worked out again at each drawing,
+   * so a report a build adds to the group joins it.
+   */
+  @state() private briefKey: string | null = initialParams.brief;
+
+  /**
+   * The day in brief's month files, by month (`YYYY-MM`), the latest few; null for a month whose
+   * file is missing, failed, or was not waited for. A month not here hasn't loaded yet.
+   */
+  @state() private briefMonths: ReadonlyMap<string, BriefMonth | null> = new Map();
+
+  /** Counts the requests for each month's brief file, so only the newest is kept. */
+  #briefRequests = new Map<string, number>();
+
+  /** The day and region the list's sightings are for, once they have loaded. */
+  #sightingsFor: {date: string, region: string} | null = null;
 
   @property({attribute: false})
   private sightings: Occurrence[] = []
@@ -393,30 +545,74 @@ export default class SalishSea extends LitElement {
 
   #onSubjectSightings = (evt: Event) => {
     this.#subjectSightings = (evt as CustomEvent<SubjectSighting[]>).detail;
-    if (this.subject) this.mapRef.value?.setSubjectSightings(this.#subjectSightings, SUBJECT_COLOR);
+    if (this.subject) this.mapRef.value?.setSubjectSightings(this.#subjectSightings, SUBJECT_ANIMAL);
   };
 
   /** What the map shows: an open subject's sightings in place of the day's (decision 096), or the day's. */
   #drawMap() {
     const map = this.mapRef.value;
     if (!map) return;
+    this.#drawStretches();
     if (this.subject) {
       map.setOccurrences([]);
-      map.setSubjectSightings(this.#subjectSightings, SUBJECT_COLOR);
+      map.setSubjectSightings(this.#subjectSightings, SUBJECT_ANIMAL);
     } else {
-      map.setSubjectSightings(null, SUBJECT_COLOR);
+      map.setSubjectSightings(null, SUBJECT_ANIMAL);
       map.setOccurrences(this.sightings);
     }
   }
 
+  /** Each minute, and when the tab comes back: the lines are made again, and the forecasts asked for. */
+  #look = () => {
+    this.minutes += 1;
+    this.#askForecasts();
+  };
+
+  /**
+   * Asks for the forecasts file while the page shows today's reports in a visible tab, so not for a
+   * past day or a link to a past moment. It is asked on a tick of its own, because the manifest
+   * does not wait for it (decision 149).
+   */
+  #askForecasts() {
+    if (linked !== null || document.visibilityState !== 'visible' || this.#sightingsFor?.date !== observationToday().toString()) return;
+    void fetchForecasts().then(file => { this.forecasts = file; });
+  }
+
   protected willUpdate(changed: PropertyValues): void {
     super.willUpdate(changed);
+    if (changedAny(changed, LINES_FROM)) {
+      this.#linesAtMs = now();
+      this.#nowLines = linesToday(this.#sightingsFor?.date ?? '', this.sightings, this.stretchDay, this.stretchNames, this.#linesAtMs);
+    }
+    // The list's items before a line of the brief opens or closes: those still there after it don't move.
+    this.#listBefore = changed.has('briefKey') ? new Set(this.panelRef.value?.children ?? []) : null;
     // Another subject's sightings, or none: the last one's go before its view sends these.
     if (changed.has('subject')) this.#subjectSightings = null;
+    // A link, Back and Forward, a reload name a report, not a mark: they mean the head. A press that
+    // named a mark means it only until the focused report changes (`selectsHead` in obs-map.ts).
+    if (changed.has('focusedOccurrenceId')) {
+      this.focusedMark = markFor(this.focusedOccurrenceId, this.#markNamed);
+      // Once the focus has left the report the press named, the press is forgotten: Back to it means the head.
+      if (this.#markNamed && this.#markNamed.id !== this.focusedOccurrenceId) this.#markNamed = null;
+    }
   }
 
   protected updated(changed: PropertyValues): void {
     super.updated(changed);
+    // A brief's key that names no line of the loaded day (a link from before the reports
+    // changed, a line not in this region) is dropped quietly, and the list shows the whole day.
+    // Judged only on the day and region's own reports: Back to a line in another region sets
+    // the key before that region's reports have arrived; nor on a day whose reports failed to
+    // load, whose key waits for the retry.
+    if (this.briefKey && this.#sightingsLoaded() && !this.#listFailed && !this.#briefSelection()) {
+      this.#droppedBrief = this.briefKey;
+      this.briefKey = null;
+      setQueryParams({}, {remove: [BRIEF_PARAM], replace: true});
+    }
+    this.#slideSidebar(changed);
+    // While a subject is open the map shows its sightings in place of the day's (decision 096).
+    if (changedAny(changed, ['forecasts', 'subject', ...LINES_FROM]))
+      this.mapRef.value?.setShade(this.subject ? null : shadePicture(this.forecasts, this.#nowLines, this.#linesAtMs, linked !== null));
     if (!changed.has('subject')) return;
     this.#drawMap();
     if (this.subject && this.#focusView) {
@@ -429,6 +625,122 @@ export default class SalishSea extends LitElement {
       this.#returnFocus = null;
       this.#restoreFocus = false;
       if (back?.isConnected) back.focus();
+    }
+  }
+
+  /** Set by Back or Forward for the update it causes: which way the browser moved, if it can tell. */
+  #traversal: Traversal | null = null;
+  /** The history entry's index after the last update, where the browser has the Navigation API, to tell Back from Forward. */
+  #entryIndex: number | null = null;
+  /** A line of the brief that named nothing and was let go quietly, which is no move of the visitor's, until the update that draws it. */
+  #droppedBrief: string | null = null;
+  /** The list's items before the update now drawing, when it opens or closes a line of the brief; null otherwise. */
+  #listBefore: Set<Element> | null = null;
+  /**
+   * The day the visitor moved to, set when the day changes. The old day's list stays on screen
+   * until the new day's reports arrive, so the slide waits for them: receiveOccurrences turns it
+   * into {@link #slideDay}, from the side of the day on screen, for the drawing that shows them.
+   */
+  #dayMove: string | null = null;
+  /** Whether the list on screen is for a day or region whose reports failed to load, until they do. */
+  #listFailed = false;
+  /**
+   * The change of day under way, timed for Sentry from the date's change to the drawing that
+   * shows the new day's list (salish-pice): how long the old day's list stays on screen.
+   */
+  #dayTiming: DayTiming | null = null;
+
+  /** Starts timing a change of day to `date`, ending the one under way, if any, as superseded. */
+  #timeDayChange(date: string) {
+    this.#endDayTiming('superseded');
+    // Back to the day on screen before the other loaded: nothing waits to be shown.
+    if (date === this.#sightingsFor?.date) return;
+    // A tab put in the background at any time before the list is drawn, even if it comes back.
+    const onVisibility = () => { if (document.visibilityState === 'hidden' && timing) timing.hidden = true; };
+    document.addEventListener('visibilitychange', onVisibility);
+    const timing: DayTiming = {
+      date,
+      span: startInactiveSpan({name: 'day change', op: 'ui.day-change', forceTransaction: true}),
+      started: performance.now(),
+      hidden: document.visibilityState === 'hidden',
+      stopWatching: () => document.removeEventListener('visibilitychange', onVisibility),
+    };
+    this.#dayTiming = timing;
+  }
+
+  /** How the change of day under way ended: its new list drawn, its reports failed, or another day pressed first. */
+  #endDayTiming(outcome: 'shown' | 'failed' | 'superseded') {
+    const timing = this.#dayTiming;
+    if (!timing) return;
+    this.#dayTiming = null;
+    timing.stopWatching();
+    timing.span.setAttribute('day.outcome', outcome);
+    // A list drawn behind an animal's page, or in a tab put in the background, took as long as it
+    // did for reasons other than the files.
+    if (this.subject) timing.span.setAttribute('day.covered', true);
+    if (timing.hidden || document.visibilityState === 'hidden') timing.span.setAttribute('day.hidden', true);
+    timing.span.end();
+  }
+  /** The way the drawing now under way slides the new day's list in, set as its reports arrive. */
+  #slideDay: Direction | null = null;
+  /** The day and region the sidebar last drew, null before its first drawing, which is no move. */
+  #drawnList: string | null = null;
+
+  /**
+   * The sidebar's view changed (an animal's or group's page opened or closed, a line of the brief
+   * opened or closed): its new content slides in from the side it comes from (salish-gnrf.2). Not
+   * on the first drawing. A line of the brief that opens or closes with a change of day or region
+   * doesn't slide: that is a new list, not a move into or out of one. Leaving an animal's page
+   * does, even for another day's report ("Last reported"): the visitor is coming back out of it.
+   */
+  #slideSidebar(changed: PropertyValues) {
+    const traversal = this.#traversal;
+    this.#traversal = null;
+    this.#entryIndex = currentEntryIndex();
+    // The drop sets the key in one update and is drawn in the next, so it is known by the key it let go.
+    const briefDropped = changed.has('briefKey') && this.briefKey === null && this.#droppedBrief !== null
+      && changed.get('briefKey') === this.#droppedBrief;
+    if (briefDropped) this.#droppedBrief = null;
+    // The day and region set themselves without telling Lit which changed, so compare them to the last drawing's.
+    const list = `${this.date} ${this.region.slug}`;
+    const sameList = this.#drawnList === list;
+    const first = this.#drawnList === null;
+    this.#drawnList = list;
+    if (first) return;
+    // A day's list arriving while an animal's page covers it, or with the page closing, has its own move or none.
+    if (this.subject || changed.has('subject')) this.#dayMove = this.#slideDay = null;
+    if (changed.has('sightings') && this.#dayTiming && this.#dayTiming.date === this.#sightingsFor?.date && !this.#listFailed)
+      this.#endDayTiming('shown');
+    if (this.#slideDay && changed.has('sightings')) {
+      const direction = this.#slideDay;
+      this.#slideDay = null;
+      const panel = this.panelRef.value;
+      if (panel) slideIn(() => panel.children, direction);
+      return;
+    }
+    if (changed.has('subject') && changed.get('subject') !== undefined) {
+      const was = changed.get('subject') as Subject | null;
+      if (sameSubject(was, this.subject)) return;
+      const direction = directionOf({gained: !!this.subject, lost: !!was, traversal});
+      const view = this.subjectViewRef.value;
+      if (this.subject && view)
+        slideIn(() => drawnChildren(view), direction, view.updateComplete);
+      else if (!this.subject && this.panelRef.value) {
+        const panel = this.panelRef.value;
+        slideIn(() => [...drawnChildren(panel), ...panel.children], direction);
+      }
+      return;
+    }
+    if (changed.has('briefKey') && !briefDropped && !this.subject && sameList) {
+      const was = changed.get('briefKey') as string | null | undefined;
+      if (was === undefined || was === this.briefKey) return;
+      const panel = this.panelRef.value;
+      if (!panel) return;
+      // Only what changed moves (Peter, 2026-12-18): the brief, whose content is replaced, "Now", which a line hides, and the
+      // cards new to the list. A card that was there before stays where it is.
+      const before = this.#listBefore ?? new Set<Element>();
+      slideIn(() => [...panel.children].filter(item => item.localName === 'day-brief' || item.localName === 'now-list' || !before.has(item)),
+        directionOf({gained: !!this.briefKey, lost: !!was, traversal}));
     }
   }
 
@@ -463,15 +775,21 @@ export default class SalishSea extends LitElement {
   #goToOccurrence = (evt: Event) => {
     const {occurrenceId} = (evt as CustomEvent<OccurrenceTarget>).detail;
     this.hydrateFromOccurrenceId(occurrenceId)
-      .then(found => {
-        if (!found) {
+      .then(result => {
+        if (result === 'moved-on') return;
+        if (result === 'missing') {
           reportError(this, "That sighting is no longer on the map.", {capture: false});
           return;
         }
         this.subject = null;
+        // A brief's line that doesn't hold the sighting would hide it from the list: let it go,
+        // as the lookup already has when the sighting is on another day.
+        const keepBrief = !!this.briefKey && !!this.#briefSelection()?.ids.includes(occurrenceId);
+        if (!keepBrief) this.briefKey = null;
+        const leavingBrief = !keepBrief;
         // The day the sighting was found on, which can differ from the link's for a
         // sighting edited since the last build: the URL says what the screen shows.
-        setQueryParams({d: this.date, o: occurrenceId}, {remove: [SUBJECT_PARAM]});
+        setQueryParams({d: this.date, o: occurrenceId}, {remove: [SUBJECT_PARAM, ...(leavingBrief ? [BRIEF_PARAM] : [])]});
         this.requestUpdate();
       })
       .catch(err => reportError(this, "Couldn't find that sighting.", {cause: err}));
@@ -492,17 +810,26 @@ export default class SalishSea extends LitElement {
 
   #handlePopState = () => {
     this.#closing = false;
+    const index = currentEntryIndex();
+    this.#traversal = index === null || this.#entryIndex === null || index === this.#entryIndex
+      ? 'unknown'
+      : index < this.#entryIndex ? 'back' : 'forward';
+    // For the update this causes, which runs in a microtask; a Back that changes nothing Lit draws must not leave it for the next move.
+    setTimeout(() => { this.#traversal = null; });
     // The browser's Back or Forward: if it takes the subject away, that is going back from it.
     if (this.subject && !parseSubject(new URLSearchParams(window.location.search).get(SUBJECT_PARAM))) this.#restoreFocus = true;
     this.#isRestoringFromHistory = true;
     if (this.#mapMoveDebounceTimer) {
       clearTimeout(this.#mapMoveDebounceTimer);
       this.#mapMoveDebounceTimer = null;
+      this.#writeMapMove = null;
     }
     try {
       const params = parseUrlParams(new URLSearchParams(window.location.search));
       this.region = params.region;
       this.date = params.date;
+      // After the date, whose change clears it.
+      this.briefKey = params.brief;
       this.layers = params.layers;
       this.subject = params.subject;
       this.focusedOccurrenceId = params.occurrenceId;
@@ -525,9 +852,17 @@ export default class SalishSea extends LitElement {
     });
     this.addEventListener('log-in', this.doLogIn.bind(this));
     this.addEventListener('log-out', this.doLogOut.bind(this));
+    this.addEventListener('brief-open', evt => this.#openBriefLine((evt as CustomEvent<string>).detail));
+    this.addEventListener('brief-close', () => this.#closeBriefLine());
     this.addEventListener('focus-occurrence', evt => {
-      const occurrence = (evt as CustomEvent<Occurrence | null>).detail;
-      this.focusOccurrence(occurrence);
+      const occurrence = (evt as CustomEvent<(Occurrence & {mark?: 'head' | 'dot'}) | null>).detail;
+      // Which mark of the report was meant (the rule is `selectsHead` in obs-map.ts); the address names none.
+      this.focusedMark = occurrence?.mark ?? 'head';
+      this.#markNamed = occurrence ? {id: occurrence.id, mark: this.focusedMark} : null;
+      // A card that opens in the list grows in place; one that brings another day or another
+      // list, or closes the animal's page, has nothing to grow from.
+      if (this.#opensInPlace(occurrence)) animateCards(this, () => this.focusOccurrence(occurrence));
+      else this.focusOccurrence(occurrence);
     });
     this.addEventListener('date-selected', (evt) => {
       const detail: unknown = evt instanceof CustomEvent ? evt.detail : undefined;
@@ -560,10 +895,20 @@ export default class SalishSea extends LitElement {
       if (this.#mapMoveDebounceTimer)
         clearTimeout(this.#mapMoveDebounceTimer);
 
-      this.#mapMoveDebounceTimer = setTimeout(() => {
+      const write = () => {
         setQueryParams({x: x.toFixed(), y: y.toFixed(), z: zoom.toFixed()}, {replace: true});
         this.#mapMoveDebounceTimer = null;
-      }, 500);
+        this.#writeMapMove = null;
+      };
+      this.#writeMapMove = write;
+      this.#mapMoveDebounceTimer = setTimeout(write, 500);
+    });
+    // The share button (src/share-button.ts) reads the address as it is pressed. A map move
+    // still waiting on the timer is written first, so the link shows the view on screen.
+    this.addEventListener('before-share', () => {
+      if (!this.#writeMapMove) return;
+      if (this.#mapMoveDebounceTimer) clearTimeout(this.#mapMoveDebounceTimer);
+      this.#writeMapMove();
     });
     this.addEventListener('sighting-saved', (evt) => {
       const occurrence = (evt as CustomEvent<Occurrence>).detail;
@@ -583,8 +928,9 @@ export default class SalishSea extends LitElement {
       // Drop the row now rather than waiting on the refetch behind it, so the
       // row's disappearance is a consequence of the click that asked for it.
       // The refetch reconciles the rest of the list.
-      this.#listRevision++;
       this.sightings = this.sightings.filter(sighting => sighting.id !== id);
+      // A lookup of their last sighting still under way may have found this one.
+      this.#ownChanges++;
       if (!this.subject) this.mapRef.value?.setOccurrences(this.sightings);
       if (this.focusedOccurrenceId === id)
         this.focusOccurrence(null);
@@ -611,14 +957,23 @@ export default class SalishSea extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    // Put back on the page after it left, the load it left behind was aborted, or never started:
+    // the answer about who is signed in loads the day, or, if it fails, the day loads for whoever
+    // was signed in before, as every later load would.
+    const returning = this.hasUpdated;
     window.addEventListener('popstate', this.#handlePopState);
+    this.#minute = setInterval(this.#look, 60_000);
+    document.addEventListener('visibilitychange', this.#look);
     // The write API's session is a cookie it set (decision 065): ask who it names.
     // Here and not in the constructor: a copy of this element that is never
     // attached to the page (a cloned DOM) never renders its map, and the refetch
     // that follows the answer would reach for it (SALISHSEA-IO-4X).
     fetchMe()
       .then(me => this.#signedInAs(me))
-      .catch(err => reportError(this, "Couldn't load your account. You may not be able to report a sighting.", {cause: err}));
+      .catch(err => {
+        reportError(this, "Couldn't load your account. You may not be able to report a sighting.", {cause: err});
+        if (returning) this.refetchOccurrences(this.date);
+      });
     // The day comes from the read-path files, which change when a build lands; the
     // manifest says when one has (decision 056). A tab's own saves refetch on their
     // own events, and everyone else's arrive with the build the manifest announces.
@@ -632,9 +987,10 @@ export default class SalishSea extends LitElement {
       });
     });
     // Reflect the resolved date in the URL so a link shared while viewing the default
-    // (today) is a permalink to that day, the way map coordinates already are. replaceState
-    // adds no history entry; skip when an occurrence permalink (?o=) already pins context.
-    if (!hadDateParam && !initialParams.occurrenceId)
+    // (today) is a permalink to that day, the way map coordinates already are, and so that an
+    // address naming a day it can't show doesn't stay. replaceState adds no history entry; skip
+    // when an occurrence permalink (?o=) already pins context.
+    if (!addressHadDate && !initialParams.occurrenceId)
       setQueryParams({d: this.#date}, {replace: true});
     // Normalise the region the same way. A slug we don't recognise resolved to
     // the default above, so leaving it in the URL would keep advertising a
@@ -650,15 +1006,27 @@ export default class SalishSea extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     window.removeEventListener('popstate', this.#handlePopState);
+    clearInterval(this.#minute);
+    document.removeEventListener('visibilitychange', this.#look);
     if (this.#mapMoveDebounceTimer) {
       clearTimeout(this.#mapMoveDebounceTimer);
     }
     this.#stopManifestWatch?.();
     this.#stopManifestWatch = undefined;
+    // The day's loading doesn't stop by itself when the page leaves (salish-7qce); a page put
+    // back loads its day again.
+    this.#day.abort();
+    this.#cancelNeighbours?.();
+    this.#cancelNeighbours = null;
+    // A change of day still loading won't be drawn here: end it, and stop watching the tab.
+    this.#endDayTiming('superseded');
   }
 
   protected render(): unknown {
     const {x: initialX, y: initialY, z: initialZ} = initialParams.mapPosition;
+    // The brief of the reports on screen, which until a new day's arrive are the day just left's.
+    const brief = this.#briefReady() ? this.#dayBrief() : null;
+    const selected = this.#briefSelection();
 
     return html`
       <header>
@@ -667,15 +1035,24 @@ export default class SalishSea extends LitElement {
         <account-menu .lastOwnOccurrence=${this.lastOwnOccurrence}></account-menu>
       </header>
       <main @open-subject=${this.#openSubject} @close-subject=${this.#closeSubject} @go-to-occurrence=${this.#goToOccurrence} @subject-sightings=${this.#onSubjectSightings}>
-        <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
-        <obs-panel ${ref(this.panelRef)} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
-          ${repeat(dayList(this.sightings), item => item.key, item => {
+        <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedMark=${this.focusedMark} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskExtent=${this.region.extent} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
+        <obs-panel ${ref(this.panelRef)} @focus-stretch=${this.#onFocusStretch} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
+          <now-list .lines=${selected ? [] : this.#nowLines} .nowMs=${this.#linesAtMs}></now-list>
+          <day-brief .brief=${brief} .selected=${selected}></day-brief>
+          ${repeat(selected
+              ? dayList(this.sightings.filter(s => selected.ids.includes(s.id)))
+              : dayList(this.sightings, this.stretchDay.stretches), item => 'stretch' in item ? `${item.stretch.hydrophone}.${item.stretch.species}.${item.stretch.started_at}` : item.key, item => {
+            if ('stretch' in item) {
+              const focused = item.stretch === this.focusedStretch;
+              return html`<stretch-card ?focused=${focused} ?short=${!focused} .stretch=${item.stretch} .day=${this.stretchDay}
+                .names=${this.stretchNames}></stretch-card>`;
+            }
             if (item.reports)
-              return html`<segment-summary .sightings=${item.reports} .focusedId=${this.focusedOccurrenceId}></segment-summary>`;
+              return html`<segment-summary ?short=${!item.reports.some(r => r.id === this.focusedOccurrenceId)} .sightings=${item.reports} .links=${item.links} .focusedId=${this.focusedOccurrenceId}></segment-summary>`;
             const id = item.sighting.id;
             const classes = {focused: id === this.focusedOccurrenceId};
             return html`
-              <obs-summary class=${classMap(classes)} id=${`summary-${id}`} ?focused=${classes.focused} .sighting=${item.sighting}></obs-summary>
+              <obs-summary class=${classMap(classes)} id=${`summary-${id}`} ?focused=${classes.focused} ?short=${!classes.focused} .sighting=${item.sighting}></obs-summary>
             `;
           })}
         </obs-panel>
@@ -703,13 +1080,12 @@ export default class SalishSea extends LitElement {
     const contributor = me ? me.contributor as Contributor : undefined;
     this.contributor = contributor;
     // Where the list comes from changes with who is signed in.
-    this.#listRevision++;
+    const signIn = ++this.#ownChanges;
     this.refetchOccurrences(this.date);
     if (!contributor) {
       this.lastOwnOccurrence = null;
       return;
     }
-    const revision = this.#listRevision;
     const now = new Date();
     fetchOwnSightings(new Date(now.getTime() - 399 * 24 * 60 * 60_000), new Date(now.getTime() + 24 * 60 * 60_000))
       .then(async own => {
@@ -718,7 +1094,7 @@ export default class SalishSea extends LitElement {
         return ownOccurrence(last, contributor, await fetchAnimalNames([last.entity_id]).catch(() => undefined));
       })
       // A sign-out or another sign-in since makes this answer someone else's.
-      .then(occurrence => { if (revision === this.#listRevision) this.lastOwnOccurrence = occurrence; })
+      .then(occurrence => { if (signIn === this.#ownChanges) this.lastOwnOccurrence = occurrence; })
       .catch(err => reportError(this, "Couldn't find your last sighting.", {cause: err}));
   }
 
@@ -782,7 +1158,11 @@ export default class SalishSea extends LitElement {
    */
   #permalinkOccurrence: Occurrence | null = null;
 
-  receiveOccurrences(occurrences: Occurrence[], forDate: string, forRegion: string) {
+  /** Counts sign-ins and outs and deletes, so the answer about one's last sighting doesn't outlive any of them. */
+  #ownChanges = 0;
+
+  /** Draws a day's reports, with its stretches when they came first (`stretches`); null or left out, they follow. */
+  receiveOccurrences(occurrences: Occurrence[], forDate: string, forRegion: string, stretches: StretchDay | null = null) {
     // Both guards matter, and for different reasons. The date catches a day
     // change; the region catches a region change, which re-queries the SAME
     // date — so without it a slow in-flight request for the region you just
@@ -799,17 +1179,172 @@ export default class SalishSea extends LitElement {
       ? [...occurrences, pinned].sort((a, b) => b.observed_at_ms - a.observed_at_ms)
       : occurrences;
 
+    // Another day's or region's list replaces the one on screen, with its detections: the ones
+    // that came ahead of the reports, or none. A refresh of the same list keeps its own.
+    const shownDay = this.#sightingsFor?.date;
+    const newList = shownDay !== forDate || this.#sightingsFor!.region !== forRegion;
+    this.#listFailed = false;
     this.sightings = merged;
+    this.#sightingsFor = {date: forDate, region: forRegion};
+    if (stretches || newList) {
+      this.stretchDay = stretches ?? NO_STRETCHES;
+      this.#drawStretches();
+    }
+    // The new day's list slides in on the drawing that shows it (salish-gnrf.4); a day left and
+    // come back to before the other loaded was never replaced, so it doesn't.
+    if (this.#dayMove === forDate) {
+      // From the side of the day it replaces, which a quick run of presses may not have been
+      // the day pressed from.
+      if (newList && shownDay && shownDay !== forDate)
+        this.#slideDay = Temporal.PlainDate.compare(Temporal.PlainDate.from(forDate), Temporal.PlainDate.from(shownDay)) > 0 ? 'forward' : 'back';
+      this.#dayMove = null;
+    }
     // While a subject is open the map shows its sightings; the day's wait for it to close.
     if (!this.subject) this.mapRef.value?.setOccurrences(merged);
+    if (newList) this.#askForecasts();
+  }
+
+  /** The day in brief for the list on screen, worked out again only when what it reads has changed. */
+  #briefCache: {sightings: Occurrence[], month: BriefMonth | null, date: string, region: string, brief: DayBrief} | null = null;
+
+  /**
+   * The brief of the reports on screen: the day and region they are for, which until a new day's
+   * arrive is the day just left, so the brief stays with its cards (salish-gnrf.4).
+   */
+  #dayBrief(): DayBrief {
+    const {date, region} = this.#sightingsFor ?? {date: this.date, region: this.#region.slug};
+    const month = this.briefMonths.get(date.slice(0, 7)) ?? null;
+    const c = this.#briefCache;
+    if (c && c.sightings === this.sightings && c.month === month && c.date === date && c.region === region)
+      return c.brief;
+    const brief = dayBrief(this.sightings, month, date, region);
+    this.#briefCache = {sightings: this.sightings, month, date, region, brief};
+    return brief;
+  }
+
+  /**
+   * Whether the brief can be drawn: once the reports on screen and their month's file have
+   * loaded, or the file failed or was given up on (fetchOccurrences), so its lines are its day's
+   * and don't move as reasons arrive.
+   */
+  #briefReady(): boolean {
+    return !!this.#sightingsFor && this.briefMonths.has(this.#sightingsFor.date.slice(0, 7));
+  }
+
+  /** Whether the list's sightings are the current day's and region's, rather than those of the day or region just left. */
+  #sightingsLoaded(): boolean {
+    return this.#sightingsFor?.date === this.date && this.#sightingsFor.region === this.#region.slug;
+  }
+
+  /**
+   * The line the list is narrowed to, if a key names one in the day's brief. None until the
+   * day's reports have arrived: a key restored from history waits for them.
+   */
+  #briefSelection(): BriefLine | null {
+    return this.briefKey && this.#sightingsLoaded() ? lineFor(this.#dayBrief(), this.briefKey) : null;
+  }
+
+  /**
+   * The brief's month file for `date`, beside the day's occurrences: the list is right without
+   * it. Kept by month, the last few, so the brief of a day still on screen keeps its reasons while
+   * another month's file loads.
+   */
+  async #loadBrief(date: string) {
+    const month = date.slice(0, 7);
+    const request = (this.#briefRequests.get(month) ?? 0) + 1;
+    this.#briefRequests.set(month, request);
+    let data: BriefMonth | null = null;
+    try {
+      data = await fetchBriefMonth(date);
+    } catch {
+      // An addition to the day, like the stretches; without it the brief gives no reasons.
+      // A refetch after a build keeps what it had rather than dropping the reasons.
+      if (this.briefMonths.get(month)) return;
+    }
+    // An older answer is kept only where the month has no file: a newer request that failed,
+    // or a wait that ran out, left it without one.
+    if (request !== this.#briefRequests.get(month) && (!data || this.briefMonths.get(month))) return;
+    this.#keepBriefMonth(month, data);
+  }
+
+  /** Keeps a month's file, letting go of the oldest, but never the month of the reports on screen. */
+  #keepBriefMonth(month: string, data: BriefMonth | null) {
+    const months = new Map(this.briefMonths);
+    months.delete(month);
+    months.set(month, data);
+    const shown = this.#sightingsFor?.date.slice(0, 7);
+    for (const old of [...months.keys()]) {
+      if (months.size <= BRIEF_MONTHS_KEPT) break;
+      if (old !== shown && old !== month) months.delete(old);
+    }
+    this.briefMonths = months;
+  }
+
+  /**
+   * A line of the brief was pressed: narrow the list to its reports and frame them on the map, as
+   * one step of history (`b=`). No report is selected, so the list opens at its top, under the
+   * line's title and the way back, rather than scrolled to a card; one left selected from the
+   * day, if not in the line, is let go in the same step.
+   */
+  #openBriefLine(key: string) {
+    if (!this.#sightingsLoaded()) return;
+    const line = lineFor(this.#dayBrief(), key);
+    if (!line) return;
+    // A sighting still being looked up ("Last reported") was asked for before this: it gives way.
+    this.#openings++;
+    const reports = this.sightings.filter(s => line.ids.includes(s.id));
+    this.briefKey = line.key;
+    this.focusedStretchKey = null;
+    const keepFocus = !!this.focusedOccurrenceId && line.ids.includes(this.focusedOccurrenceId);
+    if (!keepFocus) this.focusedOccurrenceId = null;
+    setQueryParams({[BRIEF_PARAM]: line.key}, {remove: keepFocus ? [] : ['o'], state: {briefOpenedHere: true, briefStepsBack: 1}});
+    this.mapRef.value?.frameReports(reports.flatMap(r =>
+      typeof r.location?.lon === 'number' && typeof r.location?.lat === 'number' ? [[r.location.lon, r.location.lat] as [number, number]] : []));
+    void this.updateComplete.then(() => this.#scrollBriefIntoView());
+  }
+
+  /** Scrolls the list up or down, never sideways, just far enough to show the brief (src/scroller.ts). */
+  #scrollBriefIntoView() {
+    const brief = this.shadowRoot?.querySelector('day-brief');
+    const panel = this.panelRef.value;
+    if (brief && panel) scrollWithin(panel, brief, 'nearest');
+  }
+
+  /**
+   * Back to the day from a line: back in history to where the line was opened, however many
+   * entries ago (selecting one of its reports adds one; setQueryParams counts them), else, for a
+   * line opened from a link, the line's `b=` goes.
+   */
+  #closeBriefLine() {
+    const state = window.history.state as {briefOpenedHere?: boolean, briefStepsBack?: number} | null;
+    if (state?.briefOpenedHere) {
+      window.history.go(-(state.briefStepsBack ?? 1));
+      return;
+    }
+    this.briefKey = null;
+    setQueryParams({}, {remove: [BRIEF_PARAM]});
+  }
+
+  /** Whether focusing this report only opens or closes a card of the list on screen: the same day, the same list, no subject over it. */
+  #opensInPlace(occurrence: Occurrence | null): boolean {
+    if (this.subject) return false;
+    if (!occurrence) return true;
+    if (this.briefKey && !this.#briefSelection()?.ids.includes(occurrence.id)) return false;
+    return observedDate(occurrence.observed_at).toString() === this.date;
   }
 
   focusOccurrence(occurrence: Occurrence | null) {
     this.focusedOccurrenceId = occurrence?.id || null;
+    // A sighting takes the focus from a stretch's card.
+    if (occurrence) this.focusedStretchKey = null;
     // A sighting is shown in the day's list, so focusing one (a dot on the map, your last
     // sighting from the account menu) closes the subject the sidebar shows; one history entry.
     const leaving = !!occurrence && !!this.subject;
     if (leaving) this.subject = null;
+    // A report outside the brief's line the list is narrowed to (a dot on the map) widens the
+    // list to the day again, in the same history entry.
+    const leavingBrief = !!occurrence && !!this.briefKey && !this.#briefSelection()?.ids.includes(occurrence.id);
+    if (leavingBrief) this.briefKey = null;
     if (occurrence) {
       // Focusing may change the date; flag it so the date setter doesn't treat this as a
       // user day-change and clear the focus we just set.
@@ -823,7 +1358,8 @@ export default class SalishSea extends LitElement {
 
     if (!this.#isRestoringFromHistory) {
       if (this.focusedOccurrenceId) {
-        setQueryParams({o: this.focusedOccurrenceId}, leaving ? {remove: [SUBJECT_PARAM]} : {});
+        const remove = [...(leaving ? [SUBJECT_PARAM] : []), ...(leavingBrief ? [BRIEF_PARAM] : [])];
+        setQueryParams({o: this.focusedOccurrenceId}, remove.length ? {remove} : {});
       } else {
         removeQueryParam('o');
       }
@@ -831,108 +1367,307 @@ export default class SalishSea extends LitElement {
   }
 
   /**
-   * Fire-and-forget {@link fetchOccurrences}, for the callers that have no
-   * `await` to hang a failure from — property setters and event listeners.
-   *
-   * A failed *query* already reports itself from inside `fetchOccurrences`,
-   * with the staleness guard that decides whether it is still worth saying.
-   * This catches what is left: a rejection from the surrounding work, which
-   * would otherwise be an unhandled promise rejection and, since these callers
-   * are exactly the ones that repaint the list, a sighting list silently
-   * frozen on the previous day.
+   * The current day's or region's reports failed to load. If the list on screen is another's, it
+   * is emptied, its detections are the failed day's (if they have come), and the new day doesn't
+   * slide in when a retry brings it.
    */
-  private refetchOccurrences(date: string): Promise<void> {
-    return this.fetchOccurrences(date)
-      .then(() => {}, err => reportError(this, "Couldn't refresh sightings. The list may be out of date.", {cause: err, persist: true}));
+  #failList(date: string, region: string, stretches: StretchDay | null) {
+    if (this.#dayMove === date) this.#dayMove = null;
+    if (this.#dayTiming?.date === date) this.#endDayTiming('failed');
+    if (this.#sightingsFor?.date === date && this.#sightingsFor.region === region) return;
+    this.sightings = [];
+    this.#sightingsFor = {date, region};
+    this.#listFailed = true;
+    this.stretchDay = stretches ?? NO_STRETCHES;
+    this.#drawStretches();
+    if (!this.subject) this.mapRef.value?.setOccurrences([]);
+  }
+
+  /** {@link fetchOccurrences} for the callers that don't wait: it reports its own failures. */
+  private refetchOccurrences(date: string): void {
+    void this.fetchOccurrences(date);
   }
 
   /**
-   * Bumped whenever the list is edited locally ahead of the server — a confirmed
-   * delete — or its source changes, on signing in or out. Date and region are
-   * not enough to date a response: a request issued *before* the delete asks for
-   * the same day and the same region, so both guards pass and it repaints the
-   * row we just removed. It simply predates the edit, and this is what says so.
+   * The day's loading (salish-7qce): one run reads the day's reports and its stretches and draws
+   * them. Every change of day or region, sign-in or out, save, delete and new build starts a run,
+   * which aborts the one before, and a run draws and says nothing once it is aborted. So only the
+   * newest run reaches the screen, which the hand-written request counters used to decide.
+   * `@lit/task` doesn't abort a run when the element leaves the page: disconnectedCallback does.
    */
-  #listRevision = 0;
+  #day = new Task<[string, Region, Viewer], void>(this, {
+    autoRun: false,
+    task: ([date, region, viewer], {signal}) => this.#loadDay(date, region, viewer, signal),
+  });
 
   /**
-   * Resolves false when the load failed (and was reported), so a caller that can
-   * retry — the read-path manifest watch — knows to. A response superseded by a
-   * newer request still counts as done: the newer one covers it.
+   * How the newest run's reports went: true once drawn, false once failed, 'superseded' when a
+   * newer run (or the page leaving) aborted it first. Set as a run starts.
+   */
+  #reports: Promise<boolean | 'superseded'> = Promise.resolve(true);
+
+  /**
+   * Loads the current day (`date` is always `this.date`: callers set the date first). Resolves
+   * false when its reports failed to load (and said so), so a caller that can retry, the read-path
+   * manifest watch, knows to; true once they are drawn, or once a newer run has drawn its own. It
+   * doesn't wait for the stretches, which follow the reports.
    */
   async fetchOccurrences(date: string): Promise<boolean> {
-    // Captured up front: `this.#region` can change while this is in flight, and
-    // the response has to be judged against the region that asked for it. Same
-    // for the revision — see #listRevision.
-    const region = this.#region;
-    const revision = this.#listRevision;
-    const startOfDay = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: '00:00:00'});
-    const endOfDay = startOfDay.add({days: 1});
-    type Row = Omit<Occurrence, 'observed_at_ms'>;
-    let data;
+    if (date !== this.#date) throw new Error(`fetchOccurrences(${date}) while the page is on ${this.#date}`);
+    // Off the page, nothing would abort the run (an answer to who is signed in that comes after
+    // the page left): a page put back loads its day again (connectedCallback).
+    if (!this.isConnected) return true;
+    void this.#day.run([date, this.#region, {user: this.user, contributor: this.contributor}]);
+    for (;;) {
+      const reports = this.#reports;
+      const outcome = await reports;
+      if (outcome !== 'superseded') return outcome;
+      // Aborted with no run after it: the page left, and nothing failed.
+      if (reports === this.#reports) return true;
+    }
+  }
+
+  /** Cancels the neighbouring days' fetch while it waits for the page to be idle. */
+  #cancelNeighbours: (() => void) | null = null;
+
+  /**
+   * Once a new day's list is drawn, while the page is idle, reads the days either side into
+   * memory (`prefetchDay`), so a step with Previous day or Next day draws at once (salish-aa55,
+   * decision 141). Not past today; not for a signed-in contributor, whose list waits for their own
+   * sightings from the write API anyway; not in a tab in the background, nor when the browser
+   * asks to save data. Not on the redraw after a new build either, so an idle tab doesn't ask for
+   * four more files every five minutes: after a build, a step to a neighbour checks it, as any
+   * day kept from an older build is.
+   */
+  #fetchNeighbours(date: string, {user}: Viewer) {
+    this.#cancelNeighbours?.();
+    this.#cancelNeighbours = null;
+    // Asked again when the page is idle: the visitor may have signed in, or hidden the tab, meanwhile.
+    const wanted = (signedIn: boolean) => !signedIn && document.visibilityState !== 'hidden'
+      && !(navigator as {connection?: {saveData?: boolean}}).connection?.saveData;
+    if (!wanted(!!user)) return;
+    const fetchThem = () => {
+      this.#cancelNeighbours = null;
+      if (date !== this.#date || !this.isConnected || !wanted(!!this.user)) return;
+      const day = Temporal.PlainDate.from(date);
+      prefetchDay(day.subtract({days: 1}).toString());
+      const next = day.add({days: 1});
+      if (Temporal.PlainDate.compare(next, observationToday()) <= 0) prefetchDay(next.toString());
+    };
+    // Safari has no requestIdleCallback.
+    if (typeof requestIdleCallback === 'function') {
+      const handle = requestIdleCallback(fetchThem, {timeout: NEIGHBOURS_WAIT});
+      this.#cancelNeighbours = () => cancelIdleCallback(handle);
+    } else {
+      const handle = setTimeout(fetchThem, NEIGHBOURS_WAIT / 10);
+      this.#cancelNeighbours = () => clearTimeout(handle);
+    }
+  }
+
+  /** One run of {@link #day}. */
+  async #loadDay(date: string, region: Region, viewer: Viewer, signal: AbortSignal): Promise<void> {
+    let settle!: (outcome: boolean | 'superseded') => void;
+    this.#reports = new Promise(resolve => { settle = resolve; });
+    signal.addEventListener('abort', () => settle('superseded'), {once: true});
+    // Every wait goes through this: once the run is aborted, whatever the wait brings, the run
+    // ends there, so nothing after it is drawn or said. The run resumes a tick after the wait
+    // settles, and a run started in that tick aborts this one, so each wait is checked again on
+    // the line after it (`live`).
+    const step = <T>(promise: Promise<T>): Promise<T> => promise.then(
+      value => { signal.throwIfAborted(); return value; },
+      (err: unknown) => { signal.throwIfAborted(); throw err; });
+    const live = () => signal.throwIfAborted();
     try {
-      // The day's file (decision 056), the region filter applied to its rows in
-      // read-path.ts. The files trail the store by up to a build, and a contributor must
-      // see a sighting they just saved (decision 055), so a signed-in tab overlays its
-      // own sightings from the write API (decision 065). Every sign-in or out refetches.
-      if (!this.user) {
-        data = await fetchDayOccurrences<Row>(date, region.extent);
+      // Beside the day's reports, not before them: most days have no detections, and the map and
+      // the list are right without them (decision 125). Settled to a value as soon as it lands,
+      // so a run aborted before waiting for it leaves no rejection unhandled.
+      let stretchesIn: StretchResult | null = null;
+      const stretches = this.#readStretches(date, region).then(result => stretchesIn = result);
+      // The change of day this run is for, if any, and whether the page already had the month's
+      // brief file when that change began: its times go on that change only, never on a later one's.
+      const month = date.slice(0, 7);
+      const timing = this.#dayTiming?.date === date ? this.#dayTiming : null;
+      if (timing) timing.monthKept ??= this.briefMonths.has(month);
+      const monthKept = timing?.monthKept ?? this.briefMonths.has(month);
+      const brief = this.#loadBrief(date);
+
+      let day: DayRead;
+      try {
+        day = await step(this.#readReports(date, region, viewer));
+        live();
+      } catch (err) {
+        live();
+        // Persist: an empty list is indistinguishable from a quiet day, so a message that times
+        // out would leave the map lying about the water.
+        reportError(this, "Couldn't load sightings. The list may be incomplete.", {cause: err, persist: true});
+        // A new day or region that failed doesn't leave the last one's list under its name,
+        // looking whole; a refresh of the list on screen that failed leaves it be.
+        const early = stretchesIn ? this.#takeStretches(stretchesIn, true) : null;
+        this.#failList(date, region.slug, early);
+        settle(false);
+        // The failed day's detections still come, under the message, and a refresh that failed
+        // still draws its new ones.
+        if (stretchesIn) {
+          this.#drawLateStretches(early, date, region);
+        } else {
+          const late = await step(stretches);
+          live();
+          this.#drawLateStretches(this.#takeStretches(late, true), date, region);
+        }
+        return;
+      }
+      if (day.ownFailure)
+        reportError(this, "Couldn't load your latest sightings; showing them as last published.", {cause: day.ownFailure});
+      if (day.notBuiltYet)
+        reportError(this, "Today's sightings from other sources arrive with the next update; yours are shown.", {capture: false});
+
+      // A new month's reports wait a little for the month's brief file, so the brief comes with
+      // its reports and gives its reasons from the start; one that comes later adds them when it does.
+      const reportsArrived = performance.now();
+      let monthWait: 'kept' | 'came_first' | 'waited' | 'ran_out';
+      if (!this.briefMonths.has(month)) {
+        await step(Promise.race([brief, new Promise(resolve => setTimeout(resolve, MONTH_WAIT))]));
+        live();
+        const ranOut = !this.briefMonths.has(month);
+        monthWait = ranOut ? 'ran_out' : 'waited';
+        if (ranOut) this.#keepBriefMonth(month, null);
       } else {
-        // Between Pacific midnight and the first build of the new day, the day
-        // has no file yet. A signed-out tab is told so (below, as an error); a
-        // signed-in one still has its own sightings live, and a contributor who
-        // just saved one must see it (decision 055) — so the file side reads as
-        // empty for now, and a notice says the rest is on its way. Not a
-        // failure of ours, so Sentry doesn't hear it (salish-xv35.22).
-        let notBuiltYet = false;
-        const fileSide = fetchDayOccurrences<Row>(date, region.extent).catch((err: unknown) => {
-          if (!(err instanceof NotBuiltYet)) throw err;
-          notBuiltYet = true;
-          return [] as Row[];
-        });
-        // A contributor's own sightings as saved, over the file's copies of them;
-        // everyone else's come with the build.
-        const contributor = this.contributor;
-        // Their own failing to load leaves the published day standing, theirs included
-        // as of the last build, rather than failing the list.
-        let ownFailure: unknown = null;
-        const [file, own] = await Promise.all([
-          fileSide,
-          contributor
-            ? fetchOwnSightings(new Date(startOfDay.epochMilliseconds), new Date(endOfDay.epochMilliseconds))
-              .catch((err: unknown) => { ownFailure = err; return null; })
-            : [],
-        ]);
-        if (ownFailure && date === this.date && region.slug === this.#region.slug && revision === this.#listRevision)
-          reportError(this, "Couldn't load your latest sightings; showing them as last published.", {cause: ownFailure});
-        const names = own?.length ? await fetchAnimalNames(own.map(o => o.entity_id)).catch(() => undefined) : undefined;
-        data = contributor && own
-          ? overlayOwn(file, withinExtent(own.map(o => ownOccurrence(o, contributor, names)) as unknown as Row[], region.extent), contributor.id)
-          : file;
-        if (notBuiltYet && date === this.date && region.slug === this.#region.slug && revision === this.#listRevision)
-          reportError(this, "Today's sightings from other sources arrive with the next update; yours are shown.", {capture: false});
+        // Kept from before, or its file came ahead of the reports.
+        monthWait = monthKept ? 'kept' : 'came_first';
+      }
+
+      const occurrences = day.rows.map(record => ({
+        observed_at_ms: Date.parse(record.observed_at),
+        ...record,
+      }));
+      if (timing && timing === this.#dayTiming) {
+        timing.span.setAttribute('day.reports_ms', Math.round(reportsArrived - timing.started));
+        timing.span.setAttribute('day.month_wait', monthWait);
+      }
+      // Detections that came ahead of their reports come in with them.
+      const early = stretchesIn ? this.#takeStretches(stretchesIn) : null;
+      // A day whose reports failed before and come now is new to the visitor too.
+      const newList = this.#listFailed || this.#sightingsFor?.date !== date || this.#sightingsFor.region !== region.slug;
+      this.receiveOccurrences(occurrences as Occurrence[], date, region.slug, early);
+      settle(true);
+      if (newList) this.#fetchNeighbours(date, viewer);
+      if (!stretchesIn) {
+        const late = await step(stretches);
+        live();
+        this.#drawLateStretches(this.#takeStretches(late), date, region);
       }
     } catch (err) {
-      // Same staleness guard as receiveOccurrences, for the same reasons: a
-      // slow request for the day or region you just left must not speak for
-      // the one you are looking at now, and here it would claim the current,
-      // complete list is incomplete.
-      // Persist: an empty list is indistinguishable from a quiet day, so a
-      // message that times out would leave the map lying about the water.
-      if (date === this.date && region.slug === this.#region.slug && revision === this.#listRevision)
-        reportError(this, "Couldn't load sightings. The list may be incomplete.", {cause: err, persist: true});
-      return false;
+      if (signal.aborted) throw signal.reason;
+      // What is left after the reads' own failures: the code that reads the answer failing on
+      // it, which would otherwise leave the list silently frozen on the previous day.
+      reportError(this, "Couldn't refresh sightings. The list may be out of date.", {cause: err, persist: true});
+      settle(false);
     }
+  }
 
-    const occurrences = data.map(record => ({
-      observed_at_ms: Date.parse(record.observed_at),
-      ...record,
-    }));
+  /**
+   * The day's reports: the day's file (decision 056), with the region's groups taken in
+   * read-path.ts (`withinRegion`). The files trail the store by up to a build, and a contributor
+   * must see a sighting they just saved (decision 055), so a signed-in tab overlays its own
+   * sightings from the write API (decision 065). Draws and says nothing: the run does.
+   */
+  async #readReports(date: string, region: Region, {user, contributor}: Viewer): Promise<DayRead> {
+    type Row = Omit<Occurrence, 'observed_at_ms'>;
+    if (!user) return {rows: await fetchDayOccurrences<Row>(date, region.extent), ownFailure: null, notBuiltYet: false};
+    // Between Pacific midnight and the first build of the new day, the day has no file yet. A
+    // signed-out tab is told so (as an error); a signed-in one still has its own sightings live,
+    // and a contributor who just saved one must see it (decision 055), so the file side reads as
+    // empty for now, and a notice says the rest is on its way. Not a failure of ours, so Sentry
+    // doesn't hear it (salish-xv35.22).
+    let notBuiltYet = false;
+    // The whole day: the region's groups are taken after the overlay (`signedInDay`).
+    const fileSide = fetchDayOccurrences<Row>(date, null).catch((err: unknown) => {
+      if (!(err instanceof NotBuiltYet)) throw err;
+      notBuiltYet = true;
+      return [] as Row[];
+    });
+    const startOfDay = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: '00:00:00'});
+    const endOfDay = startOfDay.add({days: 1});
+    // Their own failing to load leaves the published day standing, theirs included as of the
+    // last build, rather than failing the list.
+    let ownFailure: unknown = null;
+    const [file, own] = await Promise.all([
+      fileSide,
+      contributor
+        ? fetchOwnSightings(new Date(startOfDay.epochMilliseconds), new Date(endOfDay.epochMilliseconds))
+          .catch((err: unknown) => { ownFailure = err; return null; })
+        : [],
+    ]);
+    const names = own?.length ? await fetchAnimalNames(own.map(o => o.entity_id)).catch(() => undefined) : undefined;
+    // A contributor's own sightings as saved, over the file's copies of them; everyone else's come with the build.
+    const rows = signedInDay(file, contributor && own ? own.map(o => ownOccurrence(o, contributor, names)) as unknown as Row[] : null,
+      contributor?.id ?? null, region.extent);
+    return {rows, ownFailure, notBuiltYet};
+  }
 
-    if (revision !== this.#listRevision)
-      return true;
-    this.receiveOccurrences(occurrences as Occurrence[], date, region.slug);
-    return true;
+  /** The day's stretches in the region, with names for their species; never rejects. */
+  async #readStretches(date: string, region: Region): Promise<StretchResult> {
+    try {
+      const day = stretchesWithin(await fetchDayStretches(date), region.extent);
+      const entities = new Set([...Object.keys(day.species), ...Object.values(day.species)]);
+      const names = day.stretches.length ? await fetchAnimalNames([...entities]).catch(() => undefined) : undefined;
+      return {day, names};
+    } catch (error) {
+      return {error};
+    }
+  }
+
+  /**
+   * The stretches a run read, ready to draw, or null when they failed (which is said). When the
+   * day's reports failed too, the message says both and stays, so the lasting one about the
+   * reports isn't replaced by one that times out.
+   */
+  #takeStretches(result: StretchResult, reportsFailed = false): StretchDay | null {
+    if ('error' in result) {
+      if (reportsFailed)
+        reportError(this, "Couldn't load sightings or what the hydrophones heard. The list may be incomplete.", {cause: result.error, persist: true});
+      else
+        reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: result.error});
+      return null;
+    }
+    // Added to, not replaced: a day whose names failed to load must not name its species by
+    // another day's gaps, and what was known stays right.
+    if (result.names) this.stretchNames = new Map([...this.stretchNames, ...result.names]);
+    return result.day;
+  }
+
+  /** Stretches that came after their day's reports (or after they failed), drawn on the list they belong to. */
+  #drawLateStretches(day: StretchDay | null, date: string, region: Region) {
+    if (!day || this.#sightingsFor?.date !== date || this.#sightingsFor.region !== region.slug) return;
+    try {
+      this.stretchDay = day;
+      this.#drawStretches();
+    } catch (err) {
+      // The reports are drawn already: this is the stretches' failure, not the list's.
+      reportError(this, "Couldn't load what the hydrophones heard. The map may be missing it.", {cause: err});
+    }
+  }
+
+  #drawStretches() {
+    // The day of the reports on screen, which the stretches are for.
+    this.mapRef.value?.setStretches(this.subject ? NO_STRETCHES : this.stretchDay, this.stretchNames, this.#sightingsFor?.date ?? this.date);
+  }
+
+  /** A hydrophone's mark, or its icon, was pressed: open the latest stretch's card, which the list scrolls to. In the page only: no address, no history entry. */
+  #onFocusStretch = (evt: Event) => {
+    const {hydrophone, species, started_at} = (evt as CustomEvent<Stretch>).detail;
+    if (this.subject || this.briefKey) { this.#focusStretch(hydrophone, species, started_at); return; }
+    animateCards(this, () => this.#focusStretch(hydrophone, species, started_at));
+  };
+
+  #focusStretch(hydrophone: string, species: string, started_at: string) {
+    this.focusedOccurrenceId = null;
+    // A stretch is not in a brief's line, so the list widens to the day again.
+    this.briefKey = null;
+    // The sighting's `o=` and the line's `b=` go, but not as a step of history: the entry is replaced.
+    const params = new URLSearchParams(window.location.search);
+    if (params.has('o') || params.has(BRIEF_PARAM)) setQueryParams({}, {remove: ['o', BRIEF_PARAM], replace: true});
+    this.focusedStretchKey = {hydrophone, species, started_at};
   }
 
   /**
@@ -942,10 +1677,23 @@ export default class SalishSea extends LitElement {
    * active region may well exclude it, which is what {@link #permalinkOccurrence}
    * is for.
    *
-   * Rejects when the lookup fails; resolves false, having done nothing, when the id
-   * names no sighting we have, and true once it has moved to the sighting.
+   * Rejects when the lookup fails. Resolves `missing`, having done nothing, when
+   * the id names no sighting we have, and `opened` once it has moved to the sighting.
+   *
+   * The lookup and the day's fetch can take seconds. It resolves `moved-on`, and
+   * leaves the screen alone, if in the meantime the visitor has picked another day
+   * or sighting, another link has started opening, or the page has been taken off
+   * the document (SALISHSEA-IO-51: Lit then empties the map's reference, and there
+   * is no map to move). The caller says nothing then: nothing went wrong.
    */
-  private async hydrateFromOccurrenceId(id: string): Promise<boolean> {
+  private async hydrateFromOccurrenceId(id: string): Promise<'opened' | 'missing' | 'moved-on'> {
+    // What the screen showed when this started, and which opening this is. Only the
+    // newest opening acts, so an older one finishing first can't cancel it.
+    const opening = ++this.#openings;
+    let focused = this.focusedOccurrenceId;
+    let day = this.#date;
+    const stillWanted = () => opening === this.#openings && this.isConnected
+      && this.focusedOccurrenceId === focused && this.#date === day;
     // From the read-path files: the id index says which day, and the day's file has
     // the sighting (decision 056). An error throws; an id we don't have resolves to null.
     let occurrence = await findOccurrence<Occurrence>(id);
@@ -955,7 +1703,8 @@ export default class SalishSea extends LitElement {
     // comes with the build or not at all.
     if (!occurrence && !id.includes(':'))
       occurrence = await fetchPublicSighting(id);
-    if (!occurrence) return false; // not found — silent fallback per decisions
+    if (!stillWanted()) return 'moved-on';
+    if (!occurrence) return 'missing'; // not found — silent fallback per decisions
 
     const date = observedDate(occurrence.observed_at).toString();
     // Set before fetching: the fetch's own response is the first one that has
@@ -967,23 +1716,40 @@ export default class SalishSea extends LitElement {
     // The occurrence's own id, set before the fetch: an old-form Maplify link (decision 112)
     // found it under another id, and receiveOccurrences merges the pinned row only when
     // its id is the focused one.
-    this.focusedOccurrenceId = occurrence.id;
+    this.focusedOccurrenceId = focused = occurrence.id;
+    // Another day's brief has none of this day's lines: let go of one now, before that day's
+    // reports arrive and it is judged against them, which would take it out of the entry
+    // still on screen. The caller writes the new entry without it.
+    if (date !== this.#date) {
+      this.briefKey = null;
+      // Another day than the one a change was loading: that change is over.
+      this.#endDayTiming('superseded');
+    }
     // Bypass the date setter to avoid writing ?d= to history
-    this.#date = date;
+    this.#date = day = date;
     await this.fetchOccurrences(date);
+    // The day's fetch, like the lookup, leaves time to move on.
+    const map = this.mapRef.value;
+    if (!map || !stillWanted()) return 'moved-on';
 
     // Center map on occurrence location
     const {lon, lat} = occurrence.location as {lon: number; lat: number};
     const coord = fromLonLat([lon, lat]);
-    this.mapRef.value!.setView(coord[0]!, coord[1]!, 12, {skipEvent: true});
+    map.setView(coord[0]!, coord[1]!, 12, {skipEvent: true});
     // The link is rewritten to the current form so that one shared again carries it.
     if (occurrence.id !== id && new URLSearchParams(window.location.search).get('o') === id)
       setQueryParams({o: occurrence.id}, {replace: true});
-    return true;
+    return 'opened';
   }
 }
 
 /** Write the page's URL; exported for its tests. */
+/** The current history entry's index, where the browser has the Navigation API; null elsewhere. */
+function currentEntryIndex(): number | null {
+  const index = (globalThis as {navigation?: {currentEntry?: {index?: number} | null}}).navigation?.currentEntry?.index;
+  return typeof index === 'number' && index >= 0 ? index : null;
+}
+
 export function setQueryParams(params: {[k: string]: string}, options: {replace?: boolean, remove?: string[], state?: object} = {}) {
     const url = new URL(window.location.href);
     for (const [k, v] of Object.entries(params)) {
@@ -992,20 +1758,30 @@ export function setQueryParams(params: {[k: string]: string}, options: {replace?
     for (const k of options.remove ?? []) {
       url.searchParams.delete(k);
     }
-    // A new entry while a subject opened here stays open (deselecting a sighting, say)
-    // carries the subject's state on, one step further from where it was opened, so the
-    // sidebar's Back still lands there.
-    const current = window.history.state as {subjectOpenedHere?: boolean, stepsBack?: number} | null;
-    const pushState = options.state
-      ?? (current?.subjectOpenedHere && url.searchParams.has(SUBJECT_PARAM)
-        ? {...current, stepsBack: (current.stepsBack ?? 1) + 1}
-        : {});
+    // An entry's state says where the sidebar's Back goes, for two things that can be open at
+    // once: a subject, and a line of the day in brief (decision 138). Each is that given here
+    // if the call names any of its fields; otherwise, while the thing opened here stays open
+    // (deselecting a sighting, say), it is carried on, a new entry one step further from where
+    // it was opened, so its Back still lands there.
+    const current = (window.history.state ?? {}) as Record<string, unknown>;
+    const given = options.state as Record<string, unknown> | undefined;
+    const step = options.replace ? 0 : 1;
+    const part = (keys: readonly string[], opened: string, steps: string, param: string): Record<string, unknown> => {
+      const pick = (from: Record<string, unknown>) => Object.fromEntries(keys.filter(k => k in from).map(k => [k, from[k]]));
+      if (given && keys.some(k => k in given)) return pick(given);
+      if (!current[opened] || !url.searchParams.has(param)) return {};
+      return {...pick(current), [steps]: ((current[steps] as number | undefined) ?? 1) + step};
+    };
+    const state = {
+      ...part(['subjectOpenedHere', 'stepsBack', 'backTo'], 'subjectOpenedHere', 'stepsBack', SUBJECT_PARAM),
+      ...part(['briefOpenedHere', 'briefStepsBack'], 'briefOpenedHere', 'briefStepsBack', BRIEF_PARAM),
+    };
     if (options.replace) {
       // Replacing keeps the entry's own state unless given another: a map move rewrites
       // the URL, and must not forget that the subject on screen was opened here.
-      window.history.replaceState(options.state ?? window.history.state ?? {}, '', readableSubject(url));
+      window.history.replaceState(given ? state : window.history.state ?? {}, '', readableSubject(url));
     } else {
-      window.history.pushState(pushState, '', readableSubject(url));
+      window.history.pushState(state, '', readableSubject(url));
     }
 }
 

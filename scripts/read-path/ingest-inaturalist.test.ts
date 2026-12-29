@@ -3,13 +3,13 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 
 import { isIngestable, type NormalizedIdentification, type NormalizedObservation, type NormalizedPhoto, type NormalizedTaxon } from '../ingest/inaturalist.ts';
 import type { IngestWindow } from '../ingest/window.ts';
 import {
     applyFetch, backfillIds, commentRows, danglingTaxonIds, dueTaxa, identificationRows, observationRow, openMirror, padded, photoRows,
-    recordBackfilled, recordSynced, refreshTaxa, REFRESH_PER_RUN, storedTaxonIds, sweepFrom, syncedThrough,
+    recordBackfilled, recordSynced, migratePhotosKey, refreshTaxa, REFRESH_PER_RUN, storedTaxonIds, sweepFrom, syncedThrough,
     type CommentRow, type IdentificationRow, type ObservationRow, type PhotoRow,
 } from './ingest-inaturalist.ts';
 
@@ -41,7 +41,7 @@ const rows = (file: string) => {
     try {
         return {
             observations: db.prepare('SELECT * FROM observations ORDER BY id').all() as unknown as ObservationRow[],
-            photos: db.prepare('SELECT * FROM observation_photos ORDER BY id').all() as unknown as PhotoRow[],
+            photos: db.prepare('SELECT * FROM observation_photos ORDER BY observation_id, id').all() as unknown as PhotoRow[],
             identifications: db.prepare('SELECT * FROM identifications ORDER BY id').all() as unknown as IdentificationRow[],
             comments: db.prepare('SELECT * FROM comments ORDER BY id').all() as unknown as CommentRow[],
             taxa: (db.prepare('SELECT id FROM taxa ORDER BY id').all() as {id: number}[]).map(r => r.id),
@@ -175,6 +175,112 @@ describe('the mirror', () => {
         db.close();
         expect(JSON.parse(rows(file).observations[0]!.annotations!)).toEqual(
             [{uuid: 'a', attribute: 17, value: 19, voteScore: 1}, {uuid: 'b', attribute: 22, value: 24, voteScore: 0}]);
+    });
+
+    test('two observations carrying one photo both keep it, and fetching them again rewrites nothing (decision 156)', () => {
+        const db = fresh('shared-photo.sqlite');
+        const pair = [
+            observation({id: 9000000050, photos: [photo({id: 9100000050}), photo({id: 9100000051, seq: 1})]}),
+            observation({id: 9000000051, photos: [photo({id: 9100000050})]}),
+        ];
+        expect(applyFetch(db, pair, taxa, null).written).toBe(2);
+        expect(applyFetch(db, pair, [], null).written).toBe(0);
+        // nor does fetching one of them without the other take the photo from it
+        expect(applyFetch(db, [pair[1]!], [], null).written).toBe(0);
+        db.close();
+        expect(rows(path.join(dir, 'shared-photo.sqlite')).photos.map(p => [p.observation_id, p.id])).toEqual(
+            [[9000000050, 9100000050], [9000000050, 9100000051], [9000000051, 9100000050]]);
+    });
+
+    test('what a fetch says of a shared photo reaches the observation it did not return (decision 156)', () => {
+        const db = fresh('relicensed-photo.sqlite');
+        const a = observation({id: 9000000054, photos: [photo({id: 9100000054})]});
+        const b = observation({id: 9000000055, photos: [photo({id: 9100000055}), photo({id: 9100000054, seq: 1})]});
+        applyFetch(db, [a, b], taxa, null);
+        // relicensed, and pointed at iNaturalist's placeholder, as a takedown does (decision 081)
+        const now = {license: null, attribution: '(c) someone else', hidden: true, height: 1, width: 2,
+                     url: 'https://www.inaturalist.org/assets/copyright-infringement-square.png'};
+        const relicensed = {...a, photos: [photo({id: 9100000054, ...now})]};
+        expect(applyFetch(db, [relicensed], [], null).written).toBe(1);
+        const later = {...b, photos: [b.photos[0]!, photo({id: 9100000054, seq: 1, ...now})]};
+        const stored = db.prepare('SELECT * FROM observation_photos ORDER BY observation_id, seq');
+        expect(stored.all()).toEqual([...photoRows(relicensed), ...photoRows(later)]);
+        expect(applyFetch(db, [later], [], null).written).toBe(0);
+        db.close();
+    });
+
+    test("a rewritten observation's photos that stay keep their rowids, so a read in ranges of them misses none", () => {
+        const db = fresh('rowids.sqlite');
+        const first = observation({id: 9000000056, photos: [photo({id: 9100000056}), photo({id: 9100000057, seq: 1})]});
+        applyFetch(db, [first, observation({id: 9000000057, photos: [photo({id: 9100000058})]})], taxa, null);
+        const rowids = () => db.prepare('SELECT id, seq, rowid AS at FROM observation_photos WHERE observation_id = 9000000056 ORDER BY seq').all();
+        expect(rowids()).toEqual([{id: 9100000056, seq: 0, at: 1}, {id: 9100000057, seq: 1, at: 2}]);
+        // reordered and relicensed, with one photo added
+        const later = {...first, photos: [photo({id: 9100000057, license: 'cc0'}), photo({id: 9100000056, seq: 1}), photo({id: 9100000059, seq: 2})]};
+        expect(applyFetch(db, [later], [], null).written).toBe(1);
+        expect(rowids()).toEqual([{id: 9100000057, seq: 0, at: 2}, {id: 9100000056, seq: 1, at: 1}, {id: 9100000059, seq: 2, at: 4}]);
+        // and one removed
+        applyFetch(db, [{...later, photos: later.photos.slice(1)}], [], null);
+        expect(rowids()).toEqual([{id: 9100000056, seq: 1, at: 1}, {id: 9100000059, seq: 2, at: 4}]);
+        db.close();
+    });
+
+    test('a photo one observation carries twice is kept once, at its first position', () => {
+        const db = fresh('repeated-photo.sqlite');
+        const twice = observation({id: 9000000052, photos: [
+            photo({id: 9100000052, seq: 2}), photo({id: 9100000053, seq: 1}), photo({id: 9100000052, seq: 0})]});
+        expect(applyFetch(db, [twice], taxa, null).written).toBe(1);
+        expect(applyFetch(db, [twice], [], null).written).toBe(0);
+        db.close();
+        expect(rows(path.join(dir, 'repeated-photo.sqlite')).photos.map(p => [p.id, p.seq])).toEqual(
+            [[9100000052, 0], [9100000053, 1]]);
+    });
+
+    test('a mirror keyed on the photo id alone is rebuilt with its rows as they were, and the lost photo returns', () => {
+        // as ingest-inaturalist.ts made the table before decision 156
+        const OLD_PHOTOS = `DROP TABLE observation_photos;
+            CREATE TABLE observation_photos (
+                id INTEGER PRIMARY KEY, observation_id INTEGER NOT NULL, seq INTEGER NOT NULL,
+                attribution TEXT NOT NULL, hidden INTEGER NOT NULL, license TEXT, height INTEGER,
+                width INTEGER, url TEXT NOT NULL
+            );
+            CREATE INDEX observation_photos_observation ON observation_photos (observation_id);`;
+        const schema = (db: ReturnType<typeof openMirror>) =>
+            db.prepare('SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name').all();
+        const stored = (db: ReturnType<typeof openMirror>) =>
+            db.prepare('SELECT * FROM observation_photos ORDER BY observation_id, id').all();
+        const has = observation({id: 9000000060, photos: [photo({id: 9100000060, license: null, height: null, width: null})]});
+        const lacks = observation({id: 9000000061, photos: [photo({id: 9100000061, seq: 1})]});
+        const full = {...lacks, photos: [...has.photos, ...lacks.photos]};
+
+        const file = path.join(dir, 'old-key.sqlite');
+        const old = openMirror(file);
+        // applyFetch writes only a table under the new key, so the photos are inserted by hand
+        applyFetch(old, [{...has, photos: []}, {...lacks, photos: []}], taxa, null);
+        old.exec(OLD_PHOTOS);
+        for (const p of [...photoRows(has), ...photoRows(lacks)])
+            old.prepare(`INSERT INTO observation_photos (${Object.keys(p)}) VALUES (${Object.keys(p).map(() => '?')})`)
+                .run(...Object.values(p));
+        const before = stored(old);
+        expect(before).toHaveLength(2);
+        old.close();
+
+        const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+        const db = openMirror(file);
+        expect(log.mock.calls).toEqual([['inaturalist: rekeyed observation_photos on (observation_id, id), 2 rows']]);
+        expect(stored(db)).toEqual(before);
+        const fresher = fresh('new-key.sqlite');
+        expect(schema(db)).toEqual(schema(fresher));
+        fresher.close();
+
+        expect(applyFetch(db, [has, full], [], null).written).toBe(1);
+        expect(stored(db)).toEqual([...photoRows(has), ...photoRows(full)]);
+        expect(applyFetch(db, [has, full], [], null).written).toBe(0);
+        expect(migratePhotosKey(db)).toBe(false);
+        db.close();
+        openMirror(file).close();
+        expect(log).toHaveBeenCalledTimes(1);
+        log.mockRestore();
     });
 
     test('the backfill asks about observations without identifications, a page at a time, never the same twice', () => {

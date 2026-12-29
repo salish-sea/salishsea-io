@@ -1,7 +1,8 @@
 // The card renderer reads the read-path build's files (decisions 056, 061), and the write
 // API only for a sighting saved here since the last build (salish-9uu.5).
 
-import { fetchDayOccurrences, fetchOccurrence, idShard } from './data';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fetchDayOccurrences, fetchOccurrence, idShard } from './data.ts';
 
 const row = (id: string, location: { lon: number; lat: number } | null = { lon: -123, lat: 48.5 }) => ({
   id, location, observed_at: '2025-06-03T14:32:00Z', count: 2, taxon: { vernacular_name: 'Orca' },
@@ -11,7 +12,7 @@ type Routes = Record<string, unknown>;
 
 /** Answers each URL from `routes`; anything else is a 404. */
 function serve(routes: Routes) {
-  return jest.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+  return vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
     const url = String(input);
     const key = Object.keys(routes).find(k => url.startsWith(k));
     if (key === undefined) return { ok: false, status: 404, json: async () => null } as Response;
@@ -22,7 +23,7 @@ function serve(routes: Routes) {
 const RP = 'https://salishsea.io/read-path/';
 const API = 'https://salishsea.io/api/sightings/';
 
-afterEach(() => jest.restoreAllMocks());
+afterEach(() => vi.restoreAllMocks());
 
 // Generated from src/read-path-shard.ts, which the build and the browser share and this
 // bundle cannot import: an edit to either copy must change this table too.
@@ -56,7 +57,7 @@ describe('fetchOccurrence', () => {
   });
 
   it('a bare id that is no uuid, which the API refuses, is a miss too, not a failure', async () => {
-    jest.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
+    vi.spyOn(global, 'fetch').mockImplementation(async (input: any) => {
       const url = String(input);
       if (url.startsWith(`${RP}ids/`)) return { ok: true, status: 200, json: async () => ({}) } as Response;
       if (url.startsWith(API)) return { ok: false, status: 400, json: async () => ({ error: 'a sighting id is a UUID' }) } as Response;
@@ -110,7 +111,7 @@ describe('fetchOccurrence', () => {
   });
 
   it('a failing read path throws, so the card is a 500 rather than a wrong miss', async () => {
-    jest.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 503, json: async () => null } as Response);
+    vi.spyOn(global, 'fetch').mockResolvedValue({ ok: false, status: 503, json: async () => null } as Response);
     await expect(fetchOccurrence('maplify:1')).rejects.toThrow(/HTTP 503/);
   });
 });
@@ -119,6 +120,13 @@ describe('fetchDayOccurrences', () => {
   it('the day\'s located sightings, from its file', async () => {
     serve({ [`${RP}days/2025-06-03.json`]: [row('a'), row('b', null), row('c')] });
     expect((await fetchDayOccurrences('2025-06-03')).map(o => o.id)).toEqual(['a', 'c']);
+  });
+
+  it('reads the links the build writes, and the leg from the branch a sighting meets (decision 134)', async () => {
+    const meetLeg = [[-123.1, 48.5], [-123.05, 48.52], [-123, 48.5]];
+    serve({ [`${RP}days/2025-06-03.json`]: [{ ...row('d'), segment: 'a', follows: 'b', meets: 'c', meet_leg: meetLeg }] });
+    const [d] = await fetchDayOccurrences('2025-06-03');
+    expect(d).toMatchObject({ segment: 'a', follows: 'b', meets: 'c', meetLeg });
   });
 
   it('a day with no file has no sightings', async () => {

@@ -104,7 +104,7 @@ export default class FeedbackForm extends LitElement {
       bottom: 1rem;
       z-index: 3;
       background: var(--color-chrome);
-      color: white;
+      color: var(--color-on-chrome);
       border: none;
       border-radius: 4px;
       box-shadow: var(--shadow-float);
@@ -146,6 +146,8 @@ export default class FeedbackForm extends LitElement {
       color: var(--color-error);
     }
     input, textarea {
+      background: var(--color-surface);
+      color: var(--color-text);
       box-sizing: border-box;
       border: 1px solid var(--color-border-field);
       border-radius: 4px;
@@ -193,17 +195,18 @@ export default class FeedbackForm extends LitElement {
       padding: 0.5rem 0.875rem;
     }
     .send {
-      background: var(--color-chrome);
-      border: 1px solid var(--color-chrome);
-      color: white;
+      background: var(--color-button);
+      border: 1px solid var(--color-button);
+      color: var(--color-on-button);
     }
     .send:disabled {
       cursor: not-allowed;
       opacity: 0.5;
     }
     .cancel {
-      background: white;
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border-strong);
+      color: var(--color-text);
     }
   `;
 

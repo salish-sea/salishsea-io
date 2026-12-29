@@ -1,15 +1,16 @@
 import { css, html, LitElement, nothing, type PropertyValues, type TemplateResult } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { distance } from '@turf/distance';
-import { Temporal } from 'temporal-polyfill';
+import { Temporal } from 'temporal-polyfill/implementation';
 import { formatDate } from './date-format.ts';
 import type { Encounter } from './encounter.ts';
 import { linkStyles } from './icons.ts';
 import { catalogCodes, type CatalogLookups, catalogLookups, loadCatalogCodes, pooledAnimals } from './individual-links.ts';
 import { fetchDayOccurrences } from './read-path.ts';
 import { SEGMENT_CARD_MIN } from './segment-summary.ts';
-import { daySegments } from './segments.ts';
+import { daySegments, type Links, type Segment } from './segments.ts';
 import { openAnimalLinkInSidebar } from './subject.ts';
+import { oncePerPicture } from './pictures.ts';
 import type { Occurrence } from './types.ts';
 import './obs-summary.ts';
 import './segment-summary.ts';
@@ -37,7 +38,7 @@ export class SubjectTimeline extends LitElement {
       margin: 1rem 0 0.25rem;
     }
     .span {
-      background-color: var(--color-surface);
+      background-color: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       margin-bottom: 0.5rem;
@@ -97,6 +98,7 @@ export class SubjectTimeline extends LitElement {
     }
     ul.animals a {
       color: inherit;
+      font-weight: inherit;
       text-decoration: none;
     }
     /* "and 39 others": words after the chips, not one of them. */
@@ -197,7 +199,7 @@ export class SubjectTimeline extends LitElement {
       background: var(--color-chrome);
       border-radius: 999px;
       bottom: 2px;
-      color: var(--color-surface);
+      color: var(--color-on-chrome);
       font-size: var(--fs-caption);
       font-weight: 400;
       line-height: 16px;
@@ -394,6 +396,8 @@ export class EncounterCard extends LitElement {
   @property({type: Boolean}) lazy = false;
 
   @state() private reports: Occurrence[] | null | undefined = undefined;
+  /** The day's links, which the card's head is found along (decision 134). */
+  #links: Links | undefined;
 
   protected willUpdate(changed: PropertyValues<this>): void {
     // A card Lit reuses for another encounter drops the reports of the one before.
@@ -403,13 +407,15 @@ export class EncounterCard extends LitElement {
   }
 
   private async load(encounter: Encounter): Promise<void> {
-    let reports: Occurrence[] | null = null;
+    let segment: Segment | null = null;
     try {
-      reports = segmentHolding(await dayRows(encounter.day), encounter.ids[0]!);
+      segment = segmentHolding(await dayRows(encounter.day), encounter.ids[0]!);
     } catch {
       // Without its day, the line above still says what the encounter was.
     }
-    if (this.encounter === encounter) this.reports = reports;
+    if (this.encounter !== encounter) return;
+    this.#links = segment?.links;
+    this.reports = segment?.occurrences ?? null;
   }
 
   protected render() {
@@ -417,7 +423,7 @@ export class EncounterCard extends LitElement {
     const reports = this.reports;
     if (reports === undefined) return html`<p class="status">Loading the encounter…</p>`;
     if (!reports) return html`<p class="status">Couldn't load this encounter's reports.</p>`;
-    if (reports.length >= SEGMENT_CARD_MIN) return html`<segment-summary .sightings=${reports}></segment-summary>`;
+    if (reports.length >= SEGMENT_CARD_MIN) return html`<segment-summary .sightings=${reports} .links=${this.#links}></segment-summary>`;
     return html`<div class="reports">${[...reports].reverse().map(r => html`<obs-summary .sighting=${r}></obs-summary>`)}</div>`;
   }
 }
@@ -500,7 +506,7 @@ export function summarizeSpan(list: readonly Encounter[], {placeOf, ownPaths, co
     waters: [...waterDays].map(([name, days]) => ({name, days: days.size})).sort((a, b) => b.days - a.days),
     farthest,
     others: [...others.values()].sort((a, b) => b.encounters - a.encounters),
-    photos: list.flatMap(e => e.photos),
+    photos: oncePerPicture(list.flatMap(e => e.photos), p => p.src),
     naming: list.reduce((n, e) => n + e.ids.length, 0),
     asSelf: list.reduce((n, e) => n + e.as_self, 0),
     onlyMembers: list.reduce((n, e) => n + (e.only_members ?? 0), 0),
@@ -569,9 +575,9 @@ function dayRows(day: string): Promise<Occurrence[]> {
   return rows;
 }
 
-/** The reports of the day's segment that holds `id`, oldest first; null if none does. */
-export function segmentHolding(rows: Occurrence[], id: string): Occurrence[] | null {
-  return daySegments(rows).find(s => s.occurrences.some(o => o.id === id))?.occurrences ?? null;
+/** The day's segment that holds `id`, its reports oldest first; null if none does. */
+export function segmentHolding(rows: Occurrence[], id: string): Segment | null {
+  return daySegments(rows).find(s => s.occurrences.some(o => o.id === id)) ?? null;
 }
 
 // --- Words ----------------------------------------------------------------------------

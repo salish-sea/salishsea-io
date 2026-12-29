@@ -1,0 +1,118 @@
+{
+  "about": "How reporters write the names of hydrophones, and where Orcasound's are, read by src/heard.ts (decision 128). `slug` is a row of hydrophones.tsv when it is one of Orcasound's, otherwise `other:` and the name, as the gold set's `hydrophones` label writes it. `forms` are matched as whole words, ignoring case; `exact` are matched as written. A form counts only in a text that talks of hearing or of a hydrophone, since \"Bush Point\" and \"Lime Kiln\" are also places the animals are seen. `lat` and `lon` (WGS84) are Orcasound's own, from the `lat_lng` of each feed at https://live.orcasound.net/api/json/feeds, read on 2026-12-01; a hydrophone without them can't be relayed. Add a form when a report is found to use one; the gold set is where it is scored. Where each form came from is in decision 128.",
+  "hydrophones": [
+    {
+      "slug": "andrews-bay",
+      "forms": [
+        "Andrews Bay"
+      ],
+      "lat": 48.546653,
+      "lon": -123.166408
+    },
+    {
+      "slug": "bush-point",
+      "forms": [
+        "Bush Point"
+      ],
+      "lat": 48.0336664,
+      "lon": -122.6040035
+    },
+    {
+      "slug": "das-haro",
+      "forms": [
+        "Haro Strait hydrophone",
+        "Haro Strait hydrophones"
+      ],
+      "exact": [
+        "DAS"
+      ],
+      "lat": 47.88472,
+      "lon": -122.47023
+    },
+    {
+      "slug": "lehmkuhl",
+      "forms": [
+        "Lehmkuhl",
+        "Statsraad Lehmkuhl"
+      ],
+      "lat": 60.398004,
+      "lon": 5.320242
+    },
+    {
+      "slug": "mast-center",
+      "forms": [
+        "MaST Center"
+      ],
+      "exact": [
+        "MaST"
+      ],
+      "lat": 47.34922,
+      "lon": -122.32512
+    },
+    {
+      "slug": "north-sjc",
+      "forms": [
+        "North San Juan Channel",
+        "North SJC"
+      ],
+      "lat": 48.591294,
+      "lon": -123.058779
+    },
+    {
+      "slug": "orcasound-lab",
+      "forms": [
+        "Orcasound Lab",
+        "OS Lab",
+        "Orcasound hydrophone",
+        "Orcasound hydrophones"
+      ],
+      "note": "\"Orcasound hydrophones\" with no site is read as the Lab, the first of them, as the gold set's row 222 does",
+      "lat": 48.5583362,
+      "lon": -123.1735774
+    },
+    {
+      "slug": "point-robinson",
+      "forms": [
+        "Point Robinson"
+      ],
+      "lat": 47.388383,
+      "lon": -122.37267
+    },
+    {
+      "slug": "port-townsend",
+      "forms": [
+        "Port Townsend",
+        "PT hydrophone",
+        "PT hydrophones"
+      ],
+      "lat": 48.135743,
+      "lon": -122.760614
+    },
+    {
+      "slug": "sunset-bay",
+      "forms": [
+        "Sunset Bay",
+        "Beach Camp"
+      ],
+      "lat": 47.86497296593844,
+      "lon": -122.33393605795372
+    },
+    {
+      "slug": "other:Lime Kiln",
+      "forms": [
+        "Lime Kiln"
+      ],
+      "exact": [
+        "LK"
+      ]
+    },
+    {
+      "slug": "other:SIMRES",
+      "forms": [
+        "SIMRES",
+        "Monarch Head",
+        "SNEUES"
+      ]
+    }
+  ]
+}

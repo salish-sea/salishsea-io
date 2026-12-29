@@ -7,7 +7,7 @@ import { contributorContext, userContext, type User } from "./identity.ts";
 import { consume } from "@lit/context";
 import { when } from "lit/directives/when.js";
 import { repeat } from "lit/directives/repeat.js";
-import { GROUPS, displayNameFor, taxonGroup } from "./symbology.ts";
+import { animalColour, displayNameFor, GROUPS, taxonGroup } from "./symbology.ts";
 import { marked, Renderer } from 'marked';
 import createDOMPurify from 'dompurify';
 import { guard } from "lit/directives/guard.js";
@@ -18,6 +18,8 @@ import { injectPartnerLinks } from './partner-links.ts';
 import { catalogCodes, catalogLookups, injectIndividualLinks, loadCatalogCodes, namedAnimals, populationCodes, populationPage } from './individual-links.ts';
 import { openAnimalLinkInSidebar } from './subject.ts';
 import { linkStyles } from './icons.ts';
+import { revealCard } from './reveal.ts';
+import { whenNearView } from './near-view.ts';
 import { placeLine } from './place.ts';
 import { observedClock, observedDate } from './constants.ts';
 
@@ -56,6 +58,36 @@ export class ObsSummary extends LitElement {
   @property({attribute: false})
   private sighting!: Occurrence
 
+  /**
+   * Short until opened (decision 139): in the day's list a card shows its heading, where, the animals, the first line of
+   * its text and who reported it, and the rest
+   * waits until the card is opened. Pressing a short card anywhere but a link or a button opens
+   * it, as its dot does; the list shows the card that is open whole.
+   */
+  @property({type: Boolean, reflect: true}) short = false;
+
+  /**
+   * Whether a press anywhere but a link or a button selects the card even when it is whole, as on
+   * a report in a track's list, which is whole but not selected (salish-9hjz.15).
+   */
+  @property({type: Boolean}) pressable = false;
+
+  /**
+   * Whether a short card's photos load now, though it doesn't show them: once the card comes within
+   * about a screen of the visible part of the list, or a press on it begins, so that it opens with them in place rather
+   * than with blank spaces that fill in (salish-9hjz.12). Until then they wait, as an open card's
+   * photos below the list's visible part do, so a busy day doesn't fetch every photo it has.
+   */
+  @state() private photosWanted = false;
+  #stopWaitingForView: (() => void) | undefined;
+  #wantPhotos = () => { if (this.short) this.photosWanted = true; };
+
+  #openShort = (event: MouseEvent) => {
+    const opens = this.short || (this.pressable && !this.focused);
+    if (!opens || event.composedPath().some(el => el instanceof HTMLAnchorElement || el instanceof HTMLButtonElement)) return;
+    this.focusSighting(event);
+  };
+
   @property({type: Boolean, reflect: true})
   private focused = false
 
@@ -75,7 +107,7 @@ export class ObsSummary extends LitElement {
        as a list of many is: the sidebar is denser than anything Orcasound's design
        system sets, so this extends it (salish-hdhv). */
     :host {
-      background-color: white;
+      background-color: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       display: block;
@@ -85,6 +117,27 @@ export class ObsSummary extends LitElement {
     }
     :host([own-observation]) {
       background-color: var(--color-surface-tint);
+    }
+    /* The report's text, in a box that takes no part in the layout, so a short card can find it. */
+    .body {
+      display: contents;
+    }
+    :host([short]) {
+      cursor: pointer;
+    }
+    /* A short card (decision 139): the text's first line, cut short, which often says where the
+       animals were heading; no photos, no other channel, no iNaturalist activity. */
+    :host([short]) ul.photos, :host([short]) small.provider, :host([short]) section.activity {
+      display: none;
+    }
+    /* One line of the text, whatever it holds (a list, a quotation, a line break), cut with an
+       ellipsis: clamped as a whole, since a rule for each shape of text missed the next one. */
+    :host([short]) .body {
+      -webkit-box-orient: vertical;
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+      overflow: hidden;
     }
     :host(.focused) {
       background-color: var(--color-primary-tint);
@@ -197,6 +250,7 @@ export class ObsSummary extends LitElement {
       border-radius: 999px;
       color: inherit;
       display: block;
+      font-weight: inherit;
       padding: 0 8px;
       text-decoration: none;
     }
@@ -212,6 +266,7 @@ export class ObsSummary extends LitElement {
        says they are links (linkStyles). */
     cite a {
       color: inherit;
+      font-weight: inherit;
     }
     cite a:hover {
       color: var(--color-primary);
@@ -248,9 +303,9 @@ export class ObsSummary extends LitElement {
       /* The taxon colour is set inline, per occurrence. The white ring is what
          keeps a near-black orca dot from reading as a hole in the panel: the map's
          symbol, so its colours are data colours, not the interface's. */
-      border: 2px solid #ffffff;
+      border: 2px solid var(--mark-inside);
       border-radius: 50%;
-      box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.25);
+      box-shadow: 0 0 0 1px var(--mark-ring);
       display: inline-block;
       flex-shrink: 0;
       height: 0.75rem;
@@ -270,7 +325,7 @@ export class ObsSummary extends LitElement {
     }
     .focus-occurrence:hover {
       /* The symbol's ring, darker: a data colour. */
-      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.55);
+      box-shadow: 0 0 0 2px var(--mark-ring-hover);
     }
     ul.photos {
       display: flex;
@@ -344,7 +399,7 @@ export class ObsSummary extends LitElement {
     }
     /* The account menu's surface (src/account-menu.ts), smaller. */
     .menu {
-      background: white;
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       box-shadow: var(--shadow-popover);
@@ -396,6 +451,10 @@ export class ObsSummary extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.addEventListener('click', this.#openShort);
+    this.addEventListener('pointerdown', this.#wantPhotos);
+    // A card moved in the list is disconnected and connected again, and isn't drawn anew.
+    if (this.hasUpdated) this.#waitForView();
     if (!this.catalogLoaded)
       loadCatalogCodes().then(() => { this.catalogLoaded = true; }, () => { /* codes stay plain text */ });
   }
@@ -417,7 +476,7 @@ export class ObsSummary extends LitElement {
     // The same dot, in the same colour, as the marker on the map — which is the
     // whole point of decision 029's palette. It used to be a letter, and the
     // letter was ambiguous: `H` was both humpback and harbour porpoise.
-    const group = GROUPS[taxonGroup(taxon.scientific_name)];
+    const group = taxonGroup(taxon.scientific_name);
     const name = displayNameFor(taxon);
     const namePage = populationPage(taxon.entity_id, populationCodes() ?? new Map());
     const editable = this.contributor && canEdit(this.sighting, this.contributor) || false;
@@ -427,8 +486,8 @@ export class ObsSummary extends LitElement {
       <header>
         <div class="species-info">
           <a class="focus-occurrence ${unconfirmed ? 'unconfirmed' : ''}" @click="${this.focusSighting}" href="#"
-             aria-label="Focus this ${group.label.toLowerCase()} on the map"
-             title="Focus on map" style="background-color: ${unconfirmed ? '#ffffff' : group.color}; --taxon-color: ${group.color}"></a>
+             aria-label="Focus this ${GROUPS[group].label.toLowerCase()} on the map"
+             title="Focus on map" style="background-color: ${unconfirmed ? 'var(--mark-inside)' : animalColour(group)}; --taxon-color: ${animalColour(group)}"></a>
           <span class="title"><b>${namePage ? html`<a href=${namePage}>${name}</a>` : name}</b>${
             when(count && count > 0, () => html` <span class="count">×${count}</span>`)}${
             when(unconfirmed, () => html` <span class="confirmation" title=${confirmationNote(this.sighting)}>${confirmation === 'disputed' ? 'Disputed' : 'Unconfirmed'}</span>`)}${
@@ -463,11 +522,11 @@ export class ObsSummary extends LitElement {
           return html`<li class="absent" title="The report says ${label} wasn't with them">${href ? html`<a href=${href}>${text}</a>` : text}</li>`;
         })}</ul>` : nothing;
       })}
-      ${guard([body, this.catalogLoaded], () => html`${sightingText(body, provider_slug)}`)}
+      <div class="body">${guard([body, this.catalogLoaded], () => html`${sightingText(body, provider_slug)}`)}</div>
       ${photos?.length ?
         html`<ul class="photos">${
           repeat(photos, photo => photo.src, ({attribution, src, thumb}) => html`
-            <li><a target="_blank" href=${url || src}><img alt=${attribution || 'photo of subject'} height="75" loading="lazy" src=${thumb || src}></a></li>
+            <li><a target="_blank" href=${url || src}><img alt=${attribution || 'photo of subject'} height="75" loading=${this.photosWanted ? 'eager' : 'lazy'} src=${thumb || src}></a></li>
           `)
         }</ul>`
       : undefined}
@@ -593,6 +652,8 @@ export class ObsSummary extends LitElement {
   disconnectedCallback(): void {
     super.disconnectedCallback();
     this.setMenuOpen(false);
+    this.#stopWaitingForView?.();
+    this.#stopWaitingForView = undefined;
   }
 
   // Renders the provenance line(s) from the v1.3 provenance graph:
@@ -648,14 +709,20 @@ export class ObsSummary extends LitElement {
 
   private focusSighting(interaction: Event) {
     interaction.preventDefault();
-    const focusSighting = new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: this.sighting});
+    const focusSighting = new CustomEvent('focus-occurrence', {bubbles: true, composed: true, detail: {...this.sighting, mark: 'dot'}});
     this.dispatchEvent(focusSighting)
   }
 
   protected updated(changedProperties: PropertyValues): void {
-    // Optional because jsdom, which the tests run in, has no scrollIntoView; every browser does.
-    if (changedProperties.has('focused') && this.focused)
-      this.scrollIntoView?.({block: 'center'});
+    if (changedProperties.has('focused') && this.focused) revealCard(this, () => this.focused);
+    this.#waitForView();
+  }
+
+  /** Starts watching for the card to near the list's visible part, if it is short, has photos, and isn't watched yet. */
+  #waitForView() {
+    // Lit can draw a card after it has left the page, which must not start watching it again.
+    if (this.isConnected && this.short && !this.photosWanted && !this.#stopWaitingForView && this.sighting?.photos?.length)
+      this.#stopWaitingForView = whenNearView(this, () => { this.#stopWaitingForView = undefined; this.#wantPhotos(); });
   }
 
   private async onClone(e: Event) {

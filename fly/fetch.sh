@@ -9,7 +9,7 @@
 # stalls (under 10 kB/s for a minute) is skipped for the next, and the build fails
 # only when none matched. The sha256 decides what is installed, never the host.
 #
-# Runs in the image build (debian:bookworm-slim, with bash and curl), and anywhere
+# Runs in the image build (debian:trixie-slim, with bash and curl), and anywhere
 # else with the same two tools.
 
 set -euo pipefail

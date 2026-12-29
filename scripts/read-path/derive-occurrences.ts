@@ -4,7 +4,7 @@
  * the rest (native sightings, the register, the reference tables) from the
  * snapshot's copies of Postgres's tables.
  *
- *   node scripts/read-path/derive-occurrences.ts <snapshot.duckdb> <maplify.sqlite> <inaturalist.sqlite> <orcasound.sqlite> [<orcasound-detections.sqlite> <orcahello.sqlite>] [--regions <water-regions.json> [--landmarks <landmarks.tsv> <places-osm.json> <places-parks.json>]]
+ *   node scripts/read-path/derive-occurrences.ts <snapshot.duckdb> <maplify.sqlite> <inaturalist.sqlite> <orcasound.sqlite> [<orcasound-detections.sqlite> <orcahello.sqlite>] [--regions <water-regions.json> [--landmarks <landmarks.tsv> <places-osm.json> <places-parks.json>]] [--water-mask <water-mask.png> <water-mask.json>]
  *
  * Writes `build.occurrences` into the snapshot: id, observed_at and the document,
  * the shape Postgres's derived.occurrences had. The SQL is derive/occurrences.sql, ported
@@ -26,6 +26,19 @@
  * OpenStreetMap list; landmarks.ts), a document with a place also names the nearest
  * landmark reporters use, or null.
  *
+ * Given the water mask (--water-mask), an iNaturalist cetacean's document carries as its
+ * `accuracy` the larger of what iNaturalist states and a floor by its distance from land
+ * (uncertainty-floor.ts, decision 124, salish-quqf.2). Without it, the stated value.
+ * A Maplify occurrence states none, so its `accuracy` is ours, by who placed its point
+ * (its collection's `maplify_placement`; a report under no collection is read as the public's) and, for a point from the public's phones, by
+ * its distance from land (salish-quqf.10). Without the mask that is the wide value, since
+ * we cannot tell. The column `accuracy_basis` says which case applied, for the archive.
+ *
+ * For either source, a point on land or within 500 m of it is most likely the observer's: the
+ * occurrence's `observed_from` becomes the reported point and its `location` (the animals')
+ * a water position about 900 m seaward of it, with an `accuracy` of 3,000 m (seaward.ts,
+ * decision 124, salish-quqf.12). Its `place` and `landmark` are those of the placed position.
+ *
  * One source at a time, and only the sources whose inputs changed when the build says
  * which (STELIS_CHANGED_INPUTS, Stelis ADR 0015; salish-9uu.8.1): a sighting saved here
  * changes the store's tables and nothing else, so its build re-derives the native arm's
@@ -37,7 +50,7 @@
 import type { DuckDBConnection } from '@duckdb/node-api';
 import { readFile } from 'node:fs/promises';
 
-import { writeInaturalistOutOfScope } from './derive/inaturalist-scope.ts';
+import { writeCetaceanTaxa, writeInaturalistOnMap, writeInaturalistOutOfScope } from './derive/inaturalist-scope.ts';
 import { writeMaplifyEntities } from './derive/maplify-entities.ts';
 import { CREATE_READING, CREATE_REMARK_CLAIMS, readsText, writeReadings, writeRemarkClaims } from './derive/readings.ts';
 import { attachSources, mirrorArgs, type Mirrors } from './derive/sources.ts';
@@ -45,6 +58,9 @@ import { withSnapshot } from './duckdb-budget.ts';
 import { attachRegister, registerFile } from './register-file.ts';
 import { landmarks as landmarksNear, parseLandmarks, resolveLandmarks, type Landmarks, type PlaceList } from './landmarks.ts';
 import { waterRegions, type WaterRegions } from './water-regions.ts';
+import { loadWaterGrid } from './water-mask.ts';
+import { inaturalistCetaceanFloor, maplifyUncertainty, type AccuracyBasis, type Placement } from './uncertainty-floor.ts';
+import type { LonLat, WaterGrid } from '../../src/sea-distance.ts';
 
 export const SOURCES = ['maplify', 'inaturalist', 'native', 'orcasound'] as const;
 export type Source = typeof SOURCES[number];
@@ -58,6 +74,9 @@ export type Source = typeof SOURCES[number];
  * toward "all" is the safe side: a full rebuild is always right, a missed arm is not.
  */
 export const ARM_INPUTS: Readonly<Record<Source, readonly string[]>> = {
+    // The water mask (water-mask.png and .json) is in neither list: the Maplify arm and the
+    // iNaturalist arm both read it for a point's accuracy (uncertainty-floor.ts), so a new mask
+    // is an input every arm reads and rebuilds them all.
     maplify: ['maplify_mirror.sightings', 'maplify.collection_rule', 'maplify-names-hold'],
     inaturalist: ['inaturalist_mirror.observations', 'inaturalist_mirror.observation_photos', 'inaturalist_mirror.identifications',
                   'inaturalist_mirror.comments'],
@@ -88,7 +107,7 @@ export function armsFor(changed: readonly string[] | null): Arms {
  * macro). Marked in the file with `-- arm: <source>` and `-- shared` lines, so the script
  * runs the shared part first and then each arm it re-derives, and no other: DuckDB binds
  * a view's tables at CREATE, so an arm's view must follow the memory tables its arm
- * resolves into (writeMaplifyEntities, writeInaturalistOutOfScope), which an arm left
+ * resolves into (writeMaplifyEntities, writeInaturalistOnMap), which an arm left
  * alone never writes.
  */
 export function parseArms(sql: string): {preamble: string, arms: Record<Source, string>, shared: string} {
@@ -126,13 +145,21 @@ export function changedInputs(env: NodeJS.ProcessEnv = process.env): string[] | 
  * The table's columns, each with its type and the expression an arm's view supplies it
  * from — one list, so the CREATE TABLE and the INSERTs cannot disagree.
  */
+// Where the animals are placed and where the observer's point is, when the rule moves them
+// (writePlaces): null for an occurrence it leaves where it is.
+const PLACED = `CASE WHEN p.placed_lon IS NOT NULL THEN {'lat': p.placed_lat, 'lon': p.placed_lon} END`;
+const OBSERVED_FROM = `coalesce(o.observed_from, CASE WHEN p.placed_lon IS NOT NULL THEN {'lat': p.from_lat, 'lon': p.from_lon} END)`;
 const COLUMNS: readonly {name: string, type: string, from: (source: Source) => string}[] = [
     {name: 'id', type: 'VARCHAR', from: () => 'o.id'},
     {name: 'observed_at', type: 'TIMESTAMPTZ', from: () => 'o.observed_at'},
-    {name: 'doc', type: 'VARCHAR', from: () => 'occurrence_doc(o, p.place, p.landmark)'},
+    {name: 'doc', type: 'VARCHAR', from: () => 'occurrence_doc(o, p.place, p.landmark, p.accuracy_floor, ' + PLACED + ', ' + OBSERVED_FROM + ')'},
     {name: 'source', type: 'VARCHAR', from: source => `'${source}'`},
+    // Which case of the rule gave a Maplify occurrence its accuracy (uncertainty-floor.ts's
+    // AccuracyBasis) or, for an iNaturalist cetacean the rule placed seaward, `near-shore-seaward`; null
+    // for every other occurrence. The archive reads it to explain the value.
+    {name: 'accuracy_basis', type: 'VARCHAR', from: () => 'p.accuracy_basis'},
     {name: 'identifiers', type: 'VARCHAR[]', from: () => 'o.identifiers'},
-    {name: 'location', type: 'STRUCT(lat DOUBLE, lon DOUBLE)', from: () => 'o.location'},
+    {name: 'location', type: 'STRUCT(lat DOUBLE, lon DOUBLE)', from: () => `coalesce(${PLACED}, o.location)`},
     // Every name the occurrence's text gives, a code, a pod or a population (its `kind`,
     // decisions 109 and 121): whether it says the animal was
     // present or absent, how sure the writer was, and where it was read: the occurrence's
@@ -149,24 +176,52 @@ const insertArm = (source: Source) =>
      FROM ${source}_occurrences o LEFT JOIN memory.main.occurrence_place p ON p.id = o.id`;
 
 /**
- * Write `occurrence_place(id, place, landmark)` into the connection's in-memory catalog:
- * the water region of each of the arm's occurrences, by its point (not where it was seen
- * from), and the landmark near it in that region.
+ * Write `occurrence_place(id, place, landmark, accuracy_floor, accuracy_basis, placed_lon,
+ * placed_lat, from_lon, from_lat)` into the
+ * connection's in-memory catalog: the water region of each of the arm's occurrences, by its
+ * point (not where it was seen from), and the landmark near it in that region; for an
+ * iNaturalist cetacean inside the water mask, the floor on its accuracy; and for a Maplify
+ * occurrence, its accuracy and the case that gave it
+ * (uncertainty-floor.ts); and, where the rule places the animals seaward of a point on
+ * shore, where (placed_*) and the reported point (from_*). The place and the landmark are
+ * those of the animals' position. A row is written only where one of them exists.
  */
 async function writePlaces(conn: DuckDBConnection, source: Source, regions: WaterRegions | null,
-    landmarks: Landmarks | null): Promise<void> {
+    landmarks: Landmarks | null, waterGrid: WaterGrid | null): Promise<void> {
     const appender = await conn.createAppender('occurrence_place', 'main', 'memory');
     try {
-        if (regions) {
+        // what each arm's view says about the point besides where it is: whether an iNaturalist
+        // observation is of a cetacean; who placed a Maplify point, or null if no collection (read as the public's)
+        // an iNaturalist observation's stated accuracy, which keeps a coarse position where it is
+        // Maplify: also whether it is of a cetacean, the only animals placed seaward
+        const kind = source === 'inaturalist' ? 'cetacean' : source === 'maplify' ? 'maplify_placement' : null;
+        const extra = source === 'inaturalist' ? 'accuracy' : source === 'maplify' ? 'cetacean' : 'false';
+        if (regions || kind !== null) {
             const rows = (await conn.runAndReadAll(
-                `SELECT id, location.lon, location.lat FROM ${source}_occurrences`)).getRows() as [string, number, number][];
-            for (const [id, lon, lat] of rows) {
-                const place = regions.regionAt(lon, lat);
-                if (place === null) continue;
-                const landmark = landmarks?.landmarkAt(lon, lat, place) ?? null;
+                `SELECT id, location.lon, location.lat, ${kind ?? 'false'}, ${extra} FROM ${source}_occurrences`)).getRows() as [string, number, number, boolean | string | null, boolean | number | null][];
+            for (const [id, lon, lat, value, other] of rows) {
+                const stated = source === 'inaturalist' ? other : null, cetacean = source === 'maplify' ? other : null;
+                let accuracy: {metres: number, basis: AccuracyBasis | null, placedAt?: LonLat} | null = null;
+                if (source === 'inaturalist' && waterGrid !== null && value === true) {
+                    const floor = inaturalistCetaceanFloor(waterGrid, lon, lat, stated as number | null);
+                    // a moved occurrence says so, as a Maplify one does (accuracy_basis)
+                    if (floor !== null) accuracy = {metres: floor.metres, basis: floor.placedAt ? 'near-shore-seaward' : null, ...(floor.placedAt && {placedAt: floor.placedAt})};
+                } else if (source === 'maplify') {
+                    accuracy = maplifyUncertainty(value as Placement | null, waterGrid, lon, lat, cetacean === true);
+                }
+                // the place is the animals': where the rule put them, else the reported point
+                const [animalsLon, animalsLat] = accuracy?.placedAt ?? [lon, lat];
+                const place = regions?.regionAt(animalsLon, animalsLat) ?? null;
+                const landmark = place === null ? null : landmarks?.landmarkAt(animalsLon, animalsLat, place) ?? null;
+                if (place === null && accuracy === null) continue;
                 appender.appendVarchar(id);
-                appender.appendVarchar(place);
+                if (place === null) appender.appendNull(); else appender.appendVarchar(place);
                 if (landmark === null) appender.appendNull(); else appender.appendVarchar(landmark);
+                if (accuracy === null) appender.appendNull(); else appender.appendInteger(accuracy.metres);
+                if (accuracy?.basis == null) appender.appendNull(); else appender.appendVarchar(accuracy.basis);
+                const placed = accuracy?.placedAt;
+                for (const value of placed ? [placed[0], placed[1], lon, lat] : [null, null, null, null])
+                    if (value === null) appender.appendNull(); else appender.appendDouble(value);
                 appender.endRow();
             }
         }
@@ -179,8 +234,9 @@ async function writePlaces(conn: DuckDBConnection, source: Source, regions: Wate
 export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
     changed: readonly string[] | null = changedInputs(),
     regionsPath: string | null = null,
-    landmarkPaths: {list: string, osm: string, parks: string} | null = null): Promise<{rows: number, arms: readonly Source[] | 'all'}> {
-    const regions = regionsPath ? waterRegions(JSON.parse(await readFile(regionsPath, 'utf8'))) : null;
+    landmarkPaths: {list: string, osm: string, parks: string} | null = null,
+    waterMask: {png: string, json: string} | null = null): Promise<{rows: number, arms: readonly Source[] | 'all'}> {
+        const regions = regionsPath ? waterRegions(JSON.parse(await readFile(regionsPath, 'utf8'))) : null;
     let landmarks: Landmarks | null = null;
     if (regions && landmarkPaths) {
         const rows = parseLandmarks(await readFile(landmarkPaths.list, 'utf8'));
@@ -242,22 +298,28 @@ export async function deriveOccurrences(snapshot: string, mirrors: Mirrors,
             console.log(`build.occurrences: told ${changed.length} input(s) changed, re-deriving every arm: ${chosen.all}`);
         const all = 'all' in chosen;
         const arms: readonly Source[] = all ? SOURCES : chosen.arms;
+        // only the Maplify and iNaturalist arms read the mask, so only a run that derives one loads it
+        const waterGrid = waterMask && (arms.includes('inaturalist') || arms.includes('maplify')) ? loadWaterGrid(waterMask.png, waterMask.json) : null;
         // Each arm's view, after the memory tables it binds to (writeMaplifyEntities,
-        // writeInaturalistOutOfScope), and all of it BEFORE any transaction below: a DuckDB
+        // writeInaturalistOnMap), and all of it BEFORE any transaction below: a DuckDB
         // transaction may write one attached database, and these write `memory`, while
         // the rows go to the store.
-        await conn.run('CREATE OR REPLACE TABLE memory.main.occurrence_place (id VARCHAR, place VARCHAR, landmark VARCHAR)');
+        await conn.run('CREATE OR REPLACE TABLE memory.main.occurrence_place (id VARCHAR, place VARCHAR, landmark VARCHAR, accuracy_floor INTEGER, accuracy_basis VARCHAR, placed_lon DOUBLE, placed_lat DOUBLE, from_lon DOUBLE, from_lat DOUBLE)');
         await conn.run(CREATE_READING);
         await conn.run(CREATE_REMARK_CLAIMS);
+        // the taxa that are cetaceans, which the Maplify and iNaturalist arms both read: written once,
+        // before either's view is created, since a view binds the table it names when it is created
+        if (arms.includes('maplify') || arms.includes('inaturalist')) await writeCetaceanTaxa(conn);
         for (const source of arms) {
             if (source === 'maplify') await writeMaplifyEntities(conn);
             if (source === 'inaturalist') {
                 await writeInaturalistOutOfScope(conn);
+                await writeInaturalistOnMap(conn);
                 await writeRemarkClaims(conn);
             }
             if (readsText(source)) await writeReadings(conn, source);
             await conn.run(parts.arms[source]);
-            await writePlaces(conn, source, regions, landmarks);
+            await writePlaces(conn, source, regions, landmarks, waterGrid);
             if (source === 'orcasound' && detectionsOn) {
                 // The detections are not what the site is built from: a failure here is said, and
                 // costs them (the last build.detections stays), not the occurrences.
@@ -317,16 +379,18 @@ export async function main(): Promise<void> {
     const args = process.argv.slice(2);
     const flag = args.indexOf('--regions');
     const regions = flag >= 0 ? args.splice(flag, 2)[1] : undefined;
+    const mflag = args.indexOf('--water-mask');
+    const [maskPng, maskJson] = mflag >= 0 ? args.splice(mflag, 3).slice(1) : [];
     const lflag = args.indexOf('--landmarks');
     const [list, osm, parks] = lflag >= 0 ? args.splice(lflag, 4).slice(1) : [];
     const [snapshot, ...rest] = args;
     const mirrors = mirrorArgs(rest);
-    if (!snapshot || !mirrors || (flag >= 0 && !regions) || (lflag >= 0 && (!list || !osm || !parks || !regions))) {
-        console.error('usage: derive-occurrences.ts <snapshot.duckdb> <maplify.sqlite> <inaturalist.sqlite> <orcasound.sqlite> [<orcasound-detections.sqlite> <orcahello.sqlite>] [--regions <water-regions.json> [--landmarks <landmarks.tsv> <places-osm.json> <places-parks.json>]]');
+    if (!snapshot || !mirrors || (flag >= 0 && !regions) || (lflag >= 0 && (!list || !osm || !parks || !regions)) || (mflag >= 0 && (!maskPng || !maskJson))) {
+        console.error('usage: derive-occurrences.ts <snapshot.duckdb> <maplify.sqlite> <inaturalist.sqlite> <orcasound.sqlite> [<orcasound-detections.sqlite> <orcahello.sqlite>] [--regions <water-regions.json> [--landmarks <landmarks.tsv> <places-osm.json> <places-parks.json>]] [--water-mask <water-mask.png> <water-mask.json>]');
         process.exit(2);
     }
     const {rows, arms} = await deriveOccurrences(snapshot, mirrors, changedInputs(), regions ?? null,
-        list && osm && parks ? {list, osm, parks} : null);
+        list && osm && parks ? {list, osm, parks} : null, maskPng && maskJson ? {png: maskPng, json: maskJson} : null);
     console.log(`build.occurrences: ${rows} rows${arms === 'all' ? '' : ` (${arms.join(', ')} re-derived; the rest as they were)`}`);
 }
 

@@ -86,6 +86,19 @@ export function createGoogleSignIn(gsi: () => GsiApi, mintNonce: () => Promise<N
 
 const promptSignIn = createGoogleSignIn(() => google.accounts.id);
 
+/**
+ * Draw Google's own button in `parent`, for a page whose purpose needs a sign-in. The
+ * prompt suits the map, where signing in is optional, but Google hides it for hours once
+ * someone has closed it. A page uses the one or the other, since each configures Google's
+ * library for itself. The nonce covers one sign-in: to try again, draw the button again.
+ */
+export async function drawGoogleButton(parent: HTMLElement, onCredential: CredentialHandler): Promise<void> {
+  await loadGSI();
+  google.accounts.id.initialize(idConfiguration(await generateNonce(), onCredential));
+  parent.replaceChildren();
+  google.accounts.id.renderButton(parent, {type: 'standard', theme: 'outline', size: 'large', text: 'signin_with'});
+}
+
 /** Show Google's One Tap prompt, configuring GSI on first use. */
 export async function promptGoogleSignIn(onCredential: CredentialHandler): Promise<void> {
   await loadGSI();

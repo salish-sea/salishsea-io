@@ -48,7 +48,15 @@ CREATE OR REPLACE TEMP VIEW maplify_occurrences AS
          CASE WHEN s.number_sighted >= 1 AND s.number_sighted <= 1000 THEN s.number_sighted END AS count,
          reading_direction(r.direction) AS direction,
          {'lat': s.location_lat, 'lon': s.location_lon} AS location,
+         -- Maplify and the reporter state none. Ours comes in beside the row, from who placed
+         -- the point (`maplify_placement` below) and where it is (derive-occurrences.ts,
+         -- uncertainty-floor.ts, salish-quqf.10); it is occurrence_doc's last argument, and
+         -- the map draws no ring for it (decision 077's rule is by provider).
          CAST(NULL AS INTEGER) AS accuracy,
+         col.maplify_placement AS maplify_placement,
+         -- a cetacean by iNaturalist's taxonomy, as the iNaturalist arm decides it: only these are
+         -- placed seaward of a point on shore (derive-occurrences.ts, seaward.ts)
+         coalesce(t.id IN (SELECT id FROM memory.main.cetacean_taxon), false) AS cetacean,
          CASE WHEN s.photo_url IS NOT NULL
               THEN [{'src': s.photo_url, 'thumb': CAST(NULL AS VARCHAR), 'license': CAST(NULL AS VARCHAR),
                      'mimetype': CAST(NULL AS VARCHAR), 'attribution': CAST(NULL AS VARCHAR)}]
@@ -257,6 +265,9 @@ CREATE OR REPLACE TEMP VIEW inaturalist_occurrences AS
          CAST(NULL AS INTEGER) AS count,
          reading_direction(r.direction) AS direction,
          {'lat': o.location_lat, 'lon': o.location_lon} AS location,
+         -- what iNaturalist states: how well the observer's phone knew where the observer was.
+         -- For a cetacean the document carries the larger of this and a floor by distance from
+         -- land (occurrence_doc's last argument; uncertainty-floor.ts, salish-quqf.2).
          o.public_positional_accuracy AS accuracy,
          coalesce((
            SELECT list({'src': p.url, 'thumb': CAST(NULL AS VARCHAR), 'license': p.license,
@@ -271,6 +282,10 @@ CREATE OR REPLACE TEMP VIEW inaturalist_occurrences AS
          ), []) AS photos,
          o.observed_at,
          CAST(NULL AS STRUCT(lat DOUBLE, lon DOUBLE)) AS observed_from,
+         -- read by derive-occurrences.ts, which looks up the floor for these only
+         -- a cetacean by iNaturalist's taxonomy (memory.cetacean_taxon, inaturalist-scope.ts), so a
+         -- taxon the register has no entity for counts too
+         t.id IN (SELECT id FROM memory.main.cetacean_taxon) AS cetacean,
          {'entity_id': coalesce(reg.entity_id, par.entity_id),
           'species_id': t.species_id,
           'scientific_name': t.scientific_name,
@@ -327,26 +342,10 @@ CREATE OR REPLACE TEMP VIEW inaturalist_occurrences AS
   LEFT JOIN public.providers prov ON prov.id = o.provider_id
   LEFT JOIN public.collections col ON col.id = o.collection_id
   LEFT JOIN public.organizations org ON org.id = col.organization_id
-  -- Out of the map's scope by the ingest's isIngestable, decided in the build because the
-  -- mirror keeps the whole fetch box (salish-xv35.8, derive/inaturalist-scope.ts).
-  WHERE o.id NOT IN (SELECT id FROM memory.inaturalist_out_of_scope)
-    -- A photo iNaturalist took down as a copyright infringement or as AI-generated means
-    -- the observer showed someone else's evidence, or made it, so the sighting it backs
-    -- can't be trusted either. The observation itself stays up there, often without even
-    -- a flag of its own (decision 081).
-    AND NOT EXISTS (
-      SELECT 1 FROM source_inaturalist_observation_photos p
-      WHERE p.observation_id = o.id
-        AND regexp_matches(p.url, '/assets/(copyright-infringement|artificially-generated-content)-'))
-    -- Nor is one whose community said it isn't a wild animal (iNaturalist's "captive"), or
-    -- that its location, date or evidence is wrong: any data-quality question on which fewer
-    -- than half the votes agree, a tie passing, as iNaturalist's own rule has it
-    -- (Observation#passes_quality_metric?). A missing photo, which also makes an observation
-    -- Casual there, doesn't take it out here (decision 081).
-    AND NOT EXISTS (
-      SELECT 1 FROM (SELECT unnest(o.quality_metrics) AS v)
-      GROUP BY v.metric
-      HAVING 2 * count_if(v.agree) < count(*));
+  -- Only the observations the map shows: not out of its scope, and not taken off it by a
+  -- photo or a data-quality vote (memory.inaturalist_on_map, derive/inaturalist-scope.ts,
+  -- which derive/readings.ts limits its reading of their text to as well).
+  WHERE o.id IN (SELECT id FROM memory.inaturalist_on_map);
 
 -- arm: native
 -- derived.native_occurrences: what our own contributors reported.
@@ -546,8 +545,11 @@ CREATE OR REPLACE TEMP MACRO remark_absent(absent, claims) AS
 CREATE SCHEMA IF NOT EXISTS build;
 -- `place`, the water region its point is in (salish-fwyt.2), and `landmark`, the name
 -- reporters use nearest it (decision 100), are the keys Postgres never derived: looked up
--- in node, they come in beside the row (derive-occurrences.ts).
-CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark) AS CAST(to_json({
+-- in node, they come in beside the row (derive-occurrences.ts), as does the floor on an
+-- iNaturalist cetacean's accuracy (uncertainty-floor.ts); `placed`, where the animals are
+-- when the rule placed them seaward of a point on shore, and `observed_from`, the observer's
+-- point (the occurrence's own, or the reported point the rule moved the animals from).
+CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark, accuracy_floor, placed, observed_from) AS CAST(to_json({
            'id': o.id,
            'url': o.url,
            'body': o.body,
@@ -557,9 +559,11 @@ CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark) AS CAST(to_json(
            'taxon': o.taxon,
            'absent': o.absent,
            'photos': o.photos,
-           'accuracy': o.accuracy,
+           -- the larger of what the source states and our floor; greatest skips a missing one
+           'accuracy': greatest(o.accuracy, accuracy_floor),
            'activity': o.activity,
-           'location': pg_lon_lat(o.location),
+           -- where the rule placed the animals, when it did (seaward.ts); else the reported point
+           'location': pg_lon_lat(coalesce(placed, o.location)),
            'observer': o.observer,
            'provider': o.provider,
            'vitality': o.vitality,
@@ -576,7 +580,7 @@ CREATE OR REPLACE TEMP MACRO occurrence_doc(o, place, landmark) AS CAST(to_json(
            'organization': o.organization,
            'disagreements': o.disagreements,
            'identified_as': o.identified_as,
-           'observed_from': pg_lon_lat(o.observed_from),
+           'observed_from': pg_lon_lat(observed_from),
            'provider_slug': o.provider_slug,
            'contributor_id': o.contributor_id,
            'observed_until': pg_ts(o.observed_until),

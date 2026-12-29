@@ -1,0 +1,48 @@
+{
+  "id": 1,
+  "name": "Orca Network",
+  "slug": "orca-network",
+  "summary": "Orca Network is a nonprofit on Whidbey Island: its programs, how its reports reach SalishSea.io, and the people who report through it.",
+  "logo": {
+    "file": "/logos/orca-network.png",
+    "width": 384,
+    "height": 266,
+    "source": "https://orcanetwork.org/wp-content/uploads/2025/04/ON_color-2.png"
+  },
+  "about": "Orca Network is a nonprofit on Whidbey Island that connects people with the whales of the Pacific Northwest and works for healthy, safe places for them to live. Susan Berta and Howard Garrett’s work with whale watchers and orcas grew into the organization in 2001.",
+  "links": [
+    {"text": "orcanetwork.org", "url": "https://orcanetwork.org/"},
+    {"text": "Report a sighting to Orca Network", "url": "https://orcanetwork.org/our-programs/whale-sighting-network/report-whale-sightings/"},
+    {"text": "2025 annual report", "url": "https://orcanetwork.org/wp-content/uploads/2026/10/ON-2025-Annual-Report-Final-draft.pdf"}
+  ],
+  "programs": [
+    {
+      "name": "Whale Sighting Network",
+      "url": "https://orcanetwork.org/our-programs/whale-sighting-network/",
+      "text": "Gathers reports of whales throughout the Salish Sea from the public, scientists, volunteers and partner organizations. Its records support research and conservation, and help warn Washington State Ferries and other vessels when whales are near."
+    },
+    {
+      "name": "Langley Whale Center",
+      "url": "https://orcanetwork.org/langley-whale-center/",
+      "text": "A place to visit in Langley, on Whidbey Island, to learn about orcas, gray whales, humpbacks and other marine mammals, with guided tours."
+    },
+    {
+      "name": "Central Puget Sound Marine Mammal Stranding Network",
+      "url": "https://orcanetwork.org/our-programs/cpsmmsn/",
+      "text": "Trained staff and volunteers respond to stranded marine mammals in Island, Skagit and north Snohomish counties, working with veterinarians, biologists and NOAA Fisheries. To report a stranded animal there, call [1-866-ORCANET](tel:+18666722638)."
+    },
+    {
+      "name": "Toki’s Legacy",
+      "url": "https://orcanetwork.org/our-programs/tokis-legacy/",
+      "text": "Honors Toki, a Southern Resident orca held in captivity for decades, through education, research and protection for marine mammals and for the waters her family lives in."
+    },
+    {
+      "name": "Education and advocacy",
+      "url": "https://orcanetwork.org/about/",
+      "text": "Events, alerts and outreach about protecting Southern Resident orcas, Chinook salmon and the places they depend on."
+    }
+  ],
+  "programsNote": "Orca Network also keeps a record of [Southern Resident births and deaths](https://orcanetwork.org/resources/srkw-births-and-deaths/).",
+  "reporting": "People tell Orca Network what they have seen in its Facebook community group or by text, phone or email. The staff of its Whale Sighting Network check each report and place it on the Cascadia Web Map, which SalishSea.io reads. Most reports come from the public, and Orca Network’s staff report too.",
+  "staff": ["Marla Smith", "Rachel Haight", "Serena Tierra"]
+}

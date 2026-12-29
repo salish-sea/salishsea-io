@@ -40,8 +40,9 @@ Specifics:
   and laptops run the same pnpm without a version pinned in six workflow files.
 - **`pnpm install --frozen-lockfile`** replaces `npm ci` everywhere. It is the same contract:
   fail rather than silently rewrite the lockfile.
-- **`infra/` stays a separate project, not a workspace member.** It has a different TypeScript
-  major, a CDK-only graph, and its own deploy step. pnpm finds a workspace root by walking up
+- **`infra/` stays a separate project, not a workspace member.** It has a CDK-only graph and its
+  own deploy step. ~~It has a different TypeScript major~~: no longer, since `infra/` moved to
+  TypeScript 7 with the root (decision 144). pnpm finds a workspace root by walking up
   for `pnpm-workspace.yaml`, so `infra/` needs one of its own — without it the root file claims
   the directory and `pnpm install` there reports "Already up to date" having installed nothing,
   which surfaces only at `cdk deploy`. That file must declare at least one key: a comments-only

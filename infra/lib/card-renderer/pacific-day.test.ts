@@ -1,4 +1,5 @@
-import { currentPacificDate, isValidDate, pacificDayRange } from './pacific-day';
+import { describe, expect, it } from 'vitest';
+import { currentPacificDate, isValidDate, pacificDayRange } from './pacific-day.ts';
 
 describe('isValidDate', () => {
   it.each(['2026-07-27', '2024-02-29', '2000-01-01'])('accepts %s', d => {

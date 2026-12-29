@@ -7,9 +7,12 @@
 #   fly/deploy.sh          build the image, then switch the machine to it
 #   fly/deploy.sh build    build and push the image only; production is untouched
 #   fly/deploy.sh switch   take the machine's locks and deploy the image `build` pushed
+#   fly/deploy.sh check    build the same image with this machine's Docker and push nothing,
+#                          to see that it builds; needs no Fly token and an x86_64 host
 #
 # The Deploy workflow runs `build` beside its tests and `switch` after the database is
-# migrated (salish-t3g.10); by hand, the bare command does both.
+# migrated (salish-t3g.10); by hand, the bare command does both. The Fly image check
+# (.github/workflows/image.yml) runs `check` on every pull request (salish-f8lz).
 #
 # The Stelis commit the image pins is fly/stelis-commit (salish-t3g.9), and the digest
 # of the Stelis image built from it is fly/stelis-digest (decision 085); fly/pin-stelis.sh
@@ -30,8 +33,8 @@ cd "$(dirname "$0")/.."
 
 MODE=${1:-all}
 case "$MODE" in
-    all|build|switch) ;;
-    *) echo "usage: fly/deploy.sh [build|switch]" >&2; exit 2 ;;
+    all|build|switch|check) ;;
+    *) echo "usage: fly/deploy.sh [build|switch|check]" >&2; exit 2 ;;
 esac
 
 if [ -n "${STELIS_SHA:-}" ]; then
@@ -59,6 +62,12 @@ SHA=$(git rev-parse HEAD)
 # The tag names both pins, so a rerun at another Stelis commit can't overwrite an image.
 LABEL="$SHA-stelis-${STELIS_SHA:0:12}"
 IMAGE="registry.fly.io/$APP:$LABEL"
+BUILD_ARGS=(
+    --build-arg GITHUB_SHA="$SHA"
+    --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)"
+    --build-arg STELIS_SHA="$STELIS_SHA"
+    --build-arg STELIS_IMAGE="$STELIS_IMAGE"
+)
 
 build() {
     # Sentry's token, when there is one (the Deploy workflow has it), uploads the bundle's
@@ -69,11 +78,11 @@ build() {
 
     # Build and push the image while the machine goes on building: the remote build takes
     # minutes, and the machine's locks (in switch) are held only for the switch.
-    flyctl deploy --build-only --push --image-label "$LABEL" "${secrets[@]}" \
-        --build-arg GITHUB_SHA="$SHA" \
-        --build-arg SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
-        --build-arg STELIS_SHA="$STELIS_SHA" \
-        --build-arg STELIS_IMAGE="$STELIS_IMAGE"
+    flyctl deploy --build-only --push --image-label "$LABEL" "${secrets[@]}" "${BUILD_ARGS[@]}"
+}
+
+check() {
+    docker build -f fly/Dockerfile "${BUILD_ARGS[@]}" .
 }
 
 switch() {
@@ -141,5 +150,7 @@ switch() {
     deployed=1
 }
 
-[ "$MODE" = switch ] || build
-[ "$MODE" = build ] || switch
+case "$MODE" in
+    all) build; switch ;;
+    *) "$MODE" ;;
+esac

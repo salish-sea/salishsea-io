@@ -48,7 +48,11 @@
 ;;       │         table) + the links   ecotype-pages ───▶ profiles/populations/
 ;;       │                              pod-pages ───────▶ profiles/pods/
 ;;       │                              haulout-pages ───▶ profiles/haulouts/
-;;       │                              whales-page ─────▶ whales.html
+;;       │                              dwca ▶ organization-pages ─▶ profiles/organizations/
+;;       │                              contributor-figures ▶ contributor-figures.json
+;;       │                                                  (private, not in the export)
+;;       │                              field-guide-pages ▶ animals.html, whales.html,
+;;       │                                                  pinnipeds.html
 ;;       │                              encounters ──────▶ encounters/
 ;;       │                              profile-index ───▶ redirects.json,
 ;;       │                                                  sitemap.xml,
@@ -59,10 +63,29 @@
 ;;       │                                     the native sightings and Maplify's)
 ;;       ├──────▶ snapshot-year ──────▶ (the pages)
 ;;       └──────▶ snapshot-meta ──────▶ manifest ──▶ manifest.json
-;;                (when it was taken)   (after every published file)
+;;                (when it was taken)   (after the files it waits for: days/,
+;;                       │               calendar/, ids/, aliases/, the profile
+;;                       │               pages and the profile index's files; the
+;;                       │               other files are not among them, and
+;;                       │               fly/build.sh has them written after it,
+;;                       │               except stretches/, which it has written
+;;                       │               before it)
 ;;                       │
 ;;                       └──▶ quiet-days ▶ quiet-days/ (with build.occurrences:
 ;;                                         [] for each recent day with none)
+;;
+;;   derive-occurrences ──▶ build.detections ──▶ stretches ▶ stretches/ (a day's
+;;                                              Orcasound detections, with the bouts
+;;                                              among build.occurrences; decision 125)
+;;
+;;   What the day files' join reads beside the occurrences (decision 134), each keyed by day:
+;;   derive-profile-links ▶ derive-occurrence-animals ▶ build.occurrence_animals ──┐
+;;   snapshot ▶ snapshot.day_clock ───────────────────────────────────────────────┴▶ occurrence-days
+;;   and the encounters read the day files it writes: days/ ──▶ encounters ▶ encounters/
+;;
+;;   Where each group may be (decision 149), from the current days' files:
+;;   days/, stretches/, snapshot.day_clock, the species' names and the water mask
+;;   ──▶ forecasts ▶ forecasts.json, forecasts-built.json (which the manifest does not wait for)
 ;;
 ;; salishsea.io itself reads these files (salish-xv35.16). Postgres is retired
 ;; (salish-9uu): the build stopped reading it on 2026-10-09, and the test fixtures
@@ -93,6 +116,8 @@
 ;; `project' is what Stelis loads this module for (`--project <path>', Stelis ADR 0020):
 ;; the derive graph, everything from the snapshot on. The ingest graph is the sibling
 ;; module salishsea-ingest.rkt's `project'.
+;; For the graph's test: which checked-in files give organisations pages.
+(provide organization-files-in)
 (provide (rename-out [salishsea-project project])
          salishsea-project
          salishsea-graph
@@ -103,6 +128,8 @@
          SALISHSEA
          ;; for the test of what each keyed relation's key is
          (rename-out [keyed-relations salishsea-keyed-relations])
+         ;; for the test that every relation has a table for the observer to digest
+         (rename-out [relation-tables salishsea-relation-tables])
          ;; for the test that the register is where salishsea's scripts look for it
          (rename-out [snapshot-db salishsea-snapshot-db] [register-db salishsea-register-db]))
 
@@ -157,6 +184,13 @@
 (define water-mask-png (build-path mirror-dir "water-mask.png"))
 (define water-mask-json (build-path mirror-dir "water-mask.json"))
 (define REGISTER-DB (path->string register-db))
+;; What the build writes that nothing may serve as it is (salishsea decision 153): each
+;; contributor's figures, for a page that is private until they publish it. Never under the
+;; export directory, all of which is public, nor in the snapshot database, whose contents
+;; can all be published. READ_PATH_PRIVATE_DIR on the Fly machine (fly.toml); in a local
+;; build, the checkout's data/private/, which git ignores.
+(define private-dir (or (getenv "READ_PATH_PRIVATE_DIR") (path->string (in-checkout "data" "private"))))
+(define contributor-figures-file (build-path private-dir "contributor-figures.json"))
 
 ;; --- Runtime ----------------------------------------------------------------
 ;; salishsea pins node in .nvmrc, and nothing about `node' on PATH carries that
@@ -223,10 +257,10 @@
 ;; under the source's name.
 (define orcasound-relations '(orcasound.bouts orcasound.bout_entities))
 ;; Orcasound's detections, attached as orcasound_detections beside the bouts' `orcasound'.
-;; OrcaHello's windows and state tables are not relations: they change on every fetch, and
-;; no derivation reads them.
+;; OrcaHello's windows and state tables, and the detections mirror's state table, are not
+;; relations: they change on every fetch, and no derivation reads them.
 (define orcasound-detections-relations
-  '(orcasound_detections.detections orcasound_detections.feeds orcasound_detections.covered_days))
+  '(orcasound_detections.detections orcasound_detections.feeds))
 (define orcahello-relations '(orcahello.detections))
 ;; Maplify's mirror is attached as maplify_mirror, not maplify: the snapshot named
 ;; Postgres's copy maplify.sightings while both ingested, and the test fixtures keep
@@ -285,8 +319,8 @@
     "register.vitals" "register.current_status"
     ;; when each current status took effect: the year of a death (salish-fwyt.4.3)
     "register.status_dates"
-    ;; each taxon's lineage to its kingdom: what makes a species a cetacean, for the
-    ;; whales page (salish-nkbq)
+    ;; each taxon's lineage to its kingdom: what makes a species a cetacean or a
+    ;; pinniped, for the animals pages (salish-nkbq, salishsea decision 136)
     "register.taxon_ancestor"
     ;; each group's rank, each animal's mother, and the matriarch each matriline is
     ;; named for: what the catalogue generates the Southern Residents' and the Bigg's rows from
@@ -379,12 +413,16 @@
 (define haulout-page-relations
   (append (map snapshot-relation '("haulouts"))
           '(build.haulout_occurrences)))
-;; What the whales page reads (salishsea salish-nkbq, scripts/read-path/whales.ts): every
-;; occurrence, which taxa are cetaceans and how an ecotype reaches its species, the
-;; species' common names, and the ecotypes with pages.
-(define whales-page-relations
-  (append '(build.occurrences register.entities register.ancestor register.classification
-            register.taxon_ancestor)
+;; What the animals pages read (salishsea decision 136, scripts/read-path/field-guide.ts):
+;; every occurrence, which taxa are cetaceans or pinnipeds and how an ecotype reaches its
+;; species, the species' common names, and the ecotypes with pages. Killer whale is listed
+;; as its ecotypes (salishsea decision 135): their ranks, names and deprecations from the
+;; register, and the reports their population pages count (build.ecotype_occurrences).
+;; The guide's photos are checked against the iNaturalist mirror's (decision 081).
+(define field-guide-relations
+  (append '(build.occurrences build.ecotype_occurrences register.entities register.ancestor
+            register.classification register.taxon_ancestor register.group_ranks register.names
+            register.deprecations inaturalist_mirror.observations inaturalist_mirror.observation_photos)
           (map snapshot-relation '("animal_names" "social_groups"))))
 ;; With the group parents and the matriline members, which catalog-codes.json's roll-up of an
 ;; identifier to its topmost matriline reads (decision 029, amended 2026-11-25).
@@ -410,6 +448,17 @@
                                 '("dist/profile.html" "dist/.vite/manifest.json")
                                 (list kind SNAPSHOT-DB (path->string (in-checkout "dist"))))))
 
+;; The organisations with a page (salishsea decision 153): each checked-in file of one's
+;; content, so a new file needs no edit here. Git keeps no empty directory, so removing
+;; the last file removes the directory: that is no files, not a graph that fails to load.
+(define (organization-files-in dir)
+  (if (directory-exists? dir)
+      (for/list ([file (in-list (directory-list dir))]
+                 #:when (regexp-match? #rx"[.]json$" (path->string file)))
+        (string-append "data/organizations/" (path->string file)))
+      '()))
+(define organization-files (organization-files-in (in-checkout "data" "organizations")))
+
 (define artifacts
   (list*
    ;; When the snapshot was taken, read before anything else. A separate relation
@@ -422,6 +471,21 @@
    ;; The UTC day it was taken on, which the Darwin Core archive is dated by: moves once a
    ;; day, so the archive reruns when its data changes or the date does, not every build.
    (make-artifact 'snapshot-day 'db-relation)
+   ;; The clock the day files' join may read (salishsea decision 134: a meet waits until a
+   ;; branch has been quiet an hour): a row for each Pacific day that ended less than an
+   ;; hour ago, today and yesterday until 01:00, holding the moment. Observed by day (below),
+   ;; so today's key moves every build and occurrence-days rewrites that day alone; a day
+   ;; whose key leaves is rewritten once more, with no clock.
+   (make-artifact 'snapshot.day_clock 'db-relation)
+   ;; Where each group reported or heard lately may be (salishsea decision 149): one file,
+   ;; rewritten only when its forecasts differ. The build's moment chooses the groups it
+   ;; holds and is not written in it.
+   (make-artifact 'forecasts.json 'file)
+   ;; When the forecasts task last finished: forecasts.json can stay unchanged for hours, so
+   ;; its age says nothing. The stretches' and the brief's markers are built.json inside their
+   ;; directories; this artifact is a single file, so its marker is a second file beside it.
+   ;; Declared so that every file the task writes is an output of it. No task reads it.
+   (make-artifact 'forecasts-built.json 'file)
    ;; The Darwin Core archive GBIF crawls (salish-xv35.9): the zip, its GeoParquet
    ;; sidecar and their checksums, at /dwca/ as the nightly workflow published them.
    (make-artifact 'dwca 'dir)
@@ -434,6 +498,18 @@
    ;; salish-518u): the Fly app serves one when days/ has none, so a quiet morning is
    ;; not a 404. Beside days/ rather than in it, which holds exactly its keys.
    (make-artifact 'quiet-days 'dir)
+   ;; One file per Pacific day with Orcasound detections: the day's stretches, the
+   ;; hydrophones that heard them and each detection as a tuple (salishsea decision 125,
+   ;; salish-fizm.4), and built.json, which says when the task last ran. Beside days/ rather
+   ;; than in it: the day file is a list of occurrences and a detection is not one. Every day is
+   ;; computed each run and only a file that differs is written: build.detections is replaced
+   ;; whole by derive-occurrences and not observed by day, so no run can be told which days moved.
+   (make-artifact 'stretches 'dir)
+   ;; The day in brief's file for each Pacific month (salishsea decision 138): what each
+   ;; day's reports name, and in each region the days since each was last reported there,
+   ;; and built.json. Every month is computed each run and only a file that differs is
+   ;; written, as stretches/ is: a report arriving late for one day changes later days' gaps.
+   (make-artifact 'brief 'dir)
    ;; The calendar's day counts, one file per Pacific month, per region — what
    ;; Supabase's occurrence_days RPC returned (decision 056).
    (make-artifact 'calendar 'dir)
@@ -456,6 +532,10 @@
    (make-artifact 'ecotype-pages 'dir)
    (make-artifact 'pod-pages 'dir)
    (make-artifact 'haulout-pages 'dir)
+   ;; The organisations' pages (salishsea decision 153): profiles/organizations/.
+   (make-artifact 'organization-pages 'dir)
+   ;; Every contributor's figures (salishsea decision 153), in the private directory.
+   (make-artifact 'contributor-figures.json 'file)
    ;; Each animal's and matriline's encounters, the day's travel segments that hold a
    ;; report of it, summarized for its timeline in the sidebar (salishsea decision 098):
    ;; encounters/individuals/ and encounters/matrilines/.
@@ -472,8 +552,11 @@
    ;; The register's names for every entity, which the report form's species menu reads
    ;; (salishsea decision 065: the map asks no database).
    (make-artifact 'animal-names.json 'file)
-   ;; Every cetacean species with its reports and a small map (salishsea salish-nkbq).
+   ;; The animals pages (salishsea decision 136): an overview, and every cetacean and
+   ;; pinniped species with its reports and a small map beside its field marks and photos.
+   (make-artifact 'animals.html 'file)
    (make-artifact 'whales.html 'file)
+   (make-artifact 'pinnipeds.html 'file)
    ;; What the site's search field finds (salishsea GH #640): every animal, matriline,
    ;; population and haul-out site with a page, and each animal's newest report.
    (make-artifact 'search-index.json 'file)
@@ -556,7 +639,11 @@
      (make-artifact 'register.edition 'db-relation)
      ;; Which individual or matriline each designation an occurrence names means
      ;; (salish-xv35.3), as the build derives it.
-     (make-artifact 'build.occurrence_identifier_candidates 'db-relation))
+     (make-artifact 'build.occurrence_identifier_candidates 'db-relation)
+     ;; The registered animals each occurrence names (salishsea decision 134), from the
+     ;; individuals' profile links, with the occurrence's time: observed by Pacific day, as
+     ;; the occurrences are, so a change to which animals a report names rewrites its day.
+     (make-artifact 'build.occurrence_animals 'db-relation))
     ;; Which sightings each individual, matriline, ecotype and haul-out site was seen
     ;; in (salish-xv35.13), as the build derives them: one relation per view twinned,
     ;; each holding documents in the shape of the snapshot's copy of that view.
@@ -566,7 +653,7 @@
 (define tasks
   (list
    (make-task 'snapshot 'boundary
-              #:outputs (list* 'snapshot-meta 'snapshot-year 'snapshot-day
+              #:outputs (list* 'snapshot-meta 'snapshot-year 'snapshot-day 'snapshot.day_clock
                                snapshot-input-relations)
               #:invoke (snapshot-script "snapshot.ts"))
    ;; The reference tables from their checked-in files (decision 064): a transform, not
@@ -578,9 +665,15 @@
               #:invoke (snapshot-script "reference.ts"))
    ;; Each day's reports are joined into travel segments here (decision 111), with the
    ;; distance measured by sea on the water mask (decision 063, amended): a new mask
-   ;; reruns it, and so does the encounters task below, which must join a day alike.
+   ;; reruns it. The join is also told each report's registered animals and, for a day
+   ;; that ended less than an hour ago, the build's clock (decision 134), each observed by
+   ;; day, so a change to either names the days to rewrite as the occurrences do. Today's
+   ;; is rewritten every build, since its clock moves. The animals come from the profile
+   ;; links, so the day files wait on derive-identifier-candidates, derive-profile-links
+   ;; and derive-occurrence-animals: a failure there holds new reports off the map.
    (make-task 'occurrence-days 'transform
-              #:inputs '(build.occurrences water-mask.png water-mask.json)
+              #:inputs '(build.occurrences build.occurrence_animals snapshot.day_clock
+                         water-mask.png water-mask.json)
               #:outputs '(days)
               #:invoke (node-script/code "scripts/read-path/occurrence-days.ts"
                                  '()
@@ -596,9 +689,63 @@
               #:inputs '(build.occurrences snapshot-meta)
               #:outputs '(quiet-days)
               #:invoke (snapshot-script "quiet-days.ts"))
+   ;; A hydrophone's day as stretches of detections (salishsea decision 125). Reads the
+   ;; detections the derivation writes beside the occurrences (so a Maplify or iNaturalist
+   ;; change or a save does not rerun it), the hydrophones' ranges, the register's ancestry, which says what species a
+   ;; taxon is of, and the water mask, which the overlap of two hydrophones' ranges is
+   ;; measured on by sea. snapshot-day makes it run at least daily, as the archive does, so
+   ;; that the age of stretches/built.json tells the heartbeat the task is failing (it is
+   ;; not a manifest input, because a failure here must not hold the map's files back;
+   ;; fly/build.sh still orders it before the manifest, with `--first stretches`).
+   ;; A day with no file is answered with an empty one by the Fly app's Caddy.
+   (make-task 'stretches 'transform
+              #:inputs '(build.detections public.hydrophones
+                         register.entities register.ancestor snapshot-day
+                         water-mask.png water-mask.json)
+              #:outputs '(stretches)
+              #:invoke (node-script/code "scripts/read-path/stretches.ts"
+                                 '()
+                                 (list SNAPSHOT-DB
+                                       "--water-mask"
+                                       (path->string water-mask-png)
+                                       (path->string water-mask-json))))
+   ;; The forecasts (salishsea decision 149): for each head of a track in the current days'
+   ;; files, and each hydrophone and species in their stretch files, last reported or heard
+   ;; no more than the last horizon before the build's clock, the model in
+   ;; src/forecast-model.ts, on the water mask. The clock moves every build, so this runs in
+   ;; every build; with nothing that recent it does not load the mask's picture. The
+   ;; species' names give a hydrophone's species its travel speed. Not a manifest
+   ;; input: a shade is less important than a report, so a failure here must not hold the
+   ;; map's files back, and the browser asks for the file each minute rather than after a
+   ;; new manifest. It writes forecasts-built.json last on every run, so that a failure
+   ;; that stops the file being made shows in the marker's age.
+   (make-task 'forecasts 'transform
+              #:inputs (list 'days 'stretches 'snapshot.day_clock (snapshot-relation "animal_names")
+                             'water-mask.png 'water-mask.json)
+              #:outputs '(forecasts.json forecasts-built.json)
+              #:invoke (node-script/code "scripts/read-path/forecasts.ts"
+                                 '()
+                                 (list SNAPSHOT-DB
+                                       "--water-mask"
+                                       (path->string water-mask-png)
+                                       (path->string water-mask-json))))
+   ;; The day in brief (salishsea decision 138): what each report names, through the
+   ;; register's ancestry and the reports' standing claims, and the gaps per region.
+   ;; Not a manifest input, for the stretches' reason: the map and the list are right
+   ;; without it, and a failure here must not hold the map's files back. snapshot-day
+   ;; runs it daily, so the age of brief/built.json tells the heartbeat it is failing.
+   (make-task 'brief 'transform
+              #:inputs (append '(build.occurrences build.ecotype_occurrences build.group_occurrences
+                                 register.entities register.ancestor register.classification
+                                 register.group_ranks register.deprecations snapshot-day)
+                               (map snapshot-relation '("social_groups" "animal_names")))
+              #:outputs '(brief)
+              #:invoke (snapshot-script "brief.ts"))
    ;; The region boxes are the map's own, so the files they come from are code.
+   ;; snapshot-day runs it at least daily, so a new month has its file, empty until
+   ;; the month's first sighting, from its first build.
    (make-task 'calendar 'transform
-              #:inputs '(build.occurrences)
+              #:inputs '(build.occurrences snapshot-day)
               #:outputs '(calendar)
               #:invoke (snapshot-script "calendar.ts"))
    ;; The shard hash is shared with the browser, so it is code: change it and
@@ -623,33 +770,63 @@
                        ecotype-page-relations 'pod-pages)
    (profile-pages-task 'haulout-pages "haulouts"
                        haulout-page-relations 'haulout-pages)
-   ;; The whales page: its code is whales.ts's import closure and its Vite-built shell, as
-   ;; a profile kind's is. It reads every occurrence, so it reruns whenever they change.
-   (make-task 'whales-page 'transform
-              #:inputs whales-page-relations
-              #:outputs '(whales.html)
-              #:invoke (node-script/code "scripts/read-path/whales.ts"
-                                 '("dist/whales.html"
-                                   ;; which names the search field's island, the page's one script
+   ;; The organisation pages (salishsea decision 153). Their figures and names are read
+   ;; from the Darwin Core archive the build writes, so a page and the data download agree;
+   ;; so they rerun when the archive does. Their content is each organisation's checked-in
+   ;; file and the list of corrections to credited names, both code, as the field guide is.
+   ;; Not a manifest input: nothing on the map reads them, so a failure must not hold the
+   ;; map's files back. Nothing on the site links to the pages yet.
+   (make-task 'organization-pages 'transform
+              #:inputs '(dwca reference/organizations.tsv reference/collections.tsv)
+              #:outputs '(organization-pages)
+              #:invoke (node-script/code "scripts/read-path/organizations.ts"
+                                 (append '("data/credit-corrections.json" "data/reference/organizations.tsv"
+                                           "data/reference/collections.tsv"
+                                           "dist/profile.html" "dist/.vite/manifest.json")
+                                         organization-files)
+                                 (list (path->string (in-checkout "dist")))))
+   ;; Each contributor's figures (salishsea decision 153, scripts/read-path/contributor-figures.ts):
+   ;; which animals the sightings they entered report, and which name an individual; where
+   ;; and in which years; and their photos. The species, and a killer whale's ecotype, as the
+   ;; animals pages decide them. Not one of the manifest's inputs, so a failure here leaves
+   ;; the map's files alone and the last figures in place.
+   (make-task 'contributor-figures 'transform
+              #:inputs (append '(build.occurrences build.occurrence_identifier_candidates build.ecotype_occurrences
+                                 public.contributors register.entities register.ancestor register.deprecations
+                                 register.classification register.taxon_ancestor register.group_ranks register.names)
+                               (map snapshot-relation '("animal_names" "social_groups")))
+              #:outputs '(contributor-figures.json)
+              #:invoke (node-script/code "scripts/read-path/contributor-figures.ts"
+                                 '("scripts/read-path/derive/shared.sql")
+                                 (list SNAPSHOT-DB (path->string contributor-figures-file))))
+   ;; The animals pages: their code is field-guide.ts's import closure and their Vite-built
+   ;; shell, as a profile kind's is, and the checked-in field guide is code too, so an edit
+   ;; to it reruns the task. It reads every occurrence, so it reruns whenever they change.
+   ;; Not a manifest input: nothing on the map reads the pages, so a failure here leaves
+   ;; them a build behind and must not hold the map's files back, as with the encounters.
+   (make-task 'field-guide-pages 'transform
+              #:inputs field-guide-relations
+              #:outputs '(animals.html whales.html pinnipeds.html)
+              #:invoke (node-script/code "scripts/read-path/field-guide.ts"
+                                 '("dist/field-guide.html" "scripts/read-path/derive/shared.sql"
+                                   "data/field-guide/entries.json" "data/field-guide/lengths.tsv"
+                                   "data/reading.json"
+                                   ;; which names the search field's island, the pages' one script
                                    "dist/.vite/manifest.json")
-                                 (list SNAPSHOT-DB (path->string (in-checkout "dist")))))
-   ;; A subject's encounters (salishsea decision 098): every report of each day a subject
-   ;; was reported on, joined into segments as the map joins a day's file, so it reruns
-   ;; whenever the occurrences change, as the whales page does. Not a manifest input: a
-   ;; failure leaves the timelines a build behind and must not hold the map's files back.
-   ;; The matrilines' members say which matrilines' timelines a calf's first report
+                                 (list SNAPSHOT-DB (path->string inaturalist-mirror)
+                                       (path->string (in-checkout "dist")))))
+   ;; A subject's encounters (salishsea decision 098): the day files of each day a subject
+   ;; was reported on, grouped by the segment the build gave each report, as the map groups
+   ;; them, so the timelines match the map by construction. It reruns when a day file or
+   ;; the links change; a day file rewritten to the same bytes moves nothing. Not a manifest
+   ;; input: a failure leaves the timelines a build behind and must not hold the map's files
+   ;; back. The matrilines' members say which matrilines' timelines a calf's first report
    ;; marks (salish-fwyt.4.2).
    (make-task 'encounters 'transform
               #:inputs (append (map snapshot-relation '("individuals" "social_groups" "matriline_members"))
-                               '(build.occurrences build.individual_occurrences build.group_occurrences
-                                 water-mask.png water-mask.json))
+                               '(days build.individual_occurrences build.group_occurrences))
               #:outputs '(encounters)
-              #:invoke (node-script/code "scripts/read-path/encounters.ts"
-                                 '()
-                                 (list SNAPSHOT-DB
-                                       "--water-mask"
-                                       (path->string water-mask-png)
-                                       (path->string water-mask-json))))
+              #:invoke (snapshot-script "encounters.ts"))
    ;; The search field's index (salishsea GH #640). Its own task, not the profile
    ;; index's: it carries each animal's newest report, so it moves with every build
    ;; that brings one, while the profile index cuts off when the catalogue holds still.
@@ -739,7 +916,9 @@
    ;; reads each by a literal path (ts-imports.rkt).
    (make-task 'derive-occurrences 'transform
               #:inputs (append occurrence-derivation-inputs
-                               '(water-regions.json places-osm.json places-parks.json reference/landmarks.tsv))
+                               '(water-regions.json places-osm.json places-parks.json reference/landmarks.tsv
+                                 ;; a Maplify point's accuracy and an iNaturalist cetacean's floor, by distance from land
+                                 water-mask.png water-mask.json))
               #:outputs '(build.occurrences build.detections)
               #:invoke (node-script/code "scripts/read-path/derive-occurrences.ts"
                                  '()
@@ -748,7 +927,10 @@
                                                "--landmarks"
                                                (path->string (in-checkout "data" "reference" "landmarks.tsv"))
                                                (path->string places-osm-file)
-                                               (path->string places-parks-file)))))
+                                               (path->string places-parks-file)
+                                               "--water-mask"
+                                               (path->string water-mask-png)
+                                               (path->string water-mask-json)))))
    ;; Postgres's derived.identifier_candidates as DuckDB SQL: each designation an
    ;; occurrence names, paired with the catalogue's individual, matriline, pod or population (an
    ;; ecotype or a community) it resolves to. Reads the
@@ -758,6 +940,14 @@
               #:inputs '(build.occurrences social-groups-snapshot designations-snapshot)
               #:outputs '(build.occurrence_identifier_candidates)
               #:invoke (snapshot-script "derive-identifier-candidates.ts"))
+   ;; Each occurrence's registered animals (salishsea decision 134), for the day files' join:
+   ;; the individuals each occurrence's profile links name, a claim present and not rejected,
+   ;; as the animals' pages link them. Its own task, so a build whose links changed no
+   ;; report's animals moves nothing the day files read.
+   (make-task 'derive-occurrence-animals 'transform
+              #:inputs '(build.occurrences build.individual_occurrences individuals-snapshot)
+              #:outputs '(build.occurrence_animals)
+              #:invoke (snapshot-script "derive-occurrence-animals.ts"))
    ;; The catalogue from the register and its checked-in files (salish-9uu.2.3, decision 123),
    ;; with what Postgres derived computed here: the folded codes, and each individual's vitals
    ;; from the register.
@@ -814,9 +1004,10 @@
               #:invoke (node-script/code "scripts/read-path/ingest-orcasound.ts"
                                  '()
                                  (list (path->string orcasound-mirror))))
-   ;; Orcasound's detections (salishsea decision 122, salish-fizm.1): the last 14 days and one
-   ;; older month reconciled into a SQLite mirror, each window applied only when orcasite's own
-   ;; count says the fetch holds every detection in it. Nothing published reads them yet.
+   ;; Orcasound's detections (salishsea decision 122, salish-fizm.5.4): what changed on
+   ;; orcasite since the newest change the SQLite mirror holds, written as orcasite now states
+   ;; it, a hidden detection as its tombstone; once a day every detection, deleting what an
+   ;; admin deleted.
    (make-task 'ingest-orcasound-detections 'boundary
               #:outputs orcasound-detections-relations
               #:invoke (node-script/code "scripts/read-path/ingest-orcasound-detections.ts"
@@ -881,12 +1072,16 @@
                                    "scripts/read-path/derive/lookups.sql" "scripts/read-path/derive/maplify-collection.sql"
                                    "scripts/read-path/derive/shared.sql")
                                  (list* SNAPSHOT-DB MIRRORS)))
-   ;; Takes days, calendar, ids and the pages as inputs only for their ORDER: the
-   ;; manifest must never claim a build whose files are not yet in place, and a
-   ;; failed export must leave the last manifest standing. It reads none of them.
+   ;; Takes days, calendar, ids, aliases, the profile pages and the profile index's
+   ;; files as inputs only for their ORDER: the manifest must never claim a build whose
+   ;; copies of these are not yet in place, and a failure to write one must leave the
+   ;; last manifest standing. It reads none of them. The other exports are not inputs,
+   ;; so it does not wait for them, and fly/build.sh runs them after it
+   ;; (`--first manifest.json`, salish-1xod), except the stretches, which it runs
+   ;; before it (`--first stretches`).
    (make-task 'manifest 'transform
               #:inputs '(snapshot-meta days calendar ids aliases
-                         individual-pages matriline-pages ecotype-pages pod-pages haulout-pages whales.html
+                         individual-pages matriline-pages ecotype-pages pod-pages haulout-pages
                          redirects.json sitemap.xml catalog-codes.json animal-names.json)
               #:outputs '(manifest.json)
               #:invoke (snapshot-script "manifest.ts"))))
@@ -940,7 +1135,11 @@
   (case artifact
     [(days) (build-path export-dir "days")]
     [(quiet-days) (build-path export-dir "quiet-days")]
+    [(stretches) (build-path export-dir "stretches")]
+    [(brief) (build-path export-dir "brief")]
     [(manifest.json) (build-path export-dir "manifest.json")]
+    [(forecasts.json) (build-path export-dir "forecasts.json")]
+    [(forecasts-built.json) (build-path export-dir "forecasts-built.json")]
     [(calendar) (build-path export-dir "calendar")]
     [(ids) (build-path export-dir "ids")]
     [(aliases) (build-path export-dir "aliases")]
@@ -949,12 +1148,16 @@
     [(ecotype-pages) (build-path export-dir "profiles" "populations")]
     [(pod-pages) (build-path export-dir "profiles" "pods")]
     [(haulout-pages) (build-path export-dir "profiles" "haulouts")]
+    [(organization-pages) (build-path export-dir "profiles" "organizations")]
+    [(contributor-figures.json) contributor-figures-file]
     [(encounters) (build-path export-dir "encounters")]
     [(redirects.json) (build-path export-dir "redirects.json")]
     [(sitemap.xml) (build-path export-dir "sitemap.xml")]
     [(catalog-codes.json) (build-path export-dir "catalog-codes.json")]
     [(animal-names.json) (build-path export-dir "animal-names.json")]
+    [(animals.html) (build-path export-dir "animals.html")]
     [(whales.html) (build-path export-dir "whales.html")]
+    [(pinnipeds.html) (build-path export-dir "pinnipeds.html")]
     [(search-index.json) (build-path export-dir "search-index.json")]
     [(dwca) (build-path export-dir "dwca")]
     [(maplify-names.json) (build-path SALISHSEA "data" "maplify-names.json")]
@@ -984,6 +1187,7 @@
     [(snapshot-meta) '("snapshot.meta")]
     [(snapshot-year) '("snapshot.year")]
     [(snapshot-day) '("snapshot.day")]
+    [(snapshot.day_clock) '("snapshot.day_clock")]
     [else
      (cond
        [(or (memq artifact derivation-input-relations)
@@ -992,7 +1196,8 @@
             (memq artifact orcahello-relations)
             (memq artifact maplify-relations)
             (memq artifact inaturalist-relations)
-            (memq artifact '(build.occurrences build.detections build.occurrence_identifier_candidates register.edition))
+            (memq artifact '(build.occurrences build.detections build.occurrence_identifier_candidates
+                             build.occurrence_animals register.edition))
             (memq artifact profile-link-relations))
         (list (symbol->string artifact))]
        [else
@@ -1097,7 +1302,12 @@
 
 ;; artifact -> (qualified table . key expression)
 (define keyed-relations
-  (for/fold ([h (hash 'build.occurrences (cons "build.occurrences" OCCURRENCE-DAY))])
+  (for/fold ([h (hash 'build.occurrences (cons "build.occurrences" OCCURRENCE-DAY)
+                      ;; the two other inputs occurrence-days is told the days of (salishsea
+                      ;; decision 134): each report's animals by the occurrence's day, and
+                      ;; the build's clock by the day it is for
+                      'build.occurrence_animals (cons "build.occurrence_animals" OCCURRENCE-DAY)
+                      'snapshot.day_clock (cons "snapshot.day_clock" "day"))])
             ([p (in-list page-subject-keys)])
     (hash-set h (car p) (cons (car (relation-tables (car p))) (cdr p)))))
 (define keyed-memo (make-hasheq))   ; artifact -> (generation . pairs)

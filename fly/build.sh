@@ -31,9 +31,13 @@
 #   holds it) exits 75; the write API's coalescer (api/server.ts) retries a save's.
 #
 # The scheduled build reports to a Sentry cron monitor (decision 012, amended;
-# salish-d7tr): ok when it published, which is when manifest.json was rewritten, since
-# the manifest waits on every other file, and error when it didn't or when an ingest
-# failed, which in one graph kept the manifest from being rewritten. A build that never
+# salish-d7tr): ok when it published, which is when manifest.json was rewritten, and
+# error when it didn't or when an ingest failed, which in one graph kept the manifest from
+# being rewritten. The manifest waits for the day files, calendar, id index and aliases,
+# profile pages and profile index (the manifest task in stelis/salishsea.rkt). It doesn't
+# wait for the other files, most of which are written after it (salish-1xod), and a failure
+# in one of them doesn't turn an ok into an error; the heartbeat watches some of them. A
+# build that never
 # runs reports nothing, which Sentry counts as missed. Six in a row without an ok, half
 # an hour, opens a Sentry issue. A yielded run doesn't report; the rerun does. A save's
 # build doesn't report: the schedule is what the monitor watches.
@@ -49,10 +53,18 @@ manifest="$READ_PATH_EXPORT_DIR/manifest.json"
 
 # salishsea's build, holding the build lock on descriptor 9, rerun while Stelis yields;
 # sets built to its exit.
+# Each `--first` runs what one file needs before the rest, in the order they are given
+# (Stelis st-8it, st-mxr.3). `--first days` comes first, so the map's new reports don't wait
+# behind the profile pages. `--first stretches` comes next, so the day's hydrophone detections
+# are written before the manifest without the manifest depending on them: a failure of that
+# task doesn't hold the manifest back. `--first manifest.json` comes last, so an open tab hears
+# of the build as soon as the files the manifest waits for are in place; the brief, Darwin Core
+# archive, encounters, animals pages, quiet days, search index, forecasts and organisation
+# pages follow it. The flags change the order, not what runs.
 build() {
     while :; do
         built=0
-        racket src/main.rkt --project /app/stelis/salishsea.rkt --build --all --export-dir "$READ_PATH_EXPORT_DIR" "$@" || built=$?
+        racket src/main.rkt --project /app/stelis/salishsea.rkt --build --all --first days --first stretches --first manifest.json --export-dir "$READ_PATH_EXPORT_DIR" "$@" || built=$?
         [ "$built" -eq "$YIELDED" ] || return 0
         echo "read-path build: yielded to another build; rerunning once it has finished"
         flock -u 9
@@ -61,8 +73,19 @@ build() {
         sleep 1
         flock 9
         # Measured again, because the build that preempted this one rewrote the manifest.
+        # This build may also have rewritten it before yielding; the rerun takes a new
+        # snapshot and so rewrites it again.
         before=$(stat -c %Y "$manifest" 2>/dev/null || echo 0)
     done
+}
+
+# When the site first showed each new occurrence, in a log of our own (decision 145). It
+# runs under the build lock, so the snapshot it reads is the one the manifest speaks for,
+# and it does nothing if the build published nothing. A failure never fails the build.
+arrivals=/data/mirrors/arrivals.sqlite
+record_arrivals() {
+    timeout 30 node /app/scripts/read-path/record-arrivals.ts "$arrivals" "$SALISHSEA_SNAPSHOT_DB" "$manifest" \
+        || echo "read-path build: couldn't record what this build published first" >&2
 }
 
 if [ $# -gt 0 ]; then
@@ -76,6 +99,7 @@ if [ $# -gt 0 ]; then
     rm -f "$yield_request"
     cd /opt/stelis
     build "$@"
+    record_arrivals
     exit "$built"
 fi
 
@@ -98,10 +122,16 @@ if ! flock -w "$LOCK_WAIT" 9; then
 fi
 before=$(stat -c %Y "$manifest" 2>/dev/null || echo 0)
 build
+record_arrivals
+after=$(stat -c %Y "$manifest" 2>/dev/null || echo 0)
+# The build lock is done with, so a save doesn't wait for Acartia to answer. From here on a
+# save's build may rewrite the manifest, so whether this build did is measured above.
+flock -u 9
+timeout 30 node /app/scripts/read-path/record-acartia.ts "$arrivals" \
+    || echo "read-path build: couldn't save Acartia's arrival times; the next build tries again" >&2
 if [ "$built" -eq 0 ]; then built=$ingested; fi
 
 if [ -z "${SENTRY_CRONS:-}" ]; then exit "$built"; fi
-after=$(stat -c %Y "$manifest" 2>/dev/null || echo 0)
 status=error
 if [ "$after" -gt "$before" ] && [ "$ingested" -eq 0 ]; then status=ok; fi
 

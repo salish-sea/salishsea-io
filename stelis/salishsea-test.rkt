@@ -6,6 +6,7 @@
 ;; that the project value carries the graph the CLI will select.
 
 (require rackunit
+         racket/file
          racket/list
          racket/set
          stelis/model
@@ -48,16 +49,19 @@
 ;; Orcasound and the snapshot of the write API's store. The ingests themselves are
 ;; the other graph's, so here the mirrors are leaves.
 (define-values (ordered pruned) (plan salishsea-graph 'days))
-(check-equal? ordered '(maplify-names reference snapshot water-mask water-regions derive-occurrences occurrence-days)
+(check-equal? ordered '(maplify-names reference snapshot water-mask water-regions catalogue derive-occurrences
+                        derive-catalogue derive-identifier-candidates derive-profile-links
+                        derive-occurrence-animals occurrence-days)
               (string-append "the day files need the name guard, the reference files, the snapshot, "
                              "the water mask (the join's distance by sea, salish-20u7.3), the water regions "
-                             "(each occurrence's place, salish-fwyt.2) and the derivation; "
+                             "(each occurrence's place, salish-fwyt.2) and the derivation; and, for each "
+                             "report's registered animals (decision 134), the catalogue, its register views, "
+                             "the candidates and the profile links; "
                              "the mirrors and the register arrive from the ingest graph"))
-(check-equal? (set-count pruned) 18
-              (string-append "the calendar, the id index, the candidates and links, the catalogue and its "
-                             "register views, the pages, the whales page, the encounters, the profile index, "
-                             "the search index, the quiet days, the manifest and the Darwin Core archive are "
-                             "off the path to days"))
+(check-equal? (set-count pruned) 19
+              (string-append "the calendar, the id index, the pages, the animals pages, the encounters, the profile index, "
+                             "the search index, the quiet days, the stretches, the forecasts, the day in brief, the manifest and the "
+                             "Darwin Core archive with the organisation pages that read it, and the contributors' figures, are off the path to days"))
 
 ;; The catalogue's views over the register are the build's (salishsea decision 064,
 ;; salish-9uu.2.3): derive-catalogue produces them under the snapshot's names, from the
@@ -90,13 +94,28 @@
                (regexp-match? #rx"-snapshot$" (symbol->string o)))
              "the snapshot copies none of the catalogue")
 (check-not-false (memq 'register.ancestor (inputs-of 'derive-catalogue)))
-(for ([export (in-list '(calendar occurrence-ids))])
-  (check-equal? (inputs-of export) '(build.occurrences)
-                "every occurrence export reads the build's occurrences, and nothing of Postgres's answer"))
+(check-equal? (inputs-of 'occurrence-ids) '(build.occurrences)
+              "every occurrence export reads the build's occurrences, and nothing of Postgres's answer")
+;; The calendar runs daily too, so a new month has its file before its first sighting.
+(check-equal? (inputs-of 'calendar) '(build.occurrences snapshot-day)
+              "the calendar reads the build's occurrences, and runs at least daily")
 ;; The day files join each day into segments by sea (decision 063, amended), so they read the
-;; water mask too; the encounters join the same days and must read it likewise.
-(check-equal? (inputs-of 'occurrence-days) '(build.occurrences water-mask.png water-mask.json)
-              "the day files read the build's occurrences and the water mask")
+;; water mask too; and each report's registered animals and the build's clock (decision 134),
+;; which the branching rule reads.
+(check-equal? (inputs-of 'occurrence-days)
+              '(build.occurrences build.occurrence_animals snapshot.day_clock water-mask.png water-mask.json)
+              "the day files read the build's occurrences, each report's animals, the build's clock and the water mask")
+;; Both are observed by Pacific day, as the occurrences are, so a change to either names the
+;; days for occurrence-days to rewrite rather than rewriting every day.
+(for ([in (in-list '(build.occurrence_animals snapshot.day_clock))])
+  (check-not-false (hash-ref salishsea-keyed-relations in #f) (format "~a is keyed, by day" in)))
+(check-equal? (cdr (hash-ref salishsea-keyed-relations 'build.occurrence_animals))
+              (cdr (hash-ref salishsea-keyed-relations 'build.occurrences))
+              "a report's animals are keyed by the occurrence's Pacific day, as the occurrences are")
+(check-eq? (producer-of salishsea-graph 'snapshot.day_clock) 'snapshot "the snapshot writes the clock")
+(check-equal? (sort (inputs-of 'derive-occurrence-animals) symbol<?)
+              '(build.individual_occurrences build.occurrences individuals-snapshot)
+              "a report's animals are its individuals' profile links, with the occurrence's time")
 (check-eq? (producer-of salishsea-graph 'water-mask.png) 'water-mask)
 (check-eq? (producer-of salishsea-graph 'water-mask.json) 'water-mask)
 
@@ -147,6 +166,13 @@
 ;; under none, so a new list re-derives every arm).
 (check-not-false (memq 'water-regions.json (inputs-of 'derive-occurrences)))
 (check-eq? (producer-of salishsea-graph 'water-regions.json) 'water-regions)
+;; The water mask sets the accuracy of a Maplify point (salish-quqf.10) and the floor on an
+;; iNaturalist cetacean's (salish-quqf.2), so both arms read it and a new mask re-derives every
+;; arm (derive-occurrences.ts's ARM_INPUTS lists it under neither); it is fetched before the
+;; derivation runs.
+(check-not-false (memq 'water-mask.png (inputs-of 'derive-occurrences)))
+(check-not-false (memq 'water-mask.json (inputs-of 'derive-occurrences)))
+(check-eq? (producer-of salishsea-graph 'water-mask.png) 'water-mask)
 ;; The archive names each record's water region, as its locality, from the derived
 ;; occurrences (rights policy §7.4), so a new regions list rewrites it too.
 (check-not-false (memq 'build.occurrences (inputs-of 'dwca)))
@@ -244,8 +270,9 @@
     (check-false (memq mirrored (task-inputs t)) (format "~a does not read ~a" name mirrored))))
 (check-not-false (memq 'build.detections (outputs-of 'derive-occurrences)))
 (for ([(name t) (in-hash (graph-tasks salishsea-graph))])
-  (check-false (memq 'build.detections (task-inputs t)) (format "~a does not read build.detections" name)))
-;; and the day files still wait on the derivation that writes it, no more
+  (unless (eq? name 'stretches)
+    (check-false (memq 'build.detections (task-inputs t)) (format "~a does not read build.detections" name))))
+;; (but the stretches, decision 125, salish-fizm.4) and the day files still wait on the derivation that writes it, no more
 (check-not-false (memq 'derive-occurrences ordered))
 (check-false (hash-ref (graph-tasks salishsea-graph) 'maplify-overlap #f)
              "the Maplify overlap report retired with Postgres's Maplify ingest (salish-xv35.9)")
@@ -260,9 +287,9 @@
                (format "the snapshot no longer reads Postgres's ~a" unread)))
 
 (check-equal? (last manifest-plan) 'manifest
-              "the manifest comes after every export, so it never claims a build whose files aren't in place")
+              "the manifest comes after every export it waits for, so it never claims a build whose files aren't in place")
 (for ([export (in-list '(calendar ecotype-pages haulout-pages individual-pages matriline-pages pod-pages
-                         occurrence-days occurrence-ids profile-index whales-page))])
+                         occurrence-days occurrence-ids profile-index))])
   (check-not-false (memq export manifest-plan) (format "the manifest waits on ~a" export)))
 
 (for ([pages (in-list '(individual-pages matriline-pages ecotype-pages pod-pages haulout-pages))])
@@ -270,22 +297,69 @@
                    "the presence table's newest year is the snapshot's, so that year is an input")
   (check-false (memq 'snapshot-meta (inputs-of pages))
                "but not the moment it was taken, which moves every build: a no-op build skips the pages"))
-;; The whales page reads every occurrence, and the register's lineage to know a cetacean.
-(check-equal? (sort (inputs-of 'whales-page) symbol<?)
-              '(animal-names-snapshot build.occurrences register.ancestor register.classification
-                register.entities register.taxon_ancestor social-groups-snapshot)
-              "the whales page's inputs are what whales.ts reads")
+;; The animals pages read every occurrence, the register's lineage to know a cetacean or a pinniped,
+;; what lists killer whale as its ecotypes (decision 135), and the mirror's photos, which the guide's
+;; are checked against (decision 136). A failure there must not hold the map's files back.
+(check-equal? (sort (inputs-of 'field-guide-pages) symbol<?)
+              '(animal-names-snapshot build.ecotype_occurrences build.occurrences
+                inaturalist_mirror.observation_photos inaturalist_mirror.observations register.ancestor
+                register.classification register.deprecations register.entities register.group_ranks
+                register.names register.taxon_ancestor social-groups-snapshot)
+              "the animals pages' inputs are what field-guide.ts reads")
+(check-false (memq 'field-guide-pages manifest-plan) "the manifest doesn't wait on the animals pages")
 (check-not-false (memq 'register.taxon_ancestor
                        (task-outputs (hash-ref (graph-tasks salishsea-ingest-graph) 'ingest-register)))
                  "the build loads the register's taxon lineage")
-;; A subject's encounters join every report of its days into segments (decision 098), so
-;; they read every occurrence; a failure there must not hold the map's files back. The
-;; matrilines' members say whose timelines a calf's first report marks (salish-fwyt.4.2).
+;; A subject's encounters are the day files' groups that hold a report of it (decision 098), so
+;; they read the day files, not the occurrences, and join nothing again; a failure there must not
+;; hold the map's files back. The matrilines' members say whose timelines a calf's first report
+;; marks (salish-fwyt.4.2).
 (check-equal? (sort (inputs-of 'encounters) symbol<?)
-              '(build.group_occurrences build.individual_occurrences build.occurrences individuals-snapshot
-                matriline-members-snapshot social-groups-snapshot water-mask.json water-mask.png)
+              '(build.group_occurrences build.individual_occurrences days individuals-snapshot
+                matriline-members-snapshot social-groups-snapshot)
               "the encounters' inputs are what encounters.ts reads")
 (check-false (memq 'encounters manifest-plan) "the manifest doesn't wait on the encounters")
+;; An organisation's page (salishsea decision 153) counts its figures and names from the
+;; archive, so that the page and the download agree; a failure there holds nothing back.
+(check-equal? (sort (inputs-of 'organization-pages) symbol<?)
+              '(dwca reference/collections.tsv reference/organizations.tsv)
+              "an organisation page's inputs are the archive and the reference tables")
+(check-false (memq 'organization-pages manifest-plan) "the manifest doesn't wait on the organisation pages")
+(check-equal? ((project-path salishsea-project) 'organization-pages (string->path "/x"))
+              (string->path "/x/profiles/organizations")
+              "they sit beside the other kinds' pages, where Caddy serves prerendered pages from")
+;; Removing the last organisation's file removes its directory too, which must list no
+;; files rather than stop the graph loading.
+(define organizations-dir (make-temporary-file "organizations~a" 'directory))
+(check-equal? (organization-files-in (build-path organizations-dir "missing")) '()
+              "no directory, no organisations")
+(check-equal? (organization-files-in organizations-dir) '() "an empty directory, none")
+(for ([name (in-list '("an-organisation.json" "notes.txt"))])
+  (call-with-output-file (build-path organizations-dir name) void))
+(check-equal? (organization-files-in organizations-dir) '("data/organizations/an-organisation.json")
+              "one for each file of content")
+(delete-directory/files organizations-dir)
+;; Each contributor's figures (salishsea decision 153) are private until their contributor
+;; publishes their page, and everything under the export directory is public.
+(check-equal? (sort (inputs-of 'contributor-figures) symbol<?)
+              '(animal-names-snapshot build.ecotype_occurrences build.occurrence_identifier_candidates
+                build.occurrences public.contributors register.ancestor register.classification
+                register.deprecations register.entities register.group_ranks register.names
+                register.taxon_ancestor social-groups-snapshot)
+              "the contributors' figures' inputs are what contributor-figures.ts reads")
+(check-eq? (producer-of salishsea-graph 'contributor-figures.json) 'contributor-figures)
+(check-false (memq 'contributor-figures manifest-plan) "the manifest doesn't wait on the contributors' figures")
+(for ([(name t) (in-hash (graph-tasks salishsea-graph))])
+  (check-false (memq 'contributor-figures.json (task-inputs t)) (format "~a does not read the figures" name)))
+(define (figures-path export-dir)
+  ((project-path salishsea-project) 'contributor-figures.json (string->path export-dir)))
+(check-equal? (figures-path "/data/export") (figures-path "/x")
+              "where the figures go does not follow the export directory")
+(check-false (regexp-match? #rx"^/x/" (path->string (figures-path "/x")))
+             "the figures are not under the export directory")
+;; The script writes where the graph says the artifact is.
+(check-not-false (member (path->string (figures-path "/x"))
+                         (recipe-args (task-invoke (hash-ref (graph-tasks salishsea-graph) 'contributor-figures)))))
 ;; The ecotype's links pooled, and each matriline's for its small map (decision 067).
 (check-equal? (sort (inputs-of 'ecotype-pages) symbol<?)
               '(build.ecotype_occurrences build.group_occurrences group-parents-snapshot snapshot-year
@@ -337,6 +411,54 @@
               "the quiet days are the covered day's window less the days with occurrences")
 (check-false (memq 'quiet-days (inputs-of 'manifest))
              "a missing covered day already reads as empty, so the quiet days don't hold the manifest back")
+
+;; A hydrophone's day as stretches (salishsea decision 125): the detections the derivation
+;; writes, the bouts among the occurrences, the hydrophones' ranges and the register's
+;; ancestry. Beside days/, replaced whole, and off the manifest's inputs so a failure can't
+;; hold the map's files back (a day with no file reads as no stretches).
+(check-equal? (sort (inputs-of 'stretches) symbol<?)
+              '(build.detections public.hydrophones register.ancestor register.entities
+                snapshot-day water-mask.json water-mask.png)
+              "the stretches' inputs are what stretches.ts reads, and build.occurrences is not one: a save does not rerun it")
+(check-eq? (producer-of salishsea-graph 'build.detections) 'derive-occurrences)
+(check-eq? (producer-of salishsea-graph 'stretches) 'stretches)
+(check-false (memq 'stretches manifest-plan) "the manifest doesn't wait on the stretches")
+(check-equal? ((project-path salishsea-project) 'stretches (string->path "/x"))
+              (string->path "/x/stretches")
+              "the stretches are a directory beside days/, in the export")
+
+;; The forecasts (salishsea decision 149): the current days' day files and stretch files,
+;; the build's clock, which says which days those are and which groups are recent enough,
+;; the species' names and the water mask. Off the manifest's inputs.
+(check-equal? (sort (inputs-of 'forecasts) symbol<?)
+              '(animal-names-snapshot days snapshot.day_clock stretches water-mask.json water-mask.png)
+              "the forecasts' inputs are what forecasts.ts reads")
+(check-eq? (producer-of salishsea-graph 'forecasts.json) 'forecasts)
+(check-false (memq 'forecasts manifest-plan) "the manifest doesn't wait on the forecasts")
+(check-equal? ((project-path salishsea-project) 'forecasts.json (string->path "/x"))
+              (string->path "/x/forecasts.json")
+              "the forecasts are a file at the top of the export")
+(check-eq? (producer-of salishsea-graph 'forecasts-built.json) 'forecasts)
+(check-equal? ((project-path salishsea-project) 'forecasts-built.json (string->path "/x"))
+              (string->path "/x/forecasts-built.json")
+              "the marker the heartbeat reads sits beside the forecasts")
+(for ([(name t) (in-hash (graph-tasks salishsea-graph))])
+  (check-false (memq 'forecasts-built.json (task-inputs t)) (format "~a does not read the marker" name)))
+
+;; The day in brief (salishsea decision 138): what each report names and the gaps per
+;; region, read from the occurrences, the two link tables, the register's ranks and
+;; ancestry and the catalogue's group ids and common names. Off the manifest's inputs,
+;; as the stretches are, and run daily so its marker's age means something.
+(check-equal? (sort (inputs-of 'brief) symbol<?)
+              '(animal-names-snapshot build.ecotype_occurrences build.group_occurrences build.occurrences
+                register.ancestor register.classification register.deprecations register.entities
+                register.group_ranks snapshot-day social-groups-snapshot)
+              "the brief's inputs are what brief.ts reads")
+(check-eq? (producer-of salishsea-graph 'brief) 'brief)
+(check-false (memq 'brief manifest-plan) "the manifest doesn't wait on the day in brief")
+(check-equal? ((project-path salishsea-project) 'brief (string->path "/x"))
+              (string->path "/x/brief")
+              "the day in brief is a directory beside days/, in the export")
 
 ;; Provenance that reaches a page's rows (st-wn4): key-blame recurses into an input only
 ;; when it has a per-key timeline, so every relation a page reads is keyed, or the

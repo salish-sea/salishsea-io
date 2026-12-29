@@ -9,7 +9,7 @@
  * every profile page; each is built once here.
  */
 
-import { Intl as TemporalIntl, type Temporal } from 'temporal-polyfill';
+import { Intl as TemporalIntl, type Temporal } from 'temporal-polyfill/implementation';
 
 const formats = new Map<string, InstanceType<typeof TemporalIntl.DateTimeFormat>>();
 
