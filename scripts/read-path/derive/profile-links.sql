@@ -286,7 +286,7 @@ CREATE OR REPLACE TABLE build.ecotype_occurrences AS
     LEFT JOIN individual_to_ecotype ite ON ite.individual_id = c.individual_id
     WHERE c.is_present AND coalesce(gte.ecotype_id, ite.ecotype_id) IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM identification s
-                      WHERE s.occurrence_id = c.occurrence_id AND NOT s.is_present
+                      WHERE s.occurrence_id = c.occurrence_id AND (NOT s.is_present OR s.status = 'rejected')
                         AND (s.social_group_id = c.social_group_id OR s.individual_id = c.individual_id))
   ),
   -- The filed reports whose text names only animals of other populations.

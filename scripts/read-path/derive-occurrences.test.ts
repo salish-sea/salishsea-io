@@ -671,6 +671,7 @@ describe('the derivations over the fixture', () => {
                 ['text:j-pod-chasing-biggs', 'SSA:0000010', [jPod, biggs]],
                 ['text:not-biggs', 'SSA:0000010', [biggs], false],
                 ['text:biggs-ruled-out', 'SSA:0000010', [biggs]],
+                ['text:biggs-claim-rejected', 'SSA:0000010', [biggs]],
                 ['text:j-pod', 'SSA:0000002', [jPod]],
                 ['text:southern-residents', 'SSA:0000020', [southernResident]], // filed as J pod: the text agrees
             ];
@@ -691,7 +692,8 @@ describe('the derivations over the fixture', () => {
                 await conn.run(`INSERT INTO store.public.identifications BY NAME
                     SELECT 'filed:ruled-out' AS occurrence_id, 62 AS social_group_id, false AS is_present, 'rejected' AS status
                     UNION ALL SELECT 'filed:j-pod-ruled-out', 400, false, 'rejected'
-                    UNION ALL SELECT 'text:biggs-ruled-out', 61, false, 'rejected'`);
+                    UNION ALL SELECT 'text:biggs-ruled-out', 61, false, 'validated'
+                    UNION ALL SELECT 'text:biggs-claim-rejected', 61, true, 'rejected'`);
             } finally { conn.closeSync(); db.closeSync(); }
             await deriveProfileLinks(snapshot, mirrors);
             const rows = await withStore(snapshot, async c => (await c.runAndReadAll(`
@@ -712,7 +714,9 @@ describe('the derivations over the fixture', () => {
                 // filed as Bigg's and naming one of them: still one row
                 ['inaturalist:9000001', biggs, 'candidate', null],
                 ['text:biggs', biggs, 'candidate', null],
-                ['text:biggs-ruled-out', biggs, 'rejected', null],
+                ['text:biggs-claim-rejected', biggs, 'rejected', null],
+                ['text:biggs-claim-rejected', southernResident, 'candidate', null],
+                ['text:biggs-ruled-out', biggs, 'validated', null],
                 ['text:biggs-ruled-out', southernResident, 'candidate', null],
                 ['text:j-pod', southernResident, 'candidate', null],
                 ['text:j-pod', jPod, 'candidate', null],
