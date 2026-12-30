@@ -201,6 +201,10 @@ jobs:
     # previous image behind newly deployed infrastructure is exactly what smoke should look at.
     if: ${{ !cancelled() && needs.deploy.result == 'success' }}
     uses: ./.github/workflows/smoke.yml
+    with:
+      # Only a switched machine will ever build this commit, so there is nothing to wait
+      # for when the Fly job failed.
+      wait-for-commit: ${{ needs.fly.result == 'success' && github.sha || '' }}
 
   # GitHub sometimes loses a job's deployment to the production environment. The job sits
   # "waiting" for approval that nobody can give: the environment has no reviewers, and the

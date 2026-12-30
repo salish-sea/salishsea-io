@@ -10,6 +10,14 @@ name: Smoke Test
 # rather than whatever the default branch happened to be by then.
 on:
   workflow_call:
+    inputs:
+      wait-for-commit:
+        description: >-
+          The commit a deploy has just switched production to. The tests wait until the
+          machine has finished a build of it. Empty, as in the daily and manual runs,
+          means don't wait.
+        type: string
+        default: ''
   schedule:
     - cron: '0 14 * * *'  # daily at 14:00 UTC (6am PT)
   workflow_dispatch:  # allow manual runs (e.g. to validate after changes)
@@ -17,7 +25,9 @@ on:
 jobs:
   smoke:
     runs-on: ubuntu-26.04
-    timeout-minutes: 15
+    # Room for the wait after a deploy (up to 10 minutes), then the tests (up to 4) and
+    # the setup before both.
+    timeout-minutes: 25
     # Run in Playwright's official image: browsers and system deps are pre-baked,
     # so there is no `playwright install` step to download/extract (it hangs
     # reproducibly at 100% for some Chrome builds). The tag must match the locked
@@ -43,6 +53,18 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # A deploy switches the machine before its first build of the new code is done, and
+      # the tests fail over a site that is about to be fine (salish-lwus). The script gives
+      # up after ten minutes with a warning, and neither that nor a fault in it stops the
+      # tests, which decide the result.
+      - name: Wait for the deploy's first build
+        if: ${{ inputs.wait-for-commit != '' }}
+        continue-on-error: true
+        timeout-minutes: 12
+        run: node scripts/wait-for-build.ts
+        env:
+          WAIT_FOR_COMMIT: ${{ inputs.wait-for-commit }}
 
       - name: Run smoke test
         timeout-minutes: 4
