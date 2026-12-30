@@ -637,6 +637,65 @@ describe('the derivations over the fixture', () => {
         }
     }, 120_000);
 
+    // A report filed as a population is one of its page's reports, whether or not it names an
+    // animal or a group (salish-ho99). Each occurrence here copies the fixture's observation
+    // 9000001, which is filed as Bigg's and names T137A and J pod, under an id with no
+    // identifier, changing only what it is filed as.
+    test('the population pages count the reports filed as the population', async () => {
+        const dir = await mkdtemp(path.join(tmpdir(), 'derive-filed-as-'));
+        try {
+            const snapshot = path.join(dir, 'snapshot.duckdb');
+            await fixtureSnapshot(snapshot);
+            await promisify(execFile)('node', [path.join(import.meta.dirname, 'reference.ts'), snapshot]);
+            const mirrors = await mirrorsFromSnapshot(snapshot, dir);
+            await deriveOccurrences(snapshot, mirrors, null, null, null, FIXTURE_MASK);
+            await deriveIdentifierCandidates(snapshot);
+            await deriveCatalogue(snapshot, mirrors.inaturalist);
+            const filed: [id: string, entity: string][] = [
+                ['filed:biggs', 'SSA:0000002'],
+                ['filed:southern-resident', 'SSA:0000010'],
+                ['filed:deprecated-southern-resident', 'SSA:0000001'],
+                ['filed:j-pod', 'SSA:0000020'],
+                ['filed:j-clan', 'SSA:0000011'],
+                ['filed:resident', 'SSA:0000003'],       // might be a Northern Resident, so on no page
+                ['filed:killer-whale', 'SSA:0000900'],
+                ['filed:ruled-out', 'SSA:0000010'],
+            ];
+            const db = await DuckDBInstance.create(':memory:');
+            const conn = await db.connect();
+            try {
+                await conn.run(`ATTACH '${snapshot}' AS store`);
+                for (const [id, entity] of filed)
+                    await conn.run(`INSERT INTO store.build.occurrences BY NAME
+                        SELECT * REPLACE ('${id}' AS id, json_merge_patch(doc, '{"id": "${id}", "taxon": {"entity_id": "${entity}"}}') AS doc)
+                        FROM store.build.occurrences WHERE id = 'inaturalist:9000001'`);
+                // a person says these aren't Southern Residents
+                await conn.run(`INSERT INTO store.public.identifications BY NAME
+                    SELECT 'filed:ruled-out' AS occurrence_id, 62 AS social_group_id, false AS is_present, 'rejected' AS status`);
+            } finally { conn.closeSync(); db.closeSync(); }
+            await deriveProfileLinks(snapshot, mirrors);
+            const rows = await withStore(snapshot, async c => (await c.runAndReadAll(`
+                SELECT doc->>'occurrence_id', CAST(doc->>'ecotype_id' AS INTEGER), doc->>'status', doc->>'certainty'
+                FROM store.build.ecotype_occurrences
+                WHERE doc->>'occurrence_id' LIKE 'filed:%' OR (doc->>'occurrence_id' = 'inaturalist:9000001' AND doc->>'ecotype_id' = '61')
+                ORDER BY ALL`)).getRows());
+            const [biggs, southernResident, jPod] = [61, 62, 400];
+            expect(rows).toEqual([
+                ['filed:biggs', biggs, 'candidate', null],
+                ['filed:deprecated-southern-resident', southernResident, 'candidate', null],
+                ['filed:j-clan', southernResident, 'candidate', null],
+                ['filed:j-pod', southernResident, 'candidate', null],
+                ['filed:j-pod', jPod, 'candidate', null],
+                ['filed:ruled-out', southernResident, 'rejected', null],
+                ['filed:southern-resident', southernResident, 'candidate', null],
+                // filed as Bigg's and naming one of them: still one row
+                ['inaturalist:9000001', biggs, 'candidate', null],
+            ]);
+        } finally {
+            await rm(dir, {recursive: true, force: true});
+        }
+    }, 120_000);
+
     // A Maplify occurrence's accuracy is ours, by who placed its point (its collection's
     // `maplify_placement`) and, for a point from the public's phones, where it is (decision 124,
     // salish-quqf.10). The archive carries the same value, with remarks that say which case

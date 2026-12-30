@@ -21,7 +21,9 @@
 -- --- What the views read ----------------------------------------------------------------
 
 CREATE OR REPLACE TEMP VIEW occurrence AS
-  SELECT id, observed_at, location, json_extract_string(doc, '$.vitality') AS vitality FROM build.occurrences;
+  SELECT id, observed_at, location, json_extract_string(doc, '$.vitality') AS vitality,
+         json_extract_string(doc, '$.taxon.entity_id') AS taxon_entity_id
+  FROM build.occurrences;
 
 -- derived.occurrence_identifier_candidates. Its location is a lon_lat there, never NULL.
 -- With whether the text says the animal was there and how sure the writer was, which
@@ -241,6 +243,9 @@ CREATE OR REPLACE TABLE build.group_occurrences AS
 -- (decision 070), or under a Southern Resident pod, by the register's ancestry: what a
 -- population's page and a pod's pool. Named for the ecotype, which it was first, and
 -- unlike the view, which never had a pod to roll up to, it has the pods' rows too.
+-- And a sighting filed as the population itself, whether or not it names an animal or a
+-- group (salish-ho99): an iNaturalist observation of Orcinus orca rectipinnus is a report
+-- of Bigg's, and a Maplify report tagged Southern Resident is one of the Southern Residents.
 -- UNION, not UNION ALL, as the view: the same sighting reached twice is one row.
 
 CREATE OR REPLACE TABLE build.ecotype_occurrences AS
@@ -258,10 +263,28 @@ CREATE OR REPLACE TABLE build.ecotype_occurrences AS
     JOIN register.ancestor a ON a.entity_id = i.entity_id
     JOIN social_group e ON e.entity_id = a.ancestor_id AND e.kind IN ('ecotype', 'community', 'pod')
   ),
+  -- Each entity a sighting can be filed as that is one of these groups or lies beneath one,
+  -- a deprecated entity through its replacement.
+  filed_as AS (
+    SELECT r.asked AS entity_id, e.id AS ecotype_id
+    FROM entity_replacement r
+    JOIN (SELECT entity_id, entity_id AS ancestor_id FROM register.entities
+          UNION ALL
+          SELECT entity_id, ancestor_id FROM register.ancestor) a ON a.entity_id = r.entity_id
+    JOIN social_group e ON e.entity_id = a.ancestor_id AND e.kind IN ('ecotype', 'community', 'pod')
+  ),
   link AS (
+    -- Not when a person has said whether that group was there: their claim is the row.
+    SELECT f.ecotype_id, o.id AS occurrence_id, o.observed_at, o.location,
+           true AS is_present, 'candidate' AS status, NULL::VARCHAR AS certainty
+    FROM occurrence o
+    JOIN filed_as f ON f.entity_id = o.taxon_entity_id
+    WHERE NOT EXISTS (SELECT 1 FROM identification s
+                      WHERE s.occurrence_id = o.id AND s.social_group_id = f.ecotype_id)
+    UNION
     -- A text's absent animal or group says nothing about its population (decision 109).
     SELECT gte.ecotype_id, c.occurrence_id, c.observed_at, c.location,
-           true AS is_present, 'candidate' AS status, c.certainty
+           true, 'candidate', c.certainty
     FROM candidate c
     JOIN group_to_ecotype gte ON gte.group_id = c.social_group_id
     WHERE c.social_group_id IS NOT NULL AND c.is_present

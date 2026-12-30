@@ -66,7 +66,6 @@ export function ecotypePreview({ group, population }: Pick<EcotypeProfileData, '
 /** The page's content, given its Sightings section's content. */
 export function renderEcotypeProfile({ group, matrilines, matrilineReports, pods, population }: EcotypeProfileData, sightings: unknown) {
   const label = ecotypeLabel(group);
-  const short = label.replace(/ killer whales$/, '');
   return html`
     <header class="masthead">
       <div class="designation-kicker">${KICKERS[group.kind] ?? nothing}</div>
@@ -83,8 +82,8 @@ export function renderEcotypeProfile({ group, matrilines, matrilineReports, pods
     </header>
     <section>
       <h2>Sightings</h2>
-      <p class="sightings-note">Every report of any ${short} member —
-      each matriline and individual pooled together. ${matrilineReports
+      <p class="sightings-note">Every report of ${label}, pooled together: those that name an
+      individual or a group, and those that name only the ${group.kind === 'pod' ? 'pod' : 'population'}. ${matrilineReports
         ? 'The maps below break it down by matriline.'
         : 'Individual and matriline pages break this down by subject.'}</p>
       ${sightings}
