@@ -62,6 +62,12 @@ stop() {
 }
 trap stop TERM INT
 
+# The volume outlives the machine's processes, so the record of the last full build is
+# removed at boot: it then says that one has finished since (fly/build.sh), even when the
+# same commit is deployed again. The smoke test after a deploy waits for it.
+MIRRORS_DIR="$(dirname "$READ_PATH_EXPORT_DIR")/mirrors"
+rm -f "$MIRRORS_DIR/last-full-build.json"
+
 caddy run --config /app/fly/Caddyfile --adapter caddyfile &
 caddy_pid=$!
 # Redirects designation-shaped profile paths from the build's map; Caddy proxies
@@ -110,7 +116,7 @@ preview_pid=$!
 # build. The snapshot, the mirrors and the build lock are then free
 # for a backfill or a repair run by hand. /status/maintenance.json says so, with the
 # moment it began, for the heartbeat; leaving the mode boots normally, build included.
-MAINTENANCE_FLAG="$(dirname "$READ_PATH_EXPORT_DIR")/mirrors/maintenance.json"
+MAINTENANCE_FLAG="$MIRRORS_DIR/maintenance.json"
 if [ -n "${READ_PATH_MAINTENANCE:-}" ] && [ "${READ_PATH_MAINTENANCE}" != 0 ]; then
     mkdir -p "$(dirname "$MAINTENANCE_FLAG")"
     printf '{"since":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$MAINTENANCE_FLAG"

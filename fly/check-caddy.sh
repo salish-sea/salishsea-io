@@ -54,7 +54,8 @@ fi
 # --- the fixture ----------------------------------------------------------------
 # /app: the repo (read-only) with a fixture dist over it; /data/export: a small build;
 # /data/private: a file that no address may reach.
-mkdir -p "$work/dist/assets" "$work/export/ids" "$work/export/days" "$work/export/aliases" "$work/export/brief" "$work/private"
+mkdir -p "$work/dist/assets" "$work/export/ids" "$work/export/days" "$work/export/aliases" "$work/export/brief" "$work/private" "$work/mirrors"
+echo '{"release":"invented-commit"}' > "$work/mirrors/last-full-build.json"
 echo '{"secret":"invented-private-figures"}' > "$work/private/contributor-figures.json"
 cp "$root/index.html" "$work/dist/index.html"
 node -e "
@@ -92,7 +93,7 @@ if [ ! -d "$root/dist" ]; then
     made_dist=1
 fi
 docker run -d --name "$name" -p 127.0.0.1:$port:$port -p 127.0.0.1:$base_port:$base_port --user root --entrypoint bash \
-    -v "$root":/app:ro -v "$work/dist":/app/dist:ro -v "$work/export":/data/export:ro -v "$work/private":/data/private:ro \
+    -v "$root":/app:ro -v "$work/dist":/app/dist:ro -v "$work/export":/data/export:ro -v "$work/private":/data/private:ro -v "$work/mirrors":/data/mirrors:ro \
     -v "$cache/$sha/caddy":/usr/local/bin/caddy:ro -v "$work":/work \
     "$node_image" -c 'caddy run --config /work/Caddyfile.new --adapter caddyfile > /work/new.log 2>&1 &
                       caddy run --config /work/Caddyfile.base --adapter caddyfile > /work/base.log 2>&1 &
@@ -207,12 +208,17 @@ done
 docker exec "$name" grep -q 'invented-private-figures' /data/private/contributor-figures.json \
     && ok "the private file is in the container" || fail "the private file is not in the container, so the checks above prove nothing"
 
-# --- the animals pages (decision 136) ------------------------------------------------
 answers() { # <label> <status> <what the body or Location holds> <path>
     local label=$1 want=$2 holds=$3 url="http://127.0.0.1:$port$4"
     local got; got=$(curl -s -m 10 -o "$work/a" -D "$work/ha" -w '%{http_code}' "$url")
     if [ "$got" = "$want" ] && grep -q "$holds" "$work/a" "$work/ha"; then ok "$label: $got"; else fail "$label: $got, not $want holding /$holds/"; fi
 }
+
+# --- what the smoke test after a deploy waits for (salish-lwus) --------------------------
+answers "the last full build" 200 'invented-commit' /status/last-full-build.json
+answers "the last full build is revalidated" 200 'Cache-Control: no-cache' /status/last-full-build.json
+
+# --- the animals pages (decision 136) ------------------------------------------------
 answers "/pinnipeds, built" 200 'built pinnipeds' /pinnipeds
 answers "/animals, not yet built: the shell" 200 'animals shell' /animals
 answers "/animals.html" 301 'Location: /animals' /animals.html

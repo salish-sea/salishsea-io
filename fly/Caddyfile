@@ -129,6 +129,16 @@
 		file_server
 	}
 
+	# When the last scheduled or boot build since the machine started finished, and the
+	# commit it ran (fly/build.sh), which the smoke test after a deploy waits for
+	# (scripts/wait-for-build.ts, salish-lwus). A 404 means none has finished yet.
+	handle /status/last-full-build.json {
+		header Cache-Control "no-cache"
+		root * /data/mirrors
+		rewrite * /last-full-build.json
+		file_server
+	}
+
 	# The Maplify name guard's report: every (name, scientific name) pair the last
 	# passing build resolved, and to what (salish-xv35.9.2), which is what its checked-in
 	# baseline (data/maplify-names.json, decision 083) should become. check-unnaming.ts,

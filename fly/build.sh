@@ -41,6 +41,11 @@
 # runs reports nothing, which Sentry counts as missed. Six in a row without an ok, half
 # an hour, opens a Sentry issue. A yielded run doesn't report; the rerun does. A save's
 # build doesn't report: the schedule is what the monitor watches.
+#
+# A scheduled or boot build that gets to its end, passed or failed, also writes
+# /data/mirrors/last-full-build.json, which the smoke test after a deploy waits for
+# (salish-lwus). manifest.json can't tell it that, being written before much of the build
+# and by a save's build too.
 set -euo pipefail
 
 LOCK_WAIT=120
@@ -130,6 +135,8 @@ flock -u 9
 timeout 30 node /app/scripts/read-path/record-acartia.ts "$arrivals" \
     || echo "read-path build: couldn't save Acartia's arrival times; the next build tries again" >&2
 if [ "$built" -eq 0 ]; then built=$ingested; fi
+timeout 30 node /app/scripts/read-path/record-full-build.ts /app/dist/release.json /data/mirrors/last-full-build.json "$built" \
+    || echo "read-path build: couldn't record that this build finished" >&2
 
 if [ -z "${SENTRY_CRONS:-}" ]; then exit "$built"; fi
 status=error
