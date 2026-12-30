@@ -660,6 +660,7 @@ describe('the derivations over the fixture', () => {
                 ['filed:resident', 'SSA:0000003'],       // might be a Northern Resident, so on no page
                 ['filed:killer-whale', 'SSA:0000900'],
                 ['filed:ruled-out', 'SSA:0000010'],
+                ['filed:j-pod-ruled-out', 'SSA:0000020'],
             ];
             const db = await DuckDBInstance.create(':memory:');
             const conn = await db.connect();
@@ -669,9 +670,10 @@ describe('the derivations over the fixture', () => {
                     await conn.run(`INSERT INTO store.build.occurrences BY NAME
                         SELECT * REPLACE ('${id}' AS id, json_merge_patch(doc, '{"id": "${id}", "taxon": {"entity_id": "${entity}"}}') AS doc)
                         FROM store.build.occurrences WHERE id = 'inaturalist:9000001'`);
-                // a person says these aren't Southern Residents
+                // a person says these aren't Southern Residents, or aren't J pod
                 await conn.run(`INSERT INTO store.public.identifications BY NAME
-                    SELECT 'filed:ruled-out' AS occurrence_id, 62 AS social_group_id, false AS is_present, 'rejected' AS status`);
+                    SELECT 'filed:ruled-out' AS occurrence_id, 62 AS social_group_id, false AS is_present, 'rejected' AS status
+                    UNION ALL SELECT 'filed:j-pod-ruled-out', 400, false, 'rejected'`);
             } finally { conn.closeSync(); db.closeSync(); }
             await deriveProfileLinks(snapshot, mirrors);
             const rows = await withStore(snapshot, async c => (await c.runAndReadAll(`
@@ -686,6 +688,8 @@ describe('the derivations over the fixture', () => {
                 ['filed:j-clan', southernResident, 'candidate', null],
                 ['filed:j-pod', southernResident, 'candidate', null],
                 ['filed:j-pod', jPod, 'candidate', null],
+                ['filed:j-pod-ruled-out', southernResident, 'rejected', null],
+                ['filed:j-pod-ruled-out', jPod, 'rejected', null],
                 ['filed:ruled-out', southernResident, 'rejected', null],
                 ['filed:southern-resident', southernResident, 'candidate', null],
                 // filed as Bigg's and naming one of them: still one row

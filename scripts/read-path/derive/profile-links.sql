@@ -264,23 +264,25 @@ CREATE OR REPLACE TABLE build.ecotype_occurrences AS
     JOIN social_group e ON e.entity_id = a.ancestor_id AND e.kind IN ('ecotype', 'community', 'pod')
   ),
   -- Each entity a sighting can be filed as that is one of these groups or lies beneath one,
-  -- a deprecated entity through its replacement.
+  -- a deprecated entity through its replacement. With the group the entity is, if it has one.
   filed_as AS (
-    SELECT r.asked AS entity_id, e.id AS ecotype_id
+    SELECT r.asked AS entity_id, e.id AS ecotype_id, own.id AS filed_group_id
     FROM entity_replacement r
+    LEFT JOIN social_group own ON own.entity_id = r.entity_id
     JOIN (SELECT entity_id, entity_id AS ancestor_id FROM register.entities
           UNION ALL
           SELECT entity_id, ancestor_id FROM register.ancestor) a ON a.entity_id = r.entity_id
     JOIN social_group e ON e.entity_id = a.ancestor_id AND e.kind IN ('ecotype', 'community', 'pod')
   ),
   link AS (
-    -- Not when a person has said whether that group was there: their claim is the row.
+    -- Not when a person has said whether that group, or the one it is filed as, was there:
+    -- their claim is the row.
     SELECT f.ecotype_id, o.id AS occurrence_id, o.observed_at, o.location,
            true AS is_present, 'candidate' AS status, NULL::VARCHAR AS certainty
     FROM occurrence o
     JOIN filed_as f ON f.entity_id = o.taxon_entity_id
     WHERE NOT EXISTS (SELECT 1 FROM identification s
-                      WHERE s.occurrence_id = o.id AND s.social_group_id = f.ecotype_id)
+                      WHERE s.occurrence_id = o.id AND s.social_group_id IN (f.ecotype_id, f.filed_group_id))
     UNION
     -- A text's absent animal or group says nothing about its population (decision 109).
     SELECT gte.ecotype_id, c.occurrence_id, c.observed_at, c.location,
