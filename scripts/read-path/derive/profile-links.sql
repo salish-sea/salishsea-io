@@ -246,6 +246,9 @@ CREATE OR REPLACE TABLE build.group_occurrences AS
 -- And a sighting filed as the population itself, whether or not it names an animal or a
 -- group (salish-ho99): an iNaturalist observation of Orcinus orca rectipinnus is a report
 -- of Bigg's, and a Maplify report tagged Southern Resident is one of the Southern Residents.
+-- Unless its text names animals or groups and none of them is of that population: then the
+-- text is believed over the filing, so "Biggs westbound" tagged Southern Resident is a report
+-- of Bigg's only (decision 017).
 -- UNION, not UNION ALL, as the view: the same sighting reached twice is one row.
 
 CREATE OR REPLACE TABLE build.ecotype_occurrences AS
@@ -274,6 +277,27 @@ CREATE OR REPLACE TABLE build.ecotype_occurrences AS
           SELECT entity_id, ancestor_id FROM register.ancestor) a ON a.entity_id = r.entity_id
     JOIN social_group e ON e.entity_id = a.ancestor_id AND e.kind IN ('ecotype', 'community', 'pod')
   ),
+  -- The populations and pods a report's text names, itself or through an animal or group
+  -- beneath it, leaving out what the text says was absent and what a person has ruled out.
+  named_in_text AS (
+    SELECT c.occurrence_id, coalesce(gte.ecotype_id, ite.ecotype_id) AS ecotype_id
+    FROM candidate c
+    LEFT JOIN group_to_ecotype gte ON gte.group_id = c.social_group_id
+    LEFT JOIN individual_to_ecotype ite ON ite.individual_id = c.individual_id
+    WHERE c.is_present AND coalesce(gte.ecotype_id, ite.ecotype_id) IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM identification s
+                      WHERE s.occurrence_id = c.occurrence_id AND NOT s.is_present
+                        AND (s.social_group_id = c.social_group_id OR s.individual_id = c.individual_id))
+  ),
+  -- The filed reports whose text names only animals of other populations.
+  text_disagrees AS (
+    SELECT o.id AS occurrence_id
+    FROM occurrence o
+    JOIN named_in_text n ON n.occurrence_id = o.id
+    LEFT JOIN filed_as f ON f.entity_id = o.taxon_entity_id AND f.ecotype_id = n.ecotype_id
+    GROUP BY o.id
+    HAVING count(f.ecotype_id) = 0
+  ),
   link AS (
     -- Not when a person has said whether that group, or the one it is filed as, was there:
     -- their claim is the row.
@@ -283,6 +307,7 @@ CREATE OR REPLACE TABLE build.ecotype_occurrences AS
     JOIN filed_as f ON f.entity_id = o.taxon_entity_id
     WHERE NOT EXISTS (SELECT 1 FROM identification s
                       WHERE s.occurrence_id = o.id AND s.social_group_id IN (f.ecotype_id, f.filed_group_id))
+      AND o.id NOT IN (SELECT occurrence_id FROM text_disagrees)
     UNION
     -- A text's absent animal or group says nothing about its population (decision 109).
     SELECT gte.ecotype_id, c.occurrence_id, c.observed_at, c.location,
