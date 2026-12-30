@@ -368,12 +368,12 @@
 
 ;; What derive-occurrences reads: the mirrors for the three sources, the snapshot for the
 ;; rest, but not the identifications people assert here (public.identifications), which
-;; only the profile links read, nor the register's
-;; classification, which only the Darwin Core archive reads; and the name
-;; guard's token, so a register that un-names Maplify sightings stops the derivation.
+;; only the profile links read; and the name guard's token, so a register that un-names
+;; Maplify sightings stops the derivation. The register's classification is among them:
+;; which of a bout's tags a more specific tag implies is read from it
+;; (register_implies, in derive/sources.sql), and so which occurrences a bout gets.
 (define occurrence-derivation-inputs
-  (append (remq* '(public.identifications register.classification)
-                 derivation-input-relations)
+  (append (remq 'public.identifications derivation-input-relations)
           mirror-source-relations
           '(maplify-names-hold)))
 
@@ -986,6 +986,8 @@
                          public.identifications orcasound.bout_entities
                          register.entities register.deprecations register.ancestor
                          register.names register.mappings
+                         ;; read by register_implies, in derive/sources.sql (salish-3ppo)
+                         register.classification register.taxon_ancestor
                          inaturalist_mirror.taxa
                          individuals-snapshot social-groups-snapshot matriline-members-snapshot
                          haulouts-snapshot)
