@@ -9,6 +9,8 @@ individual descends from it.
 
 **Amended 2026-10-12 ([057](057-profile-pages-are-prerendered.md), [061](061-ingest-and-derivation-move-into-the-build.md)):** a population's page is rendered by the read-path build and served by the Fly app; the edge route table is gone. `ecotype_occurrences` is DuckDB SQL in the build ([`derive/profile-links.sql`](../../scripts/read-path/derive/profile-links.sql)) and still pools every descendant's reports. The query-plan, timeout and row-cap problems below belonged to PostgREST and went with it. The pages are in the sitemap since 057.
 
+**Amended 2026-12-29 (`salish-ho99`):** a population's page also counts the reports filed as the population itself, such as an iNaturalist observation of *Orcinus orca rectipinnus* or a Maplify report tagged Southern Resident, whether or not they name an animal or a group. When a report's text names animals or groups and none of them is of the population it is filed as, the text is believed and the filing doesn't count: "Biggs westbound", tagged Southern Resident, is on the Bigg's page only. Four reports were like that on 2026-12-29, and they read as tagging mistakes. A report whose text names both kinds, such as J pod chasing Bigg's, is on both pages.
+
 **Amended by [070](070-southern-residents-are-generated-from-the-register.md) (2026-10-07):** an ecotype's page is now one kind of population page, at `/populations/<identifier>/<slug>`; every `/ecotypes/` path `301`s there.
 
 **Amended by [067](067-the-ecotype-page-compares-matrilines-with-small-maps.md) (2026-10-06):** the matriline directory below is now a small map per reported matriline, most-reported first, with the unreported ones listed after.
@@ -30,9 +32,11 @@ presence grid + static map as the other profile pages.
 
 ### Read path: `ecotype_occurrences`, a deliberate fan-out
 
-An ecotype's sightings are the **union of every descendant's reports** — member
-individuals (resolved through their current maternal matriline up the tree) and
-descendant matrilines named directly. This **deliberately fans out**, which is
+An ecotype's sightings are the reports filed as the ecotype itself and the
+**union of every descendant's reports**. *Until 2026-12-29:* ~~An ecotype's
+sightings are the union of every descendant's reports — member individuals
+(resolved through their current maternal matriline up the tree) and descendant
+matrilines named directly.~~ This **deliberately fans out**, which is
 the opposite of the matriline page's rule (decision 016):
 
 - A **matriline** page shows reports naming the group *as a unit* ("T65As") —
