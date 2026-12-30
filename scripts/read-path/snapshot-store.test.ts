@@ -23,22 +23,25 @@ let dir: string;
 beforeEach(async () => { dir = await mkdtemp(path.join(tmpdir(), 'snapshot-store-')); });
 afterEach(async () => { await rm(dir, {recursive: true, force: true}); });
 
-async function query(file: string, sql: string): Promise<Record<string, unknown>[]> {
+type Query = (sql: string) => Promise<Record<string, unknown>[]>;
+
+/** Runs `use` with one read-only connection to `file`: opening DuckDB afresh for each query is slow. */
+async function reading(file: string, use: (query: Query) => Promise<void>): Promise<void> {
     const db = await DuckDBInstance.create(':memory:');
     const conn = await db.connect();
     try {
         await conn.run(`ATTACH '${file}' AS s (READ_ONLY)`);
-        return (await conn.runAndReadAll(sql)).getRowObjectsJson() as Record<string, unknown>[];
+        await use(async sql => (await conn.runAndReadAll(sql)).getRowObjectsJson() as Record<string, unknown>[]);
     } finally {
         conn.closeSync();
         db.closeSync();
     }
 }
 
-const columns = (file: string) => query(file, `
+const COLUMNS_SQL = `
     SELECT table_schema || '.' || table_name AS t, column_name AS c, data_type AS type
     FROM information_schema.columns WHERE table_catalog = 's' AND table_schema IN ('public', 'snapshot')
-    ORDER BY t, ordinal_position`);
+    ORDER BY t, ordinal_position`;
 
 /** The four tables as the Postgres read gives them: production's types (DuckDB's postgres scanner). */
 const POSTGRES_TYPES = {
@@ -88,34 +91,36 @@ describe('the snapshot from the store', () => {
         const before = Date.now();
         await snapshotStore(snapshot, storeFile);
 
-        const types: Record<string, string[]> = {};
-        for (const {t, c, type} of await columns(snapshot) as {t: string, c: string, type: string}[])
-            (types[t] ??= []).push(`${c} ${type}`);
-        expect(types).toEqual(POSTGRES_TYPES);
+        await reading(snapshot, async query => {
+            const types: Record<string, string[]> = {};
+            for (const {t, c, type} of await query(COLUMNS_SQL) as {t: string, c: string, type: string}[])
+                (types[t] ??= []).push(`${c} ${type}`);
+            expect(types).toEqual(POSTGRES_TYPES);
 
-        const holding = async (text: string) => {
-            const found = [];
-            for (const {t, c} of await query(snapshot, `SELECT table_schema || '.' || table_name AS t, column_name AS c
-                    FROM information_schema.columns WHERE table_catalog = 's'`) as {t: string, c: string}[])
-                if ((await query(snapshot, `SELECT 1 FROM s.${t} WHERE contains(CAST("${c}" AS VARCHAR), '${text}') LIMIT 1`)).length) found.push(`${t}.${c}`);
-            return found;
-        };
-        expect(await holding('Three heading north')).toEqual(['public.observations.body']);
-        expect(await holding('PRIVATE')).toEqual([]);
+            const holding = async (text: string) => {
+                const found = [];
+                for (const {t, c} of await query(`SELECT table_schema || '.' || table_name AS t, column_name AS c
+                        FROM information_schema.columns WHERE table_catalog = 's'`) as {t: string, c: string}[])
+                    if ((await query(`SELECT 1 FROM s.${t} WHERE contains(CAST("${c}" AS VARCHAR), '${text}') LIMIT 1`)).length) found.push(`${t}.${c}`);
+                return found;
+            };
+            expect(await holding('Three heading north')).toEqual(['public.observations.body']);
+            expect(await holding('PRIVATE')).toEqual([]);
 
-        expect(await query(snapshot, `SELECT CAST(id AS VARCHAR) AS id, count, direction, subject_location_lon,
-                observer_location_lat, epoch_ms(observed_at) AS observed_at, contributor_id, provider_id, collection_id
-            FROM s.public.observations`)).toEqual([{
-            id, count: 3, direction: 'north', subject_location_lon: -123.12345678901234, observer_location_lat: 48.6,
-            observed_at: String(Date.parse('2026-10-05T17:00:00.123Z')), contributor_id: owner.contributor.id, provider_id: 1, collection_id: 10,
-        }]);
-        expect(await query(snapshot, 'SELECT name, terms_version FROM s.public.contributors ORDER BY id'))
-            .toEqual([{name: 'Owner', terms_version: TERMS_VERSION}, {name: 'Lurker', terms_version: null}]);
-        expect(await query(snapshot, 'SELECT seq, href FROM s.public.observation_photos'))
-            .toEqual([{seq: 1, href: 'https://salishsea.io/media/1/a.jpg'}]);
-        const [{taken}] = await query(snapshot, 'SELECT epoch_ms(taken_at) AS taken FROM s.snapshot.meta') as [{taken: string}];
-        expect(Number(taken)).toBeGreaterThanOrEqual(before - 1000);
-        expect(Number(taken)).toBeLessThanOrEqual(Date.now());
+            expect(await query(`SELECT CAST(id AS VARCHAR) AS id, count, direction, subject_location_lon,
+                    observer_location_lat, epoch_ms(observed_at) AS observed_at, contributor_id, provider_id, collection_id
+                FROM s.public.observations`)).toEqual([{
+                id, count: 3, direction: 'north', subject_location_lon: -123.12345678901234, observer_location_lat: 48.6,
+                observed_at: String(Date.parse('2026-10-05T17:00:00.123Z')), contributor_id: owner.contributor.id, provider_id: 1, collection_id: 10,
+            }]);
+            expect(await query('SELECT name, terms_version FROM s.public.contributors ORDER BY id'))
+                .toEqual([{name: 'Owner', terms_version: TERMS_VERSION}, {name: 'Lurker', terms_version: null}]);
+            expect(await query('SELECT seq, href FROM s.public.observation_photos'))
+                .toEqual([{seq: 1, href: 'https://salishsea.io/media/1/a.jpg'}]);
+            const [{taken}] = await query('SELECT epoch_ms(taken_at) AS taken FROM s.snapshot.meta') as [{taken: string}];
+            expect(Number(taken)).toBeGreaterThanOrEqual(before - 1000);
+            expect(Number(taken)).toBeLessThanOrEqual(Date.now());
+        });
     });
 });
 
