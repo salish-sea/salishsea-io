@@ -59,6 +59,15 @@ describe('armsFor', () => {
         expect(armsFor(['public.observations', 'public.observation_photos'])).toEqual({arms: ['native']});
     });
 
+    // Orcasound's occurrences and the detections depend on which of a bout's tags the
+    // register's taxonomy says another implies (register_implies), so a change to it must
+    // reach that arm (salish-3ppo).
+    test('a change to the register\'s taxonomy re-derives every arm, Orcasound\'s among them', () => {
+        expect(armsFor(['register.classification'])).toHaveProperty('all');
+        expect(armsFor(['register.taxon_ancestor'])).toHaveProperty('all');
+        expect(armsFor(['orcasound.bouts', 'register.classification'])).toHaveProperty('all');
+    });
+
     test('two sources\' inputs: both arms, no more', () => {
         expect(armsFor(['orcasound.bouts', 'maplify_mirror.sightings'])).toEqual({arms: ['maplify', 'orcasound']});
     });

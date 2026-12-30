@@ -10,6 +10,7 @@
 ;; that has never run the site build has no dist/, and its dist/ files are skipped.
 
 (require rackunit
+         racket/file
          racket/path
          racket/string
          stelis/model
@@ -38,4 +39,32 @@
      (define code (recipe-code (task-invoke (hash-ref (graph-tasks salishsea-graph) name))))
      (check-not-false (member basin (map (lambda (c) (path->string (simplify-path c)))
                                          (filter (lambda (c) (not (optional-code? c))) code)))
-                      (format "~a's code lists the Salish Sea's outline" name)))])
+                      (format "~a's code lists the Salish Sea's outline" name)))
+   ;; The derivations declare each register table their code names (salish-3ppo). A task
+   ;; reruns only when a declared input changes, so a table read and not declared leaves the
+   ;; task's output stale. The names are looked for in the SQL and TypeScript the task's
+   ;; recipe lists, comments aside. A name in a view the task defines and never queries
+   ;; counts too: at worst, declaring it costs a rerun when the register changes.
+   (define register-tables
+     (remq 'register.edition
+           (task-outputs (hash-ref (graph-tasks salishsea-ingest-graph) 'ingest-register))))
+   (define (code-without-comments file)
+     (define comment
+       (if (regexp-match? #rx"[.]sql$" file) #px"--[^\n]*" #px"/\\*.*?\\*/|//[^\n]*"))
+     (regexp-replace* comment (file->string file) " "))
+   (define (register-tables-named task)
+     (define names
+       (for*/list ([c (in-list (recipe-code (task-invoke (hash-ref (graph-tasks salishsea-graph) task))))]
+                   #:unless (optional-code? c)
+                   [file (in-value (path->string (simplify-path c)))]
+                   #:when (regexp-match? #rx"[.](sql|ts)$" file)
+                   [name (in-list (regexp-match* #px"\\bregister\\.[a-z_]+" (code-without-comments file)))])
+         (string->symbol name)))
+     (filter (lambda (t) (memq t names)) register-tables))
+   (for ([task (in-list '(derive-occurrences derive-profile-links))])
+     (define named (register-tables-named task))
+     ;; the scan found the SQL: every derivation here reads the register's entities
+     (check-not-false (memq 'register.entities named) (format "~a's code names the register" task))
+     (define inputs (task-inputs (hash-ref (graph-tasks salishsea-graph) task)))
+     (for ([table (in-list named)])
+       (check-not-false (memq table inputs) (format "~a names ~a and does not declare it" task table))))])

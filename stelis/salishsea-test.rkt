@@ -138,6 +138,12 @@
              "and neither do the links or the archive")
 (check-not-false (memq 'types.enums (inputs-of 'derive-occurrences))
                  "two of the views compare enums by their declared order")
+;; Which of a bout's tags a more specific one implies is read from the register's taxonomy
+;; (register_implies, in salishsea's derive/sources.sql), so it decides which occurrences
+;; a bout gets. The profile links use the same view (salish-3ppo).
+(for* ([task (in-list '(derive-occurrences derive-profile-links))]
+       [t (in-list '(register.classification register.taxon_ancestor))])
+  (check-not-false (memq t (inputs-of task)) (format "~a reads ~a" task t)))
 
 ;; The reference tables are checked-in files (salishsea decision 064): the reference task
 ;; produces them, from declared files nobody in the graph writes, and the snapshot no longer
