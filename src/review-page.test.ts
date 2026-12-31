@@ -325,6 +325,63 @@ describe('the review page', () => {
     expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
   });
 
+  const tab = (page: Element, label: string) =>
+    [...page.shadowRoot!.querySelectorAll<HTMLAnchorElement>('nav.tabs a')].find(a => a.textContent === label)!;
+  /** A click on a link; says whether the page took it, so that the browser loads none. */
+  const click = (link: HTMLAnchorElement, extra: MouseEventInit = {}) => {
+    const event = new MouseEvent('click', {bubbles: true, composed: true, cancelable: true, button: 0, ...extra});
+    let taken = false;
+    // Read after the page's own listener, and then stopped: jsdom can't load a page.
+    window.addEventListener('click', e => { taken = e.defaultPrevented; e.preventDefault(); }, {once: true});
+    link.dispatchEvent(event);
+    return taken;
+  };
+
+  test('a press on a tab switches inside the page, keeping what the tabs share, and Back returns', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', bubbles: true}));
+    await page.updateComplete;
+    const selected = () => table(page).querySelector('tr.selected')?.getAttribute('data-id');
+    const chosen = selected();
+    const shared = () => ['header.site-header', 'nav.tabs', 'review-table', 'review-map'].map(s => page.shadowRoot!.querySelector(s));
+    const before = shared();
+
+    expect(click(tab(page, 'ONCG Posts'))).toBe(true);
+    await vi.waitFor(() => expect(page.shadowRoot!.querySelector('review-posts')).not.toBeNull());
+    expect(new URLSearchParams(window.location.search).get('view')).toBe('posts');
+    expect(shared()).toEqual(before);
+    expect(page.shadowRoot!.querySelector('.curate.away')).not.toBeNull();
+    // No key decides a report that isn't shown.
+    window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', bubbles: true}));
+    await page.updateComplete;
+    expect(selected()).toBe(chosen);
+
+    window.history.back();
+    await vi.waitFor(() => expect(page.shadowRoot!.querySelector('review-posts')).toBeNull());
+    expect(window.location.search).not.toContain('view=posts');
+    expect(page.shadowRoot!.querySelector('.curate.away')).toBeNull();
+    expect(shared()).toEqual(before);
+    expect(selected()).toBe(chosen);
+  });
+
+  test('the Curate tab reads the day when the page opened on the other', async () => {
+    window.history.replaceState(null, '', `/review?view=posts&d=${FIXTURE_DAY}`);
+    const page = await open();
+    await vi.waitFor(() => expect(page.shadowRoot!.querySelector('review-posts')).not.toBeNull());
+    expect(page.shadowRoot!.querySelector('review-map')).toBeNull();
+    expect(askedPosts()).toEqual([]);
+    click(tab(page, 'Curate'));
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+  });
+
+  test('a tab pressed with a key held is left to the browser', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    expect(click(tab(page, 'ONCG Posts'), {metaKey: true})).toBe(false);
+    expect(window.location.search).not.toContain('view=posts');
+  });
+
   test('a day that fails to load says so without the answer’s words', async () => {
     const fetched = globalThis.fetch;
     vi.stubGlobal('fetch', async (input: string) => String(input).startsWith('/api/review') ? new Response('{"error":"Wren wrote this"}', {status: 500}) : fetched(input));
