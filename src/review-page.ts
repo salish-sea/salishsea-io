@@ -2,7 +2,8 @@
  * /review?d=YYYY-MM-DD&r=<report> (decision 152): a day's Facebook reports, read here in the browser and
  * grouped by the post they came from, beside the day's published reports, on a table and a map.
  * For curators only: they approve, withhold or mark each report not a sighting, with a note
- * and an undo (decision 154), and nothing is published yet.
+ * and an undo (decision 154), and nothing is published yet. With `view=posts` it shows the
+ * ONCG Posts tab instead (review-posts.ts), and reads no day.
  *
  * What members wrote stays in this page: it loads no error reporting (no Sentry, as on the
  * bookmarklet's page), records no search typed on it, writes none of it to storage or the console,
@@ -34,6 +35,7 @@ import { AWAY, cannotApprove, readDifferently, readerReading, readerSaidOf, refu
 import { addressId, buildReviewDay, correctDay, groupOf, mergePosts, readPosts, rowIds, type Order, type ReviewDay,
   type ReviewRow } from './review-day.ts';
 import './review-map.ts';
+import './review-posts.ts';
 import './review-table.ts';
 import { renderSiteNav, siteNavStyles } from './site-nav.ts';
 import './site-search.ts';
@@ -62,6 +64,9 @@ export function dayOf(search: string): string {
   const d = new URLSearchParams(search).get('d');
   return (d && validDay(d)) || observationToday().toString();
 }
+
+/** Whether the address asks for the ONCG Posts tab. */
+const showsPosts = (search: string) => new URLSearchParams(search).get('view') === 'posts';
 
 /** The report `?r=` names, or null. */
 const reportOf = (search: string) => new URLSearchParams(search).get('r');
@@ -162,6 +167,21 @@ export class ReviewPage extends LitElement {
       padding: 0 16px 8px;
     }
     header nav.site-nav { flex: 1 0 100%; margin: 0 0 0 -10px; }
+    /* Marked as the site's nav marks the page you are on (site-nav.ts). */
+    nav.tabs { display: flex; flex: 1 0 100%; gap: 4px; margin: 0 0 8px -10px; }
+    nav.tabs a {
+      align-items: center;
+      border-bottom: 2px solid transparent;
+      box-sizing: border-box;
+      color: var(--color-text-secondary);
+      display: inline-flex;
+      font-size: var(--fs-body2);
+      font-weight: 400;
+      min-height: 44px;
+      padding: 0 10px;
+      text-decoration: none;
+    }
+    nav.tabs a[aria-current=page] { border-bottom-color: var(--color-primary); color: var(--color-text); }
     h1 { font-size: var(--fs-h6); font-weight: 700; margin: 0; }
     input[type=date] {
       border: 1px solid var(--color-border-field);
@@ -266,6 +286,9 @@ export class ReviewPage extends LitElement {
     }
   `];
 
+  /** The tabs are links that load the page again, so this holds for as long as the page does. */
+  private readonly postsTab = showsPosts(window.location.search);
+
   /** The reports with an undo not yet answered, until nothing of theirs is being saved. */
   private undoing = new Set<string>();
 
@@ -339,7 +362,7 @@ export class ReviewPage extends LitElement {
     window.addEventListener('keydown', this.onKey);
     document.addEventListener('click', this.onDocumentClick);
     document.addEventListener('visibilitychange', this.onVisible);
-    this.timer = setInterval(() => this.poll(), POLL_MS);
+    if (!this.postsTab) this.timer = setInterval(() => this.poll(), POLL_MS);
     release().then(r => { this.loadedRelease = r; });
     this.identify();
   }
@@ -361,7 +384,7 @@ export class ReviewPage extends LitElement {
       this.problem = 'We couldn’t check whether you are signed in. Reload the page to try again.';
       return;
     }
-    if (this.me?.contributor.curator) await this.load();
+    if (this.me?.contributor.curator && !this.postsTab) await this.load();
   }
 
   /** `anew` asks again though a load is under way, which may be older than what the page has just learnt. */
@@ -405,7 +428,7 @@ export class ReviewPage extends LitElement {
   }
 
   private poll() {
-    if (document.hidden) return;
+    if (document.hidden || this.postsTab) return;
     this.checkRelease();
     if (this.me?.contributor.curator) this.load();
   }
@@ -903,6 +926,7 @@ export class ReviewPage extends LitElement {
           <dt>Since the one before</dt><dd>measured in a straight line; the map’s Key explains the colours</dd>
         </dl>
         <p>What a post leaves out is folded under it.</p>
+        <p>Comments added after a post was last sent aren’t here. The ONCG Posts tab says when each was last sent.</p>
         <h3>Selecting a report</h3>
         <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places (numbered as in its row), and thickens the line from the one before.</p>
         <h3>Deciding</h3>
@@ -928,6 +952,14 @@ export class ReviewPage extends LitElement {
     </div>`;
   }
 
+  private renderTabs() {
+    const tab = (posts: boolean, label: string) => {
+      const query = new URLSearchParams({...posts ? {view: 'posts'} : {}, d: this.date});
+      return html`<a href=${`/review?${query}`} aria-current=${posts === this.postsTab ? 'page' : 'false'}>${label}</a>`;
+    };
+    return html`<nav class="tabs" aria-label="Review">${tab(false, 'Curate')}${tab(true, 'ONCG Posts')}</nav>`;
+  }
+
   private words(body: unknown) {
     return html`<main>${renderSiteNav(null)}<h1>Review of a day</h1>${body}
       ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}</main>`;
@@ -937,6 +969,13 @@ export class ReviewPage extends LitElement {
     if (this.me === undefined) return this.words(nothing);
     if (this.me === null) return this.words(html`<p>Sign in to see the day’s reports. They are for curators only.</p><div ${ref(e => this.drawButton(e))}></div>`);
     if (!this.me.contributor.curator) return this.words(html`<p>This page is for curators, and your account isn’t one.</p>`);
+    if (this.postsTab) return html`
+      <header>
+        ${renderSiteNav(null)}
+        ${this.renderTabs()}
+        <h1>ONCG Posts</h1>
+      </header>
+      <review-posts .me=${this.me.contributor.id}></review-posts>`;
     const day = this.shown && this.withCorrections(this.shown);
     const title = formatDate(Temporal.PlainDate.from(this.date), {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
     const rows = day?.groups.flatMap(g => g.rows) ?? [];
@@ -946,6 +985,7 @@ export class ReviewPage extends LitElement {
     return html`
       <header>
         ${renderSiteNav(null)}
+        ${this.renderTabs()}
         <h1>${title}</h1>
         <input type="date" aria-label="Day" .value=${this.date} min=${EARLIEST_OBSERVATION_DATE.toString()} max=${observationToday().toString()}
             @change=${this.onDateChange} @blur=${this.onDateDone} @keydown=${this.onDateDone}>

@@ -40,13 +40,16 @@
  *                                             collapsed, sort, new_lines, new_comments,
  *                                             changed_comments} read, 422 {send_id, error}
  *                                             not. What the post says is kept
- *                                             (facebook-merge.ts), and only the next route
- *                                             returns it
+ *                                             (facebook-merge.ts), and only the next two
+ *                                             routes return any of it
  *   GET    /api/review/posts?day=YYYY-MM-DD   {day, posts, reports}: the posts with a line or
  *                                             comment first seen on that Pacific day, members'
  *                                             comments and names included (120), and what
  *                                             curators have decided about them: 401 signed
  *                                             out, 403 not a curator, 400 not a date
+ *   GET    /api/review/post-list              {posts}: every post sent, with its first line,
+ *                                             how many comments are kept, and when it was last
+ *                                             sent and by whom: 401 signed out, 403 not a curator
  *   POST   /api/review/changes                {report, base_version, change, approval?,
  *                                             reader_said}: a curator's decision (152, 154),
  *                                             review-store.ts; answers {report}, the state made;
@@ -87,7 +90,7 @@ import { TERMS_VERSION } from '../src/terms.ts';
 import { BuildCoalescer, commandBuild, SAVE_OPTIONS } from '../scripts/read-path/coalesce.ts';
 import { animalNames, type NamesLookup } from './animal-names.ts';
 import { contributorFigures, contributorPage, publishPage, type FiguresLookup } from './contributor-page.ts';
-import { postsSeenOn } from './facebook-merge.ts';
+import { postsSeenOn, postSummaries } from './facebook-merge.ts';
 import { MAX_SEND_BYTES, MAX_UNZIPPED_SEND_BYTES, parseSend, receiveSend, sweepSends } from './facebook-sends.ts';
 import { parseFeedback, rateLimiter, submitFeedback } from './feedback.ts';
 import { googleKeys, InvalidToken, verifyIdToken, type KeySource } from './google.ts';
@@ -403,6 +406,10 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
             const posts = postsSeenOn(api.store, day);
             const reports = decisionsFor(api.store, posts.map(p => p.postId), who.contributor.id);
             return send(res, 200, {day: day.toString(), posts, reports}, {'cache-control': 'private, no-store'});
+        }
+        if (url.pathname === '/api/review/post-list' && method === 'GET') {
+            curatorOf(api, req);
+            return send(res, 200, {posts: postSummaries(api.store)}, {'cache-control': 'private, no-store'});
         }
         if (url.pathname === '/api/review/changes' && method === 'POST') {
             const who = curatorOf(api, req);

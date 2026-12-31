@@ -10,6 +10,7 @@ import { TERMS_VERSION } from './terms.ts';
 import type { ContributorPage } from '../api/contributor-page.ts';
 import type { ChangeRequest, Decision } from './review-decision.ts';
 import type { SeenPost } from './facebook-merged-post.ts';
+import type { PostSummary } from './facebook-post-list.ts';
 import type { Occurrence, UpsertObservationArgs } from './types.ts';
 
 /** Who is signed in, as GET /api/me answers. */
@@ -203,6 +204,10 @@ export const fetchReviewDay = async (day: string) => {
   const answer = await call<{day: string, posts: SeenPost[], reports?: Decision[]}>('GET', `/api/review/posts?${new URLSearchParams({day})}`);
   return {posts: answer.posts, reports: answer.reports ?? []};
 };
+
+/** Every Facebook post sent, its first line but none of its comments: for curators only (bd salish-i1a.3.35). */
+export const fetchPostList = async () =>
+  (await call<{posts: PostSummary[]}>('GET', '/api/review/post-list')).posts;
 
 /** Record a curator's decision; a 409 carries the report as it now stands. */
 export const sendReviewChange = async (change: ChangeRequest) =>
