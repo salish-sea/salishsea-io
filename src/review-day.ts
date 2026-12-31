@@ -20,6 +20,7 @@ import type { FinderPlace, Found, Role } from './place-finder.ts';
 import { MARGIN_KM, ROUTE_MARGIN_KM } from './reading-margins.ts';
 import { chosenPlace, placed, reportEntity, reportIdentifiers, reportPlaces, reportToOccurrence } from './review-occurrence.ts';
 import { HOP_ALLOWANCE_M, HOP_LIMIT_HOURS, HOP_LIMIT_M, pairScore } from './segments.ts';
+import { dayTracks } from './day-tracks.ts';
 import { labelForSegment } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 
@@ -87,6 +88,8 @@ export type ReviewRow = {
   occurrence: Occurrence | null,
   /** Its time is only when it was posted, so no speed is worked out from it. */
   approximate: boolean,
+  postTitle?: string,
+  guessed?: boolean,
   /**
    * For a Facebook report, what the reader made of it and when the wording it read was first
    * seen: what an approval keeps (decisions 152 and 154), with the post it is on and that
@@ -478,46 +481,51 @@ export function buildReviewDay({date, reads, others, places, names}: {
     }];
   });
 
-  const tracks = new Map<string, Occurrence[]>();
-  for (const o of others) {
-    const id = o.segment ?? o.id;
-    tracks.set(id, [...tracks.get(id) ?? [], o]);
-  }
-  // Fitted against the posts' own reports, before any track is put under one.
-  const placedUnder = [...tracks].map(([id, members]) => {
-    let best: ReviewGroup | null = null, score = Infinity;
-    for (const post of groups) {
-      const s = fit(members, post);
-      if (s < score) [best, score] = [post, s];
-    }
-    return {id, members, post: best};
+  // PROTOTYPE: every report through the site's own join, whatever post it came from.
+  const posts = groups;
+  let facebook = posts.flatMap(g => g.rows.map(row => ({row: {...row, postTitle: g.label} as ReviewRow, post: g.id})));
+  const rough = (row: ReviewRow) => row.occurrence ?? (row.facebookReport?.report.time && row.place
+    ? reportToOccurrence({...row.facebookReport.report, time: {...row.facebookReport.report.time, from: 'text'}}, row.facebookReport.title, names) : null);
+  let rowById = new Map([...facebook.map(f => [f.row.id, f.row] as const), ...others.map(o => [o.id, otherRow(o, near)] as const)]);
+  const join = () => dayTracks([...others.map(({segment: _s, follows: _f, meets: _m, ...o}) => o), ...facebook.flatMap(f => rough(f.row) ?? [])] as unknown as Record<string, unknown>[]);
+  let joined = join();
+  // A post lends its animals only to its reports in the group most of its reports are in.
+  const trackOf = () => new Map(joined.flatMap((t, i) => t.occurrences.map(o => [o.id, i] as const)));
+  const first = trackOf();
+  facebook = facebook.map(f => {
+    const mates = facebook.filter(g => g.post === f.post).flatMap(g => first.get(g.row.id) ?? []);
+    const most = mates.toSorted((a, b) => mates.filter(m => m === b).length - mates.filter(m => m === a).length || a - b)[0];
+    if (first.get(f.row.id) === undefined || first.get(f.row.id) === most) return f;
+    const moved = movedRow(f.row, null, names), {report} = moved.facebookReport!;
+    return {...f, row: {...moved, occurrence: reportToOccurrence(report, null, names)}};
   });
-  const trackGroups: ReviewGroup[] = [];
-  for (const {id, members, post} of placedUnder) {
-    if (post) {
-      post.rows.push(...members.map(o => otherRow(o, near)));
-      continue;
+  rowById = new Map([...facebook.map(f => [f.row.id, f.row] as const), ...others.map(o => [o.id, otherRow(o, near)] as const)]);
+  joined = join();
+  const kind = (x: ReviewRow) => x.species?.split(' ').slice(0, 2).join(' ');
+  const all: ReviewGroup[] = joined.map(t => {
+    const place = t.occurrences.map(o => rowById.get(o.id)!.place?.name).findLast(n => n && n !== 'as the source placed it');
+    return {id: `track:${t.occurrences[0]!.id}`, label: [labelForSegment(t.occurrences), place].filter(Boolean).join(' · '), colour: OTHER_COLOUR, post: false,
+      rows: t.occurrences.map(o => rowById.get(o.id)!), leftOut: [], otherDay: [], reportIds: []};
+  });
+  const placedIn = new Map(all.flatMap(g => g.rows.map(r => [r.id, g] as const)));
+  const none: ReviewGroup = {id: 'none', label: 'Not in a group yet', colour: OTHER_COLOUR, post: false, rows: [], leftOut: [], otherDay: [], reportIds: []};
+  for (const {row, post} of facebook) {
+    if (placedIn.has(row.id)) continue;
+    let best: ReviewGroup | null = null, away = 3 * 3600;
+    for (const f of facebook) {
+      const g = placedIn.get(f.row.id);
+      if (f.post !== post || !g || kind(f.row) !== kind(row) || row.at === null || f.row.at === null) continue;
+      const d = Math.abs(f.row.at - row.at);
+      if (d < away) [best, away] = [g, d];
     }
-    const oldestFirst = members.toSorted((a, b) => a.observed_at_ms - b.observed_at_ms);
-    const sources = [...new Set(oldestFirst.map(channelOf))].join(', ');
-    const place = oldestFirst.findLast(o => o.place)?.place;
-    trackGroups.push({
-      id: `track:${id}`,
-      label: [sources, labelForSegment(oldestFirst), place].filter(Boolean).join(' · '),
-      colour: OTHER_COLOUR,
-      post: false,
-      rows: members.map(o => otherRow(o, near)).sort(newestFirst),
-      leftOut: [],
-      otherDay: [],
-      reportIds: [],
-    });
+    (best ?? none).rows.push({...row, guessed: !!best});
   }
-
-  for (const group of groups) group.rows.sort(newestFirst);
-  const byNewest = (a: ReviewGroup, b: ReviewGroup) => groupNewest(b) - groupNewest(a) || a.id.localeCompare(b.id);
-  groups.sort(byNewest);
-  groups.forEach((g, i) => { g.colour = GROUP_COLOURS[i % GROUP_COLOURS.length]!; });
-  const all = [...groups, ...trackGroups.sort(byNewest)];
+  for (const group of [...all, none]) group.rows.sort(newestFirst);
+  all.sort((a, b) => groupNewest(b) - groupNewest(a) || a.id.localeCompare(b.id));
+  all.filter(g => g.rows.length > 1).forEach((g, i) => { g.colour = GROUP_COLOURS[i % GROUP_COLOURS.length]!; });
+  if (none.rows.length) all.push(none);
+  const left = {...none, id: 'left', label: 'Left out of the posts', rows: [], leftOut: posts.flatMap(g => g.leftOut), otherDay: posts.flatMap(g => g.otherDay)};
+  if (left.leftOut.length || left.otherDay.length) all.push(left);
   const hops = new Map<string, Hop>();
   for (const group of all) hopsOf(group.rows, hops);
   return {date, groups: all, hops, near, names};

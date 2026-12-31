@@ -211,7 +211,7 @@ export class ReviewTable extends LitElement {
     return html`<tbody>
       <tr class="group"><td colspan="8">
         <button type="button" @click=${() => this.emit('review-fit', group.id)}>
-          <span class="swatch" style="background:${group.colour}"></span>${group.label}<span class="sub">${group.post ? 'Facebook post · ' : ''}${count}</span>
+          <span class="swatch" style="background:${group.colour}"></span>${group.label}<span class="sub">${group.id === 'left' ? '' : count}</span>
         </button>
       </td></tr>
       ${repeat(rows, row => row.id, row => html`${this.renderRow(row, group, hops.get(row.id), lines.get(row.id)!, times)}
@@ -243,14 +243,14 @@ export class ReviewTable extends LitElement {
         ${row.timeFrom ? html`<span class="sub">${row.timeFrom}</span>` : nothing}
         ${this.renderWasTime(row)}</td>
       <td class="decision">${row.facebook ? this.renderDecision(row) : nothing}</td>
-      <td class="from">${row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span></td>
+      <td class="from">${row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span>${row.facebook ? html`<span class="sub">on <a href="https://www.facebook.com/" target="_blank" style="color:var(--color-link, #1e7b83)">${row.postTitle}</a></span>` : nothing}</td>
       <td class="report">${this.renderText(row.text, row.marks)}
         ${row.answers ? html`<span class="said">In answer to ${row.answers.author}: ${excerpt(row.answers.text)}</span>` : nothing}
         ${row.replies.map(r => html`<span class="said"><span class="name">${r.author}</span>: ${excerpt(r.text)}</span>`)}</td>
       <td class="read">${row.read.join(' · ') || html`<span class="sub">nothing read</span>`}
         ${row.corrections.animals ? html`<span class="sub corrected">corrected · was ${row.was?.animals?.join(' · ') || 'nothing read'}</span>` : nothing}
         ${this.renderMoved(row)}</td>
-      <td class="place">${this.renderPlace(row, selected)}</td>
+      <td class="place">${this.renderPlace(row, selected)}${row.guessed ? html`<span class="sub">in this group by its post and time</span>` : nothing}</td>
       <td class="since">${hop ? this.renderHop(hop, times) : nothing}</td>
     </tr>`;
   }
@@ -365,13 +365,14 @@ export class ReviewTable extends LitElement {
     const busy = !!this.sending.get(row.id)?.status;
     const moved = row.corrections.group;
     const current = moved ? moved.post_id ?? 'alone' : row.facebookReport!.postId;
-    const posts = this.day!.groups.filter(g => g.post);
+    const posts = this.day!.groups.filter(g => g.id !== 'none' && g.id !== 'left');
+    const mine = this.day!.groups.find(g => g.rows.some(x => x.id === row.id))!;
     return html`<div class="field" data-field="group">
       <span class="label">Group</span>
       <span class="line">
-        <select class="group-menu" aria-label="Group" ?disabled=${busy} .value=${live(current)}
+        <select class="group-menu" aria-label="Group" ?disabled=${busy} 
             @change=${(e: Event) => this.moveGroup(row, (e.target as HTMLSelectElement).value)}>
-          ${posts.map(g => html`<option value=${g.id.slice('post:'.length)} ?selected=${g.id === `post:${current}`}>${g.label}</option>`)}
+          ${posts.map(g => html`<option value=${g.id.slice('post:'.length)} ?selected=${g === mine}>${g === mine ? '' : 'Same animals as: '}${g.label}</option>`)}
           <option value="alone" ?selected=${current === 'alone'}>${OWN_GROUP_LABEL}</option>
         </select>
         ${this.putBack(row, 'group')}
