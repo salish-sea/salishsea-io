@@ -3,6 +3,7 @@ import { ContextProvider } from '@lit/context';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import './account-menu.ts';
 import { promptGoogleSignIn, type CredentialHandler } from './google-signin.ts';
+import { choose } from './theme.ts';
 
 vi.mock('./google-signin.ts', () => ({promptGoogleSignIn: vi.fn(async () => {})}));
 import type { AccountMenu } from './account-menu.ts';
@@ -140,7 +141,7 @@ describe('signing in from the menu', () => {
     await menu.updateComplete;
     expect($(menu, '.menu')).toBeNull();
     await open(menu);
-    expect(draw).toHaveBeenCalledWith($(menu, '.google'));
+    expect(draw).toHaveBeenCalledWith($(menu, '.google'), 'light');
     expect(rows(menu)).toEqual([]);
     credential('token', 'nonce');
     expect(onCredential).toHaveBeenCalledWith('token', 'nonce');
@@ -148,6 +149,19 @@ describe('signing in from the menu', () => {
     await menu.updateComplete;
     expect($(menu, '.google')).toBeNull();
     expect(rows(menu)).toEqual(['Sign in with Google']);
+  });
+
+  it('draws Google’s button again, black, when the page turns dark while the menu is open', async () => {
+    const {menu, draw} = await asked();
+    await open(menu);
+    expect(draw).toHaveBeenLastCalledWith($(menu, '.google'), 'light');
+    try {
+      choose('dark');
+      await vi.waitFor(() => expect(draw).toHaveBeenLastCalledWith($(menu, '.google'), 'dark'));
+      expect($(menu, '.google')!.childElementCount).toBe(1);
+    } finally {
+      choose('device');
+    }
   });
 
   it('opens by itself when Google says it showed no prompt, and says so on the element', async () => {

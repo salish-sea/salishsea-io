@@ -1,5 +1,6 @@
 /// <reference types="google.accounts" />
 import { generateNonce, type Nonce } from './google-nonce.ts';
+import type { Scheme } from './theme.ts';
 
 // Public identifier, and deliberately the only copy: it used to also live in
 // index.html's `g_id_onload` attributes, which is what let the declarative
@@ -53,8 +54,12 @@ export interface GsiApi {
 const BUTTON: google.accounts.id.GsiButtonConfiguration =
   {type: 'standard', theme: 'outline', size: 'large', text: 'signin_with'};
 
-/** Puts Google's button, configured as the prompt was, in `parent`. */
-export type DrawButton = (parent: HTMLElement) => void;
+/** Google's button for a light page or a dark one: its white outline, or its black. */
+export const buttonFor = (scheme: Scheme): google.accounts.id.GsiButtonConfiguration =>
+  ({...BUTTON, theme: scheme === 'dark' ? 'filled_black' : 'outline'});
+
+/** Puts Google's button, configured as the prompt was, in `parent`, for a page in `scheme`. */
+export type DrawButton = (parent: HTMLElement, scheme: Scheme) => void;
 
 /**
  * Two constraints pull in opposite directions, and both are real.
@@ -95,7 +100,7 @@ export function createGoogleSignIn(gsi: () => GsiApi, mintNonce: () => Promise<N
     // Only “not displayed” is acted on. “Skipped” may mean the visitor has just closed the
     // prompt, and under FedCM it doesn't say which.
     gsi().prompt(moment => { if (moment.isNotDisplayed?.()) onNotDisplayed?.(); });
-    return parent => gsi().renderButton(parent, BUTTON);
+    return (parent, scheme) => gsi().renderButton(parent, buttonFor(scheme));
   };
 }
 

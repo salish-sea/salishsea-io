@@ -215,7 +215,8 @@ export class ReviewPage extends LitElement {
       height: 44px;
       padding: 0 8px;
     }
-    .guide { position: relative; }
+    /* At the end of the row, apart from what it describes. */
+    .guide { margin-left: auto; position: relative; }
     .guide button {
       background: none;
       border: 0;
@@ -236,11 +237,11 @@ export class ReviewPage extends LitElement {
       box-shadow: var(--shadow-popover);
       box-sizing: border-box;
       font-size: var(--fs-body2);
-      left: 0;
       max-height: calc(100dvh - 10rem);
       overflow-y: auto;
       padding: 8px 16px 16px;
       position: absolute;
+      right: 0;
       top: 100%;
       width: min(28rem, 100vw - 32px);
       z-index: 10;
@@ -1113,8 +1114,8 @@ export class ReviewPage extends LitElement {
         <input type="date" aria-label="Day" .value=${this.date} min=${EARLIEST_OBSERVATION_DATE.toString()} max=${observationToday().toString()}
             @change=${this.onDateChange} @blur=${this.onDateDone} @keydown=${this.onDateDone}>
         <label class="only"><input type="checkbox" .checked=${this.onlyWaiting} @change=${this.toggleOnlyWaiting}> Only waiting</label>
-        ${this.renderGuide()}
-        <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${waiting} waiting · ${rows.filter(r => !r.facebook).length} published${otherDay ? ` · ${otherDay} of another day` : ''}` : 'Reading…'}</p>`}
+        <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${waiting} waiting · ${rows.filter(r => !r.facebook).length} published${otherDay ? ` · ${otherDay} of another day` : ''}` : 'Reading…'}</p>
+        ${this.renderGuide()}`}
       </div>
       <div class="views">
       ${this.curateSeen ? html`<div class="curate ${posts ? 'away' : ''}" ?inert=${posts}>

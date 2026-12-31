@@ -265,7 +265,13 @@ export class AccountMenu extends LitElement {
    */
   protected updated() {
     const place = this.renderRoot.querySelector<HTMLElement>('.google');
-    if (place && !place.childElementCount) this.drawGoogle?.(place);
+    if (!place || !this.drawGoogle) return;
+    // Drawn again when the page changes between light and dark: Google's button is white or black.
+    const {scheme} = this.#theme;
+    if (place.childElementCount && place.dataset['scheme'] === scheme) return;
+    place.replaceChildren();
+    place.dataset['scheme'] = scheme;
+    this.drawGoogle(place, scheme);
   }
 
   /**

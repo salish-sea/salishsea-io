@@ -108,10 +108,18 @@ describe('signing in does not wait for Google to report on its prompt', () => {
   it('hands back the button, with no second configuration, when no report ever comes', async () => {
     const {draw, renderButton, initialize, onNotDisplayed} = await prompted();
     const parent = {} as HTMLElement;
-    draw(parent);
-    expect(renderButton).toHaveBeenCalledWith(parent, expect.objectContaining({text: 'signin_with'}));
+    draw(parent, 'light');
+    expect(renderButton).toHaveBeenCalledWith(parent, expect.objectContaining({text: 'signin_with', theme: 'outline'}));
     expect(initialize).toHaveBeenCalledTimes(1);
     expect(onNotDisplayed).not.toHaveBeenCalled();
+  });
+
+  it('draws Google’s black button on a dark page', async () => {
+    const {draw, renderButton, initialize} = await prompted();
+    const parent = {} as HTMLElement;
+    draw(parent, 'dark');
+    expect(renderButton).toHaveBeenCalledWith(parent, expect.objectContaining({theme: 'filled_black'}));
+    expect(initialize).toHaveBeenCalledTimes(1);
   });
 
   it.each(['displayed', 'skipped', 'dismissed'] as const)('a prompt %s is not reported as not displayed', async kind => {
