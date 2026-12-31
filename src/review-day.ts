@@ -403,6 +403,11 @@ export function postLabel(title: PostTitle | null): string {
   return [title.group && `Group ${title.group.toLowerCase()}`, kind, title.region].filter(Boolean).join(' · ') || 'Post';
 }
 
+/** Whether a curator set the area of a row's place: a moved point's, or one over a chosen place's own. */
+function curatorsArea({corrections: {place}}: ReviewRow): boolean {
+  return place?.kind === 'dragged' || (place?.kind === 'place' && place.radius_m !== undefined);
+}
+
 /** The hops down a group, each from the report before it that has a time and a place. */
 function hopsOf(rows: readonly ReviewRow[], hops: Map<string, Hop>): void {
   const chain = rows.filter(r => r.at !== null && r.place).toSorted((a, b) => -newestFirst(a, b));
@@ -411,10 +416,12 @@ function hopsOf(rows: readonly ReviewRow[], hops: Map<string, Hop>): void {
     const metres = km(before.place!, row.place!), minutes = (row.at! - before.at!) / 60;
     const usual = travelSpeedFor(row.species) ?? travelSpeedFor(before.species);
     const approximate = before.approximate || row.approximate;
-    // A Facebook report is placed only as closely as its place's area, so the hop is forgiven
-    // that much for each of its ends that is one, as when the track was fitted to the post. So
-    // widening a place can bring an implied speed within reason.
-    const slack = [before, row].reduce((sum, r) => sum + (r.facebook ? r.place!.radiusKm ?? 0 : 0), 0);
+    // Between a Facebook report and a published one, as when the track was fitted to the post:
+    // the Facebook report is placed only as closely as its place's radius. Between two Facebook
+    // reports, only an area a curator set is forgiven, so that widening a place can bring an
+    // implied speed within reason.
+    const slack = before.facebook !== row.facebook ? (before.facebook ? before : row).place!.radiusKm ?? 0
+      : [before, row].reduce((sum, r) => sum + (curatorsArea(r) ? r.place!.radiusKm ?? 0 : 0), 0);
     hops.set(row.id, {
       from: before.id,
       km: Math.round(metres * 10) / 10,

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, test } from 'vitest';
 
+import { readingPlace, type Corrections } from './review-decision.ts';
 import { reportsOf, standingTextsOf, type ReportTime } from './facebook-reports.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { buildReviewDay, correctDay, duration, GROUP_COLOURS, mergePosts, nearTown, postLabel, readPosts, speedStep, SPEED_STEPS, timeSource } from './review-day.ts';
@@ -150,20 +151,20 @@ describe('published tracks under posts', () => {
     expect([...built.hops.values()].map(h => h.step)).toEqual([0]);
   });
 
-  test('each Facebook report’s area is forgiven in a hop, so widening a place can bring the speed within reason', () => {
-    const built = build([orcas('a', ['1', '10:00 orcas off Camano Head'], ['2', '10:10 orcas off Camano Head'])],
-      [maplify('maplify:1', '10:20', -122.368, 48.09)]);
-    expect(groupOf(built, 'maplify:1')).toBe('post:a');
-    // 11 km between the two Facebook reports, ten minutes apart.
+  test('between two Facebook reports only an area a curator set is forgiven in a hop', () => {
+    const built = build([orcas('a', ['1', '10:00 orcas off Camano Head'], ['2', '10:10 orcas off Kayak Point'])]);
+    const [kayak, camano] = built.groups[0]!.rows;
+    // Over 8 km in ten minutes, as each place's own area doesn't excuse.
+    expect(built.hops.get('facebook:2')!.step).toBe(3);
+    const step = (corrections: [string, Corrections][]) => correctDay(built, new Map(corrections)).hops.get('facebook:2')!.step;
+    const chosen = (row: typeof kayak, radius_m?: number) => ({place: {kind: 'place' as const, place: readingPlace(row!.place!), radius_m}});
+    // Choosing a place with its own area forgives nothing; widening it forgives that much.
+    expect(step([['facebook:1', chosen(camano)]])).toBe(3);
+    expect(step([['facebook:1', chosen(camano, 5000)], ['facebook:2', chosen(kayak, 5000)]])).toBe(0);
+    // A moved point's area is the curator's.
     const moved = (lat: number, radius_m: number) => ({place: {kind: 'dragged' as const, lon: -122.368, lat, radius_m, reason: 'text' as const}});
-    const steps = (first: number, second: number) => {
-      const out = correctDay(built, new Map([['facebook:1', moved(48.056, first)], ['facebook:2', moved(48.156, second)]]));
-      return out.hops.get('facebook:2')!.step;
-    };
-    expect([steps(500, 500), steps(5000, 500), steps(5000, 5000)]).toEqual([3, 2, 0]);
-    // Against a published report, the Facebook report's alone.
-    const mixed = (radius_m: number) => correctDay(built, new Map([['facebook:2', moved(48.156, radius_m)]])).hops.get('maplify:1')?.step;
-    expect([mixed(500), mixed(5000)]).toEqual([3, 0]);
+    const both = (first: number, second: number) => step([['facebook:1', moved(48.056, first)], ['facebook:2', moved(48.156, second)]]);
+    expect([both(500, 500), both(5000, 500), both(5000, 5000)]).toEqual([3, 2, 0]);
   });
 
   test('a track that fits no post is its own group, named by its source and animals', () => {
