@@ -237,7 +237,8 @@ export class ReviewPage extends LitElement {
       box-shadow: var(--shadow-popover);
       box-sizing: border-box;
       font-size: var(--fs-body2);
-      max-height: calc(100dvh - 10rem);
+      /* Room for the button on the second line, where a narrower window wraps it. */
+      max-height: calc(100dvh - 13rem);
       overflow-y: auto;
       padding: 8px 16px 16px;
       position: absolute;

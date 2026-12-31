@@ -330,6 +330,8 @@ The review of a day ([`src/review-page.ts`](../src/review-page.ts), [`src/review
 
 ![The account menu after “Sign in with Google” was pressed, with Google’s button in place of the row](images/review-sign-in.png)
 
+![The same on a light page](images/review-sign-in-light.png)
+
 ![The ONCG Posts tab in the dark](images/review-posts-dark.png)
 
 ![Switching tabs, before and after it happened inside the page](images/review-tabs.png)
