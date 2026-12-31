@@ -115,7 +115,7 @@
   --review-speed-0: light-dark(#2c7fb8, #4fb0ff);
   --review-speed-1: light-dark(#e3a21a, #ffe45c);
   --review-speed-2: light-dark(#e3631a, #ff9326);
-  --review-speed-3: light-dark(#b3261e, #ff4d5e);
+  --review-speed-3: light-dark(#b3261e, #ff808a);
   --review-selected: light-dark(#000000, #ffffff);
   /* The presence table's steps: the interface's teal over the page at 15%, 30% and 50%. */
   --presence-1: light-dark(#ddebef, #12262f);

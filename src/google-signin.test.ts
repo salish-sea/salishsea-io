@@ -86,45 +86,44 @@ describe('createGoogleSignIn', () => {
   });
 });
 
-describe('when Google shows no prompt', () => {
+describe('signing in does not wait for Google to report on its prompt', () => {
   type Moment = google.accounts.id.PromptMomentNotification;
-  const moment = (kind: 'displayed' | 'not displayed' | 'skipped' | 'dismissed', reason?: string) => ({
+  const moment = (kind: 'displayed' | 'not displayed' | 'skipped' | 'dismissed') => ({
     isNotDisplayed: () => kind === 'not displayed',
     isSkippedMoment: () => kind === 'skipped',
-    getSkippedReason: () => reason,
   }) as unknown as Moment;
 
-  /** A faked library whose prompt reports `what`, and the configuration it was given. */
-  async function prompted(what: Moment) {
+  /** A faked library whose prompt reports `what`, or nothing, and the configuration it was given. */
+  async function prompted(what?: Moment) {
     let config: google.accounts.id.IdConfiguration | undefined;
     const initialize = vi.fn((c: google.accounts.id.IdConfiguration) => { config = c; });
     const renderButton = vi.fn();
-    const promptSignIn = createGoogleSignIn(() => ({initialize, renderButton, prompt: listener => listener(what)}),
+    const promptSignIn = createGoogleSignIn(() => ({initialize, renderButton, prompt: listener => { if (what) listener(what); }}),
       async () => ({raw: 'raw-nonce', hashed: await sha256Hex('raw-nonce')}));
-    const onCredential = vi.fn(), onUnshown = vi.fn();
-    await promptSignIn(onCredential, onUnshown);
-    return {initialize, renderButton, onCredential, onUnshown, config: config!};
+    const onCredential = vi.fn(), onNotDisplayed = vi.fn();
+    const draw = await promptSignIn(onCredential, onNotDisplayed);
+    return {initialize, renderButton, onCredential, onNotDisplayed, draw, config: config!};
   }
 
-  it.each(['displayed', 'dismissed'] as const)('a prompt %s asks for no button', async kind => {
-    expect((await prompted(moment(kind))).onUnshown).not.toHaveBeenCalled();
-  });
-
-  it.each(['not displayed', 'skipped'] as const)('a prompt %s gives a button to draw, with no second configuration', async kind => {
-    const {onUnshown, renderButton, initialize} = await prompted(moment(kind, 'unknown_reason'));
-    expect(onUnshown).toHaveBeenCalledWith(expect.any(Function), false);
+  it('hands back the button, with no second configuration, when no report ever comes', async () => {
+    const {draw, renderButton, initialize, onNotDisplayed} = await prompted();
     const parent = {} as HTMLElement;
-    (onUnshown.mock.calls[0]![0] as (p: HTMLElement) => void)(parent);
+    draw(parent);
     expect(renderButton).toHaveBeenCalledWith(parent, expect.objectContaining({text: 'signin_with'}));
     expect(initialize).toHaveBeenCalledTimes(1);
+    expect(onNotDisplayed).not.toHaveBeenCalled();
   });
 
-  it('says when the visitor closed it', async () => {
-    expect((await prompted(moment('skipped', 'user_cancel'))).onUnshown).toHaveBeenCalledWith(expect.any(Function), true);
+  it.each(['displayed', 'skipped', 'dismissed'] as const)('a prompt %s is not reported as not displayed', async kind => {
+    expect((await prompted(moment(kind))).onNotDisplayed).not.toHaveBeenCalled();
+  });
+
+  it('a prompt not displayed is reported', async () => {
+    expect((await prompted(moment('not displayed'))).onNotDisplayed).toHaveBeenCalled();
   });
 
   it('a credential from the button comes with the nonce Google was given the hash of', async () => {
-    const {config, onCredential} = await prompted(moment('not displayed'));
+    const {config, onCredential} = await prompted();
     // The button reports to the configured callback, as the prompt does.
     config.callback!({credential: 'from-the-button'} as google.accounts.id.CredentialResponse);
     expect(onCredential).toHaveBeenCalledWith('from-the-button', 'raw-nonce');

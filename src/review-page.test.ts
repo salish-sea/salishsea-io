@@ -327,6 +327,12 @@ describe('the review page', () => {
     expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
   });
 
+  /** The very same elements, not ones that look alike. */
+  const same = (now: (Element | null)[], before: (Element | null)[]) => now.forEach((element, i) => {
+    expect(element).not.toBeNull();
+    expect(element).toBe(before[i]);
+  });
+
   const tab = (page: Element, label: string) =>
     [...page.shadowRoot!.querySelectorAll<HTMLAnchorElement>('nav.tabs a')].find(a => a.textContent === label)!;
   /** A click on a link; says whether the page took it, so that the browser loads none. */
@@ -349,11 +355,17 @@ describe('the review page', () => {
     const shared = () => ['header.site-header', 'nav.tabs', 'review-table', 'review-map'].map(s => page.shadowRoot!.querySelector(s));
     const before = shared();
 
+    const inert = () => page.shadowRoot!.querySelector('.curate')!.hasAttribute('inert');
+    expect(inert()).toBe(false);
     expect(click(tab(page, 'ONCG Posts'))).toBe(true);
     await vi.waitFor(() => expect(page.shadowRoot!.querySelector('review-posts')).not.toBeNull());
     expect(new URLSearchParams(window.location.search).get('view')).toBe('posts');
-    expect(shared()).toEqual(before);
+    same(shared(), before);
     expect(page.shadowRoot!.querySelector('.curate.away')).not.toBeNull();
+    // Nothing of the table or the map shows, takes a press or takes focus, whatever their own styles say.
+    expect(page.shadowRoot!.querySelector('.curate')!.hasAttribute('inert')).toBe(true);
+    expect((customElements.get('review-page') as unknown as {styles: {cssText: string}[]}).styles.map(s => s.cssText).join(''))
+      .toMatch(/\.curate\.away \{[^}]*opacity: 0;/);
     // No key decides a report that isn't shown.
     window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', bubbles: true}));
     await page.updateComplete;
@@ -363,8 +375,108 @@ describe('the review page', () => {
     await vi.waitFor(() => expect(page.shadowRoot!.querySelector('review-posts')).toBeNull());
     expect(window.location.search).not.toContain('view=posts');
     expect(page.shadowRoot!.querySelector('.curate.away')).toBeNull();
-    expect(shared()).toEqual(before);
+    expect(inert()).toBe(false);
+    same(shared(), before);
     expect(selected()).toBe(chosen);
+  });
+
+  const addressOf = (page: Element, id: string) => {
+    rowOf(page, id).click();
+    return vi.waitFor(() => {
+      const found = named();
+      expect(found).not.toBeNull();
+      expect(selectedRow(page)).toBe(id);
+      return found!;
+    });
+  };
+  const posted = (page: Element) => vi.waitFor(() => expect(page.shadowRoot!.querySelector('review-posts')).not.toBeNull());
+  const curating = (page: Element) => vi.waitFor(() => {
+    expect(page.shadowRoot!.querySelector('review-posts')).toBeNull();
+    expect(page.shadowRoot!.querySelector('.curate.away')).toBeNull();
+  });
+
+  test('Back to an address naming another report of the shown day selects it', async () => {
+    const page = await shown();
+    const first = await addressOf(page, 'facebook:4');
+    // A second entry of the same day, naming no report until one is chosen on it.
+    window.history.pushState(null, '', `/review?d=${FIXTURE_DAY}`);
+    const other = [...table(page).querySelectorAll('tr.row')].map(r => r.getAttribute('data-id')!).find(id => id !== 'facebook:4' && id.startsWith('facebook:'))!;
+    await addressOf(page, other);
+    window.history.back();
+    await vi.waitFor(() => expect(selectedRow(page)).toBe('facebook:4'));
+    expect(named()).toBe(first);
+  });
+
+  test('Back over a change of day on the other tab selects the report again', async () => {
+    const page = await shown();
+    const chosen = await addressOf(page, 'facebook:4');
+    click(tab(page, 'ONCG Posts'));
+    await posted(page);
+    window.history.pushState(null, '', '/review?d=2026-11-11');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await curating(page);
+    expect(page.shadowRoot!.querySelector<HTMLInputElement>('input[type=date]')!.value).toBe('2026-11-11');
+    window.history.back();
+    await posted(page);
+    window.history.back();
+    await curating(page);
+    expect(named()).toBe(chosen);
+    await vi.waitFor(() => expect(selectedRow(page)).toBe('facebook:4'));
+  });
+
+  test('a popstate that changes the day reads that day', async () => {
+    const page = await shown();
+    asked = [];
+    window.history.pushState(null, '', '/review?d=2026-11-11');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await vi.waitFor(() => expect(askedPosts()).toContain('/api/review/posts?day=2026-11-11'));
+    expect(page.shadowRoot!.querySelector<HTMLInputElement>('input[type=date]')!.value).toBe('2026-11-11');
+  });
+
+  test('a notice’s “Show it” goes from the other tab to its report on Curate', async () => {
+    const page = await shown();
+    click(tab(page, 'ONCG Posts'));
+    await posted(page);
+    Object.assign(page, {notice: {row: 'facebook:4', text: 'A move isn’t saved.'}});
+    await page.updateComplete;
+    const press = await vi.waitFor(() => {
+      const found = [...page.shadowRoot!.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === 'Show it')!;
+      expect(found).toBeDefined();
+      return found;
+    });
+    press.click();
+    await curating(page);
+    await vi.waitFor(() => expect(selectedRow(page)).toBe('facebook:4'));
+    expect(window.location.search).not.toContain('view=posts');
+    expect(named()).not.toBeNull();
+  });
+
+  test('a tab whose address differs only in the order of its parameters adds no history entry', async () => {
+    window.history.replaceState(null, '', `/review?d=${FIXTURE_DAY}&view=posts`);
+    const page = await open();
+    await posted(page);
+    const link = tab(page, 'ONCG Posts');
+    link.href = `/review?view=posts&d=${FIXTURE_DAY}`;
+    const before = window.history.length;
+    expect(click(link)).toBe(true);
+    expect(window.history.length).toBe(before);
+  });
+
+  test('keys pressed while the account menu is open decide nothing, though focus stayed outside it', async () => {
+    const page = await shown();
+    await addressOf(page, 'facebook:4');
+    await openMenu(page);
+    const menu = page.shadowRoot!.querySelector('account-menu')!;
+    const press = (key: string) => document.body.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}));
+    asked = [];
+    for (const key of ['j', 'a', 'w', 'x', 'n']) press(key);
+    await page.updateComplete;
+    expect(selectedRow(page)).toBe('facebook:4');
+    expect(asked).toEqual([]);
+    press('Escape');
+    expect(menu.open).toBe(false);
+    expect(selectedRow(page)).toBe('facebook:4');
+    expect(named()).not.toBeNull();
   });
 
   test('the Curate tab reads the day when the page opened on the other', async () => {

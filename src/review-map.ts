@@ -122,6 +122,8 @@ export class ReviewMap extends LitElement {
   private loaded = false;
   private markers: Marker[] = [];
   private fitted: string | null = null;
+  /** A report was chosen and the map hasn't yet brought it into view, as while a style loads. */
+  private chose = false;
   /** A group asked to be shown before the map had loaded: it takes the place of the day's first fit. */
   private pendingFit: readonly ReviewRow[] | null = null;
 
@@ -229,11 +231,15 @@ export class ReviewMap extends LitElement {
   override updated(changed: PropertyValues) {
     this.followScheme();
     const before = changed.get('day') as ReviewDay | null | undefined;
-    if (before && before.date !== this.day?.date) this.pendingFit = null;
+    if (before && before.date !== this.day?.date) {
+      this.pendingFit = null;
+      this.chose = false;
+    }
     if (changed.has('armed') && this.map) this.map.getCanvas().style.cursor = this.armed ? 'crosshair' : '';
     // A selection that arrives with a new reading of the day came from the page's address,
     // not from a press on the report, and doesn't move the map.
-    if (this.loaded && ['day', 'selected'].some(p => changed.has(p))) this.draw(changed.has('selected') && !changed.has('day'));
+    if (changed.has('selected')) this.chose = !changed.has('day');
+    if (this.loaded && ['day', 'selected'].some(p => changed.has(p))) this.draw();
   }
 
   /** Shows these rows' points, as after a press on a group's heading. */
@@ -245,8 +251,8 @@ export class ReviewMap extends LitElement {
     this.map.fitBounds(bounds, {padding: 48, maxZoom: 12, animate: false});
   }
 
-  /** `chose`: the selection changed, which alone may move the map after the day's first fit. */
-  private draw(chose = false) {
+  /** After the day's first fit, only a choice of report (`chose`) may move the map. */
+  private draw() {
     const map = this.map, day = this.day;
     // A style on its way has no sources yet: onStyleLoad draws.
     if (!map || !this.loaded) return;
@@ -299,7 +305,8 @@ export class ReviewMap extends LitElement {
         this.fit(this.pendingFit ?? all);
         this.pendingFit = null;
       }
-    } else if (chose && place && !map.getBounds().contains([place.lon, place.lat])) map.jumpTo({center: [place.lon, place.lat]});
+    } else if (this.chose && place && !map.getBounds().contains([place.lon, place.lat])) map.jumpTo({center: [place.lon, place.lat]});
+    this.chose = false;
   }
 }
 

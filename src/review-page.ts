@@ -73,6 +73,15 @@ const showsPosts = (search: string) => new URLSearchParams(search).get('view') =
 
 /** The report `?r=` names, or null. */
 const reportOf = (search: string) => new URLSearchParams(search).get('r');
+/** Whether two queries name the same view, in whatever order. */
+const sameQuery = (a: string, b: string) => {
+  const [x, y] = [a, b].map(search => {
+    const params = new URLSearchParams(search);
+    params.sort();
+    return params.toString();
+  });
+  return x === y;
+};
 
 /** The review's title is its heading, and only a curator has a reason to sign in. */
 const HEADER = {heading: false, signedOutNote: 'For curators. Sign in to review a day.'};
@@ -291,7 +300,9 @@ export class ReviewPage extends LitElement {
     .views { display: grid; flex: 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
     .views > * { grid-area: 1 / 1; min-height: 0; }
     .curate { display: flex; flex-direction: column; }
-    .curate.away { visibility: hidden; }
+    /* Nothing of it shows or answers a press: MapLibre makes its credits visible again under a
+       hidden parent, which no descendant can do to “opacity” or to “inert” (set in render). */
+    .curate.away { opacity: 0; visibility: hidden; }
     .split { display: grid; flex: 1; grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); min-height: 0; }
     review-table { border-right: 1px solid var(--color-border); }
     @media (max-width: 60rem) {
@@ -494,7 +505,7 @@ export class ReviewPage extends LitElement {
     if (!link || link.target || link.origin !== window.location.origin || link.pathname !== '/review'
         || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    if (link.search === window.location.search) return;
+    if (sameQuery(link.search, window.location.search)) return;
     window.history.pushState(null, '', link.href);
     this.follow();
   };
@@ -508,8 +519,23 @@ export class ReviewPage extends LitElement {
     this.arming = null;
     const date = dayOf(search);
     if (date !== this.date) this.show(date);
-    // What was read before the other tab showed may be old by now.
-    else if (returning && this.me?.contributor.curator) this.load();
+    else if (!this.postsTab) {
+      this.want(reportOf(search));
+      // What was read before the other tab showed may be old by now.
+      if (returning && this.me?.contributor.curator) this.load();
+    }
+  }
+
+  /** Selects the report an address of the shown day names, now or when the day has been read. */
+  private want(address: string | null) {
+    if (!address) return;
+    const row = this.shown && this.withCorrections(this.shown).groups.flatMap(g => g.rows).find(r => addressId(r) === address);
+    if (row) {
+      if (row.id !== this.selected) this.select(row.id);
+    } else {
+      this.wanted = address;
+      this.selected = null;
+    }
   }
 
   private show(date: string) {
@@ -938,8 +964,10 @@ export class ReviewPage extends LitElement {
    * a, w and x: approve, withhold, not a sighting; u: undo; n: only the waiting reports.
    */
   private onKey = (event: KeyboardEvent) => {
-    // Keys pressed in the account menu are its own: an “a” there approves nothing.
-    if (event.composedPath().some(t => t instanceof Element && t.localName === 'account-menu')) return;
+    // Keys pressed in the account menu, or while it is open, are its own: an “a” there approves
+    // nothing. Safari doesn't focus a pressed button, so the key may not come from inside it.
+    if (event.composedPath().some(t => t instanceof Element && t.localName === 'account-menu')
+        || this.renderRoot.querySelector('account-menu')?.open) return;
     // Whatever else is held: a drag being abandoned by Escape disarms too, and keeps the selection.
     if (event.key === 'Escape' && !this.guideOpen && (this.arming || event.defaultPrevented)) { this.arming = null; return; }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -1084,7 +1112,7 @@ export class ReviewPage extends LitElement {
         <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${waiting} waiting · ${rows.filter(r => !r.facebook).length} published${otherDay ? ` · ${otherDay} of another day` : ''}` : 'Reading…'}</p>`}
       </div>
       <div class="views">
-      ${this.curateSeen ? html`<div class="curate ${posts ? 'away' : ''}">
+      ${this.curateSeen ? html`<div class="curate ${posts ? 'away' : ''}" ?inert=${posts}>
       ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
       ${this.outdated ? html`<button type="button" class="bar" @click=${this.reload}>The page has been updated: reload</button>` : nothing}
       ${this.pending ? html`<button type="button" class="bar" @click=${this.takePending}>

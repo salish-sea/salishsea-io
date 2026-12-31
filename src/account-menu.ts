@@ -10,8 +10,9 @@
  * target with a hover; the identity at the top is not a row.
  *
  * Signing in is Google's One Tap prompt, as it was from the old button: the menu's row
- * raises the same `log-in` event, and the page calls `logIn`. When Google shows no prompt, the
- * menu opens with Google's own button where the row was, so that signing in is still one press.
+ * raises the same `log-in` event, and the page calls `logIn`. From then on the menu has Google's
+ * own button where the row was, because Google may show no prompt and not say so; the menu opens
+ * by itself when Google does say.
  *
  * Under the rows, signed in or not, is the choice of light or dark (decision 155).
  */
@@ -20,7 +21,7 @@ import { consume } from '@lit/context';
 import { css, html, LitElement, nothing, svg } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { formatDate } from './date-format.ts';
-import { promptGoogleSignIn, type CredentialHandler } from './google-signin.ts';
+import { promptGoogleSignIn, type CredentialHandler, type DrawButton } from './google-signin.ts';
 import { contributorContext, userContext, type User } from './identity.ts';
 import type { Contributor, Occurrence } from './types.ts';
 import { observedDate } from './constants.ts';
@@ -225,9 +226,10 @@ export class AccountMenu extends LitElement {
   @property({ attribute: false })
   signedOutNote = 'Sign in to report a sighting and add photos.';
 
-  @state() private open = false;
-  /** Draws Google's own button, once Google has shown no prompt. */
-  @state() private drawGoogle: ((parent: HTMLElement) => void) | null = null;
+  /** Reflected, so that a page can leave the keys alone while the menu is open. */
+  @property({ type: Boolean, reflect: true }) open = false;
+  /** Draws Google's own button, once Google has been asked to sign the visitor in. */
+  @state() private drawGoogle: DrawButton | null = null;
   /** The picture that failed to load, so the outline person stands in for it and not for another. */
   @state() private failedPicture: string | null = null;
 
@@ -249,6 +251,9 @@ export class AccountMenu extends LitElement {
 
   private onDocumentKeydown = (event: KeyboardEvent) => {
     if (this.open && event.key === 'Escape') {
+      // Esc closes the menu and nothing else: the page's own listeners don't see it.
+      event.preventDefault();
+      event.stopPropagation();
       this.open = false;
       this.shadowRoot?.querySelector<HTMLButtonElement>('.account')?.focus();
     }
@@ -267,16 +272,12 @@ export class AccountMenu extends LitElement {
    * Ask Google to sign the visitor in, for the page that answered `log-in`. Rejects if Google's
    * script can't load.
    */
-  logIn(onCredential: CredentialHandler): Promise<void> {
-    return promptGoogleSignIn((token, nonce) => {
+  async logIn(onCredential: CredentialHandler): Promise<void> {
+    this.drawGoogle = await promptGoogleSignIn((token, nonce) => {
       // The button's nonce is spent with this credential, so a later try asks again.
       this.drawGoogle = null;
       onCredential(token, nonce);
-    }, (draw, dismissed) => {
-      this.drawGoogle = draw;
-      // A visitor who closed the prompt isn't shown something else at once.
-      if (!dismissed) this.open = true;
-    });
+    }, () => { this.open = true; });
   }
 
   /** Close the menu and hand the act to `<salish-sea>`, which signs in and out and moves the map. */

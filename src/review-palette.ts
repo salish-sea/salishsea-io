@@ -18,7 +18,7 @@ export const REVIEW_COLOURS = {
   '--review-speed-0': {light: '#2c7fb8', dark: '#4fb0ff'},
   '--review-speed-1': {light: '#e3a21a', dark: '#ffe45c'},
   '--review-speed-2': {light: '#e3631a', dark: '#ff9326'},
-  '--review-speed-3': {light: '#b3261e', dark: '#ff4d5e'},
+  '--review-speed-3': {light: '#b3261e', dark: '#ff808a'},
   '--review-selected': {light: '#000000', dark: '#ffffff'},
 } as const satisfies Record<string, Record<Scheme, string>>;
 
