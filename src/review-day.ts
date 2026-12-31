@@ -21,7 +21,7 @@ import { MARGIN_KM, ROUTE_MARGIN_KM } from './reading-margins.ts';
 import { chosenPlace, placed, reportEntity, reportIdentifiers, reportPlaces, reportToOccurrence } from './review-occurrence.ts';
 import { HOP_ALLOWANCE_M, HOP_LIMIT_HOURS, HOP_LIMIT_M } from './segments.ts';
 import { dayTracks } from './day-tracks.ts';
-import { labelForSegment } from './symbology.ts';
+import { labelForSegment, taxonGroup, type GroupKey } from './symbology.ts';
 import type { Occurrence } from './types.ts';
 
 export type Names = ReadonlyMap<string, AnimalName>;
@@ -122,7 +122,7 @@ export type ReviewGroup = {
   /** Newest first, a report with no time last. */
   rows: ReviewRow[],
   /** A post's lines and comments that are no report. */
-  leftOut: {key: string, kind: LeftOut['kind'], author: string | null, text: string}[],
+  leftOut: {key: string, kind: LeftOut['kind'] | 'not a whale', author: string | null, text: string}[],
   /** A post's reports of other days. */
   otherDay: {key: string, author: string | null, text: string}[],
   /** For a post, every report the reader makes of it, of any day, by row id: a decision about another is listed apart. */
@@ -445,23 +445,32 @@ export function mergePosts(...answers: (readonly SeenPost[])[]): SeenPost[] {
   return [...byId.values()].sort((a, b) => a.firstSeenAt.localeCompare(b.firstSeenAt) || a.postId.localeCompare(b.postId));
 }
 
+const WHALES: ReadonlySet<GroupKey> = new Set(['orca', 'baleen', 'toothed', 'dolphin', 'porpoise']);
+
+/** Whether a report is, or for all we read may be, of a whale, dolphin or porpoise: one naming no animal may be. */
+const mayBeWhale = (scientificName: string | null) =>
+  scientificName === null || scientificName === 'Cetacea' || WHALES.has(taxonGroup(scientificName));
+
 /**
  * The day's groups. Each post is a group of its reports, and the published reports keep the
  * tracks the build put them in (`segment`). A track goes whole under the post it fits best
  * (`fit`); one that fits none is a group of its own.
  */
-export function buildReviewDay({date, reads, others, places, names}: {
+export function buildReviewDay({date, reads, others: published, places, names}: {
   date: string,
   reads: readonly ReadPost[],
   others: readonly Occurrence[],
   places: readonly FinderPlace[],
   names: Names,
 }): ReviewDay {
+  const others = published.filter(o => mayBeWhale(o.taxon?.scientific_name ?? null));
   const near = nearTown(places);
   const onDay = (at: number) => observedDate(new Date(at * 1000).toISOString()).toString() === date;
   const groups = reads.flatMap(({post, read}): ReviewGroup[] => {
     const ofDay = (r: Report) => r.time ? onDay(r.time.at) : read.date === date;
-    const rows = read.reports.filter(ofDay).map(r => facebookRow(post, r, read.title, names, near)).sort(newestFirst);
+    const ofTheDay = read.reports.filter(ofDay).map(r => facebookRow(post, r, read.title, names, near)).sort(newestFirst);
+    const rows = ofTheDay.filter(r => mayBeWhale(r.species));
+    const notWhales = ofTheDay.filter(r => !mayBeWhale(r.species)).map(r => ({key: r.id.slice('facebook:'.length), kind: 'not a whale' as const, author: r.observer, text: r.text}));
     // The next day's answer brings posts that have nothing to do with this one.
     if (!rows.length && read.date !== date) return [];
     return [{
@@ -470,7 +479,7 @@ export function buildReviewDay({date, reads, others, places, names}: {
       colour: OTHER_COLOUR,
       post: true,
       rows,
-      leftOut: read.others.map(({key, kind, author, text}) => ({key, kind, author, text})),
+      leftOut: [...notWhales, ...read.others.map(({key, kind, author, text}) => ({key, kind, author, text}))],
       otherDay: read.reports.filter(r => !ofDay(r)).map(({key, author, text}) => ({key, author, text})),
       reportIds: read.reports.map(r => `facebook:${r.key}`),
       title: read.title,
