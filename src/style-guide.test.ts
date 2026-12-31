@@ -65,10 +65,9 @@ describe('the link mark is the same inside and outside a shadow root', () => {
 // the role, so a change of palette is one edit and nothing drifts. Colours
 // that encode data are named there too, so that they can have a dark value. A module's code is read as well as its styles, because a colour written into an
 // element's style attribute, or handed to the map, is as stuck as one in a rule (decision 155).
-// Left out: the map's palette, the small maps, which are pictures of the light map, and the
-// curators' review page, which stays light.
+// Left out: the maps' palettes, and the small maps, which are pictures of the light map.
 describe('interface colours come from src/site.css', () => {
-  const mapDrawing = new Set(['map-palette.ts', 'profile-map.ts', 'small-multiples.ts', 'review-map.ts', 'review-day.ts']);
+  const mapDrawing = new Set(['map-palette.ts', 'review-palette.ts', 'profile-map.ts', 'small-multiples.ts']);
   const styleText = (file: string, text: string): string[] =>
     file.endsWith('.ts') ? [...text.matchAll(/css`([\s\S]*?)`/g)].map(m => m[1]!)
     : file.endsWith('.html') ? [...text.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]!)

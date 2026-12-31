@@ -135,6 +135,8 @@ export class ReviewTable extends LitElement {
     .controls .message { color: var(--color-error); }
     .controls label { display: block; margin-top: 8px; }
     .controls textarea {
+      background: var(--color-surface);
+      color: var(--color-text);
       border: 1px solid var(--color-border-field);
       border-radius: 4px;
       box-sizing: border-box;

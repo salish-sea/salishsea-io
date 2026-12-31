@@ -5,14 +5,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { resetRelease } from './release.ts';
 import { comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post } from './review-fixture.ts';
-import { drawGoogleButton } from './google-signin.ts';
+import { promptGoogleSignIn } from './google-signin.ts';
 import { sendSearch } from './search-log.ts';
 
 vi.mock('./review-map.ts', () => ({}));
 let signInWith: ((token: string, nonce: string) => void) | undefined;
-vi.mock('./google-signin.ts', () => ({drawGoogleButton: vi.fn(async (parent: HTMLElement, onCredential: typeof signInWith) => {
+vi.mock('./google-signin.ts', () => ({promptGoogleSignIn: vi.fn(async (onCredential: typeof signInWith) => {
   signInWith = onCredential;
-  parent.append(document.createElement('button'));
 })}));
 vi.mock('./finder-lists-browser.ts', () => ({loadFinderListsInBrowser: async () => [[
   {name: 'Camano Head', kind: 'point', lon: -122.368, lat: 48.056, zoom: 11, otherNames: []},
@@ -70,7 +69,6 @@ describe('the review page', () => {
     me = null;
     const page = await open();
     await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign in to see the day’s reports. They are for curators only.'));
-    expect(page.shadowRoot!.querySelector('button')).not.toBeNull();
     expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
     expect(askedPosts()).toEqual([]);
   });
@@ -274,15 +272,57 @@ describe('the review page', () => {
     expect(selectedRow(page)).toBe('facebook:4');
   });
 
+  /** The account menu, opened. */
+  const openMenu = async (page: Element) => {
+    const menu = page.shadowRoot!.querySelector('account-menu')!;
+    await menu.updateComplete;
+    menu.shadowRoot!.querySelector<HTMLButtonElement>('.account')!.click();
+    await menu.updateComplete;
+    return menu.shadowRoot!;
+  };
+  const menuRow = (menu: ShadowRoot, words: string) => [...menu.querySelectorAll('button')].find(b => b.textContent!.trim() === words)!;
+
   test('says when sign-in can’t load', async () => {
     me = null;
-    vi.mocked(drawGoogleButton).mockRejectedValue(new Error('blocked'));
+    vi.mocked(promptGoogleSignIn).mockRejectedValueOnce(new Error('blocked'));
     const page = await open();
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('press the account button'));
+    menuRow(await openMenu(page), 'Sign in with Google').click();
     await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign-in couldn’t load. An ad blocker may be blocking it.'));
-    vi.mocked(drawGoogleButton).mockReset().mockImplementation(async (parent, onCredential) => {
-      signInWith = onCredential;
-      parent.append(document.createElement('button'));
+  });
+
+  test.each([['signed out', null], ['signed in', {user_id: 'u', contributor: {id: 1, name: 'Curator', curator: true}}]])(
+    '%s: has the site’s header, with no page marked and the account menu at its end', async (_, who) => {
+      me = who;
+      const page = await open();
+      await vi.waitFor(() => expect(page.shadowRoot!.querySelector(who ? 'review-table' : 'main p')).not.toBeNull());
+      const header = page.shadowRoot!.querySelector('header.site-header')!;
+      expect(header.querySelector('img')!.alt).toBe('SalishSea.io');
+      expect([...header.querySelectorAll('nav.site-nav a')].map(a => a.getAttribute('aria-current'))).toEqual(['false', 'false', 'false']);
+      expect(header.lastElementChild!.localName).toBe('account-menu');
+      expect(page.shadowRoot!.querySelectorAll('h1')).toHaveLength(1);
     });
+
+  test('the account menu’s Dark puts the choice on the page, and a key pressed in the menu decides nothing', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    const menu = await openMenu(page);
+    menuRow(menu, 'Dark').click();
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    menuRow(menu, 'Dark').dispatchEvent(new KeyboardEvent('keydown', {key: 'j', bubbles: true, composed: true}));
+    await page.updateComplete;
+    expect(table(page).querySelector('tr.selected')).toBeNull();
+    menuRow(menu, 'Device').click();
+    expect(document.documentElement.dataset['theme']).toBeUndefined();
+  });
+
+  test('signing out from the account menu leaves nothing of the day', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    menuRow(await openMenu(page), 'Sign out').click();
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign in to see the day’s reports'));
+    expect(asked).toContain('/api/session');
+    expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
   });
 
   test('a day that fails to load says so without the answer’s words', async () => {
@@ -360,6 +400,8 @@ describe('the review page', () => {
     const page = await open();
     const reload = vi.fn();
     page.reload = reload;
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('press the account button'));
+    menuRow(await openMenu(page), 'Sign in with Google').click();
     await vi.waitFor(() => expect(signInWith).toBeDefined());
     me = {user_id: 'u', contributor: {curator: true}};
     signInWith!('token', 'nonce');

@@ -133,10 +133,13 @@ export type ReviewGroup = {
 
 export type ReviewDay = {date: string, groups: ReviewGroup[], hops: Map<string, Hop>, near: Near, names: Names};
 
-/** A colour for each post, in turn (data colours: greens, purple, pink and brown, none a speed's). */
-export const GROUP_COLOURS = ['#009E73', '#7B3294', '#E377C2', '#8C564B', '#808000'];
+/**
+ * A colour for each post, in turn (data colours: greens, purple, pink and brown, none a speed's).
+ * Each is a role of src/site.css, light or dark; the map looks it up in review-palette.ts.
+ */
+export const GROUP_COLOURS = [1, 2, 3, 4, 5].map(n => `var(--review-group-${n})`);
 /** A group of published reports alone (data colour). */
-export const OTHER_COLOUR = '#6B7280';
+export const OTHER_COLOUR = 'var(--review-group-other)';
 
 /**
  * The colour of the line between two reports, by the speed it implies as a share of the group's
@@ -144,10 +147,10 @@ export const OTHER_COLOUR = '#6B7280';
  * beyond, which the join rule refuses and the line shows dashed.
  */
 export const SPEED_STEPS = [
-  {colour: '#2c7fb8', label: 'their usual speed or less'},
-  {colour: '#e3a21a', label: 'up to twice it'},
-  {colour: '#e3631a', label: 'up to three times'},
-  {colour: '#b3261e', label: 'beyond what the join rule allows'},
+  {colour: 'var(--review-speed-0)', label: 'their usual speed or less'},
+  {colour: 'var(--review-speed-1)', label: 'up to twice it'},
+  {colour: 'var(--review-speed-2)', label: 'up to three times'},
+  {colour: 'var(--review-speed-3)', label: 'beyond what the join rule allows'},
 ] as const;
 
 /**

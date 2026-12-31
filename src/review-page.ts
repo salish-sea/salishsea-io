@@ -11,7 +11,8 @@
  * is never in the page beside it.
  */
 
-import { css, html, LitElement, nothing } from 'lit';
+import { provide } from '@lit/context';
+import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { Temporal } from 'temporal-polyfill/implementation';
@@ -23,7 +24,8 @@ import type { Finder } from './facebook-reports.ts';
 import { fetchRelease, release } from './release.ts';
 import { recordNoSearches } from './search-log.ts';
 import { loadFinderListsInBrowser } from './finder-lists-browser.ts';
-import { drawGoogleButton } from './google-signin.ts';
+import { promptGoogleSignIn } from './google-signin.ts';
+import { contributorContext, userContext, type User } from './identity.ts';
 import { linkStyles } from './icons.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { STAFF_PLACED_M } from './reading-margins.ts';
@@ -37,10 +39,10 @@ import { addressId, buildReviewDay, correctDay, groupOf, mergePosts, readPosts, 
 import './review-map.ts';
 import './review-posts.ts';
 import './review-table.ts';
-import { renderSiteNav, siteNavStyles } from './site-nav.ts';
+import { renderSiteHeader, siteHeaderStyles } from './site-header.ts';
 import './site-search.ts';
-import type { Occurrence } from './types.ts';
-import { ApiError, fetchMe, fetchReviewDay, sendReviewChange, signIn, type Me } from './write-api.ts';
+import type { Contributor, Occurrence } from './types.ts';
+import { ApiError, fetchMe, fetchReviewDay, sendReviewChange, signIn, signOut, type Me } from './write-api.ts';
 
 recordNoSearches();
 
@@ -154,11 +156,12 @@ type Base = Pick<ChangeRequest, 'report' | 'base_version'>;
 
 @customElement('review-page')
 export class ReviewPage extends LitElement {
-  static styles = [siteNavStyles, linkStyles, css`
+  static styles = [siteHeaderStyles, linkStyles, css`
     :host { display: flex; flex-direction: column; height: 100dvh; }
-    /* One baseline for the day's title, the date, the guide's button and the counts: the space
-       under them is the header's, since a margin on one of them would lift it off the line. */
-    header {
+    /* The page's own row, under the site's header: one baseline for the day's title, the date,
+       the guide's button and the counts. The space under them is the row's, since a margin on one
+       of them would lift it off the line. */
+    .day-bar {
       align-items: baseline;
       border-bottom: 1px solid var(--color-border);
       display: flex;
@@ -166,7 +169,6 @@ export class ReviewPage extends LitElement {
       gap: 0 16px;
       padding: 0 16px 8px;
     }
-    header nav.site-nav { flex: 1 0 100%; margin: 0 0 0 -10px; }
     /* Marked as the site's nav marks the page you are on (site-nav.ts). */
     nav.tabs { display: flex; flex: 1 0 100%; gap: 4px; margin: 0 0 8px -10px; }
     nav.tabs a {
@@ -182,8 +184,10 @@ export class ReviewPage extends LitElement {
       text-decoration: none;
     }
     nav.tabs a[aria-current=page] { border-bottom-color: var(--color-primary); color: var(--color-text); }
-    h1 { font-size: var(--fs-h6); font-weight: 700; margin: 0; }
+    .day-bar h1, main h1 { font-size: var(--fs-h6); font-weight: 700; margin: 0; }
     input[type=date] {
+      background: var(--color-surface-raised);
+      color: var(--color-text);
       border: 1px solid var(--color-border-field);
       border-radius: 4px;
       font: inherit;
@@ -206,7 +210,7 @@ export class ReviewPage extends LitElement {
     }
     /* Over the table and map, so that opening it moves neither. */
     .guide [role=dialog] {
-      background: var(--color-surface);
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       box-shadow: var(--shadow-popover);
@@ -277,10 +281,9 @@ export class ReviewPage extends LitElement {
       .split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
     }
     main { box-sizing: border-box; margin: 0 auto; max-width: 42rem; padding: 16px; width: 100%; }
-    main nav.site-nav { margin-bottom: 16px; }
     /* On a narrow screen the button can sit anywhere in its row, so hang the guide from the header. */
     @media (max-width: 60rem) {
-      header { position: relative; }
+      .day-bar { position: relative; }
       .guide { position: static; }
       .guide [role=dialog] { left: 16px; }
     }
@@ -294,6 +297,9 @@ export class ReviewPage extends LitElement {
 
   /** Undefined until the API says; null when signed out. */
   @state() private me: Me | null | undefined;
+  /** Who the account button shows. */
+  @provide({context: userContext}) protected user: User | undefined;
+  @provide({context: contributorContext}) protected contributor: Contributor | undefined;
   @state() private date = dayOf(window.location.search);
   @state() private shown: ReviewDay | null = null;
   /** A newer reading of the day, with other rows than the shown one, waiting for a press. */
@@ -355,6 +361,19 @@ export class ReviewPage extends LitElement {
   private loading: string | null = null;
   /** Counts loads, so that one a later load has superseded is dropped. */
   private loads = 0;
+
+  constructor() {
+    super();
+    // The account menu's rows (account-menu.ts).
+    this.addEventListener('log-in', () => this.logIn());
+    this.addEventListener('log-out', () => this.logOut());
+  }
+
+  override willUpdate(changed: PropertyValues) {
+    if (!(changed as Map<PropertyKey, unknown>).has('me')) return;
+    this.user = this.me ? {id: this.me.user_id} : undefined;
+    this.contributor = this.me ? this.me.contributor as Contributor : undefined;
+  }
 
   override connectedCallback() {
     super.connectedCallback();
@@ -419,6 +438,9 @@ export class ReviewPage extends LitElement {
 
   /** Signed out, or no longer a curator: nothing of the day stays. */
   private refused(status: number) {
+    // A load under way was asked for by whoever was signed in: its answer is dropped.
+    this.loads++;
+    this.loading = null;
     if (status === 401) this.me = null;
     else if (this.me) this.me = {...this.me, contributor: {...this.me.contributor, curator: false}};
     this.shown = this.pending = null;
@@ -862,6 +884,8 @@ export class ReviewPage extends LitElement {
    * a, w and x: approve, withhold, not a sighting; u: undo; n: only the waiting reports.
    */
   private onKey = (event: KeyboardEvent) => {
+    // Keys pressed in the account menu are its own: an “a” there approves nothing.
+    if (event.composedPath().some(t => t instanceof Element && t.localName === 'account-menu')) return;
     // Whatever else is held: a drag being abandoned by Escape disarms too, and keeps the selection.
     if (event.key === 'Escape' && !this.guideOpen && (this.arming || event.defaultPrevented)) { this.arming = null; return; }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -890,9 +914,9 @@ export class ReviewPage extends LitElement {
     this.decide(id, {status});
   };
 
-  private drawButton(parent: Element | undefined) {
-    if (!parent || parent.childElementCount) return;
-    drawGoogleButton(parent as HTMLElement, async (credential, nonce) => {
+  private logIn() {
+    this.problem = null;
+    promptGoogleSignIn(async (credential, nonce) => {
       try {
         await signIn(credential, nonce);
       } catch {
@@ -902,6 +926,17 @@ export class ReviewPage extends LitElement {
       // Without Google's script, which a fresh page of a signed-in curator never loads.
       this.reload();
     }).catch(() => { this.problem = 'Sign-in couldn’t load. An ad blocker may be blocking it.'; });
+  }
+
+  private async logOut() {
+    try {
+      await signOut();
+    } catch {
+      this.notice = {row: null, text: 'We couldn’t sign you out. Please try again.'};
+      return;
+    }
+    this.problem = null;
+    this.refused(401);
   }
 
   private renderGuide() {
@@ -961,20 +996,22 @@ export class ReviewPage extends LitElement {
   }
 
   private words(body: unknown) {
-    return html`<main>${renderSiteNav(null)}<h1>Review of a day</h1>${body}
-      ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}</main>`;
+    return html`${renderSiteHeader(null, {heading: false})}<main><h1>Review of a day</h1>${body}
+      ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
+      ${this.notice ? html`<p role="status">${this.notice.text}</p>` : nothing}</main>`;
   }
 
   override render() {
     if (this.me === undefined) return this.words(nothing);
-    if (this.me === null) return this.words(html`<p>Sign in to see the day’s reports. They are for curators only.</p><div ${ref(e => this.drawButton(e))}></div>`);
+    if (this.me === null) return this.words(html`<p>Sign in to see the day’s reports. They are for curators only.</p>
+      <p>To sign in, press the account button at the top right.</p>`);
     if (!this.me.contributor.curator) return this.words(html`<p>This page is for curators, and your account isn’t one.</p>`);
     if (this.postsTab) return html`
-      <header>
-        ${renderSiteNav(null)}
+      ${renderSiteHeader(null, {heading: false})}
+      <div class="day-bar">
         ${this.renderTabs()}
         <h1>ONCG Posts</h1>
-      </header>
+      </div>
       <review-posts .me=${this.me.contributor.id}></review-posts>`;
     const day = this.shown && this.withCorrections(this.shown);
     const title = formatDate(Temporal.PlainDate.from(this.date), {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
@@ -983,8 +1020,8 @@ export class ReviewPage extends LitElement {
     const waiting = rows.filter(r => r.facebook && standing(this.records.get(r.id)) === 'waiting').length;
     const fresh = this.pending && day ? rowIds(this.pending).filter(id => !rowIds(day).includes(id)).length : 0;
     return html`
-      <header>
-        ${renderSiteNav(null)}
+      ${renderSiteHeader(null, {heading: false})}
+      <div class="day-bar">
         ${this.renderTabs()}
         <h1>${title}</h1>
         <input type="date" aria-label="Day" .value=${this.date} min=${EARLIEST_OBSERVATION_DATE.toString()} max=${observationToday().toString()}
@@ -992,7 +1029,7 @@ export class ReviewPage extends LitElement {
         <label class="only"><input type="checkbox" .checked=${this.onlyWaiting} @change=${this.toggleOnlyWaiting}> Only waiting</label>
         ${this.renderGuide()}
         <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${waiting} waiting · ${rows.filter(r => !r.facebook).length} published${otherDay ? ` · ${otherDay} of another day` : ''}` : 'Reading…'}</p>
-      </header>
+      </div>
       ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
       ${this.outdated ? html`<button type="button" class="bar" @click=${this.reload}>The page has been updated: reload</button>` : nothing}
       ${this.pending ? html`<button type="button" class="bar" @click=${this.takePending}>

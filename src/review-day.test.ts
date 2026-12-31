@@ -226,7 +226,7 @@ describe('speeds, times and text', () => {
   });
 
   test('no group colour is a speed colour', () => {
-    expect(GROUP_COLOURS.filter(c => SPEED_STEPS.some(s => s.colour === c.toLowerCase()))).toEqual([]);
+    expect(GROUP_COLOURS.filter(c => SPEED_STEPS.some(s => s.colour === c))).toEqual([]);
   });
 
   test('a speed is a step of the usual, after 3 km of placing', () => {
