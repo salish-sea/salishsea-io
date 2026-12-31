@@ -50,8 +50,9 @@ export function parseTime(text: string): string | null {
 /** "14:05", as a time field takes it. */
 export const fieldTime = (at: number): string => clock(at);
 
-/** The start of a longer text: by default a line or two, as a reply under a report is shown. */
-export const excerpt = (text: string, most = 140) => text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text;
+/** The start of a longer text, never ending in half an emoji: by default a line or two, as a reply under a report is shown. */
+export const excerpt = (text: string, most = 140) =>
+  text.length > most ? `${text.slice(0, most - 1).replace(/[\uD800-\uDBFF]$/, '').trimEnd()}…` : text;
 
 /** A report's text in pieces, each place it names a piece of its own; an overlapping mark is skipped. */
 export function marked(text: string, marks: readonly Mark[]): {text: string, mark?: Mark}[] {
