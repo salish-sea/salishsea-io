@@ -10,7 +10,7 @@ import { Temporal } from 'temporal-polyfill/implementation';
 
 import { observationToday } from './constants.ts';
 import { formatDate } from './date-format.ts';
-import { listPosts, SEND_STATE_WORDS, toSendAgain, type ListedDays, type ListedPost } from './facebook-post-list.ts';
+import { listPosts, SEND_STATE_WORDS, type ListedDays, type ListedPost } from './facebook-post-list.ts';
 import { linkStyles } from './icons.ts';
 import { changedWhen } from './review-decision.ts';
 import { ApiError, fetchPostList } from './write-api.ts';
@@ -23,8 +23,8 @@ const inWords = (date: string) => formatDate(Temporal.PlainDate.from(date), {wee
 export class ReviewPosts extends LitElement {
   static styles = [linkStyles, css`
     :host { display: block; flex: 1; min-height: 0; overflow: auto; }
-    .counts, .problem, .none { margin: 0; padding: 8px 16px; }
-    .counts { color: var(--color-text-secondary); font-size: var(--fs-body2); }
+    .intro, .problem { margin: 0; padding: 8px 16px; }
+    .intro { color: var(--color-text-secondary); font-size: var(--fs-body2); }
     .problem { background: var(--color-warning-tint); border-left: 4px solid var(--color-warning-border); }
     table { border-collapse: separate; border-spacing: 0; font-size: var(--fs-body2); max-width: 64rem; width: 100%; }
     th {
@@ -61,7 +61,6 @@ export class ReviewPosts extends LitElement {
     td a::after { flex-shrink: 0; }
     .quiet { color: var(--color-text-secondary); }
     td.quiet { height: 44px; }
-    .again { font-weight: 400; }
   `];
 
   /** The signed-in curator's contributor number, whose own sends are "you". */
@@ -106,13 +105,11 @@ export class ReviewPosts extends LitElement {
   }
 
   override render() {
-    const posts = this.days?.flatMap(d => d.kind === 'day' ? d.posts : []) ?? [];
     return html`
       ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
-      ${!this.days ? this.problem ? nothing : html`<p class="counts">Reading…</p>` : html`
-        <p class="counts">${posts.length} ${posts.length === 1 ? 'post' : 'posts'} sent · ${posts.filter(toSendAgain).length} to send again.
-          A post that nobody has sent with the <a href="/bookmarklet">Send to SalishSea button</a> isn’t listed.</p>
-        ${posts.length ? html`<table>
+      ${!this.days ? this.problem ? nothing : html`<p class="intro">Reading…</p>` : html`
+        <p class="intro">Posts sent with the <a href="/bookmarklet">Send to SalishSea button</a>.</p>
+        ${this.days.length ? html`<table>
           <thead><tr><th>Post</th><th class="number">Comments</th><th>Last sent (Washington time)</th><th>By</th><th>Status</th></tr></thead>
           ${this.days.map(d => this.renderDay(d))}
         </table>` : nothing}`}`;
@@ -136,7 +133,7 @@ export class ReviewPosts extends LitElement {
       <td class="number">${post.comments}</td>
       <td class="time">${changedWhen(post.lastSentAt, observationToday().toString())}</td>
       <td class=${post.sentBy ? '' : 'quiet'}>${post.sentBy ? post.sentBy.id === this.me ? 'you' : post.sentBy.name : 'not recorded'}</td>
-      <td class=${toSendAgain(post) ? 'again' : 'quiet'}>${SEND_STATE_WORDS[post.state]}</td>
+      <td>${SEND_STATE_WORDS[post.state]}</td>
     </tr>`;
   }
 }

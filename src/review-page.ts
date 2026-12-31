@@ -926,7 +926,7 @@ export class ReviewPage extends LitElement {
           <dt>Since the one before</dt><dd>measured in a straight line; the map’s Key explains the colours</dd>
         </dl>
         <p>What a post leaves out is folded under it.</p>
-        <p>Comments added after a post was last sent aren’t here. The ONCG Posts tab lists the posts to send again.</p>
+        <p>Comments added after a post was last sent aren’t here. The ONCG Posts tab says when each was last sent.</p>
         <h3>Selecting a report</h3>
         <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places (numbered as in its row), and thickens the line from the one before.</p>
         <h3>Deciding</h3>

@@ -68,7 +68,6 @@ test('lists each post with its link, last send, sender and status, and reads no 
     ['Group three · Orcas · Hood Canal', '4', 'Nov 12, 11:00', 'not recorded', 'Send again: last sent before the day ended'],
   ]);
   expect(list.querySelector('tr.post a')!.getAttribute('href')).toBe('https://www.facebook.com/groups/7/posts/901/');
-  expect(text(list.querySelector('.counts')!)).toContain('2 posts sent · 1 to send again');
   expect(text(list.querySelector('tr.missing')!)).toBe('No post for group 2. It may not have been sent.');
   expect([...list.querySelectorAll('tr.day')].map(text)).toEqual([
     'Friday, November 13, 2026 to Saturday, November 14, 2026', 'Thursday, November 12, 2026']);
@@ -80,8 +79,7 @@ test('coming back to the page reads the list again', async () => {
   const {list} = await openList();
   posts = posts.map(p => ({...p, last_sent_at: '2026-11-14T19:59:00.000000Z', complete_at: '2026-11-14T19:59:00.000000Z', sent_by: {id: 1, name: 'Curator'}}));
   document.dispatchEvent(new Event('visibilitychange'));
-  await vi.waitFor(() => expect(text(list.querySelector('.counts')!)).toContain('0 to send again'));
-  expect(text(list.querySelectorAll('tr.post')[1]!)).toContain('11:59 you');
+  await vi.waitFor(() => expect(text(list.querySelectorAll('tr.post')[1]!)).toContain('11:59 you Sent after the day ended'));
 });
 
 test('a list left open past midnight says what is now to be sent again', async () => {

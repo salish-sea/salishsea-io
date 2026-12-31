@@ -113,6 +113,3 @@ export function listPosts(posts: readonly PostSummary[], now: Temporal.Instant =
   }
   return days;
 }
-
-/** Whether a post's state asks for it to be sent again now. */
-export const toSendAgain = (post: ListedPost) => post.state === 'sent too early' || post.state === 'comments missing';
