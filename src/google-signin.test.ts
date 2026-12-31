@@ -31,7 +31,8 @@ describe('createGoogleSignIn', () => {
   const fakeGsi = () => {
     const initialize = vi.fn();
     const prompt = vi.fn();
-    return {initialize, prompt, api: () => ({initialize, prompt})};
+    const renderButton = vi.fn();
+    return {initialize, prompt, renderButton, api: () => ({initialize, prompt, renderButton})};
   };
   const configOf = (initialize: ReturnType<typeof vi.fn>, call: number) => {
     const args = initialize.mock.calls[call];
@@ -82,5 +83,58 @@ describe('createGoogleSignIn', () => {
     await expect(promptSignIn(vi.fn())).rejects.toThrow('no entropy');
     await promptSignIn(vi.fn());
     expect(initialize).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('signing in does not wait for Google to report on its prompt', () => {
+  type Moment = google.accounts.id.PromptMomentNotification;
+  const moment = (kind: 'displayed' | 'not displayed' | 'skipped' | 'dismissed') => ({
+    isNotDisplayed: () => kind === 'not displayed',
+    isSkippedMoment: () => kind === 'skipped',
+  }) as unknown as Moment;
+
+  /** A faked library whose prompt reports `what`, or nothing, and the configuration it was given. */
+  async function prompted(what?: Moment) {
+    let config: google.accounts.id.IdConfiguration | undefined;
+    const initialize = vi.fn((c: google.accounts.id.IdConfiguration) => { config = c; });
+    const renderButton = vi.fn();
+    const promptSignIn = createGoogleSignIn(() => ({initialize, renderButton, prompt: listener => { if (what) listener(what); }}),
+      async () => ({raw: 'raw-nonce', hashed: await sha256Hex('raw-nonce')}));
+    const onCredential = vi.fn(), onNotDisplayed = vi.fn();
+    const draw = await promptSignIn(onCredential, onNotDisplayed);
+    return {initialize, renderButton, onCredential, onNotDisplayed, draw, config: config!};
+  }
+
+  it('hands back the button, with no second configuration, when no report ever comes', async () => {
+    const {draw, renderButton, initialize, onNotDisplayed} = await prompted();
+    const parent = {} as HTMLElement;
+    draw(parent, 'light');
+    expect(renderButton).toHaveBeenCalledWith(parent, expect.objectContaining({text: 'signin_with', theme: 'outline'}));
+    expect(initialize).toHaveBeenCalledTimes(1);
+    expect(onNotDisplayed).not.toHaveBeenCalled();
+  });
+
+  it('draws Google’s black button on a dark page', async () => {
+    const {draw, renderButton, initialize} = await prompted();
+    const parent = {} as HTMLElement;
+    draw(parent, 'dark');
+    expect(renderButton).toHaveBeenCalledWith(parent, expect.objectContaining({theme: 'filled_black'}));
+    expect(initialize).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['displayed', 'skipped', 'dismissed'] as const)('a prompt %s is not reported as not displayed', async kind => {
+    expect((await prompted(moment(kind))).onNotDisplayed).not.toHaveBeenCalled();
+  });
+
+  it('a prompt not displayed is reported', async () => {
+    expect((await prompted(moment('not displayed'))).onNotDisplayed).toHaveBeenCalled();
+  });
+
+  it('a credential from the button comes with the nonce Google was given the hash of', async () => {
+    const {config, onCredential} = await prompted();
+    // The button reports to the configured callback, as the prompt does.
+    config.callback!({credential: 'from-the-button'} as google.accounts.id.CredentialResponse);
+    expect(onCredential).toHaveBeenCalledWith('from-the-button', 'raw-nonce');
+    expect(config.nonce).toBe(await sha256Hex('raw-nonce'));
   });
 });

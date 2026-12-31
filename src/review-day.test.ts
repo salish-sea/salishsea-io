@@ -5,7 +5,7 @@ import { reportsOf, standingTextsOf, type ReportTime } from './facebook-reports.
 import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { buildReviewDay, correctDay, duration, GROUP_COLOURS, mergePosts, nearTown, postLabel, readPosts, speedStep, SPEED_STEPS, timeSource } from './review-day.ts';
 import { at, BIGGS, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post, published } from './review-fixture.ts';
-import type { SeenPost } from './facebook-merged-post.ts';
+import { facebookUrl, type SeenPost } from './facebook-merged-post.ts';
 import type { Occurrence } from './types.ts';
 import { chosenPlace, reportEntity, reportToOccurrence } from './review-occurrence.ts';
 import { clockText, excerpt, marked, onTrack, parseTime, sharedZone, timeOn, trackLines } from './review-text.ts';
@@ -226,7 +226,7 @@ describe('speeds, times and text', () => {
   });
 
   test('no group colour is a speed colour', () => {
-    expect(GROUP_COLOURS.filter(c => SPEED_STEPS.some(s => s.colour === c.toLowerCase()))).toEqual([]);
+    expect(GROUP_COLOURS.filter(c => SPEED_STEPS.some(s => s.colour === c))).toEqual([]);
   });
 
   test('a speed is a step of the usual, after 3 km of placing', () => {
@@ -328,5 +328,29 @@ describe('a report moved to another post', () => {
     const {row, after} = moved('999');
     expect(after.hops.has(row.id)).toBe(false);
     expect([...after.hops.values()].map(h => h.from)).not.toContain(row.id);
+  });
+});
+
+describe('where a report is on Facebook', () => {
+  const post901 = 'https://www.facebook.com/groups/1/posts/901/';
+
+  test('a post, a comment, and a reply under the comment that heads its thread', () => {
+    expect(facebookUrl('1', '901')).toBe(post901);
+    expect(facebookUrl('1', '901', {id: '42', replyTo: null})).toBe(`${post901}?comment_id=42`);
+    expect(facebookUrl('1', '901', {id: '43', replyTo: '42'})).toBe(`${post901}?comment_id=42&reply_comment_id=43`);
+  });
+
+  test('a line links to its post, a comment and a reply to themselves, and the post’s group to the post', () => {
+    const built = build([post('901', [
+      line('Thursday, November 12th - ORCAS (Port Susan)', 0),
+      line('10:05 - Orcas off Kayak Point heading south.', 1),
+    ], [
+      comment('42', 'Wren Example', '10:30', '10:25 they are passing Camano Head'),
+      comment('43', 'Robin Sample', '11:00', '10:55 orcas off Langley heading south', {replyTo: '42', replyToName: 'Wren Example'}),
+    ])]);
+    const group = built.groups.find(g => g.id === 'post:901')!;
+    expect(group.url).toBe(post901);
+    const urls = Object.fromEntries(group.rows.map(r => [r.facebookReport!.report.row, r.url]));
+    expect(urls).toEqual({line: post901, comment: `${post901}?comment_id=42`, reply: `${post901}?comment_id=42&reply_comment_id=43`});
   });
 });

@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 import { ContextProvider } from '@lit/context';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import './account-menu.ts';
+import { promptGoogleSignIn, type CredentialHandler } from './google-signin.ts';
+import { choose } from './theme.ts';
+
+vi.mock('./google-signin.ts', () => ({promptGoogleSignIn: vi.fn(async () => {})}));
 import type { AccountMenu } from './account-menu.ts';
 import { contributorContext, userContext } from './identity.ts';
 import type { Contributor, Occurrence } from './types.ts';
@@ -111,5 +115,79 @@ describe('account-menu (GH #644)', () => {
     await menu.updateComplete;
     expect(chosen()).toEqual(['Device']);
     expect(document.documentElement.dataset['theme']).toBeUndefined();
+  });
+});
+
+describe('signing in from the menu', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  /** The menu after `logIn`, with what it gave Google and got back. */
+  async function asked() {
+    // Google's library styles the button only in an element that is already in the document.
+    const draw = vi.fn((parent: HTMLElement) => {
+      expect(parent.isConnected).toBe(true);
+      parent.append(document.createElement('button'));
+    });
+    vi.mocked(promptGoogleSignIn).mockResolvedValueOnce(draw);
+    const menu = await mount(null);
+    const onCredential = vi.fn();
+    await menu.logIn(onCredential);
+    const [credential, notDisplayed] = vi.mocked(promptGoogleSignIn).mock.lastCall as [CredentialHandler, () => void];
+    return {menu, draw, onCredential, credential, notDisplayed};
+  }
+
+  it('has Google’s button where the row was at the next opening, though Google never reports', async () => {
+    const {menu, draw, onCredential, credential} = await asked();
+    await menu.updateComplete;
+    expect($(menu, '.menu')).toBeNull();
+    await open(menu);
+    expect(draw).toHaveBeenCalledWith($(menu, '.google'), 'light');
+    expect(rows(menu)).toEqual([]);
+    credential('token', 'nonce');
+    expect(onCredential).toHaveBeenCalledWith('token', 'nonce');
+    // The spent button goes: another try asks Google again.
+    await menu.updateComplete;
+    expect($(menu, '.google')).toBeNull();
+    expect(rows(menu)).toEqual(['Sign in with Google']);
+  });
+
+  it('draws Google’s button again, black, when the page turns dark while the menu is open', async () => {
+    const {menu, draw} = await asked();
+    await open(menu);
+    expect(draw).toHaveBeenLastCalledWith($(menu, '.google'), 'light');
+    try {
+      choose('dark');
+      await vi.waitFor(() => expect(draw).toHaveBeenLastCalledWith($(menu, '.google'), 'dark'));
+      expect($(menu, '.google')!.childElementCount).toBe(1);
+    } finally {
+      choose('device');
+    }
+  });
+
+  it('opens by itself when Google says it showed no prompt, and says so on the element', async () => {
+    const {menu, notDisplayed} = await asked();
+    expect(menu.hasAttribute('open')).toBe(false);
+    notDisplayed();
+    await menu.updateComplete;
+    expect($(menu, '.google button')).not.toBeNull();
+    expect(menu.hasAttribute('open')).toBe(true);
+  });
+
+  it('keeps Esc from the page while open', async () => {
+    const menu = await mount(null);
+    await open(menu);
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    window.removeEventListener('keydown', heard);
+    expect(menu.open).toBe(false);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it('says why this page would have you sign in', async () => {
+    const menu = await mount(null);
+    menu.signedOutNote = 'For curators.';
+    await open(menu);
+    expect($(menu, '.status')!.textContent).toBe('For curators.');
   });
 });

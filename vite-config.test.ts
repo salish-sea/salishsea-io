@@ -50,7 +50,7 @@ describe('the script that puts a choice of light or dark on the page (decision 1
   const pages = readdirSync(import.meta.dirname).filter(f => f.endsWith('.html'));
   const read = (page: string) => readFileSync(join(import.meta.dirname, page), 'utf8');
 
-  it.each(pages.filter(p => p !== 'review.html'))('%s allows it by its hash, after the policy that does', page => {
+  it.each(pages)('%s allows it by its hash, after the policy that does', page => {
     const html: string = withThemeScript(read(page), page);
     const [, script] = html.match(/<script>([^<]*)<\/script>/)!;
     const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/)!;
@@ -58,11 +58,6 @@ describe('the script that puts a choice of light or dark on the page (decision 1
     expect(scripts).toContain(`'sha256-${createHash('sha256').update(script!).digest('base64')}'`);
     expect(scripts).not.toContain('unsafe-inline');
     expect(html.indexOf('<script>')).toBeGreaterThan(policy.index!);
-  });
-
-  it('leaves the review page as it is, which is always light', () => {
-    expect(read('review.html')).toMatch(/<html[^>]* data-theme="light"/);
-    expect(withThemeScript(read('review.html'), 'review.html')).toBe(read('review.html'));
   });
 
   it('stops the build for a page whose policy it cannot find', () => {

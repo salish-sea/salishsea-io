@@ -18,9 +18,7 @@ for (const page of pages) {
     const html = readFileSync(join(dir, page), 'utf8');
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     const policy = html.match(/http-equiv="Content-Security-Policy" content="([^"]*)"/);
-    // The review page says which it is itself, and has no script to do it.
-    const wanted = /<html[^>]*\sdata-theme=/.test(html) ? 0 : 1;
-    if (scripts.length !== wanted) problems.push(`${page}: expected ${wanted} inline script, found ${scripts.length}`);
+    if (scripts.length !== 1) problems.push(`${page}: expected 1 inline script, found ${scripts.length}`);
     for (const {1: script, index} of scripts) {
         const hash = createHash('sha256').update(script!).digest('base64');
         if (!policy?.[1]!.includes(`'sha256-${hash}'`)) problems.push(`${page}: its policy does not name its inline script's hash`);

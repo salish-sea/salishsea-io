@@ -48,3 +48,14 @@ export function currentWording(comment: Pick<SeenComment, 'texts'>): SeenWording
 export const CLOCK_ALLOWANCE = 10 * 60;
 export const isGone = (lastSeenAt: string, wholeAt: string | null) =>
     wholeAt !== null && (Date.parse(wholeAt) - Date.parse(lastSeenAt)) / 1000 > 2 * CLOCK_ALLOWANCE;
+
+/**
+ * Where a post is on Facebook, or one of its comments or replies, which Facebook names by the
+ * comment at the head of its thread and, for a reply, by the reply's own id too.
+ */
+export function facebookUrl(groupId: string, postId: string, comment?: {id: string, replyTo: string | null}): string {
+    const post = `https://www.facebook.com/groups/${encodeURIComponent(groupId)}/posts/${encodeURIComponent(postId)}/`;
+    if (!comment) return post;
+    const {id, replyTo} = comment;
+    return `${post}?${new URLSearchParams(replyTo === null ? {comment_id: id} : {comment_id: replyTo, reply_comment_id: id})}`;
+}

@@ -162,11 +162,9 @@ export const THEME_SCRIPT = "{const f=()=>{try{const t=localStorage.getItem('the
 
 /**
  * A page with the script inlined after its content security policy, which must allow it: the
- * policy refuses inline scripts but for one whose hash it names. A page that sets its own
- * data-theme, as the curators' review page does, keeps it and gets no script.
+ * policy refuses inline scripts but for one whose hash it names.
  */
 export function withThemeScript(html, page) {
-  if (/<html[^>]*\sdata-theme=/.test(html)) return html;
   const hash = createHash('sha256').update(THEME_SCRIPT).digest('base64');
   let found = 0;
   const out = html.replace(/(<meta http-equiv="Content-Security-Policy" content="[^"]*?script-src 'self')([^"]*">)/g, (_, before, after) => {

@@ -5,14 +5,13 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { resetRelease } from './release.ts';
 import { comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post } from './review-fixture.ts';
-import { drawGoogleButton } from './google-signin.ts';
+import { promptGoogleSignIn } from './google-signin.ts';
 import { sendSearch } from './search-log.ts';
 
 vi.mock('./review-map.ts', () => ({}));
 let signInWith: ((token: string, nonce: string) => void) | undefined;
-vi.mock('./google-signin.ts', () => ({drawGoogleButton: vi.fn(async (parent: HTMLElement, onCredential: typeof signInWith) => {
+vi.mock('./google-signin.ts', () => ({promptGoogleSignIn: vi.fn(async (onCredential: typeof signInWith) => {
   signInWith = onCredential;
-  parent.append(document.createElement('button'));
 })}));
 vi.mock('./finder-lists-browser.ts', () => ({loadFinderListsInBrowser: async () => [[
   {name: 'Camano Head', kind: 'point', lon: -122.368, lat: 48.056, zoom: 11, otherNames: []},
@@ -70,7 +69,6 @@ describe('the review page', () => {
     me = null;
     const page = await open();
     await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign in to see the day’s reports. They are for curators only.'));
-    expect(page.shadowRoot!.querySelector('button')).not.toBeNull();
     expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
     expect(askedPosts()).toEqual([]);
   });
@@ -114,6 +112,24 @@ describe('the review page', () => {
     expect(named()).toBe(table(page).querySelector('tr.row')!.getAttribute('data-id'));
     press('Escape');
     expect(window.location.search).toBe(`?d=${FIXTURE_DAY}`);
+  });
+
+  test('each report and post links to Facebook in a new tab, and a press on the link selects nothing', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    const links = [...table(page).querySelectorAll<HTMLAnchorElement>('td.from a, tr.group a')];
+    expect(links.length).toBeGreaterThan(1);
+    for (const link of links) {
+      expect(link.href).toContain('https://www.facebook.com/groups/1/posts/901/');
+      expect([link.target, link.rel]).toEqual(['_blank', 'noopener noreferrer']);
+    }
+    const link = table(page).querySelector<HTMLAnchorElement>('td.from a')!;
+    // jsdom would try to follow it.
+    link.addEventListener('click', e => e.preventDefault());
+    link.click();
+    link.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    await page.updateComplete;
+    expect(table(page).querySelector('tr.selected')).toBeNull();
   });
 
   const named = () => new URLSearchParams(window.location.search).get('r');
@@ -256,15 +272,237 @@ describe('the review page', () => {
     expect(selectedRow(page)).toBe('facebook:4');
   });
 
+  /** The account menu, opened. */
+  const openMenu = async (page: Element) => {
+    const menu = page.shadowRoot!.querySelector('account-menu')!;
+    await menu.updateComplete;
+    menu.shadowRoot!.querySelector<HTMLButtonElement>('.account')!.click();
+    await menu.updateComplete;
+    return menu.shadowRoot!;
+  };
+  const menuRow = (menu: ShadowRoot, words: string) => [...menu.querySelectorAll('button')].find(b => b.textContent!.trim() === words)!;
+
   test('says when sign-in can’t load', async () => {
     me = null;
-    vi.mocked(drawGoogleButton).mockRejectedValue(new Error('blocked'));
+    vi.mocked(promptGoogleSignIn).mockRejectedValueOnce(new Error('blocked'));
     const page = await open();
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('press the account button'));
+    const menu = await openMenu(page);
+    expect(menu.textContent).toContain('For curators. Sign in to review a day.');
+    menuRow(menu, 'Sign in with Google').click();
     await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign-in couldn’t load. An ad blocker may be blocking it.'));
-    vi.mocked(drawGoogleButton).mockReset().mockImplementation(async (parent, onCredential) => {
-      signInWith = onCredential;
-      parent.append(document.createElement('button'));
+  });
+
+  test.each([['signed out', null], ['signed in', {user_id: 'u', contributor: {id: 1, name: 'Curator', curator: true}}]])(
+    '%s: has the site’s header, with no page marked and the account menu at its end', async (_, who) => {
+      me = who;
+      const page = await open();
+      await vi.waitFor(() => expect(page.shadowRoot!.querySelector(who ? 'review-table' : 'main p')).not.toBeNull());
+      const header = page.shadowRoot!.querySelector('header.site-header')!;
+      expect(header.querySelector('img')!.alt).toBe('SalishSea.io');
+      expect([...header.querySelectorAll('nav.site-nav a')].map(a => a.getAttribute('aria-current'))).toEqual(['false', 'false', 'false']);
+      expect(header.lastElementChild!.localName).toBe('account-menu');
+      expect(page.shadowRoot!.querySelectorAll('h1')).toHaveLength(1);
     });
+
+  test('the account menu’s Dark puts the choice on the page, and a key pressed in the menu decides nothing', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    const menu = await openMenu(page);
+    menuRow(menu, 'Dark').click();
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    menuRow(menu, 'Dark').dispatchEvent(new KeyboardEvent('keydown', {key: 'j', bubbles: true, composed: true}));
+    await page.updateComplete;
+    expect(table(page).querySelector('tr.selected')).toBeNull();
+    menuRow(menu, 'Device').click();
+    expect(document.documentElement.dataset['theme']).toBeUndefined();
+  });
+
+  test('signing out from the account menu leaves nothing of the day', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    menuRow(await openMenu(page), 'Sign out').click();
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign in to see the day’s reports'));
+    expect(asked).toContain('/api/session');
+    expect(page.shadowRoot!.querySelector('review-table')).toBeNull();
+  });
+
+  /** The very same elements, not ones that look alike. */
+  const same = (now: (Element | null)[], before: (Element | null)[]) => now.forEach((element, i) => {
+    expect(element).not.toBeNull();
+    expect(element).toBe(before[i]);
+  });
+
+  const tab = (page: Element, label: string) =>
+    [...page.shadowRoot!.querySelectorAll<HTMLAnchorElement>('nav.tabs a')].find(a => a.textContent === label)!;
+  /** A click on a link; says whether the page took it, so that the browser loads none. */
+  const click = (link: HTMLAnchorElement, extra: MouseEventInit = {}) => {
+    const event = new MouseEvent('click', {bubbles: true, composed: true, cancelable: true, button: 0, ...extra});
+    let taken = false;
+    // Read after the page's own listener, and then stopped: jsdom can't load a page.
+    window.addEventListener('click', e => { taken = e.defaultPrevented; e.preventDefault(); }, {once: true});
+    link.dispatchEvent(event);
+    return taken;
+  };
+
+  test('a press on a tab switches inside the page, keeping what the tabs share, and Back returns', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', bubbles: true}));
+    await page.updateComplete;
+    const selected = () => table(page).querySelector('tr.selected')?.getAttribute('data-id');
+    const chosen = selected();
+    const shared = () => ['header.site-header', 'nav.tabs', 'review-table', 'review-map'].map(s => page.shadowRoot!.querySelector(s));
+    const before = shared();
+
+    const inert = () => page.shadowRoot!.querySelector('.curate')!.hasAttribute('inert');
+    expect(inert()).toBe(false);
+    expect(click(tab(page, 'ONCG Posts'))).toBe(true);
+    await vi.waitFor(() => expect(page.shadowRoot!.querySelector('review-posts')).not.toBeNull());
+    expect(new URLSearchParams(window.location.search).get('view')).toBe('posts');
+    same(shared(), before);
+    expect(page.shadowRoot!.querySelector('.curate.away')).not.toBeNull();
+    // Nothing of the table or the map shows, takes a press or takes focus, whatever their own styles say.
+    expect(page.shadowRoot!.querySelector('.curate')!.hasAttribute('inert')).toBe(true);
+    expect((customElements.get('review-page') as unknown as {styles: {cssText: string}[]}).styles.map(s => s.cssText).join(''))
+      .toMatch(/\.curate\.away \{[^}]*opacity: 0;/);
+    // No key decides a report that isn't shown.
+    window.dispatchEvent(new KeyboardEvent('keydown', {key: 'j', bubbles: true}));
+    await page.updateComplete;
+    expect(selected()).toBe(chosen);
+
+    window.history.back();
+    await vi.waitFor(() => expect(page.shadowRoot!.querySelector('review-posts')).toBeNull());
+    expect(window.location.search).not.toContain('view=posts');
+    expect(page.shadowRoot!.querySelector('.curate.away')).toBeNull();
+    expect(inert()).toBe(false);
+    same(shared(), before);
+    expect(selected()).toBe(chosen);
+  });
+
+  const addressOf = (page: Element, id: string) => {
+    rowOf(page, id).click();
+    return vi.waitFor(() => {
+      const found = named();
+      expect(found).not.toBeNull();
+      expect(selectedRow(page)).toBe(id);
+      return found!;
+    });
+  };
+  const posted = (page: Element) => vi.waitFor(() => expect(page.shadowRoot!.querySelector('review-posts')).not.toBeNull());
+  const curating = (page: Element) => vi.waitFor(() => {
+    expect(page.shadowRoot!.querySelector('review-posts')).toBeNull();
+    expect(page.shadowRoot!.querySelector('.curate.away')).toBeNull();
+  });
+
+  test('Back to an address naming another report of the shown day selects it', async () => {
+    const page = await shown();
+    const first = await addressOf(page, 'facebook:4');
+    // A second entry of the same day, naming no report until one is chosen on it.
+    window.history.pushState(null, '', `/review?d=${FIXTURE_DAY}`);
+    const other = [...table(page).querySelectorAll('tr.row')].map(r => r.getAttribute('data-id')!).find(id => id !== 'facebook:4' && id.startsWith('facebook:'))!;
+    await addressOf(page, other);
+    window.history.back();
+    await vi.waitFor(() => expect(selectedRow(page)).toBe('facebook:4'));
+    expect(named()).toBe(first);
+  });
+
+  test('Back to an address of the shown day naming no report selects none', async () => {
+    const page = await shown();
+    window.history.pushState(null, '', `/review?d=${FIXTURE_DAY}`);
+    await addressOf(page, 'facebook:4');
+    window.history.back();
+    await vi.waitFor(() => expect(named()).toBeNull());
+    await vi.waitFor(() => expect(selectedRow(page)).toBeNull());
+  });
+
+  test('Back over a change of day on the other tab selects the report again', async () => {
+    const page = await shown();
+    const chosen = await addressOf(page, 'facebook:4');
+    click(tab(page, 'ONCG Posts'));
+    await posted(page);
+    window.history.pushState(null, '', '/review?d=2026-11-11');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await curating(page);
+    expect(page.shadowRoot!.querySelector<HTMLInputElement>('input[type=date]')!.value).toBe('2026-11-11');
+    window.history.back();
+    await posted(page);
+    window.history.back();
+    await curating(page);
+    expect(named()).toBe(chosen);
+    await vi.waitFor(() => expect(selectedRow(page)).toBe('facebook:4'));
+  });
+
+  test('a popstate that changes the day reads that day', async () => {
+    const page = await shown();
+    asked = [];
+    window.history.pushState(null, '', '/review?d=2026-11-11');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    await vi.waitFor(() => expect(askedPosts()).toContain('/api/review/posts?day=2026-11-11'));
+    expect(page.shadowRoot!.querySelector<HTMLInputElement>('input[type=date]')!.value).toBe('2026-11-11');
+  });
+
+  test('a notice’s “Show it” goes from the other tab to its report on Curate', async () => {
+    const page = await shown();
+    click(tab(page, 'ONCG Posts'));
+    await posted(page);
+    Object.assign(page, {notice: {row: 'facebook:4', text: 'A move isn’t saved.'}});
+    await page.updateComplete;
+    const press = await vi.waitFor(() => {
+      const found = [...page.shadowRoot!.querySelectorAll<HTMLButtonElement>('button')].find(b => b.textContent!.trim() === 'Show it')!;
+      expect(found).toBeDefined();
+      return found;
+    });
+    press.click();
+    await curating(page);
+    await vi.waitFor(() => expect(selectedRow(page)).toBe('facebook:4'));
+    expect(window.location.search).not.toContain('view=posts');
+    expect(named()).not.toBeNull();
+  });
+
+  test('a tab whose address differs only in the order of its parameters adds no history entry', async () => {
+    window.history.replaceState(null, '', `/review?d=${FIXTURE_DAY}&view=posts`);
+    const page = await open();
+    await posted(page);
+    const link = tab(page, 'ONCG Posts');
+    link.href = `/review?view=posts&d=${FIXTURE_DAY}`;
+    const before = window.history.length;
+    expect(click(link)).toBe(true);
+    expect(window.history.length).toBe(before);
+  });
+
+  test('keys pressed while the account menu is open decide nothing, though focus stayed outside it', async () => {
+    const page = await shown();
+    await addressOf(page, 'facebook:4');
+    await openMenu(page);
+    const menu = page.shadowRoot!.querySelector('account-menu')!;
+    const press = (key: string) => document.body.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true}));
+    asked = [];
+    for (const key of ['j', 'a', 'w', 'x', 'n']) press(key);
+    await page.updateComplete;
+    expect(selectedRow(page)).toBe('facebook:4');
+    expect(asked).toEqual([]);
+    press('Escape');
+    expect(menu.open).toBe(false);
+    expect(selectedRow(page)).toBe('facebook:4');
+    expect(named()).not.toBeNull();
+  });
+
+  test('the Curate tab reads the day when the page opened on the other', async () => {
+    window.history.replaceState(null, '', `/review?view=posts&d=${FIXTURE_DAY}`);
+    const page = await open();
+    await vi.waitFor(() => expect(page.shadowRoot!.querySelector('review-posts')).not.toBeNull());
+    expect(page.shadowRoot!.querySelector('review-map')).toBeNull();
+    expect(askedPosts()).toEqual([]);
+    click(tab(page, 'Curate'));
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+  });
+
+  test('a tab pressed with a key held is left to the browser', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    expect(click(tab(page, 'ONCG Posts'), {metaKey: true})).toBe(false);
+    expect(window.location.search).not.toContain('view=posts');
   });
 
   test('a day that fails to load says so without the answer’s words', async () => {
@@ -342,6 +580,8 @@ describe('the review page', () => {
     const page = await open();
     const reload = vi.fn();
     page.reload = reload;
+    await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('press the account button'));
+    menuRow(await openMenu(page), 'Sign in with Google').click();
     await vi.waitFor(() => expect(signInWith).toBeDefined());
     me = {user_id: 'u', contributor: {curator: true}};
     signInWith!('token', 'nonce');

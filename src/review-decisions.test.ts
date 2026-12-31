@@ -10,7 +10,7 @@ import { moveByPointer } from './review-drag.ts';
 import { at, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post } from './review-fixture.ts';
 
 vi.mock('./review-map.ts', () => ({}));
-vi.mock('./google-signin.ts', () => ({drawGoogleButton: vi.fn(async () => {})}));
+vi.mock('./google-signin.ts', () => ({promptGoogleSignIn: vi.fn(async () => {})}));
 vi.mock('./finder-lists-browser.ts', () => ({loadFinderListsInBrowser: async () => [[
   {name: 'Camano Head', kind: 'point', lon: -122.368, lat: 48.056, zoom: 11, otherNames: []},
   {name: 'Kayak Point', kind: 'point', lon: -122.367, lat: 48.133, zoom: 11, otherNames: []},

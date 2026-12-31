@@ -11,7 +11,7 @@ import { observedDate, travelSpeedFor } from './constants.ts';
 import { channelOf } from './encounter.ts';
 import { canBorrow } from './facebook-context.ts';
 import { currentWording, reportsOf, standingTextsOf, type Finder, type LeftOut, type PostReports, type Report, type ReportTime } from './facebook-reports.ts';
-import type { SeenPost } from './facebook-merged-post.ts';
+import { facebookUrl, type SeenPost } from './facebook-merged-post.ts';
 import type { PostTitle } from './facebook-title.ts';
 import type { AnimalName } from './catalog.ts';
 import { correctedPlace } from './review-correction.ts';
@@ -50,6 +50,8 @@ export type Reply = {author: string, text: string};
 export type ReviewRow = {
   id: string,
   facebook: boolean,
+  /** For a Facebook report, where it is there: its comment or reply, or for a line, its post. */
+  url?: string,
   /** Epoch seconds. */
   at: number | null,
   until: number | null,
@@ -114,6 +116,8 @@ export type ReviewGroup = {
   /** A data colour: the group's points on the map, and its node on the table's track line. */
   colour: string,
   post: boolean,
+  /** For a post, where it is on Facebook. */
+  url?: string,
   /** Newest first, a report with no time last. */
   rows: ReviewRow[],
   /** A post's lines and comments that are no report. */
@@ -129,10 +133,13 @@ export type ReviewGroup = {
 
 export type ReviewDay = {date: string, groups: ReviewGroup[], hops: Map<string, Hop>, near: Near, names: Names};
 
-/** A colour for each post, in turn (data colours: greens, purple, pink and brown, none a speed's). */
-export const GROUP_COLOURS = ['#009E73', '#7B3294', '#E377C2', '#8C564B', '#808000'];
+/**
+ * A colour for each post, in turn (data colours: greens, purple, pink and brown, none a speed's).
+ * Each is a role of src/site.css, light or dark; the map looks it up in review-palette.ts.
+ */
+export const GROUP_COLOURS = [1, 2, 3, 4, 5].map(n => `var(--review-group-${n})`);
 /** A group of published reports alone (data colour). */
-export const OTHER_COLOUR = '#6B7280';
+export const OTHER_COLOUR = 'var(--review-group-other)';
 
 /**
  * The colour of the line between two reports, by the speed it implies as a share of the group's
@@ -140,10 +147,10 @@ export const OTHER_COLOUR = '#6B7280';
  * beyond, which the join rule refuses and the line shows dashed.
  */
 export const SPEED_STEPS = [
-  {colour: '#2c7fb8', label: 'their usual speed or less'},
-  {colour: '#e3a21a', label: 'up to twice it'},
-  {colour: '#e3631a', label: 'up to three times'},
-  {colour: '#b3261e', label: 'beyond what the join rule allows'},
+  {colour: 'var(--review-speed-0)', label: 'their usual speed or less'},
+  {colour: 'var(--review-speed-1)', label: 'up to twice it'},
+  {colour: 'var(--review-speed-2)', label: 'up to three times'},
+  {colour: 'var(--review-speed-3)', label: 'beyond what the join rule allows'},
 ] as const;
 
 /**
@@ -308,6 +315,7 @@ function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, na
   return {
     id: `facebook:${report.key}`,
     facebook: true,
+    url: facebookUrl(post.groupId, post.postId, report.row === 'line' ? undefined : {id: report.key, replyTo: report.replyTo ?? null}),
     at: report.time?.at ?? null,
     until: report.time?.until ?? null,
     timeFrom: report.time ? timeSource(report.time) : null,
@@ -469,6 +477,7 @@ export function buildReviewDay({date, reads, others, places, names}: {
       label: postLabel(read.title),
       colour: OTHER_COLOUR,
       post: true,
+      url: facebookUrl(post.groupId, post.postId),
       rows,
       leftOut: read.others.map(({key, kind, author, text}) => ({key, kind, author, text})),
       otherDay: read.reports.filter(r => !ofDay(r)).map(({key, author, text}) => ({key, author, text})),

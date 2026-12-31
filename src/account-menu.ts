@@ -10,8 +10,9 @@
  * target with a hover; the identity at the top is not a row.
  *
  * Signing in is Google's One Tap prompt, as it was from the old button: the menu's row
- * raises the same `log-in` event, and `<salish-sea>` prompts. Nothing here renders
- * Google's own button.
+ * raises the same `log-in` event, and the page calls `logIn`. From then on the menu has Google's
+ * own button where the row was, because Google may show no prompt and not say so; the menu opens
+ * by itself when Google does say.
  *
  * Under the rows, signed in or not, is the choice of light or dark (decision 155).
  */
@@ -20,6 +21,7 @@ import { consume } from '@lit/context';
 import { css, html, LitElement, nothing, svg } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { formatDate } from './date-format.ts';
+import { promptGoogleSignIn, type CredentialHandler, type DrawButton } from './google-signin.ts';
 import { contributorContext, userContext, type User } from './identity.ts';
 import type { Contributor, Occurrence } from './types.ts';
 import { observedDate } from './constants.ts';
@@ -143,6 +145,17 @@ export class AccountMenu extends LitElement {
     .row svg {
       flex: none;
     }
+    /* Where Google's button stands in for the sign-in row. */
+    .google {
+      align-items: center;
+      display: flex;
+      min-height: 44px;
+      padding: 0 16px;
+    }
+    /* As site.css does for the prompt: Google's frame is a light page's. */
+    .google iframe {
+      color-scheme: light;
+    }
     .status {
       color: var(--color-text-muted);
       font-size: var(--fs-caption);
@@ -209,7 +222,14 @@ export class AccountMenu extends LitElement {
 
   readonly #theme = new SchemeController(this);
 
-  @state() private open = false;
+  /** The line under “Sign in with Google”: why a visitor to this page would. */
+  @property({ attribute: false })
+  signedOutNote = 'Sign in to report a sighting and add photos.';
+
+  /** Reflected, so that a page can leave the keys alone while the menu is open. */
+  @property({ type: Boolean, reflect: true }) open = false;
+  /** Draws Google's own button, once Google has been asked to sign the visitor in. */
+  @state() private drawGoogle: DrawButton | null = null;
   /** The picture that failed to load, so the outline person stands in for it and not for another. */
   @state() private failedPicture: string | null = null;
 
@@ -231,10 +251,40 @@ export class AccountMenu extends LitElement {
 
   private onDocumentKeydown = (event: KeyboardEvent) => {
     if (this.open && event.key === 'Escape') {
+      // Esc closes the menu and nothing else: the page's own listeners don't see it.
+      event.preventDefault();
+      event.stopPropagation();
       this.open = false;
       this.shadowRoot?.querySelector<HTMLButtonElement>('.account')?.focus();
     }
   };
+
+  /**
+   * Draw Google's button once its place is in the document: the library copies its styles into
+   * this shadow root only if the element is already in it.
+   */
+  protected updated() {
+    const place = this.renderRoot.querySelector<HTMLElement>('.google');
+    if (!place || !this.drawGoogle) return;
+    // Drawn again when the page changes between light and dark: Google's button is white or black.
+    const {scheme} = this.#theme;
+    if (place.childElementCount && place.dataset['scheme'] === scheme) return;
+    place.replaceChildren();
+    place.dataset['scheme'] = scheme;
+    this.drawGoogle(place, scheme);
+  }
+
+  /**
+   * Ask Google to sign the visitor in, for the page that answered `log-in`. Rejects if Google's
+   * script can't load.
+   */
+  async logIn(onCredential: CredentialHandler): Promise<void> {
+    this.drawGoogle = await promptGoogleSignIn((token, nonce) => {
+      // The button's nonce is spent with this credential, so a later try asks again.
+      this.drawGoogle = null;
+      onCredential(token, nonce);
+    }, () => { this.open = true; });
+  }
 
   /** Close the menu and hand the act to `<salish-sea>`, which signs in and out and moves the map. */
   private act(event: Event) {
@@ -278,10 +328,12 @@ export class AccountMenu extends LitElement {
             ${doorIcon}Sign out
           </button>
         ` : html`
-          <button class="row" type="button" @click=${() => this.act(new Event('log-in', { bubbles: true, composed: true }))}>
-            ${doorIcon}Sign in with Google
-          </button>
-          <div class="status">Sign in to report a sighting and add photos.</div>
+          ${this.drawGoogle
+            ? html`<div class="google"></div>`
+            : html`<button class="row" type="button" @click=${() => this.act(new Event('log-in', { bubbles: true, composed: true }))}>
+                ${doorIcon}Sign in with Google
+              </button>`}
+          <div class="status">${this.signedOutNote}</div>
         `}
         <div class="appearance">
           <span id="appearance">Appearance</span>

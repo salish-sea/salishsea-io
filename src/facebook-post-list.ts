@@ -7,6 +7,7 @@
 import { Temporal } from 'temporal-polyfill/implementation';
 
 import { OBSERVATION_TIME_ZONE, observedDate } from './constants.ts';
+import { facebookUrl } from './facebook-merged-post.ts';
 import { parseTitle } from './facebook-title.ts';
 import { postLabel } from './review-day.ts';
 
@@ -104,7 +105,7 @@ export function listPosts(posts: readonly PostSummary[], now: Temporal.Instant =
       kind: 'day', date, missing: missingGroups(listed.map(l => l.title)),
       posts: listed.map(({post, title}) => ({
         id: post.post_id,
-        url: `https://www.facebook.com/groups/${encodeURIComponent(post.group_id)}/posts/${encodeURIComponent(post.post_id)}/`,
+        url: facebookUrl(post.group_id, post.post_id),
         label: title && (title.group || title.kind || title.region) ? postLabel(title) : post.first_line?.text ?? postLabel(null),
         comments: post.comments, lastSentAt: post.last_sent_at, sentBy: post.sent_by, state: stateOf(post, day, now),
       })),

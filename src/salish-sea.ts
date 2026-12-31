@@ -5,7 +5,6 @@ import { css, html, LitElement, type PropertyValues} from "lit";
 import { Task } from "@lit/task";
 import { customElement, property, state } from "lit/decorators.js";
 import './obs-map.ts';
-import './account-menu.ts';
 import { contributorContext, userContext, type User } from "./identity.ts";
 import { provide } from "@lit/context";
 import { Temporal } from "temporal-polyfill/implementation";
@@ -24,7 +23,6 @@ import './stretch-card.ts';
 import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, signedInDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
 import { initSentry } from "./sentry.ts";
 import { startInactiveSpan, type Span } from "@sentry/browser";
-import { promptGoogleSignIn } from "./google-signin.ts";
 import './error-toast.ts';
 import type ErrorToast from './error-toast.ts';
 import './feedback-form.ts';
@@ -39,8 +37,7 @@ import { DEFAULT_REGION_SLUG, regionBySlug, type Region } from './regions.ts';
 import { ObsPanel } from "./obs-panel.ts";
 import { createRef, ref } from "lit/directives/ref.js";
 import type { BriefMonth, Contributor, Occurrence, Stretch, StretchDay } from "./types.ts";
-import lockupUrl from "./assets/lockup-dark.svg?url";
-import { renderSiteNav } from './site-nav.ts';
+import { renderSiteHeader, siteHeaderStyles } from './site-header.ts';
 import './site-search.ts';
 import './subject-view.ts';
 import './day-brief-element.ts';
@@ -169,7 +166,7 @@ const changedAny = (changed: PropertyValues, names: readonly string[]) => names.
 
 @customElement('salish-sea')
 export default class SalishSea extends LitElement {
-  static styles = css`
+  static styles = [siteHeaderStyles, css`
     :host {
       display: flex;
       flex-direction: column;
@@ -179,122 +176,6 @@ export default class SalishSea extends LitElement {
     }
     a {
       text-decoration: none;
-    }
-    /* The site's nav (src/site-nav.ts) on the header's dark blue: BeeAtlas's header
-       items, white and dimmed, the current page full strength over the lockup's teal. */
-    nav.site-nav {
-      align-items: center;
-      align-self: stretch;
-      display: flex;
-      flex: 1;
-      gap: 4px;
-      margin-left: 1rem;
-      min-width: 0;
-    }
-    nav.site-nav a {
-      align-items: center;
-      align-self: stretch;
-      border-bottom: 2px solid transparent;
-      box-sizing: border-box;
-      color: var(--color-on-chrome);
-      display: inline-flex;
-      font-size: var(--fs-body1);
-      font-weight: 400;
-      gap: 6px;
-      justify-content: center;
-      min-width: 44px;
-      opacity: 0.6;
-      padding: 0 10px;
-    }
-    /* A label centred in the header puts Work Sans's baseline 0.25em below the middle,
-       measured; it drops the rest of the way to the wordmark's. The icon stays centred. */
-    nav.site-nav .nav-label {
-      position: relative;
-      top: calc(var(--wordmark-drop) - 0.25em);
-    }
-    nav.site-nav a:hover {
-      opacity: 0.9;
-    }
-    nav.site-nav a[aria-current="page"] {
-      border-bottom-color: var(--color-chrome-accent);
-      opacity: 1;
-    }
-    nav.site-nav site-search {
-      align-self: stretch;
-      color: var(--color-on-chrome);
-      margin-left: auto;
-      --site-search-accent: var(--color-chrome-accent);
-    }
-    nav.site-nav share-button {
-      align-self: stretch;
-      color: var(--color-on-chrome);
-    }
-    /* The account button and its menu (src/account-menu.ts), last in the row: the
-       nav's icon button at full strength, underlined in the teal while its menu is open. */
-    account-menu {
-      align-self: stretch;
-      color: var(--color-on-chrome);
-      flex-shrink: 0;
-      --account-menu-accent: var(--color-chrome-accent);
-    }
-    /* A phone: the lockup's mark without its wordmark, and the nav's icons without
-       their names, so the mark, three links, search, share and the account button share
-       360 pixels. */
-    @media (max-width: 40rem) {
-      h1 img {
-        height: 1.75rem;
-        object-fit: cover;
-        object-position: left center;
-        width: calc(1.75rem * 600 / 386.57);
-      }
-      nav.site-nav {
-        gap: 0;
-        margin-left: 0.25rem;
-      }
-      nav.site-nav .nav-label {
-        display: none;
-      }
-    }
-
-    header {
-      align-items: center;
-      background-color: var(--color-chrome);
-      box-sizing: border-box;
-      color: var(--color-on-chrome);
-      display: flex;
-      justify-content: space-between;
-      /* No vertical padding: the nav's items fill the header's height, so the current
-         page's underline is its bottom edge, as BeeAtlas's is. */
-      min-height: 3rem;
-      /* How far below the header's middle the lockup's wordmark sits on its baseline:
-         the lockup is centred, 1.75rem tall, and the wordmark's baseline (the foot of its
-         "l") is at 291.95 of its 386.57 units. Every text in the header sits there. */
-      --wordmark-drop: calc(1.75rem * (291.95 / 386.57 - 0.5));
-      padding: 0 0.5rem;
-      width: 100%;
-    }
-    /* The narrowest phones, where the row is otherwise 7 pixels short and the share and
-       account buttons would overlap: the header gives up some of its own space, and every
-       button keeps its 44. After the header's rule, whose padding this replaces. */
-    @media (max-width: 21.5rem) {
-      header {
-        padding: 0 0.25rem;
-      }
-      nav.site-nav {
-        margin-left: 0;
-      }
-    }
-
-    h1 {
-      align-items: center;
-      display: flex;
-      font-size: var(--fs-h6);
-      gap: 0.5rem;
-      margin: 0;
-    }
-    h1 img {
-      display: block;
-      height: 1.75rem;
     }
 
     main {
@@ -358,7 +239,7 @@ export default class SalishSea extends LitElement {
       }
     }
 
-  `;
+  `];
 
   @provide({context: sightingDraftsContext})
   sightingDrafts: SightingDrafts | undefined
@@ -1035,11 +916,7 @@ export default class SalishSea extends LitElement {
     const selected = this.#briefSelection();
 
     return html`
-      <header>
-        <h1><img src=${lockupUrl} alt="SalishSea.io"></h1>
-        ${renderSiteNav('map')}
-        <account-menu .lastOwnOccurrence=${this.lastOwnOccurrence}></account-menu>
-      </header>
+      ${renderSiteHeader('map', {lastOwnOccurrence: this.lastOwnOccurrence})}
       <main @open-subject=${this.#openSubject} @close-subject=${this.#closeSubject} @go-to-occurrence=${this.#goToOccurrence} @subject-sightings=${this.#onSubjectSightings}>
         <obs-map ${ref(this.mapRef)} centerX=${initialX} centerY=${initialY} zoom=${initialZ} focusedOccurrenceId=${this.focusedOccurrenceId} .focusedMark=${this.focusedMark} .focusedStretch=${this.focusedStretch} @focus-stretch=${this.#onFocusStretch} .maskArea=${this.region.area} .visibleLayers=${this.layers} @layers-change=${this.#onLayersChange}></obs-map>
         <obs-panel ${ref(this.panelRef)} @focus-stretch=${this.#onFocusStretch} ?hidden=${!!this.subject} date=${this.date} regionSlug=${this.region.slug} .lastOwnOccurrence=${this.lastOwnOccurrence}>
@@ -1073,7 +950,7 @@ export default class SalishSea extends LitElement {
   }
 
   doLogIn() {
-    promptGoogleSignIn((token, nonce) => {
+    this.renderRoot.querySelector('account-menu')!.logIn((token, nonce) => {
       this.receiveIdToken(token, nonce).catch(err =>
         reportError(this, "Couldn't sign you in with Google. Please try again.", {cause: err}));
     }).catch(err => reportError(this, "Couldn't reach Google to sign in. An ad blocker may be blocking it.", {cause: err}));

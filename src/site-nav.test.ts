@@ -56,5 +56,5 @@ test('moving between pages is opted into only where the visitor allows motion, a
   const motion = site.slice(site.indexOf('@media (prefers-reduced-motion: no-preference)'));
   expect(site.indexOf('@view-transition')).toBeGreaterThan(site.indexOf('@media (prefers-reduced-motion: no-preference)'));
   expect(motion).toMatch(/@view-transition\s*\{\s*navigation: auto;/);
-  expect(motion).toMatch(/nav\.site-nav,\s*:not\(salish-sea\)::part\(site-nav\)\s*\{\s*view-transition-name: site-nav;/);
+  expect(motion).toMatch(/nav\.site-nav,\s*:not\(salish-sea, review-page\)::part\(site-nav\)\s*\{\s*view-transition-name: site-nav;/);
 });

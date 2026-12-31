@@ -3,7 +3,9 @@
  * grouped by the post they came from, beside the day's published reports, on a table and a map.
  * For curators only: they approve, withhold or mark each report not a sighting, with a note
  * and an undo (decision 154), and nothing is published yet. With `view=posts` it shows the
- * ONCG Posts tab instead (review-posts.ts), and reads no day.
+ * ONCG Posts tab instead (review-posts.ts), and reads no day until the Curate tab is shown. The tabs,
+ * and the links from one to the other, switch inside the page: a load of a new page would fade
+ * one view over the other (site.css), and lose the map and the table's place.
  *
  * What members wrote stays in this page: it loads no error reporting (no Sentry, as on the
  * bookmarklet's page), records no search typed on it, writes none of it to storage or the console,
@@ -11,7 +13,8 @@
  * is never in the page beside it.
  */
 
-import { css, html, LitElement, nothing } from 'lit';
+import { provide } from '@lit/context';
+import { css, html, LitElement, nothing, type PropertyValues } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
 import { createRef, ref } from 'lit/directives/ref.js';
 import { Temporal } from 'temporal-polyfill/implementation';
@@ -23,7 +26,7 @@ import type { Finder } from './facebook-reports.ts';
 import { fetchRelease, release } from './release.ts';
 import { recordNoSearches } from './search-log.ts';
 import { loadFinderListsInBrowser } from './finder-lists-browser.ts';
-import { drawGoogleButton } from './google-signin.ts';
+import { contributorContext, userContext, type User } from './identity.ts';
 import { linkStyles } from './icons.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { STAFF_PLACED_M } from './reading-margins.ts';
@@ -37,10 +40,10 @@ import { addressId, buildReviewDay, correctDay, groupOf, mergePosts, readPosts, 
 import './review-map.ts';
 import './review-posts.ts';
 import './review-table.ts';
-import { renderSiteNav, siteNavStyles } from './site-nav.ts';
+import { renderSiteHeader, siteHeaderStyles } from './site-header.ts';
 import './site-search.ts';
-import type { Occurrence } from './types.ts';
-import { ApiError, fetchMe, fetchReviewDay, sendReviewChange, signIn, type Me } from './write-api.ts';
+import type { Contributor, Occurrence } from './types.ts';
+import { ApiError, fetchMe, fetchReviewDay, sendReviewChange, signIn, signOut, type Me } from './write-api.ts';
 
 recordNoSearches();
 
@@ -70,6 +73,18 @@ const showsPosts = (search: string) => new URLSearchParams(search).get('view') =
 
 /** The report `?r=` names, or null. */
 const reportOf = (search: string) => new URLSearchParams(search).get('r');
+/** Whether two queries name the same view, in whatever order. */
+const sameQuery = (a: string, b: string) => {
+  const [x, y] = [a, b].map(search => {
+    const params = new URLSearchParams(search);
+    params.sort();
+    return params.toString();
+  });
+  return x === y;
+};
+
+/** The review's title is its heading, and only a curator has a reason to sign in. */
+const HEADER = {heading: false, signedOutNote: 'For curators. Sign in to review a day.'};
 
 type Lists = {finder: Finder, places: FinderPlace[]};
 let lists: Promise<Lists> | null = null;
@@ -154,11 +169,17 @@ type Base = Pick<ChangeRequest, 'report' | 'base_version'>;
 
 @customElement('review-page')
 export class ReviewPage extends LitElement {
-  static styles = [siteNavStyles, linkStyles, css`
+  static styles = [siteHeaderStyles, linkStyles, css`
     :host { display: flex; flex-direction: column; height: 100dvh; }
-    /* One baseline for the day's title, the date, the guide's button and the counts: the space
-       under them is the header's, since a margin on one of them would lift it off the line. */
-    header {
+    /* The page's own row, under the site's header: one baseline for the day's title, the date,
+       the guide's button and the counts. The space under them is the row's, since a margin on one
+       of them would lift it off the line. */
+    .day-bar {
+      /* Lines from the top, and a height both tabs' rows fit in, so that what is under the bar
+         stays where it is from one tab to the other. */
+      align-content: flex-start;
+      box-sizing: border-box;
+      min-height: 112px;
       align-items: baseline;
       border-bottom: 1px solid var(--color-border);
       display: flex;
@@ -166,7 +187,6 @@ export class ReviewPage extends LitElement {
       gap: 0 16px;
       padding: 0 16px 8px;
     }
-    header nav.site-nav { flex: 1 0 100%; margin: 0 0 0 -10px; }
     /* Marked as the site's nav marks the page you are on (site-nav.ts). */
     nav.tabs { display: flex; flex: 1 0 100%; gap: 4px; margin: 0 0 8px -10px; }
     nav.tabs a {
@@ -182,16 +202,21 @@ export class ReviewPage extends LitElement {
       text-decoration: none;
     }
     nav.tabs a[aria-current=page] { border-bottom-color: var(--color-primary); color: var(--color-text); }
-    h1 { font-size: var(--fs-h6); font-weight: 700; margin: 0; }
+    main h1, .day-bar h1 { font-size: var(--fs-h6); font-weight: 700; margin: 0; }
+    /* As tall as the date field beside it, so both tabs' titles sit at the same height. */
+    .day-bar h1 { line-height: 44px; }
     input[type=date] {
+      background: var(--color-surface-raised);
+      color: var(--color-text);
       border: 1px solid var(--color-border-field);
       border-radius: 4px;
       font: inherit;
       font-size: var(--fs-body2);
-      min-height: 44px;
+      height: 44px;
       padding: 0 8px;
     }
-    .guide { position: relative; }
+    /* At the end of the row, apart from what it describes. */
+    .guide { margin-left: auto; position: relative; }
     .guide button {
       background: none;
       border: 0;
@@ -206,17 +231,18 @@ export class ReviewPage extends LitElement {
     }
     /* Over the table and map, so that opening it moves neither. */
     .guide [role=dialog] {
-      background: var(--color-surface);
+      background: var(--color-surface-raised);
       border: 1px solid var(--color-border);
       border-radius: 8px;
       box-shadow: var(--shadow-popover);
       box-sizing: border-box;
       font-size: var(--fs-body2);
-      left: 0;
-      max-height: calc(100dvh - 10rem);
+      /* Room for the button on the second line, where a narrower window wraps it. */
+      max-height: calc(100dvh - 13rem);
       overflow-y: auto;
       padding: 8px 16px 16px;
       position: absolute;
+      right: 0;
       top: 100%;
       width: min(28rem, 100vw - 32px);
       z-index: 10;
@@ -271,29 +297,41 @@ export class ReviewPage extends LitElement {
     }
     .problem { background: var(--color-warning-tint); border-left: 4px solid var(--color-warning-border); margin: 0; padding: 8px 16px; }
     .none { margin: 0; padding: 16px; }
+    /* The two tabs' views share one place. Curate is hidden, not removed, while the other shows,
+       so the map and the table keep their size and where they were. */
+    .views { display: grid; flex: 1; grid-template: minmax(0, 1fr) / minmax(0, 1fr); min-height: 0; }
+    .views > * { grid-area: 1 / 1; min-height: 0; }
+    .curate { display: flex; flex-direction: column; }
+    /* Nothing of it shows or answers a press: MapLibre makes its credits visible again under a
+       hidden parent, which no descendant can do to “opacity” or to “inert” (set in render). */
+    .curate.away { opacity: 0; visibility: hidden; }
     .split { display: grid; flex: 1; grid-template-columns: minmax(0, 62fr) minmax(0, 38fr); min-height: 0; }
     review-table { border-right: 1px solid var(--color-border); }
     @media (max-width: 60rem) {
       .split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
     }
     main { box-sizing: border-box; margin: 0 auto; max-width: 42rem; padding: 16px; width: 100%; }
-    main nav.site-nav { margin-bottom: 16px; }
     /* On a narrow screen the button can sit anywhere in its row, so hang the guide from the header. */
     @media (max-width: 60rem) {
-      header { position: relative; }
+      .day-bar { position: relative; }
       .guide { position: static; }
       .guide [role=dialog] { left: 16px; }
     }
   `];
 
-  /** The tabs are links that load the page again, so this holds for as long as the page does. */
-  private readonly postsTab = showsPosts(window.location.search);
+  /** Whether the ONCG Posts tab shows, as the address says. */
+  @state() private postsTab = showsPosts(window.location.search);
+  /** Whether Curate has been shown, and so is kept while the other tab is. */
+  private curateSeen = false;
 
   /** The reports with an undo not yet answered, until nothing of theirs is being saved. */
   private undoing = new Set<string>();
 
   /** Undefined until the API says; null when signed out. */
   @state() private me: Me | null | undefined;
+  /** Who the account button shows. */
+  @provide({context: userContext}) protected user: User | undefined;
+  @provide({context: contributorContext}) protected contributor: Contributor | undefined;
   @state() private date = dayOf(window.location.search);
   @state() private shown: ReviewDay | null = null;
   /** A newer reading of the day, with other rows than the shown one, waiting for a press. */
@@ -356,13 +394,27 @@ export class ReviewPage extends LitElement {
   /** Counts loads, so that one a later load has superseded is dropped. */
   private loads = 0;
 
+  constructor() {
+    super();
+    // The account menu's rows (account-menu.ts).
+    this.addEventListener('log-in', () => this.logIn());
+    this.addEventListener('log-out', () => this.logOut());
+    this.addEventListener('click', this.onLink);
+  }
+
+  override willUpdate(changed: PropertyValues) {
+    if (!(changed as Map<PropertyKey, unknown>).has('me')) return;
+    this.user = this.me ? {id: this.me.user_id} : undefined;
+    this.contributor = this.me ? this.me.contributor as Contributor : undefined;
+  }
+
   override connectedCallback() {
     super.connectedCallback();
     window.addEventListener('popstate', this.onPopState);
     window.addEventListener('keydown', this.onKey);
     document.addEventListener('click', this.onDocumentClick);
     document.addEventListener('visibilitychange', this.onVisible);
-    if (!this.postsTab) this.timer = setInterval(() => this.poll(), POLL_MS);
+    this.timer = setInterval(() => this.poll(), POLL_MS);
     release().then(r => { this.loadedRelease = r; });
     this.identify();
   }
@@ -419,6 +471,9 @@ export class ReviewPage extends LitElement {
 
   /** Signed out, or no longer a curator: nothing of the day stays. */
   private refused(status: number) {
+    // A load under way was asked for by whoever was signed in: its answer is dropped.
+    this.loads++;
+    this.loading = null;
     if (status === 401) this.me = null;
     else if (this.me) this.me = {...this.me, contributor: {...this.me.contributor, curator: false}};
     this.shown = this.pending = null;
@@ -443,7 +498,52 @@ export class ReviewPage extends LitElement {
 
   private onVisible = () => this.poll();
 
-  private onPopState = () => this.show(dayOf(window.location.search));
+  private onPopState = () => this.follow();
+
+  /** A press on a link to another view of this page: a tab, or a day in the list of posts. */
+  private onLink = (event: MouseEvent) => {
+    const link = event.composedPath().find(t => t instanceof HTMLAnchorElement);
+    // With a key held, or another button, the browser opens it elsewhere.
+    if (!link || link.target || link.origin !== window.location.origin || link.pathname !== '/review'
+        || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    if (sameQuery(link.search, window.location.search)) return;
+    window.history.pushState(null, '', link.href);
+    this.follow();
+  };
+
+  /** Shows the tab and the day the address now names. */
+  private follow() {
+    const {search} = window.location;
+    const returning = this.postsTab && !showsPosts(search);
+    this.postsTab = showsPosts(search);
+    this.guideOpen = false;
+    this.arming = null;
+    const date = dayOf(search);
+    if (date !== this.date) this.show(date);
+    else if (!this.postsTab) {
+      this.want(reportOf(search));
+      // What was read before the other tab showed may be old by now.
+      if (returning && this.me?.contributor.curator) this.load();
+    }
+  }
+
+  /** Selects the report an address of the shown day names, now or when the day has been read. */
+  private want(address: string | null) {
+    // An address naming no report selects none, as a reload of it would.
+    if (!address) {
+      this.wanted = null;
+      this.selected = null;
+      return;
+    }
+    const row = this.shown && this.withCorrections(this.shown).groups.flatMap(g => g.rows).find(r => addressId(r) === address);
+    if (row) {
+      if (row.id !== this.selected) this.select(row.id);
+    } else {
+      this.wanted = address;
+      this.selected = null;
+    }
+  }
 
   private show(date: string) {
     if (date === this.date) return;
@@ -463,7 +563,7 @@ export class ReviewPage extends LitElement {
     this.leftOff = new Set();
     this.savedDuring = new Map();
     this.problem = null;
-    if (this.me?.contributor.curator) this.load();
+    if (this.me?.contributor.curator && !this.postsTab) this.load();
   }
 
   // A date field reports a change for each digit typed into its year, so wait for it to stop.
@@ -807,6 +907,15 @@ export class ReviewPage extends LitElement {
     if (first) this.reveal(row.id);
   }
 
+  /** A notice's “Show it”: on the Curate tab, whichever is showing. */
+  private showReport(id: string | null) {
+    if (this.postsTab) {
+      window.history.pushState(null, '', `/review?${new URLSearchParams({d: this.date})}`);
+      this.follow();
+    }
+    this.select(id);
+  }
+
   /** The curator's choice of a report, or of none. */
   private select(id: string | null) {
     this.wanted = null;
@@ -862,11 +971,16 @@ export class ReviewPage extends LitElement {
    * a, w and x: approve, withhold, not a sighting; u: undo; n: only the waiting reports.
    */
   private onKey = (event: KeyboardEvent) => {
+    // Keys pressed in the account menu, or while it is open, are its own: an “a” there approves
+    // nothing. Safari doesn't focus a pressed button, so the key may not come from inside it.
+    if (event.composedPath().some(t => t instanceof Element && t.localName === 'account-menu')
+        || this.renderRoot.querySelector('account-menu')?.open) return;
     // Whatever else is held: a drag being abandoned by Escape disarms too, and keeps the selection.
     if (event.key === 'Escape' && !this.guideOpen && (this.arming || event.defaultPrevented)) { this.arming = null; return; }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === 'Escape' && this.guideOpen) { this.closeGuide(); return; }
-    if (!this.shown) return;
+    // The reports aren't shown on the other tab, so no key decides one there.
+    if (!this.shown || this.postsTab) return;
     const typing = event.composedPath()[0];
     if (typing instanceof HTMLElement && typing.matches('input:not([type=checkbox]), textarea, select, [contenteditable]')) return;
     if (event.key === 'Escape') { this.select(null); return; }
@@ -890,9 +1004,9 @@ export class ReviewPage extends LitElement {
     this.decide(id, {status});
   };
 
-  private drawButton(parent: Element | undefined) {
-    if (!parent || parent.childElementCount) return;
-    drawGoogleButton(parent as HTMLElement, async (credential, nonce) => {
+  private logIn() {
+    this.problem = null;
+    this.renderRoot.querySelector('account-menu')!.logIn(async (credential, nonce) => {
       try {
         await signIn(credential, nonce);
       } catch {
@@ -902,6 +1016,17 @@ export class ReviewPage extends LitElement {
       // Without Google's script, which a fresh page of a signed-in curator never loads.
       this.reload();
     }).catch(() => { this.problem = 'Sign-in couldn’t load. An ad blocker may be blocking it.'; });
+  }
+
+  private async logOut() {
+    try {
+      await signOut();
+    } catch {
+      this.notice = {row: null, text: 'We couldn’t sign you out. Please try again.'};
+      return;
+    }
+    this.problem = null;
+    this.refused(401);
   }
 
   private renderGuide() {
@@ -919,7 +1044,7 @@ export class ReviewPage extends LitElement {
         <dl>
           <dt>Time</dt><dd>and where it came from</dd>
           <dt>Decision</dt><dd>${Object.values(STATUS_WORDS).slice(0, 4).join(', ')}, with who decided and when. An approval whose words have changed since counts as waiting.</dd>
-          <dt>From</dt><dd>the source, and who reported</dd>
+          <dt>From</dt><dd>the source, and who reported; “Facebook” opens the comment there, or for a line of a post, the post</dd>
           <dt>Report</dt><dd>the text, places found underlined</dd>
           <dt>Read as</dt><dd>what the site understood</dd>
           <dt>Place</dt><dd>and its role, such as where the animals were</dd>
@@ -953,46 +1078,48 @@ export class ReviewPage extends LitElement {
   }
 
   private renderTabs() {
+    const chosen = this.selected ? this.rowsById().get(this.selected) : undefined;
     const tab = (posts: boolean, label: string) => {
-      const query = new URLSearchParams({...posts ? {view: 'posts'} : {}, d: this.date});
+      // Curate's address keeps the selected report, which is still selected on the way back.
+      const query = new URLSearchParams({...posts ? {view: 'posts'} : {}, d: this.date, ...!posts && chosen ? {r: addressId(chosen)} : {}});
       return html`<a href=${`/review?${query}`} aria-current=${posts === this.postsTab ? 'page' : 'false'}>${label}</a>`;
     };
     return html`<nav class="tabs" aria-label="Review">${tab(false, 'Curate')}${tab(true, 'ONCG Posts')}</nav>`;
   }
 
   private words(body: unknown) {
-    return html`<main>${renderSiteNav(null)}<h1>Review of a day</h1>${body}
-      ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}</main>`;
+    return html`${renderSiteHeader(null, HEADER)}<main><h1>Review of a day</h1>${body}
+      ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
+      ${this.notice ? html`<p role="status">${this.notice.text}</p>` : nothing}</main>`;
   }
 
   override render() {
     if (this.me === undefined) return this.words(nothing);
-    if (this.me === null) return this.words(html`<p>Sign in to see the day’s reports. They are for curators only.</p><div ${ref(e => this.drawButton(e))}></div>`);
+    if (this.me === null) return this.words(html`<p>Sign in to see the day’s reports. They are for curators only.</p>
+      <p>To sign in, press the account button at the top right.</p>`);
     if (!this.me.contributor.curator) return this.words(html`<p>This page is for curators, and your account isn’t one.</p>`);
-    if (this.postsTab) return html`
-      <header>
-        ${renderSiteNav(null)}
-        ${this.renderTabs()}
-        <h1>ONCG Posts</h1>
-      </header>
-      <review-posts .me=${this.me.contributor.id}></review-posts>`;
     const day = this.shown && this.withCorrections(this.shown);
     const title = formatDate(Temporal.PlainDate.from(this.date), {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
     const rows = day?.groups.flatMap(g => g.rows) ?? [];
     const otherDay = day?.groups.reduce((n, g) => n + g.otherDay.length, 0) ?? 0;
     const waiting = rows.filter(r => r.facebook && standing(this.records.get(r.id)) === 'waiting').length;
     const fresh = this.pending && day ? rowIds(this.pending).filter(id => !rowIds(day).includes(id)).length : 0;
+    const posts = this.postsTab;
+    this.curateSeen ||= !posts;
+    // One template for both tabs, so that switching leaves what they share as it is.
     return html`
-      <header>
-        ${renderSiteNav(null)}
+      ${renderSiteHeader(null, HEADER)}
+      <div class="day-bar">
         ${this.renderTabs()}
-        <h1>${title}</h1>
+        ${posts ? html`<h1>ONCG Posts</h1>` : html`<h1>${title}</h1>
         <input type="date" aria-label="Day" .value=${this.date} min=${EARLIEST_OBSERVATION_DATE.toString()} max=${observationToday().toString()}
             @change=${this.onDateChange} @blur=${this.onDateDone} @keydown=${this.onDateDone}>
         <label class="only"><input type="checkbox" .checked=${this.onlyWaiting} @change=${this.toggleOnlyWaiting}> Only waiting</label>
-        ${this.renderGuide()}
         <p class="counts">${day ? `${rows.filter(r => r.facebook).length} from Facebook · ${waiting} waiting · ${rows.filter(r => !r.facebook).length} published${otherDay ? ` · ${otherDay} of another day` : ''}` : 'Reading…'}</p>
-      </header>
+        ${this.renderGuide()}`}
+      </div>
+      <div class="views">
+      ${this.curateSeen ? html`<div class="curate ${posts ? 'away' : ''}" ?inert=${posts}>
       ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
       ${this.outdated ? html`<button type="button" class="bar" @click=${this.reload}>The page has been updated: reload</button>` : nothing}
       ${this.pending ? html`<button type="button" class="bar" @click=${this.takePending}>
@@ -1012,8 +1139,11 @@ export class ReviewPage extends LitElement {
             .held=${new Map([...this.held.keys()].map(id => [id, {conflicting: this.conflicts(id), reason: this.held.get(id)!.place.reason !== null, approved: this.isApproved(id)}]))} .listed=${this.onlyWaiting ? new Set(this.listed()) : null}></review-table>
         <review-map ${ref(this.map)} .day=${day} .selected=${this.selected} .armed=${this.arming !== null && this.arming === this.selected}></review-map>
       </div>
+      </div>` : nothing}
+      ${posts ? html`<review-posts .me=${this.me.contributor.id}></review-posts>` : nothing}
+      </div>
       ${this.notice ? html`<p class="notice" role="status">${this.notice.text}
-        ${this.notice.row ? html`<button type="button" @click=${() => this.select(this.notice!.row)}>Show it</button>` : nothing}
+        ${this.notice.row ? html`<button type="button" @click=${() => this.showReport(this.notice!.row)}>Show it</button>` : nothing}
         <button type="button" @click=${() => { this.notice = null; }}>Close</button></p>` : nothing}`;
   }
 }

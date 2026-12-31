@@ -104,6 +104,19 @@
   --mark-inside: light-dark(#ffffff, #0b1117);
   --mark-ring: light-dark(rgba(15, 23, 42, 0.25), rgba(255, 255, 255, 0.25));
   --mark-ring-hover: light-dark(rgba(15, 23, 42, 0.55), rgba(255, 255, 255, 0.6));
+  /* The curators' review (decision 152): each post's group, the speed the line between two reports
+     implies, and the ring round the selected report. The map has them too (review-palette.ts). */
+  --review-group-1: light-dark(#009e73, #2fd08a);
+  --review-group-2: light-dark(#7b3294, #c99cf7);
+  --review-group-3: light-dark(#e377c2, #ff9edb);
+  --review-group-4: light-dark(#8c564b, #cfa092);
+  --review-group-5: light-dark(#808000, #bcc440);
+  --review-group-other: light-dark(#6b7280, #a7aeb9);
+  --review-speed-0: light-dark(#2c7fb8, #4fb0ff);
+  --review-speed-1: light-dark(#e3a21a, #ffe45c);
+  --review-speed-2: light-dark(#e3631a, #ff9326);
+  --review-speed-3: light-dark(#b3261e, #ff808a);
+  --review-selected: light-dark(#000000, #ffffff);
   /* The presence table's steps: the interface's teal over the page at 15%, 30% and 50%. */
   --presence-1: light-dark(#ddebef, #12262f);
   --presence-2: light-dark(#bcd6df, #163946);
@@ -132,7 +145,7 @@
 
 /*
  * Which of each pair above is used (decision 155): the device's setting, unless the root says
- * otherwise, for a choice made in the account menu. The curators' review page says "light" itself.
+ * otherwise, for a choice made in the account menu.
  */
 :root {
   color-scheme: light dark;
@@ -225,9 +238,10 @@ a[target="_blank"]:not(:has(img))::after {
  * page links this file, which both pages of a move must do. The header is named from here
  * because a name set inside a shadow root is ignored by Firefox and Safari: on the plain pages
  * (About, Terms, the dataset) it is the page's own nav; on the animals and profile pages it is the
- * nav in the page component's shadow root, which src/site-nav.ts marks part="site-nav". The map's
- * header is a black bar with the logo and the account menu, not the white row the other pages
- * have, so it is left out and fades with the rest of its page.
+ * nav in the page component's shadow root, which src/site-nav.ts marks part="site-nav". The header
+ * of the map and of the curators' review is a black bar with the logo and the account menu
+ * (src/site-header.ts), not the white row the other pages have, so it is left out and fades with the
+ * rest of its page.
  */
 /*
  * The plain pages' column is 40rem, a measure for reading prose; the animals and profile pages'
@@ -248,13 +262,13 @@ body nav.site-nav {
   }
 
   nav.site-nav,
-  :not(salish-sea)::part(site-nav) {
+  :not(salish-sea, review-page)::part(site-nav) {
     view-transition-name: site-nav;
   }
 
   /* A header out of view on either page isn't held still: it would slide in from off the screen (src/page-transitions.ts). */
   html.header-out-of-view nav.site-nav,
-  html.header-out-of-view :not(salish-sea)::part(site-nav) {
+  html.header-out-of-view :not(salish-sea, review-page)::part(site-nav) {
     view-transition-name: none;
   }
 
