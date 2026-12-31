@@ -39,7 +39,7 @@ export class ReviewPosts extends LitElement {
       position: sticky;
       text-align: left;
       top: 0;
-      z-index: 1;
+      z-index: 2;
     }
     td { border-bottom: 1px solid var(--color-border); overflow-wrap: break-word; padding: 0 8px; }
     th:first-child, td:first-child { padding-left: 16px; }
@@ -53,7 +53,9 @@ export class ReviewPosts extends LitElement {
       height: 52px;
       padding-bottom: 0;
       padding-top: 8px;
-      position: static;
+      top: 32px;
+      /* Over the links' new-tab marks. */
+      z-index: 1;
     }
     td a, tr.day a { align-items: center; display: inline-flex; min-height: 44px; }
     td a::after { flex-shrink: 0; }
