@@ -53,7 +53,7 @@ jobs:
       # installs no `fly` alias, so scripts call `flyctl`.
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
         with:
-          version: 0.4.112
+          version: 0.5.45
       - name: Build and push
         run: fly/deploy.sh build
         env:
@@ -182,7 +182,7 @@ jobs:
           phase: before the Fly deploy
       - uses: superfly/flyctl-actions/setup-flyctl@ed8efb33836e8b2096c7fd3ba1c8afe303ebbff1 # 1.6
         with:
-          version: 0.4.112
+          version: 0.5.45
       - name: Switch
         run: fly/deploy.sh switch
         env:
