@@ -10,6 +10,8 @@ let asked: string[];
 let status: number;
 let posts: PostSummary[];
 let curator: boolean;
+/** Held answers to the list's requests, when a test wants to give them out of order. */
+let held: ((answer: Response) => void)[] | null;
 
 beforeEach(() => {
   vi.useFakeTimers({toFake: ['Date'], now: new Date('2026-11-14T20:00:00Z')});
@@ -17,6 +19,7 @@ beforeEach(() => {
   asked = [];
   status = 200;
   curator = true;
+  held = null;
   posts = [
     {post_id: '901', group_id: '7', first_line: {text: 'Thursday, November 12th - ORCAS (Port Susan)', first_seen_at: '2026-11-12T18:00:00.000000Z'},
       comments: 12, first_sent_at: '2026-11-12T18:00:00.000000Z', last_sent_at: '2026-11-13T17:05:00.000000Z',
@@ -29,6 +32,7 @@ beforeEach(() => {
     const url = String(input);
     asked.push(url);
     if (url === '/api/me') return new Response(JSON.stringify({user_id: 'u', contributor: {id: 1, name: 'Curator', curator}}));
+    if (url === '/api/review/post-list' && held) return new Promise<Response>(answer => held!.push(answer));
     if (url === '/api/review/post-list') return new Response(JSON.stringify(status === 200 ? {posts} : {error: 'no'}), {status});
     return new Response('{}', {status: 404});
   });
@@ -89,6 +93,19 @@ test('an answer it can’t use leaves a sentence, and none of the list to someon
   status = 403;
   document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(list.querySelector('tr.post')).toBeNull());
+});
+
+test('an earlier request answered after a later one changes nothing', async () => {
+  const {list} = await openList();
+  held = [];
+  document.dispatchEvent(new Event('visibilitychange'));
+  document.dispatchEvent(new Event('visibilitychange'));
+  held[1]!(new Response('{"error": "no"}', {status: 403}));
+  await vi.waitFor(() => expect(list.querySelector('.problem')).not.toBeNull());
+  held[0]!(new Response(JSON.stringify({posts})));
+  await new Promise(done => setTimeout(done, 20));
+  expect(list.querySelector('.problem')).not.toBeNull();
+  expect(list.querySelector('tr.post')).toBeNull();
 });
 
 test('someone who is no curator gets no list', async () => {

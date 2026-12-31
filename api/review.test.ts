@@ -183,6 +183,12 @@ describe('GET /api/review/post-list', () => {
         }]);
     });
 
+    test('a title reworded minutes later is given as it now reads', async () => {
+        mergePost(store, sent('1', '2026-11-16T20:00:00Z', ['ORCAS']));
+        mergePost(store, sent('1', '2026-11-16T20:05:00Z', ['T137s']));
+        expect((await list())[0]!.first_line!.text).toBe('T137s');
+    });
+
     test('a post brought over with no send kept has no sender, nor one with no text a first line', async () => {
         mergePost(store, sent('1', '2026-11-16T20:00:00Z', [], [comment('101', 'x')]));
         expect(await list()).toMatchObject([{first_line: null, sent_by: null, comments: 1}]);

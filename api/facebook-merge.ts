@@ -243,7 +243,8 @@ export function postSummaries(store: DatabaseSync): PostSummary[] {
         ORDER BY p.first_seen_at, p.post_id`).all() as {
             post_id: string, group_id: string, first_seen_at: string, last_seen_at: string, lines_seen_at: string | null,
             comments_seen_at: string | null, contributor_id: number | null, name: string | null, comments: number}[];
-    const lines = store.prepare('SELECT text, first_seen_at, last_seen_at FROM facebook_lines WHERE post_id = ? ORDER BY position, first_seen_at, text, nth');
+    // A line reworded within isGone's allowance for clocks leaves both wordings standing: the one seen last is current.
+    const lines = store.prepare('SELECT text, first_seen_at, last_seen_at FROM facebook_lines WHERE post_id = ? ORDER BY position, last_seen_at DESC, text, nth');
     return posts.map(p => {
         const first = (lines.all(p.post_id) as {text: string, first_seen_at: string, last_seen_at: string}[])
             .find(l => !isGone(l.last_seen_at, p.lines_seen_at));

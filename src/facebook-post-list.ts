@@ -85,8 +85,8 @@ export function listPosts(posts: readonly PostSummary[], now: Temporal.Instant =
   for (const post of posts) {
     const line = post.first_line;
     const title = line && parseTitle(line.text, Date.parse(line.first_seen_at) / 1000);
-    // A title gives no year and may have a typo, so one that comes out after today is not believed.
-    const date = title && title.date <= today.toString() ? title.date : observedDate(post.first_sent_at).toString();
+    // A title gives no year and may have a typo, so one dated after the day it was first seen is not believed.
+    const date = title && title.date <= observedDate(line!.first_seen_at).toString() ? title.date : observedDate(post.first_sent_at).toString();
     byDay.set(date, [...byDay.get(date) ?? [], {post, title}]);
   }
   const dates = [...byDay.keys()].sort().reverse();

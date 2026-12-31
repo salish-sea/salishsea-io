@@ -65,6 +65,8 @@ export class ReviewPosts extends LitElement {
   @property({attribute: false}) me: number | null = null;
   @state() private days: ListedDays[] | null = null;
   @state() private problem: string | null = null;
+  /** The latest load: an earlier one's answer that comes after it is dropped. */
+  private loading = 0;
 
   override connectedCallback() {
     super.connectedCallback();
@@ -81,10 +83,14 @@ export class ReviewPosts extends LitElement {
   private onVisible = () => { if (!document.hidden) void this.load(); };
 
   private async load() {
+    const loading = ++this.loading;
     try {
-      this.days = listPosts(await fetchPostList());
+      const posts = await fetchPostList();
+      if (loading !== this.loading) return;
+      this.days = listPosts(posts);
       this.problem = null;
     } catch (error) {
+      if (loading !== this.loading) return;
       if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
         this.days = null;
         this.problem = 'You are signed out, or your account is no longer a curator’s. Reload the page.';

@@ -53,12 +53,12 @@ describe('the days', () => {
     expect(list.map(d => [d.date, d.posts.map(p => p.label)])).toEqual([
       ['2026-12-31', ['Our annual photo contest', 'Post with no dated title']], ['2026-12-30', ['Orcas · Port Susan']]]);
   });
-  test('a title whose date comes out after today is not believed', () => {
+  test('a title dated after the day it was first seen is not believed, then or later', () => {
     // Read with the year it was first sent in, this would be next November.
     const sent = '2027-01-03T18:00:00Z';
     const late = post(null, '12-31T08:00', {first_line: {text: 'Monday, November 30th - ORCAS', first_seen_at: sent}, first_sent_at: sent, last_sent_at: sent});
-    expect(listPosts([late], Temporal.Instant.from('2027-01-04T20:00:00Z')).map(d => d.kind === 'day' ? d.date : [d.from, d.to]))
-      .toEqual([['2027-01-04', '2027-01-04'], '2027-01-03']);
+    for (const now of ['2027-01-04T20:00:00Z', '2027-12-04T20:00:00Z'])
+      expect(days([late], Temporal.Instant.from(now)).map(d => d.date)).toEqual(['2027-01-03']);
   });
   test('a dated title that says nothing else is shown as written', () => {
     expect(days([post('Wednesday, December 30th', '12-31T08:00')])[0]!.posts[0]!.label).toBe('Wednesday, December 30th');
