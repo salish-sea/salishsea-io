@@ -145,6 +145,14 @@ export class ReviewTable extends LitElement {
       resize: vertical;
       width: 100%;
     }
+    a { color: var(--color-primary); }
+    .thread { padding: 8px 0; }
+    .thread > .label { font-size: var(--fs-caption); font-weight: 400; }
+    .thread ul { list-style: none; margin: 4px 0 0; max-width: 44rem; padding: 0; }
+    .thread li { border-left: 2px solid var(--color-border); padding: 4px 8px; }
+    .thread li.reply { margin-left: 24px; }
+    .thread li.here { background: var(--color-surface); border-left: 4px solid var(--color-primary); }
+    .thread li button { background: none; border: 0; color: var(--color-primary); cursor: pointer; font: inherit; padding: 0; text-decoration: underline; }
     summary { cursor: pointer; line-height: 44px; min-height: 44px; }
     .left-out ul { list-style: none; margin: 0; padding: 0 0 8px; }
     .left-out li { padding: 4px 0; }
@@ -211,7 +219,7 @@ export class ReviewTable extends LitElement {
     return html`<tbody>
       <tr class="group"><td colspan="8">
         <button type="button" @click=${() => this.emit('review-fit', group.id)}>
-          <span class="swatch" style="background:${group.colour}"></span>${group.label}<span class="sub">${group.id === 'left' ? '' : count}</span>
+          <span class="swatch" style="background:${group.colour}"></span>${group.label}<span class="sub">${group.id.startsWith('left:') ? 'not reports of this day' : count}</span>
         </button>
       </td></tr>
       ${repeat(rows, row => row.id, row => html`${this.renderRow(row, group, hops.get(row.id), lines.get(row.id)!, times)}
@@ -243,14 +251,14 @@ export class ReviewTable extends LitElement {
         ${row.timeFrom ? html`<span class="sub">${row.timeFrom}</span>` : nothing}
         ${this.renderWasTime(row)}</td>
       <td class="decision">${row.facebook ? this.renderDecision(row) : nothing}</td>
-      <td class="from">${row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span>${row.facebook ? html`<span class="sub">on <a href="https://www.facebook.com/" target="_blank" style="color:var(--color-link, #1e7b83)">${row.postTitle}</a></span>` : nothing}</td>
+      <td class="from">${row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span>${row.facebook ? html`<span class="sub">on <a href=${row.thread!.url} target="_blank" rel="noreferrer" title="Open it on Facebook" @click=${(e: Event) => e.stopPropagation()}>${row.postTitle}</a></span>` : nothing}</td>
       <td class="report">${this.renderText(row.text, row.marks)}
-        ${row.answers ? html`<span class="said">In answer to ${row.answers.author}: ${excerpt(row.answers.text)}</span>` : nothing}
-        ${row.replies.map(r => html`<span class="said"><span class="name">${r.author}</span>: ${excerpt(r.text)}</span>`)}</td>
+        ${row.answers && !selected ? html`<span class="said">In answer to ${row.answers.author}: ${excerpt(row.answers.text)}</span>` : nothing}
+        ${(selected ? [] : row.replies).map(r => html`<span class="said"><span class="name">${r.author}</span>: ${excerpt(r.text)}</span>`)}</td>
       <td class="read">${row.read.join(' · ') || html`<span class="sub">nothing read</span>`}
         ${row.corrections.animals ? html`<span class="sub corrected">corrected · was ${row.was?.animals?.join(' · ') || 'nothing read'}</span>` : nothing}
         ${this.renderMoved(row)}</td>
-      <td class="place">${this.renderPlace(row, selected)}${row.guessed ? html`<span class="sub">in this group by its post and time</span>` : nothing}</td>
+      <td class="place">${this.renderPlace(row, selected)}${row.guessed ? html`<span class="sub">${row.guessed === 'thread' ? 'in this group by its thread' : 'in this group by its post and time'}</span>` : nothing}</td>
       <td class="since">${hop ? this.renderHop(hop, times) : nothing}</td>
     </tr>`;
   }
@@ -365,7 +373,7 @@ export class ReviewTable extends LitElement {
     const busy = !!this.sending.get(row.id)?.status;
     const moved = row.corrections.group;
     const current = moved ? moved.post_id ?? 'alone' : row.facebookReport!.postId;
-    const posts = this.day!.groups.filter(g => g.id !== 'none' && g.id !== 'left');
+    const posts = this.day!.groups.filter(g => g.id !== 'none' && !g.id.startsWith('left:'));
     const mine = this.day!.groups.find(g => g.rows.some(x => x.id === row.id))!;
     return html`<div class="field" data-field="group">
       <span class="label">Group</span>
@@ -437,6 +445,27 @@ export class ReviewTable extends LitElement {
     }
   }
 
+  /** PROTOTYPE: the report's thread as on Facebook, each other report in it saying the group it is in. */
+  private renderThread(row: ReviewRow) {
+    const {entries, url} = row.thread!;
+    const line = row.facebookReport!.report.row === 'line';
+    const groupOfRow = new Map(this.day!.groups.flatMap(g => g.rows.map(r => [r.id, g] as const)));
+    const mine = groupOfRow.get(row.id);
+    const several = entries.length > 1;
+    return html`<div class="thread">
+      <span class="label">${line ? 'The post’s own lines' : several ? 'Its thread on Facebook' : 'A comment with no replies'}, on
+        <a href=${url} target="_blank" rel="noreferrer">${row.postTitle}</a></span>
+      ${several ? html`<ul>${entries.map(e => {
+        const group = groupOfRow.get(e.id), here = e.id === row.id;
+        return html`<li class="${e.reply ? 'reply' : ''} ${here ? 'here' : ''}">
+          <span class="sub">${e.author ? html`<span class="name">${e.author}</span> · ` : nothing}${e.at === null ? nothing : html`posted ${e.rough ? '~' : ''}${clockText(e.at, null, this.namedTimes)}`}${
+            here ? html`${e.at === null ? '' : ' · '}this report` : group ? html`${e.at === null ? '' : ' · '}<button type="button" @click=${() => { this.emit('review-select', e.id); void this.updateComplete.then(() => this.reveal(e.id)); }}>${
+              group === mine ? 'a report in this group' : `a report in ${group.label}`}</button>` : nothing}</span>
+          ${e.text || html`<span class="sub">a picture, no words</span>`}</li>`;
+      })}</ul>` : nothing}
+    </div>`;
+  }
+
   private renderControls(row: ReviewRow) {
     const d = this.records.get(row.id);
     const state = standing(d);
@@ -449,6 +478,7 @@ export class ReviewTable extends LitElement {
       html`<button type="button" data-act=${status} ?disabled=${disabled || busy}
           @click=${() => this.emit('review-decide', {id: row.id, change: {status}})}>${label}${key ? html`<kbd>${key}</kbd>` : nothing}</button>`;
     return html`<tr class="controls"><td colspan="8">
+      ${this.renderThread(row)}
       <div class="edit">${this.renderTimeField(row)}${this.renderAnimalsField(row)}${this.renderGroupMenu(row)}${this.renderCorrecting(row)}</div>
       <div class="buttons">
         ${button('approved', 'Approve', 'a', !!no || (state === 'approved' && !changed))}

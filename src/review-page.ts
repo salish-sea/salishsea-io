@@ -913,7 +913,7 @@ export class ReviewPage extends LitElement {
           <h2 id="guide-title">How this page works</h2>
           <button type="button" @click=${this.closeGuide}>Close</button>
         </div>
-        <p>A day’s reports from the Orca Network Facebook group, as the site reads them, grouped by post, beside the reports already published.</p>
+        <p>A day’s reports from the Orca Network Facebook group, as the site reads them, beside the reports already published, grouped as the map joins them.</p>
         <p>You can approve a report, withhold it, mark it not a sighting, or correct its place, time, animals and group. Nothing is published yet.</p>
         <h3>Reading a row</h3>
         <dl>

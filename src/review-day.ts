@@ -11,7 +11,7 @@ import { observedDate, travelSpeedFor } from './constants.ts';
 import { channelOf } from './encounter.ts';
 import { canBorrow } from './facebook-context.ts';
 import { currentWording, reportsOf, standingTextsOf, type Finder, type LeftOut, type PostReports, type Report, type ReportTime } from './facebook-reports.ts';
-import type { SeenPost } from './facebook-merged-post.ts';
+import { isGone, type SeenPost } from './facebook-merged-post.ts';
 import type { PostTitle } from './facebook-title.ts';
 import type { AnimalName } from './catalog.ts';
 import { correctedPlace } from './review-correction.ts';
@@ -19,7 +19,7 @@ import type { Corrections, PlaceCorrection } from './review-decision.ts';
 import type { FinderPlace, Found, Role } from './place-finder.ts';
 import { MARGIN_KM, ROUTE_MARGIN_KM } from './reading-margins.ts';
 import { chosenPlace, placed, reportEntity, reportIdentifiers, reportPlaces, reportToOccurrence } from './review-occurrence.ts';
-import { HOP_ALLOWANCE_M, HOP_LIMIT_HOURS, HOP_LIMIT_M, pairScore } from './segments.ts';
+import { HOP_ALLOWANCE_M, HOP_LIMIT_HOURS, HOP_LIMIT_M } from './segments.ts';
 import { dayTracks } from './day-tracks.ts';
 import { labelForSegment } from './symbology.ts';
 import type { Occurrence } from './types.ts';
@@ -89,7 +89,9 @@ export type ReviewRow = {
   /** Its time is only when it was posted, so no speed is worked out from it. */
   approximate: boolean,
   postTitle?: string,
-  guessed?: boolean,
+  guessed?: 'thread' | 'post',
+  /** Its thread as on Facebook: the comment at its head and every reply, or for a line the post's own lines. */
+  thread?: {url: string, entries: {id: string, author: string | null, at: number | null, rough: boolean, text: string, reply: boolean}[]},
   /**
    * For a Facebook report, what the reader made of it and when the wording it read was first
    * seen: what an approval keeps (decisions 152 and 154), with the post it is on and that
@@ -306,6 +308,19 @@ function wordingFirstSeenAt(post: SeenPost, report: Report): string {
   return post.lines.find(l => `${post.postId}:${l.nth}:${l.text}` === report.key)?.firstSeenAt ?? post.firstSeenAt;
 }
 
+function threadOf(post: SeenPost, report: Report): NonNullable<ReviewRow['thread']> {
+  const url = `https://www.facebook.com/groups/${encodeURIComponent(post.groupId)}/posts/${encodeURIComponent(post.postId)}/`;
+  if (report.row === 'line') return {url, entries: post.lines.filter(l => !isGone(l.lastSeenAt, post.linesSeenAt)).toSorted((a, b) => a.position - b.position)
+    .map(l => ({id: `facebook:${post.postId}:${l.nth}:${l.text}`, author: null, at: null, rough: false, text: l.text, reply: false}))};
+  const head = report.replyTo ?? report.key;
+  const comments = post.comments.filter(c => (c.id === head || c.replyTo === head) && !isGone(c.lastSeenAt, post.commentsSeenAt))
+    .toSorted((a, b) => Number(b.id === head) - Number(a.id === head) || a.position - b.position);
+  return {
+    url: `${url}?comment_id=${encodeURIComponent(head)}${report.replyTo ? `&reply_comment_id=${encodeURIComponent(report.key)}` : ''}`,
+    entries: comments.map(c => ({id: `facebook:${c.id}`, author: c.author, at: Date.parse(c.postedAt) / 1000, rough: !c.exact, text: currentWording(c)?.text ?? '', reply: c.id !== head})),
+  };
+}
+
 function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, names: Names, near: Near): ReviewRow {
   const {place, others, unknown} = reportPlaceViews(report, near);
   return {
@@ -319,6 +334,7 @@ function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, na
     text: report.text,
     marks: marksOf(report),
     ...repliesOf(post, report),
+    thread: threadOf(post, report),
     read: readOf(report, title, names),
     place,
     others,
@@ -430,25 +446,6 @@ export function mergePosts(...answers: (readonly SeenPost[])[]): SeenPost[] {
 }
 
 /**
- * How well a published track fits a post: the best score the join rule (segments.ts) gives any
- * pair of one report from each, in straight lines, with the Facebook report placed only as
- * closely as its place's radius. Infinity when no pair would join.
- */
-function fit(track: readonly Occurrence[], post: ReviewGroup): number {
-  let best = Infinity;
-  for (const row of post.rows) {
-    const mine = row.occurrence;
-    if (!row.facebook || !mine) continue;
-    for (const theirs of track) {
-      if (!theirs.location) continue;
-      const [earlier, later] = theirs.observed_at_ms < mine.observed_at_ms ? [theirs, mine] : [mine, theirs];
-      best = Math.min(best, pairScore(earlier, later, (row.place?.radiusKm ?? 0) * 1000));
-    }
-  }
-  return best;
-}
-
-/**
  * The day's groups. Each post is a group of its reports, and the published reports keep the
  * tracks the build put them in (`segment`). A track goes whole under the post it fits best
  * (`fit`); one that fits none is a group of its own.
@@ -511,21 +508,23 @@ export function buildReviewDay({date, reads, others, places, names}: {
   const none: ReviewGroup = {id: 'none', label: 'Not in a group yet', colour: OTHER_COLOUR, post: false, rows: [], leftOut: [], otherDay: [], reportIds: []};
   for (const {row, post} of facebook) {
     if (placedIn.has(row.id)) continue;
-    let best: ReviewGroup | null = null, away = 3 * 3600;
-    for (const f of facebook) {
+    let best: ReviewGroup | null = null, away = 3 * 3600, by: 'thread' | 'post' = 'post';
+    const head = (x: ReviewRow) => x.facebookReport!.report.replyTo ?? x.id.slice('facebook:'.length);
+    // Its thread says more than its post: another report of the thread first, then of the post.
+    for (const mates of [facebook.filter(f => head(f.row) === head(row)), facebook]) for (const f of best ? [] : mates) {
       const g = placedIn.get(f.row.id);
       if (f.post !== post || !g || kind(f.row) !== kind(row) || row.at === null || f.row.at === null) continue;
       const d = Math.abs(f.row.at - row.at);
-      if (d < away) [best, away] = [g, d];
+      if (d < away) [best, away, by] = [g, d, mates === facebook ? 'post' : 'thread'];
     }
-    (best ?? none).rows.push({...row, guessed: !!best});
+    (best ?? none).rows.push({...row, ...(best && {guessed: by})});
   }
   for (const group of [...all, none]) group.rows.sort(newestFirst);
   all.sort((a, b) => groupNewest(b) - groupNewest(a) || a.id.localeCompare(b.id));
   all.filter(g => g.rows.length > 1).forEach((g, i) => { g.colour = GROUP_COLOURS[i % GROUP_COLOURS.length]!; });
   if (none.rows.length) all.push(none);
-  const left = {...none, id: 'left', label: 'Left out of the posts', rows: [], leftOut: posts.flatMap(g => g.leftOut), otherDay: posts.flatMap(g => g.otherDay)};
-  if (left.leftOut.length || left.otherDay.length) all.push(left);
+  // What each post holds that is no report of the day, a fold for each post.
+  all.push(...posts.filter(g => g.leftOut.length || g.otherDay.length).map(g => ({...g, id: `left:${g.id}`, post: false, rows: [], colour: OTHER_COLOUR})));
   const hops = new Map<string, Hop>();
   for (const group of all) hopsOf(group.rows, hops);
   return {date, groups: all, hops, near, names};
