@@ -70,7 +70,8 @@ const refused = async (body: unknown, who: Me = wren) => {
 };
 
 const KEY_101 = {post_id: '900', source: 'comment' as const, comment_id: '101'};
-const READER = {time: {at: Date.parse('2026-11-12T18:25:00Z') / 1000, until: null, from: 'text' as const, exact: true}, places: [{name: 'Camano Head', lon: -122.37, lat: 48.06, roles: ['animals'], radius_m: 3700, kind: 'point', chosen: true}], animals: ['SSA:0000900']};
+const READER = {time: {at: Date.parse('2026-11-12T18:25:00Z') / 1000, until: null, from: 'text' as const, exact: true}, places: [{name: 'Camano Head', lon: -122.37, lat: 48.06, roles: ['animals'], radius_m: 3700, kind: 'point', chosen: true}], animals: ['SSA:0000900'],
+    wordings: [{kind: 'comment' as const, id: '101', first_seen_at: '2026-11-12T20:00:00.000000Z', hash: '0123abcd'}]};
 const READING = {time: READER.time, place: {name: 'Camano Head', lon: -122.37, lat: 48.06, radiusKm: 3, kind: 'point', role: 'where the animals were'},
     animals: ['SSA:0000900'], heading: 'north', behaviour: [], credit: 'Wren Example'};
 const WORDINGS = [{kind: 'comment' as const, id: '101', text: WORDS}, {kind: 'comment' as const, id: '102', text: 'from Mukilteo'},
@@ -293,6 +294,22 @@ describe('a correction of the place (154)', () => {
         for (const places of [[noArea], [noKind], [noChoice], [{...place, radius_m: 0}], [{...place, radius_m: 100_001}],
             [{...place, kind: 'x'.repeat(201)}], [{...place, chosen: 'yes'}], [{...place, lat: 91}], [place, place]])
             expect((await post(change({status: 'withheld'}, 0, {reader_said: {...READER, places: places as never}}))).status).toBe(400);
+    });
+
+    test('keeps a ferry route\'s line with the place read', async () => {
+        const route = {...READER.places[0]!, line: [[-122.3, 47.9], [-122.4, 47.8]] as [number, number][], radius_m: 1000, chosen: false};
+        const said = {...READER, places: [...READER.places, route]};
+        await changed(change({status: 'withheld'}, 0, {reader_said: said}));
+        const {reader_said} = store.prepare('SELECT reader_said FROM review_changes').get()!;
+        expect(JSON.parse(reader_said as string)).toEqual(said);
+        expect((await post(change({status: 'waiting'}, 1, {reader_said: {...said, places: [{...route, line: [[0, 95]]}]}}))).status).toBe(400);
+    });
+
+    test('400 for reader_said without its wordings, or one that names no wording', async () => {
+        const {wordings: [wording], ...rest} = READER;
+        for (const wordings of [undefined, [{...wording, kind: 'post'}], [{...wording, hash: 'words'}], [{...wording, first_seen_at: 1}],
+            [{...wording, kind: 'line', id: 'x'}]])
+            expect((await post(change({status: 'withheld'}, 0, {reader_said: {...rest, wordings} as never}))).status).toBe(400);
     });
 
     test('a chosen place with another area keeps the place whole, and an approval has that area', async () => {

@@ -569,7 +569,8 @@ export class ReviewTable extends LitElement {
 
   /** The size menu: the four sizes, with the place's own and the one shown where they are others. */
   private renderArea(row: ReviewRow, busy: boolean) {
-    if (!row.place) return nothing;
+    // A ferry route is drawn as its line, with no circle to size.
+    if (!row.place || row.place.line) return nothing;
     const shown = row.place.radiusKm === null ? null : metres(row.place.radiusKm);
     const sizes = [...new Set([...AREAS_M, this.ownArea(row), shown])].filter(m => m !== null).sort((a, b) => a - b);
     return html`<select class="area" aria-label="Area" ?disabled=${busy} .value=${live(String(shown ?? ''))}

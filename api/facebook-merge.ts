@@ -6,7 +6,7 @@
  * What members wrote is published only once a curator approves it, and until then only
  * curators may see it. So postsSeenOn and postSummaries (a post's first line only), which
  * give text back, are for GET /api/review/posts and /api/review/post-list, which answer
- * curators alone, and wordingAt is for api/export-corrections.ts, which an operator runs on
+ * curators alone, and wordingsOf is for api/export-corrections.ts, which an operator runs on
  * the machine; a send is told only counts. The
  * questions the review's store asks (api/review-store.ts) answer yes or no, or ids.
  * facebook-merge.test.ts checks that no other code names the tables or calls them.
@@ -30,6 +30,7 @@ import { Temporal } from 'temporal-polyfill/implementation';
 import { OBSERVATION_TIME_ZONE } from '../src/constants.ts';
 import { currentWording, isGone, type Seen, type SeenComment, type SeenLine, type SeenPost } from '../src/facebook-merged-post.ts';
 import type { PostSummary } from '../src/facebook-post-list.ts';
+import { textHash } from '../src/review-correction.ts';
 import type { FacebookPost } from './facebook-post.ts';
 import { isoMicros } from './sightings.ts';
 
@@ -182,16 +183,28 @@ export function missingComments(store: DatabaseSync, postId: string): Map<string
 }
 
 /**
- * What a comment said at `at`: of the wordings first seen by then, the latest, a whole one
- * before one that may have been cut short. A sender's clock may run ahead of this server's, so
- * with none seen by then, the earliest. Null when the store has no wording of the comment.
+ * The text of each of these wordings of a post, a wording being named by its comment's id or
+ * its line's place among identical lines, and its text's hash. A comment missing from the post,
+ * or a line gone from it, is `gone` and gives no text; nor does one the store doesn't hold.
  */
-export function wordingAt(store: DatabaseSync, commentId: string, at: string): string | null {
-    const found = store.prepare(`SELECT text FROM facebook_comment_texts WHERE comment_id = :id
-        ORDER BY first_seen_at <= :at DESC, cut_short,
-            CASE WHEN first_seen_at <= :at THEN first_seen_at END DESC, first_seen_at, text LIMIT 1`)
-        .get({id: commentId, at}) as {text: string} | undefined;
-    return found?.text ?? null;
+export function wordingsOf(store: DatabaseSync, postId: string,
+    wordings: readonly {kind: 'comment' | 'line' | 'title', id: string, hash: string}[]): {text: string | null, gone: boolean}[] {
+    const post = store.prepare('SELECT lines_seen_at FROM facebook_posts WHERE post_id = ?').get(postId) as
+        {lines_seen_at: string | null} | undefined;
+    const missing = missingComments(store, postId);
+    const texts = store.prepare(`SELECT t.text FROM facebook_comment_texts t JOIN facebook_comments c USING (comment_id)
+        WHERE c.post_id = ? AND c.comment_id = ?`);
+    const lines = store.prepare('SELECT text, last_seen_at FROM facebook_lines WHERE post_id = ? AND nth = ?');
+    return wordings.map(({kind, id, hash}) => {
+        if (kind === 'comment') {
+            if (missing.has(id)) return {text: null, gone: true};
+            const found = (texts.all(postId, id) as {text: string}[]).find(t => textHash(t.text) === hash);
+            return {text: found?.text ?? null, gone: false};
+        }
+        const line = (lines.all(postId, Number(id)) as {text: string, last_seen_at: string}[]).find(l => textHash(l.text) === hash);
+        const gone = !!line && isGone(line.last_seen_at, post?.lines_seen_at ?? null);
+        return {text: gone ? null : line?.text ?? null, gone};
+    });
 }
 
 /**

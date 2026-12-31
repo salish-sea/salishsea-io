@@ -14,8 +14,8 @@ import { currentWording, reportsOf, standingTextsOf, type Finder, type LeftOut, 
 import { facebookUrl, type SeenPost } from './facebook-merged-post.ts';
 import type { PostTitle } from './facebook-title.ts';
 import type { AnimalName } from './catalog.ts';
-import { correctedPlace } from './review-correction.ts';
-import type { Corrections, PlaceCorrection } from './review-decision.ts';
+import { correctedPlace, textHash } from './review-correction.ts';
+import type { Corrections, PlaceCorrection, SaidWording } from './review-decision.ts';
 import type { FinderPlace, Found, Role } from './place-finder.ts';
 import { MARGIN_KM, ROUTE_MARGIN_KM } from './reading-margins.ts';
 import { chosenPlace, placed, reportEntity, reportIdentifiers, reportPlaces, reportToOccurrence } from './review-occurrence.ts';
@@ -95,6 +95,8 @@ export type ReviewRow = {
    * post's title, which the animals may come from.
    */
   facebookReport: {report: Report, wordingFirstSeenAt: string, postId: string, title: PostTitle | null,
+    /** The wordings the report's reading on its own post rests on, without their words. */
+    said: SaidWording[],
     /** For a moved report, which `report` and `title` then read as of its new group: that group, and both as on its post. */
     readIn?: string | null, own?: {report: Report, title: PostTitle | null}} | null,
 };
@@ -310,6 +312,16 @@ function wordingFirstSeenAt(post: SeenPost, report: Report): string {
   return post.lines.find(l => `${post.postId}:${l.nth}:${l.text}` === report.key)?.firstSeenAt ?? post.firstSeenAt;
 }
 
+/** What the report's reading rests on, each wording named without its words. */
+function saidWordings(post: SeenPost, report: Report): SaidWording[] {
+  return report.restsOn.map(({kind, id, text}) => {
+    const seen = kind === 'comment'
+      ? post.comments.find(c => c.id === id)?.texts.find(t => t.text === text)
+      : post.lines.find(l => l.text === text && String(l.nth) === id);
+    return {kind, id, first_seen_at: seen?.firstSeenAt ?? post.firstSeenAt, hash: textHash(text)};
+  });
+}
+
 function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, names: Names, near: Near): ReviewRow {
   const {place, others, unknown} = reportPlaceViews(report, near);
   return {
@@ -333,7 +345,8 @@ function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, na
     unknown,
     occurrence: reportToOccurrence(report, title, names),
     approximate: report.time?.from === 'posted',
-    facebookReport: {report, wordingFirstSeenAt: wordingFirstSeenAt(post, report), postId: post.postId, title},
+    facebookReport: {report, wordingFirstSeenAt: wordingFirstSeenAt(post, report), postId: post.postId, title,
+      said: saidWordings(post, report)},
   };
 }
 
@@ -398,9 +411,10 @@ function hopsOf(rows: readonly ReviewRow[], hops: Map<string, Hop>): void {
     const metres = km(before.place!, row.place!), minutes = (row.at! - before.at!) / 60;
     const usual = travelSpeedFor(row.species) ?? travelSpeedFor(before.species);
     const approximate = before.approximate || row.approximate;
-    // Between a Facebook report and a published one, as when the track was fitted to the post:
-    // the Facebook report is placed only as closely as its place's radius.
-    const slack = before.facebook === row.facebook ? 0 : (before.facebook ? before : row).place!.radiusKm ?? 0;
+    // A Facebook report is placed only as closely as its place's area, so the hop is forgiven
+    // that much for each of its ends that is one, as when the track was fitted to the post. So
+    // widening a place can bring an implied speed within reason.
+    const slack = [before, row].reduce((sum, r) => sum + (r.facebook ? r.place!.radiusKm ?? 0 : 0), 0);
     hops.set(row.id, {
       from: before.id,
       km: Math.round(metres * 10) / 10,
@@ -565,7 +579,7 @@ function movedRow(row: ReviewRow, into: {post_id: string, group: ReviewGroup} | 
     ...(own.time?.clock != null ? own.restsOn.filter((w, i) => i > 0 && w.kind === 'title') : []),
   ]};
   return {...row, read: readOf(report, title, names), species: names.get(reportEntity(report, title) ?? '')?.inaturalist_scientific_name ?? null,
-    facebookReport: {report, title, postId, wordingFirstSeenAt: row.facebookReport!.wordingFirstSeenAt,
+    facebookReport: {report, title, postId, wordingFirstSeenAt: row.facebookReport!.wordingFirstSeenAt, said: row.facebookReport!.said,
       readIn: into?.post_id ?? null, own: {report: own, title: ownTitle}}};
 }
 
@@ -662,9 +676,7 @@ export function correctDay(day: ReviewDay, corrections: ReadonlyMap<string, Corr
  */
 export function addressId(row: ReviewRow): string {
   if (row.facebookReport?.report.row !== 'line') return row.id;
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < row.id.length; i++) hash = Math.imul(hash ^ row.id.charCodeAt(i), 0x01000193);
-  return `facebook:line:${(hash >>> 0).toString(16).padStart(8, '0')}`;
+  return `facebook:line:${textHash(row.id)}`;
 }
 
 /** Every row's id in the order the table lists them. */

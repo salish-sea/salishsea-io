@@ -150,6 +150,22 @@ describe('published tracks under posts', () => {
     expect([...built.hops.values()].map(h => h.step)).toEqual([0]);
   });
 
+  test('each Facebook report’s area is forgiven in a hop, so widening a place can bring the speed within reason', () => {
+    const built = build([orcas('a', ['1', '10:00 orcas off Camano Head'], ['2', '10:10 orcas off Camano Head'])],
+      [maplify('maplify:1', '10:20', -122.368, 48.09)]);
+    expect(groupOf(built, 'maplify:1')).toBe('post:a');
+    // 11 km between the two Facebook reports, ten minutes apart.
+    const moved = (lat: number, radius_m: number) => ({place: {kind: 'dragged' as const, lon: -122.368, lat, radius_m, reason: 'text' as const}});
+    const steps = (first: number, second: number) => {
+      const out = correctDay(built, new Map([['facebook:1', moved(48.056, first)], ['facebook:2', moved(48.156, second)]]));
+      return out.hops.get('facebook:2')!.step;
+    };
+    expect([steps(500, 500), steps(5000, 500), steps(5000, 5000)]).toEqual([3, 2, 0]);
+    // Against a published report, the Facebook report's alone.
+    const mixed = (radius_m: number) => correctDay(built, new Map([['facebook:2', moved(48.156, radius_m)]])).hops.get('maplify:1')?.step;
+    expect([mixed(500), mixed(5000)]).toEqual([3, 0]);
+  });
+
   test('a track that fits no post is its own group, named by its source and animals', () => {
     const built = build([orcas('a', ['1', '10:00 orcas off Camano Head'])], [maplify('maplify:1', '10:00', -123.2, 48.5)]);
     const track = built.groups.find(g => !g.post)!;

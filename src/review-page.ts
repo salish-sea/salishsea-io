@@ -168,10 +168,11 @@ function withArea(row: ReviewRow, radius_m: number): PlaceCorrection | null | un
   const metres = (km: number | null) => km === null ? null : Math.round(km * 1000);
   if (!shown || metres(shown.radiusKm) === radius_m) return undefined;
   if (had?.kind === 'dragged') return {...had, radius_m};
-  const own = readerPlaces[0]!;
-  const place = had?.kind === 'place' ? had.place : readingPlace(own);
+  const own = readerPlaces[0];
+  const place = had?.kind === 'place' ? had.place : readingPlace(own!);
   if (metres(place.radiusKm) !== radius_m) return {kind: 'place', place, radius_m};
-  return samePoint(place, own) ? null : {kind: 'place', place};
+  // The reading may offer no place any more: then there is nothing to put back to.
+  return own && samePoint(place, own) ? null : {kind: 'place', place};
 }
 
 /** A change's corrections, if it makes any. */
@@ -1100,7 +1101,7 @@ export class ReviewPage extends LitElement {
         <h3>Correcting a place</h3>
         <p>Under the selected report, “change…” offers the other places read, and “No place”. To move its point, press “Move it on the map”, then drag the point, or click or tap the map where it was; <kbd>Esc</kbd> or a second press cancels. Holding <kbd>Option</kbd> (<kbd>Alt</kbd> on Windows and Linux) while you drag the point does the same, and so does an <kbd>Option</kbd>-click for a report with no place.</p>
         <p>A moved point needs a reason: it can’t be approved until you say why. “Put it back” returns to the place read.</p>
-        <p>The “Area” menu says how far round the point the animals may have been: widen or narrow it for a moved point or for a place read. The row says what it was.</p>
+        <p>The “Area” menu says how far round the point the animals may have been: widen or narrow it for a moved point or for a place read, other than a ferry route. The row says what it was.</p>
         <p>An approved report stays approved when you correct it, except that with no place it goes back to waiting. A point you move on an approved report is saved once you say why; until then “Discard my move” or <kbd>u</kbd> drops it.</p>
         <h3>Correcting a time, the animals or the group</h3>
         <p>Under the selected report are a time field, an Animals field and a Group menu. A time is on Washington’s clock, written as 13:05 or 1:05 pm, and only on the day shown; in the hour the clocks repeat in November, the first is taken. Tick “about” if it is only roughly known, and no speed is judged from it.</p>

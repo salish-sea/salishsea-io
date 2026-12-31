@@ -16,7 +16,7 @@ import { isoMicros } from './sightings.ts';
 import { CORRECTED, correctedReading } from '../src/review-correction.ts';
 import { hasReport, isCurrentWording, missingComments, postFirstSeenAt } from './facebook-merge.ts';
 import type { AnimalsCorrection, Approval, Change, ChangeRequest, CorrectionChange, Corrections, Decision, GivenApproval, GroupCorrection,
-    PlaceCorrection, ReaderSaid, Reading, ReadingPlace, Reason, ReportKey, SaidPlace, Status, TimeCorrection, Wording } from '../src/review-decision.ts';
+    PlaceCorrection, ReaderSaid, Reading, ReadingPlace, Reason, ReportKey, SaidPlace, SaidWording, Status, TimeCorrection, Wording } from '../src/review-decision.ts';
 
 /** A change refused because the report is not as the curator saw it. Answered as a 409. */
 export class Conflict extends Error {
@@ -110,13 +110,15 @@ const radius = (v: unknown, max: number): number => {
     return n;
 };
 
+const parseLine = (v: unknown) => list(v, 'a place', point => {
+    if (!Array.isArray(point) || point.length !== 2) throw bad('a place');
+    return [degrees(point[0], 180, 'a place'), degrees(point[1], 90, 'a place')] as [number, number];
+}, MAX_LINE);
+
 /** A place whole (154), with only the fields it has. */
 function parsePlace(v: unknown): ReadingPlace {
     const p = object(v, 'a place');
-    const line = nullable(p['line'], x => list(x, 'a place', point => {
-        if (!Array.isArray(point) || point.length !== 2) throw bad('a place');
-        return [degrees(point[0], 180, 'a place'), degrees(point[1], 90, 'a place')] as [number, number];
-    }, MAX_LINE));
+    const line = nullable(p['line'], parseLine);
     return {name: string(p['name'], 'a place'), lon: degrees(p['lon'], 180, 'a place'), lat: degrees(p['lat'], 90, 'a place'),
         ...(line && {line}), radiusKm: nullable(p['radiusKm'], x => radius(x, MAX_RADIUS_M / 1000)),
         kind: nullable(p['kind'], x => string(x, 'a place')), role: nullable(p['role'], x => string(x, 'a place'))};
@@ -175,16 +177,27 @@ function parseReading(v: unknown): Reading {
 function parseSaidPlace(v: unknown): SaidPlace {
     const p = object(v, 'a place');
     if (typeof p['chosen'] !== 'boolean' || p['radius_m'] === undefined || p['kind'] === undefined) throw bad('a place');
+    const line = nullable(p['line'], parseLine);
     return {name: string(p['name'], 'a place'), lon: degrees(p['lon'], 180, 'a place'), lat: degrees(p['lat'], 90, 'a place'),
-        roles: strings(p['roles'], 'a place'), radius_m: nullable(p['radius_m'], x => radius(x, MAX_RADIUS_M)),
+        ...(line && {line}), roles: strings(p['roles'], 'a place'), radius_m: nullable(p['radius_m'], x => radius(x, MAX_RADIUS_M)),
         kind: nullable(p['kind'], x => string(x, 'a place')), chosen: p['chosen']};
+}
+
+function parseSaidWording(v: unknown): SaidWording {
+    const w = object(v, 'a wording');
+    const kind = w['kind'];
+    if (kind !== 'comment' && kind !== 'line' && kind !== 'title') throw bad('a wording');
+    const id = string(w['id'], 'a wording'), hash = string(w['hash'], 'a wording');
+    if ((kind !== 'comment' && !/^\d{1,6}$/.test(id)) || !/^[0-9a-f]{8}$/.test(hash)) throw bad('a wording');
+    return {kind, id, first_seen_at: string(w['first_seen_at'], 'a wording', 40), hash};
 }
 
 function parseReaderSaid(v: unknown): ReaderSaid {
     const r = object(v, 'reader_said');
     const places = list(r['places'], 'reader_said.places', parseSaidPlace);
     if (places.filter(p => p.chosen).length > 1) throw bad('one chosen place');
-    return {time: readTime(r['time']), places, animals: strings(r['animals'], 'reader_said.animals')};
+    return {time: readTime(r['time']), places, animals: strings(r['animals'], 'reader_said.animals'),
+        wordings: list(r['wordings'], 'reader_said.wordings', parseSaidWording, MAX_WORDINGS)};
 }
 
 function parseWording(v: unknown): Wording {
@@ -405,7 +418,7 @@ function checkGroup(store: DatabaseSync, postId: string, {post_id}: GroupCorrect
 }
 
 /** What the history says of a correction of the place: where it put the report, in no words. */
-export function loggedPlace(c: PlaceCorrection | null | undefined) {
+function loggedPlace(c: PlaceCorrection | null | undefined) {
     if (!c) return null;
     if (c.kind === 'none') return {kind: c.kind};
     // A chosen place's area is logged only where the curator set it: reader_said has its own.

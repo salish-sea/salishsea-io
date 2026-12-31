@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { resetRelease } from './release.ts';
 import type { ChangeRequest, Decision } from './review-decision.ts';
-import { correctedReading } from './review-correction.ts';
+import { correctedReading, textHash } from './review-correction.ts';
 import { moveByPointer } from './review-drag.ts';
 import { at, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post } from './review-fixture.ts';
 
@@ -901,6 +901,43 @@ describe('the area of a place', () => {
     await vi.waitFor(() => expect(placeCell(page, 'facebook:1')).toContain('area narrowed to 3 km'));
     expect(decisionCell(page, 'facebook:1')).toContain('approved');
     expect(decisions.find(d => d.post_id === '901')!.approval!.reading.place!.radiusKm).toBe(3);
+  });
+
+  test('names every wording the reading rests on, without its words', async () => {
+    const page = await shown();
+    await select(page);
+    choose(page, '5000');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const {wordings} = sent[0]!.reader_said;
+    expect(wordings.map(w => [w.kind, w.id])).toEqual(expect.arrayContaining([['comment', '1'], ['comment', '3'], ['title', '0']]));
+    expect(wordings[0]).toEqual({kind: 'comment', id: '1', first_seen_at: at('10:30'),
+      hash: textHash('10:25 they are passing Camano Head, heading north and milling')});
+    expect(JSON.stringify(sent[0]!.reader_said)).not.toContain('passing');
+  });
+
+  test('a chosen place the reading no longer offers can still be widened', async () => {
+    posts = [post('901', [line('Thursday, November 12th - ORCAS (Port Susan)', 0)], [comment('1', 'Wren Example', '10:30', '10:25 orcas heading north')])];
+    const place = {name: 'Camano Head', lon: -122.368, lat: 48.056, radiusKm: 3.7, kind: 'point', role: null};
+    decisions = [decision({status: 'waiting', post_id: '901', corrections: {place: {kind: 'place', place, radius_m: 5000}}})];
+    const page = await shown();
+    await select(page);
+    choose(page, '500');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.change.place).toEqual({kind: 'place', place, radius_m: 500});
+    await vi.waitFor(() => expect(area(page).disabled).toBe(false));
+    choose(page, '3700');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.change.place).toEqual({kind: 'place', place});
+  });
+
+  test('a ferry route has no size menu, and is sent with its line', async () => {
+    const route = {name: 'Mukilteo–Clinton ferry', lon: -122.33, lat: 47.96, radiusKm: 1, kind: 'ferry route', role: null,
+      line: [[-122.3045, 47.9445], [-122.356, 47.975]] as [number, number][]};
+    decisions = [decision({status: 'waiting', post_id: '901', corrections: {place: {kind: 'place', place: route}}})];
+    const page = await shown();
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(controls(page)).not.toBeNull());
+    expect(area(page)).toBeNull();
   });
 
   test('a move not yet saved for want of its reason stays unsaved with its new area', async () => {
