@@ -314,8 +314,8 @@ The review of a day ([`src/review-page.ts`](../src/review-page.ts), [`src/review
 - **Nothing moves under the curator** (rule 13): new reports wait behind a bar until pressed, the map jumps rather than flies, is fitted to the day once, and after that moves only when another report is selected.
 - **The selected report is in the address** (`?d=` and `r=`), so a reload or a link opens the day on it, scrolled into view. The address is replaced rather than added to, so Back doesn't step through reports, and it carries no words a member wrote. A report that only a later reading brings is selected without scrolling or moving the map.
 - **A tool explains itself in a guide beside the date,** “How this page works”: a popover, closed until pressed and laid over the table and map, so that nothing moves. It says in a few short sections what the page shows, how to read a row, what selecting does and which keys work, in the words of the person using it. Focus moves into it when it opens and back to its button when it closes; Esc, its Close button or a press outside closes it. Something is added to it when it starts to work, not before.
-- **Its two views are tabs under the site's navigation,** “Reports of a day” and “Facebook posts”, marked as the navigation marks the page you are on. They are links, so each has its own address (`?view=posts`) and opens in a new tab as any link does.
-- **A list of things to do says what to do in words, and what it can't know.** The Facebook posts tab ([`src/review-posts.ts`](../src/review-posts.ts)) lists every post sent, by day, with a link to it on Facebook, when it was last sent and by whom. Its status column says “Send again” with the reason, in the text colour, and a post that needs nothing is in the secondary grey. Days with no post, and numbers skipped among a day's groups, are listed too, as “may not have been sent”: the site hears only of the posts people send, so it can't say that one exists.
+- **Its two views are tabs under the site's navigation,** “Curate” and “ONCG Posts” (posts in the Orca Network Community Group), marked as the navigation marks the page you are on. They are links, so each has its own address (`?view=posts`) and opens in a new tab as any link does.
+- **A list of things to do says what to do in words, and what it can't know.** The ONCG Posts tab ([`src/review-posts.ts`](../src/review-posts.ts)) lists every post sent, by day, with a link to it on Facebook, when it was last sent and by whom. Its status column says “Send again” with the reason, in the text colour, and a post that needs nothing is in the secondary grey. Days with no post, and numbers skipped among a day's groups, are listed too, as “may not have been sent”: the site hears only of the posts people send, so it can't say that one exists.
 
 ![The review of an invented day](images/review-day.png)
 
@@ -337,4 +337,4 @@ The review of a day ([`src/review-page.ts`](../src/review-page.ts), [`src/review
 
 ![A report moved to another post, under its heading and saying where it was moved from](images/review-moved-group.png)
 
-![The Facebook posts tab, with invented posts: two to send again, and the second group and three days with no post](images/review-posts.png)
+![The ONCG Posts tab, with invented posts: two to send again, and the second group and three days with no post](images/review-posts.png)

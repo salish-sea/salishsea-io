@@ -3,7 +3,7 @@
  * grouped by the post they came from, beside the day's published reports, on a table and a map.
  * For curators only: they approve, withhold or mark each report not a sighting, with a note
  * and an undo (decision 154), and nothing is published yet. With `view=posts` it shows the
- * Facebook posts tab instead (review-posts.ts), and reads no day.
+ * ONCG Posts tab instead (review-posts.ts), and reads no day.
  *
  * What members wrote stays in this page: it loads no error reporting (no Sentry, as on the
  * bookmarklet's page), records no search typed on it, writes none of it to storage or the console,
@@ -65,7 +65,7 @@ export function dayOf(search: string): string {
   return (d && validDay(d)) || observationToday().toString();
 }
 
-/** Whether the address asks for the Facebook posts tab. */
+/** Whether the address asks for the ONCG Posts tab. */
 const showsPosts = (search: string) => new URLSearchParams(search).get('view') === 'posts';
 
 /** The report `?r=` names, or null. */
@@ -926,7 +926,7 @@ export class ReviewPage extends LitElement {
           <dt>Since the one before</dt><dd>measured in a straight line; the map’s Key explains the colours</dd>
         </dl>
         <p>What a post leaves out is folded under it.</p>
-        <p>Comments added after a post was last sent aren’t here. The Facebook posts tab lists the posts to send again.</p>
+        <p>Comments added after a post was last sent aren’t here. The ONCG Posts tab lists the posts to send again.</p>
         <h3>Selecting a report</h3>
         <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places (numbered as in its row), and thickens the line from the one before.</p>
         <h3>Deciding</h3>
@@ -957,7 +957,7 @@ export class ReviewPage extends LitElement {
       const query = new URLSearchParams({...posts ? {view: 'posts'} : {}, d: this.date});
       return html`<a href=${`/review?${query}`} aria-current=${posts === this.postsTab ? 'page' : 'false'}>${label}</a>`;
     };
-    return html`<nav class="tabs" aria-label="Review">${tab(false, 'Reports of a day')}${tab(true, 'Facebook posts')}</nav>`;
+    return html`<nav class="tabs" aria-label="Review">${tab(false, 'Curate')}${tab(true, 'ONCG Posts')}</nav>`;
   }
 
   private words(body: unknown) {
@@ -973,7 +973,7 @@ export class ReviewPage extends LitElement {
       <header>
         ${renderSiteNav(null)}
         ${this.renderTabs()}
-        <h1>Facebook posts</h1>
+        <h1>ONCG Posts</h1>
       </header>
       <review-posts .me=${this.me.contributor.id}></review-posts>`;
     const day = this.shown && this.withCorrections(this.shown);

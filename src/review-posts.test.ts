@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** The review's Facebook posts tab: every name and title here is invented. */
+/** The review's ONCG Posts tab: every name and title here is invented. */
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 
 import type { PostSummary } from './facebook-post-list.ts';
@@ -61,7 +61,7 @@ async function openList() {
 
 test('lists each post with its link, last send, sender and status, and reads no day', async () => {
   const {page, list} = await openList();
-  expect(page.querySelector('.tabs [aria-current=page]')!.textContent).toBe('Facebook posts');
+  expect(page.querySelector('.tabs [aria-current=page]')!.textContent).toBe('ONCG Posts');
   expect([...page.querySelectorAll('.tabs a')].map(a => a.getAttribute('href'))).toEqual(['/review?d=2026-11-12', '/review?view=posts&d=2026-11-12']);
   expect([...list.querySelectorAll('tr.post')].map(row => [...row.children].map(text))).toEqual([
     ['Orcas · Port Susan', '12', 'Nov 13, 09:05', 'Wren Example', 'Sent after the day ended'],

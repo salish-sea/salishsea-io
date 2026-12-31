@@ -1,5 +1,5 @@
 /**
- * The Facebook posts tab of the review (/review?view=posts, decision 152, bd salish-i1a.3.35):
+ * The ONCG Posts tab of the review (/review?view=posts, decision 152, bd salish-i1a.3.35):
  * every post someone has sent, by day, with a link to it on Facebook, when it was last sent and by
  * whom, and whether to send it again. It shows the posts' titles and none of their comments.
  */
