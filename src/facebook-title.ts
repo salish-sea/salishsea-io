@@ -4,6 +4,10 @@
 // its date, and the kind of animal when a report names none. A post whose first line is
 // not a dated title (an announcement) is not a day post.
 
+import { Temporal } from 'temporal-polyfill/implementation';
+
+import { observedDate } from './constants.ts';
+
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 // The weekday and month may be cut short: "Thurs, Nov 12", "Thursday Nov 12".
 const WEEKDAY = String.raw`(?:mon|tue(?:s)?|wed(?:nes)?|thu(?:r(?:s)?)?|fri|sat(?:ur)?|sun)(?:day)?\.?,?`;
@@ -13,21 +17,24 @@ const TITLE = new RegExp(String.raw`\b${WEEKDAY}\s+(${MONTH})\b\.?\s+(\d{1,2})(?
 /** What a day post's title says. */
 export type PostTitle = {date: string, kind: string | null, group: string | null, region: string | null};
 
+/** How far after the day it was sent a title's date may be: one typed a little ahead is not last year's. */
+const AHEAD = {days: 7};
+
 /**
  * The date and subject of a day post from its first line, or null if it is not a day post.
- * `sentAt` (epoch seconds) supplies the year, which titles leave out.
+ * Titles leave out the year. It is the latest that puts the date no more than a week after the
+ * day the post was sent (`sentAt`, epoch seconds), since a post may be sent months after its day.
  */
 export function parseTitle(line: string | undefined, sentAt: number): PostTitle | null {
   const m = TITLE.exec(line ?? '');
   if (!m) return null;
-  const month = MONTHS.findIndex((name) => name.startsWith(m[1]!.toLowerCase().slice(0, 3)));
-  const sent = new Date(sentAt * 1000);
-  // A title from late December sent in early January belongs to the year before.
-  const year = sent.getUTCFullYear() - (month === 11 && sent.getUTCMonth() === 0 ? 1 : 0);
+  const month = MONTHS.findIndex((name) => name.startsWith(m[1]!.toLowerCase().slice(0, 3))) + 1;
   const day = Number(m[2]);
+  const latest = observedDate(Temporal.Instant.fromEpochMilliseconds(sentAt * 1000).toString()).add(AHEAD);
+  const year = latest.year - (month > latest.month || (month === latest.month && day > latest.day) ? 1 : 0);
   // "November 32nd" is a typo, not a date: such a post has no title we can read.
-  if (new Date(Date.UTC(year, month, day)).getUTCDate() !== day) return null;
-  const date = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  if (day < 1 || day > Temporal.PlainYearMonth.from({ year, month }).daysInMonth) return null;
+  const date = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
   const rest = m[3]!;
   const kind = /baleen/i.test(rest) ? 'baleen whales'
     : /southern resident|srkw/i.test(rest) ? 'Southern Resident orcas'
