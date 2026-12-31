@@ -919,7 +919,7 @@ export class ReviewPage extends LitElement {
         <dl>
           <dt>Time</dt><dd>and where it came from</dd>
           <dt>Decision</dt><dd>${Object.values(STATUS_WORDS).slice(0, 4).join(', ')}, with who decided and when. An approval whose words have changed since counts as waiting.</dd>
-          <dt>From</dt><dd>the source, and who reported</dd>
+          <dt>From</dt><dd>the source, and who reported; “Facebook” opens the comment there, or for a line of a post, the post</dd>
           <dt>Report</dt><dd>the text, places found underlined</dd>
           <dt>Read as</dt><dd>what the site understood</dd>
           <dt>Place</dt><dd>and its role, such as where the animals were</dd>

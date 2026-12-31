@@ -116,6 +116,24 @@ describe('the review page', () => {
     expect(window.location.search).toBe(`?d=${FIXTURE_DAY}`);
   });
 
+  test('each report and post links to Facebook in a new tab, and a press on the link selects nothing', async () => {
+    const page = await open();
+    await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
+    const links = [...table(page).querySelectorAll<HTMLAnchorElement>('td.from a, tr.group a')];
+    expect(links.length).toBeGreaterThan(1);
+    for (const link of links) {
+      expect(link.href).toContain('https://www.facebook.com/groups/1/posts/901/');
+      expect([link.target, link.rel]).toEqual(['_blank', 'noopener noreferrer']);
+    }
+    const link = table(page).querySelector<HTMLAnchorElement>('td.from a')!;
+    // jsdom would try to follow it.
+    link.addEventListener('click', e => e.preventDefault());
+    link.click();
+    link.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+    await page.updateComplete;
+    expect(table(page).querySelector('tr.selected')).toBeNull();
+  });
+
   const named = () => new URLSearchParams(window.location.search).get('r');
   const selectedRow = (page: Element) => table(page).querySelector('tr.selected')?.getAttribute('data-id') ?? null;
   const rowOf = (page: Element, id: string) => table(page).querySelector<HTMLTableRowElement>(`tr.row[data-id="${id}"]`)!;

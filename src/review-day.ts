@@ -11,7 +11,7 @@ import { observedDate, travelSpeedFor } from './constants.ts';
 import { channelOf } from './encounter.ts';
 import { canBorrow } from './facebook-context.ts';
 import { currentWording, reportsOf, standingTextsOf, type Finder, type LeftOut, type PostReports, type Report, type ReportTime } from './facebook-reports.ts';
-import type { SeenPost } from './facebook-merged-post.ts';
+import { facebookUrl, type SeenPost } from './facebook-merged-post.ts';
 import type { PostTitle } from './facebook-title.ts';
 import type { AnimalName } from './catalog.ts';
 import { correctedPlace } from './review-correction.ts';
@@ -50,6 +50,8 @@ export type Reply = {author: string, text: string};
 export type ReviewRow = {
   id: string,
   facebook: boolean,
+  /** For a Facebook report, where it is there: its comment or reply, or for a line, its post. */
+  url?: string,
   /** Epoch seconds. */
   at: number | null,
   until: number | null,
@@ -114,6 +116,8 @@ export type ReviewGroup = {
   /** A data colour: the group's points on the map, and its node on the table's track line. */
   colour: string,
   post: boolean,
+  /** For a post, where it is on Facebook. */
+  url?: string,
   /** Newest first, a report with no time last. */
   rows: ReviewRow[],
   /** A post's lines and comments that are no report. */
@@ -308,6 +312,7 @@ function facebookRow(post: SeenPost, report: Report, title: PostTitle | null, na
   return {
     id: `facebook:${report.key}`,
     facebook: true,
+    url: facebookUrl(post.groupId, post.postId, report.row === 'line' ? undefined : {id: report.key, replyTo: report.replyTo ?? null}),
     at: report.time?.at ?? null,
     until: report.time?.until ?? null,
     timeFrom: report.time ? timeSource(report.time) : null,
@@ -469,6 +474,7 @@ export function buildReviewDay({date, reads, others, places, names}: {
       label: postLabel(read.title),
       colour: OTHER_COLOUR,
       post: true,
+      url: facebookUrl(post.groupId, post.postId),
       rows,
       leftOut: read.others.map(({key, kind, author, text}) => ({key, kind, author, text})),
       otherDay: read.reports.filter(r => !ofDay(r)).map(({key, author, text}) => ({key, author, text})),

@@ -9,6 +9,7 @@ import { live } from 'lit/directives/live.js';
 import { repeat } from 'lit/directives/repeat.js';
 
 import { observationToday, observedZoneName } from './constants.ts';
+import { linkStyles } from './icons.ts';
 import { cannotApprove, changedWhen, needsReason, readDifferently, readingPlace, REASONS, standing, STATUS_WORDS, type Change,
   type Decision, type Reading, type Reason } from './review-decision.ts';
 import { BY_HAND, hopText, OWN_GROUP_LABEL, ROUGH_TIME, SPEED_STEPS, type Hop, type Mark, type PlaceView, type ReviewDay, type ReviewGroup,
@@ -24,7 +25,7 @@ const leaves = (e: FocusEvent) =>
 
 @customElement('review-table')
 export class ReviewTable extends LitElement {
-  static styles = css`
+  static styles = [linkStyles, css`
     :host { display: block; min-height: 0; overflow: auto; }
     table { border-collapse: separate; border-spacing: 0; font-size: var(--fs-body2); width: 100%; }
     th {
@@ -148,7 +149,10 @@ export class ReviewTable extends LitElement {
     summary { cursor: pointer; line-height: 44px; min-height: 44px; }
     .left-out ul { list-style: none; margin: 0; padding: 0 0 8px; }
     .left-out li { padding: 4px 0; }
-  `;
+    /* A 44px target (rule 12) that makes no row or heading taller. */
+    td.from a, tr.group a { display: inline-block; margin: -12px -4px; padding: 12px 4px; }
+    tr.group a { font-size: var(--fs-caption); font-weight: 400; margin-left: 12px; }
+  `];
 
   @property({attribute: false}) day: ReviewDay | null = null;
   @property({attribute: false}) selected: string | null = null;
@@ -213,6 +217,7 @@ export class ReviewTable extends LitElement {
         <button type="button" @click=${() => this.emit('review-fit', group.id)}>
           <span class="swatch" style="background:${group.colour}"></span>${group.label}<span class="sub">${group.post ? 'Facebook post · ' : ''}${count}</span>
         </button>
+        ${group.url ? html`<a class="post-link" href=${group.url} target="_blank" rel="noopener noreferrer">Post on Facebook</a>` : nothing}
       </td></tr>
       ${repeat(rows, row => row.id, row => html`${this.renderRow(row, group, hops.get(row.id), lines.get(row.id)!, times)}
         ${row.id === this.selected && row.facebook ? this.renderControls(row) : nothing}`)}
@@ -232,10 +237,11 @@ export class ReviewTable extends LitElement {
     const selected = row.id === this.selected;
     const line = (cls: 'up' | 'down', step: TrackCell['up']) => step === undefined ? nothing
       : html`<span class=${cls} style="border-left:4px ${step === 3 ? 'dashed' : 'solid'} ${step === null ? 'var(--color-border-strong)' : SPEED_STEPS[step].colour}"></span>`;
-    const toggle = () => this.emit('review-select', selected ? null : row.id);
+    // A press on the row's link, or Enter on it, follows the link and selects nothing.
+    const toggle = (e: Event) => { if (!(e.target as Element).closest('a')) this.emit('review-select', selected ? null : row.id); };
     return html`<tr class="row ${selected ? 'selected' : ''}" data-id=${row.id} tabindex="0" aria-selected=${selected}
         @click=${toggle}
-        @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') toggle(); }}>
+        @keydown=${(e: KeyboardEvent) => { if (e.key === 'Enter') toggle(e); }}>
       <td class="track">${line('up', cell.up)}${line('down', cell.down)}${onTrack(row)
         ? html`<span class="node" style="border-color:${group.colour};background:${row.facebook ? group.colour : 'var(--color-surface)'}"></span>` : nothing}</td>
       <td class="when"><span class="time">${row.at === null ? 'no time'
@@ -243,7 +249,8 @@ export class ReviewTable extends LitElement {
         ${row.timeFrom ? html`<span class="sub">${row.timeFrom}</span>` : nothing}
         ${this.renderWasTime(row)}</td>
       <td class="decision">${row.facebook ? this.renderDecision(row) : nothing}</td>
-      <td class="from">${row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span></td>
+      <td class="from">${row.url ? html`<a href=${row.url} target="_blank" rel="noopener noreferrer"
+          title=${row.facebookReport?.report.row === 'line' ? 'Open its post on Facebook' : 'Open this comment on Facebook'}>${row.source}</a>` : row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span></td>
       <td class="report">${this.renderText(row.text, row.marks)}
         ${row.answers ? html`<span class="said">In answer to ${row.answers.author}: ${excerpt(row.answers.text)}</span>` : nothing}
         ${row.replies.map(r => html`<span class="said"><span class="name">${r.author}</span>: ${excerpt(r.text)}</span>`)}</td>
