@@ -10,6 +10,7 @@ import { OBSERVATION_TIME_ZONE, observedDate } from './constants.ts';
 import { facebookUrl } from './facebook-merged-post.ts';
 import { parseTitle } from './facebook-title.ts';
 import { postLabel } from './review-day.ts';
+import { excerpt } from './review-text.ts';
 
 /** A post as GET /api/review/post-list gives it (api/facebook-merge.ts). Times are ISO 8601, UTC. */
 export type PostSummary = {
@@ -26,6 +27,9 @@ export type PostSummary = {
   /** Who made the latest send; null for a post brought over from the trial site, which didn't keep it. */
   sent_by: {id: number, name: string} | null,
 };
+
+/** The most of a first line used as a post's name: some open with a whole paragraph. */
+const NAME_LENGTH = 60;
 
 /** Whether a post is to be sent again, and why. */
 export type SendState =
@@ -106,7 +110,7 @@ export function listPosts(posts: readonly PostSummary[], now: Temporal.Instant =
       posts: listed.map(({post, title}) => ({
         id: post.post_id,
         url: facebookUrl(post.group_id, post.post_id),
-        label: title && (title.group || title.kind || title.region) ? postLabel(title) : post.first_line?.text ?? postLabel(null),
+        label: title && (title.group || title.kind || title.region) ? postLabel(title) : post.first_line ? excerpt(post.first_line.text, NAME_LENGTH) : postLabel(null),
         comments: post.comments, lastSentAt: post.last_sent_at, sentBy: post.sent_by, state: stateOf(post, day, now),
       })),
     });
