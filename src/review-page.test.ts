@@ -287,7 +287,9 @@ describe('the review page', () => {
     vi.mocked(promptGoogleSignIn).mockRejectedValueOnce(new Error('blocked'));
     const page = await open();
     await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('press the account button'));
-    menuRow(await openMenu(page), 'Sign in with Google').click();
+    const menu = await openMenu(page);
+    expect(menu.textContent).toContain('For curators. Sign in to review a day.');
+    menuRow(menu, 'Sign in with Google').click();
     await vi.waitFor(() => expect(text(page.shadowRoot!)).toContain('Sign-in couldn’t load. An ad blocker may be blocking it.'));
   });
 

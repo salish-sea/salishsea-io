@@ -14,15 +14,18 @@ import type { Occurrence } from './types.ts';
 
 /**
  * `current` is the page the nav marks. The lockup is the page's heading on the map; a page with a
- * title of its own says `heading: false`.
+ * title of its own says `heading: false`. `signedOutNote` is the account menu's.
  */
 export function renderSiteHeader(current: NavPage | null,
-  {heading = true, lastOwnOccurrence = null}: {heading?: boolean, lastOwnOccurrence?: Occurrence | null} = {}) {
+  {heading = true, lastOwnOccurrence = null, signedOutNote}:
+    {heading?: boolean, lastOwnOccurrence?: Occurrence | null, signedOutNote?: string} = {}) {
   const lockup = html`<img src=${lockupUrl} alt="SalishSea.io">`;
   return html`<header class="site-header">
     ${heading ? html`<h1 class="lockup">${lockup}</h1>` : html`<div class="lockup">${lockup}</div>`}
     ${renderSiteNav(current)}
-    <account-menu .lastOwnOccurrence=${lastOwnOccurrence}></account-menu>
+    ${signedOutNote === undefined
+      ? html`<account-menu .lastOwnOccurrence=${lastOwnOccurrence}></account-menu>`
+      : html`<account-menu .lastOwnOccurrence=${lastOwnOccurrence} .signedOutNote=${signedOutNote}></account-menu>`}
   </header>`;
 }
 

@@ -106,7 +106,8 @@ describe('light and dark are told apart in src/site.css alone', () => {
   ];
   it.each(sources)('%s leaves it to the roles', file => {
     const text = fs.readFileSync(path.join(process.cwd(), file), 'utf-8');
-    const told = text.match(/light-dark\(|color-scheme\s*:|prefers-color-scheme/g) ?? [];
+    // A frame from another site is held to its own light page, which picks between nothing.
+    const told = text.replace(/\biframe \{\s*color-scheme: light;\s*\}/g, '').match(/light-dark\(|color-scheme\s*:|prefers-color-scheme/g) ?? [];
     // It asks the device for the map and the pictures, which CSS can't colour.
     expect(told).toEqual(file === path.join('src', 'theme.ts') ? ['prefers-color-scheme'] : []);
   });

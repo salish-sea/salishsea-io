@@ -46,8 +46,19 @@ function loadGSI(): Promise<void> {
 /** The slice of `google.accounts.id` this module drives; narrowed so tests can fake it. */
 export interface GsiApi {
   initialize(config: google.accounts.id.IdConfiguration): void;
-  prompt(): void;
+  prompt(listener: (moment: google.accounts.id.PromptMomentNotification) => void): void;
+  renderButton(parent: HTMLElement, options: google.accounts.id.GsiButtonConfiguration): void;
 }
+
+const BUTTON: google.accounts.id.GsiButtonConfiguration =
+  {type: 'standard', theme: 'outline', size: 'large', text: 'signin_with'};
+
+/**
+ * Told that Google showed no prompt, or took it away. `draw` puts Google's button, configured
+ * as the prompt was, in `parent`. `dismissed` says the visitor closed the
+ * prompt themselves, or clicked away from it.
+ */
+export type UnshownHandler = (draw: (parent: HTMLElement) => void, dismissed: boolean) => void;
 
 /**
  * Two constraints pull in opposite directions, and both are real.
@@ -66,12 +77,16 @@ export interface GsiApi {
  * against it. Repeat clicks before then reuse the configured nonce and merely
  * re-prompt; the next attempt after a delivery mints a fresh one, at a moment
  * when no prompt can be outstanding because the credential just resolved it.
+ *
+ * Google may show no prompt: it hides it for hours once someone has closed it. Google's own
+ * button, drawn in that case, uses the configuration already made, and so the same nonce; it is
+ * not a second `initialize`.
  */
 export function createGoogleSignIn(gsi: () => GsiApi, mintNonce: () => Promise<Nonce> = generateNonce) {
   // Non-null while a nonce is configured and has not yet had a credential delivered against it.
   let session: Promise<void> | null = null;
 
-  return async function promptSignIn(onCredential: CredentialHandler): Promise<void> {
+  return async function promptSignIn(onCredential: CredentialHandler, onUnshown?: UnshownHandler): Promise<void> {
     session ??= (async () => {
       const nonce = await mintNonce();
       gsi().initialize(idConfiguration(nonce, (token, raw) => {
@@ -80,27 +95,33 @@ export function createGoogleSignIn(gsi: () => GsiApi, mintNonce: () => Promise<N
       }));
     })().catch(err => { session = null; throw err; });
     await session;
-    gsi().prompt();
+    gsi().prompt(moment => {
+      // Where the browser draws the prompt itself (FedCM), only “skipped” is reported; where
+      // Google does, “not displayed” too.
+      const skipped = moment.isSkippedMoment();
+      if (!skipped && !moment.isNotDisplayed?.()) return;
+      const reason = skipped ? moment.getSkippedReason?.() : undefined;
+      onUnshown?.(parent => gsi().renderButton(parent, BUTTON), reason === 'user_cancel' || reason === 'tap_outside');
+    });
   };
 }
 
 const promptSignIn = createGoogleSignIn(() => google.accounts.id);
 
 /**
- * Draw Google's own button in `parent`, for a page whose purpose needs a sign-in. The
- * prompt suits the map, where signing in is optional, but Google hides it for hours once
- * someone has closed it. A page uses the one or the other, since each configures Google's
- * library for itself. The nonce covers one sign-in: to try again, draw the button again.
+ * Draw Google's own button in `parent`, for a page whose purpose needs a sign-in and that has
+ * no account menu. A page uses this or `promptGoogleSignIn`, not both, since each configures
+ * Google's library for itself. The nonce covers one sign-in: to try again, draw the button again.
  */
 export async function drawGoogleButton(parent: HTMLElement, onCredential: CredentialHandler): Promise<void> {
   await loadGSI();
   google.accounts.id.initialize(idConfiguration(await generateNonce(), onCredential));
   parent.replaceChildren();
-  google.accounts.id.renderButton(parent, {type: 'standard', theme: 'outline', size: 'large', text: 'signin_with'});
+  google.accounts.id.renderButton(parent, BUTTON);
 }
 
 /** Show Google's One Tap prompt, configuring GSI on first use. */
-export async function promptGoogleSignIn(onCredential: CredentialHandler): Promise<void> {
+export async function promptGoogleSignIn(onCredential: CredentialHandler, onUnshown?: UnshownHandler): Promise<void> {
   await loadGSI();
-  await promptSignIn(onCredential);
+  await promptSignIn(onCredential, onUnshown);
 }

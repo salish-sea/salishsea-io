@@ -23,7 +23,6 @@ import './stretch-card.ts';
 import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, signedInDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
 import { initSentry } from "./sentry.ts";
 import { startInactiveSpan, type Span } from "@sentry/browser";
-import { promptGoogleSignIn } from "./google-signin.ts";
 import './error-toast.ts';
 import type ErrorToast from './error-toast.ts';
 import './feedback-form.ts';
@@ -951,7 +950,7 @@ export default class SalishSea extends LitElement {
   }
 
   doLogIn() {
-    promptGoogleSignIn((token, nonce) => {
+    this.renderRoot.querySelector('account-menu')!.logIn((token, nonce) => {
       this.receiveIdToken(token, nonce).catch(err =>
         reportError(this, "Couldn't sign you in with Google. Please try again.", {cause: err}));
     }).catch(err => reportError(this, "Couldn't reach Google to sign in. An ad blocker may be blocking it.", {cause: err}));

@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { ContextProvider } from '@lit/context';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import './account-menu.ts';
+import { promptGoogleSignIn, type CredentialHandler, type UnshownHandler } from './google-signin.ts';
+
+vi.mock('./google-signin.ts', () => ({promptGoogleSignIn: vi.fn(async () => {})}));
 import type { AccountMenu } from './account-menu.ts';
 import { contributorContext, userContext } from './identity.ts';
 import type { Contributor, Occurrence } from './types.ts';
@@ -111,5 +114,53 @@ describe('account-menu (GH #644)', () => {
     await menu.updateComplete;
     expect(chosen()).toEqual(['Device']);
     expect(document.documentElement.dataset['theme']).toBeUndefined();
+  });
+});
+
+describe('signing in from the menu', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  /** The menu after `logIn`, with what it gave Google. */
+  async function asked() {
+    const menu = await mount(null);
+    const onCredential = vi.fn();
+    await menu.logIn(onCredential);
+    const [credential, unshown] = vi.mocked(promptGoogleSignIn).mock.lastCall as [CredentialHandler, UnshownHandler];
+    return {menu, onCredential, credential, unshown};
+  }
+
+  it('opens with Google’s button where the row was, when Google shows no prompt', async () => {
+    const {menu, onCredential, credential, unshown} = await asked();
+    // Google's library styles the button only in an element that is already in the document.
+    const draw = vi.fn((parent: HTMLElement) => {
+      expect(parent.isConnected).toBe(true);
+      parent.append(document.createElement('button'));
+    });
+    unshown(draw, false);
+    await menu.updateComplete;
+    expect(draw).toHaveBeenCalledWith($(menu, '.google'));
+    expect(rows(menu)).toEqual([]);
+    credential('token', 'nonce');
+    expect(onCredential).toHaveBeenCalledWith('token', 'nonce');
+    // The spent button goes: another try asks Google again.
+    await menu.updateComplete;
+    expect($(menu, '.google')).toBeNull();
+    expect(rows(menu)).toEqual(['Sign in with Google']);
+  });
+
+  it('stays closed when the visitor closed the prompt, and has the button when next opened', async () => {
+    const {menu, unshown} = await asked();
+    unshown(vi.fn(), true);
+    await menu.updateComplete;
+    expect($(menu, '.menu')).toBeNull();
+    await open(menu);
+    expect($(menu, '.google')).not.toBeNull();
+  });
+
+  it('says why this page would have you sign in', async () => {
+    const menu = await mount(null);
+    menu.signedOutNote = 'For curators.';
+    await open(menu);
+    expect($(menu, '.status')!.textContent).toBe('For curators.');
   });
 });

@@ -10,8 +10,8 @@
  * target with a hover; the identity at the top is not a row.
  *
  * Signing in is Google's One Tap prompt, as it was from the old button: the menu's row
- * raises the same `log-in` event, and `<salish-sea>` prompts. Nothing here renders
- * Google's own button.
+ * raises the same `log-in` event, and the page calls `logIn`. When Google shows no prompt, the
+ * menu opens with Google's own button where the row was, so that signing in is still one press.
  *
  * Under the rows, signed in or not, is the choice of light or dark (decision 155).
  */
@@ -20,6 +20,7 @@ import { consume } from '@lit/context';
 import { css, html, LitElement, nothing, svg } from 'lit';
 import { customElement, property, state } from 'lit/decorators.js';
 import { formatDate } from './date-format.ts';
+import { promptGoogleSignIn, type CredentialHandler } from './google-signin.ts';
 import { contributorContext, userContext, type User } from './identity.ts';
 import type { Contributor, Occurrence } from './types.ts';
 import { observedDate } from './constants.ts';
@@ -143,6 +144,17 @@ export class AccountMenu extends LitElement {
     .row svg {
       flex: none;
     }
+    /* Where Google's button stands in for the sign-in row. */
+    .google {
+      align-items: center;
+      display: flex;
+      min-height: 44px;
+      padding: 0 16px;
+    }
+    /* As site.css does for the prompt: Google's frame is a light page's. */
+    .google iframe {
+      color-scheme: light;
+    }
     .status {
       color: var(--color-text-muted);
       font-size: var(--fs-caption);
@@ -209,7 +221,13 @@ export class AccountMenu extends LitElement {
 
   readonly #theme = new SchemeController(this);
 
+  /** The line under “Sign in with Google”: why a visitor to this page would. */
+  @property({ attribute: false })
+  signedOutNote = 'Sign in to report a sighting and add photos.';
+
   @state() private open = false;
+  /** Draws Google's own button, once Google has shown no prompt. */
+  @state() private drawGoogle: ((parent: HTMLElement) => void) | null = null;
   /** The picture that failed to load, so the outline person stands in for it and not for another. */
   @state() private failedPicture: string | null = null;
 
@@ -235,6 +253,31 @@ export class AccountMenu extends LitElement {
       this.shadowRoot?.querySelector<HTMLButtonElement>('.account')?.focus();
     }
   };
+
+  /**
+   * Draw Google's button once its place is in the document: the library copies its styles into
+   * this shadow root only if the element is already in it.
+   */
+  protected updated() {
+    const place = this.renderRoot.querySelector<HTMLElement>('.google');
+    if (place && !place.childElementCount) this.drawGoogle?.(place);
+  }
+
+  /**
+   * Ask Google to sign the visitor in, for the page that answered `log-in`. Rejects if Google's
+   * script can't load.
+   */
+  logIn(onCredential: CredentialHandler): Promise<void> {
+    return promptGoogleSignIn((token, nonce) => {
+      // The button's nonce is spent with this credential, so a later try asks again.
+      this.drawGoogle = null;
+      onCredential(token, nonce);
+    }, (draw, dismissed) => {
+      this.drawGoogle = draw;
+      // A visitor who closed the prompt isn't shown something else at once.
+      if (!dismissed) this.open = true;
+    });
+  }
 
   /** Close the menu and hand the act to `<salish-sea>`, which signs in and out and moves the map. */
   private act(event: Event) {
@@ -278,10 +321,12 @@ export class AccountMenu extends LitElement {
             ${doorIcon}Sign out
           </button>
         ` : html`
-          <button class="row" type="button" @click=${() => this.act(new Event('log-in', { bubbles: true, composed: true }))}>
-            ${doorIcon}Sign in with Google
-          </button>
-          <div class="status">Sign in to report a sighting and add photos.</div>
+          ${this.drawGoogle
+            ? html`<div class="google"></div>`
+            : html`<button class="row" type="button" @click=${() => this.act(new Event('log-in', { bubbles: true, composed: true }))}>
+                ${doorIcon}Sign in with Google
+              </button>`}
+          <div class="status">${this.signedOutNote}</div>
         `}
         <div class="appearance">
           <span id="appearance">Appearance</span>

@@ -26,7 +26,6 @@ import type { Finder } from './facebook-reports.ts';
 import { fetchRelease, release } from './release.ts';
 import { recordNoSearches } from './search-log.ts';
 import { loadFinderListsInBrowser } from './finder-lists-browser.ts';
-import { promptGoogleSignIn } from './google-signin.ts';
 import { contributorContext, userContext, type User } from './identity.ts';
 import { linkStyles } from './icons.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
@@ -74,6 +73,9 @@ const showsPosts = (search: string) => new URLSearchParams(search).get('view') =
 
 /** The report `?r=` names, or null. */
 const reportOf = (search: string) => new URLSearchParams(search).get('r');
+
+/** The review's title is its heading, and only a curator has a reason to sign in. */
+const HEADER = {heading: false, signedOutNote: 'For curators. Sign in to review a day.'};
 
 type Lists = {finder: Finder, places: FinderPlace[]};
 let lists: Promise<Lists> | null = null;
@@ -969,7 +971,7 @@ export class ReviewPage extends LitElement {
 
   private logIn() {
     this.problem = null;
-    promptGoogleSignIn(async (credential, nonce) => {
+    this.renderRoot.querySelector('account-menu')!.logIn(async (credential, nonce) => {
       try {
         await signIn(credential, nonce);
       } catch {
@@ -1051,7 +1053,7 @@ export class ReviewPage extends LitElement {
   }
 
   private words(body: unknown) {
-    return html`${renderSiteHeader(null, {heading: false})}<main><h1>Review of a day</h1>${body}
+    return html`${renderSiteHeader(null, HEADER)}<main><h1>Review of a day</h1>${body}
       ${this.problem ? html`<p class="problem" role="alert">${this.problem}</p>` : nothing}
       ${this.notice ? html`<p role="status">${this.notice.text}</p>` : nothing}</main>`;
   }
@@ -1071,7 +1073,7 @@ export class ReviewPage extends LitElement {
     this.curateSeen ||= !posts;
     // One template for both tabs, so that switching leaves what they share as it is.
     return html`
-      ${renderSiteHeader(null, {heading: false})}
+      ${renderSiteHeader(null, HEADER)}
       <div class="day-bar">
         ${this.renderTabs()}
         ${posts ? html`<h1>ONCG Posts</h1>` : html`<h1>${title}</h1>
