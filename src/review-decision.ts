@@ -6,7 +6,7 @@
 import { inObservationZone, observedDate } from './constants.ts';
 import { correctedReading } from './review-correction.ts';
 import type { ReportTime, RestsOn } from './facebook-reports.ts';
-import { reportEntity, reportIdentifiers } from './review-occurrence.ts';
+import { reportEntity, reportIdentifiers, reportPlaces } from './review-occurrence.ts';
 import type { PlaceView, ReviewRow } from './review-day.ts';
 
 export type Status = 'waiting' | 'approved' | 'withheld' | 'not_sighting';
@@ -26,12 +26,16 @@ export type ReadingPlace = {name: string, lon: number, lat: number, line?: [numb
 export const REASONS = {text: 'the text says so', context: 'the reports around it', knowledge: 'what I know'} as const;
 export type Reason = keyof typeof REASONS;
 
+/** The sizes a curator's menu offers for the area round a place, in metres. */
+export const AREAS_M = [500, 1500, 3000, 5000] as const;
+
 /**
- * A curator's correction of a report's place: another of the reader's places, none, or a point
- * dragged on the map, whose reason is null until they give it.
+ * A curator's correction of a report's place: one of the reader's places, none, or a point
+ * dragged on the map, whose reason is null until they give it. A chosen place is kept whole,
+ * and `radius_m` beside it is the area the curator set in place of its own.
  */
 export type PlaceCorrection =
-    {kind: 'place', place: ReadingPlace}
+    {kind: 'place', place: ReadingPlace, radius_m?: number}
     | {kind: 'none'}
     | {kind: 'dragged', lon: number, lat: number, radius_m: number, reason: Reason | null};
 
@@ -104,10 +108,17 @@ export type CorrectionChange = {[K in keyof Corrections]?: Exclude<Corrections[K
 
 export type Change = {status?: Status, note?: string | null, undo?: true} & CorrectionChange;
 
+/**
+ * A place the reader offered: its area in metres and its kind, and `chosen` on the one the
+ * reader put the report at. Changes kept before 2026-12-31 have none of those three.
+ */
+export type SaidPlace = {name: string, lon: number, lat: number, roles: string[], radius_m: number | null,
+    kind: string | null, chosen: boolean};
+
 /** What the reader said when a change was made: no text of a member's. */
 export type ReaderSaid = {
     time: Reading['time'],
-    places: {name: string, lon: number, lat: number, roles: string[]}[],
+    places: SaidPlace[],
     animals: string[],
 };
 
@@ -161,8 +172,12 @@ export function readerSaidOf(row: ReviewRow): ReaderSaid {
     const own = row.facebookReport!.own;
     const {report} = own ?? row.facebookReport!;
     const reading = readerReading(own ? {...row, facebookReport: {...row.facebookReport!, ...own}} : row);
-    const places = [...report.places, ...report.thread?.places ?? []].flatMap(p =>
-        p.unknown || p.lon == null || p.lat == null ? [] : [{name: p.name, lon: p.lon, lat: p.lat, roles: [...p.roles]}]);
+    const found = reportPlaces(report);
+    // The places the curator is offered, the reader's choice first where it has one.
+    const places = row.readerPlaces.map((p, i): SaidPlace => ({name: p.name, lon: p.lon, lat: p.lat,
+        roles: [...new Set(found.filter(f => f.name === p.name).flatMap(f => f.roles))],
+        radius_m: p.radiusKm === null ? null : Math.round(p.radiusKm * 1000), kind: p.kind,
+        chosen: i === 0 && reading.place !== null}));
     return {time: reading.time, places, animals: reading.animals};
 }
 

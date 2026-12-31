@@ -6,7 +6,8 @@
  *     node /app/api/export-corrections.ts
  *
  * **Its output holds members' words, so keep it private: never commit it or share it.** It
- * reads the store without being able to write to it, and writes no file.
+ * reads the store without being able to write to it, and writes no file of its own (SQLite may
+ * make its `-wal` and `-shm` beside the store, where the API isn't running to have made them).
  *
  * Each line: `report` (our id), its key (`post_id`, `source`, and `comment_id` or `line_text`
  * and `line_nth`), the `version` the change made, `by` (a contributor's id) and `at`, `change`

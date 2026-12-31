@@ -236,7 +236,7 @@ function placeView(found: Found & {lon: number, lat: number}, at: {kind?: string
   };
 }
 
-const samePoint = (a: {name: string, lon: number, lat: number}, b: {name: string, lon: number, lat: number}) =>
+export const samePoint = (a: {name: string, lon: number, lat: number}, b: {name: string, lon: number, lat: number}) =>
   a.name === b.name && Math.abs(a.lon - b.lon) < 1e-4 && Math.abs(a.lat - b.lat) < 1e-4;
 
 /** The chosen place, and every other the report's words could put it at. */

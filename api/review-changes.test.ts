@@ -70,7 +70,7 @@ const refused = async (body: unknown, who: Me = wren) => {
 };
 
 const KEY_101 = {post_id: '900', source: 'comment' as const, comment_id: '101'};
-const READER = {time: {at: Date.parse('2026-11-12T18:25:00Z') / 1000, until: null, from: 'text' as const, exact: true}, places: [{name: 'Camano Head', lon: -122.37, lat: 48.06, roles: ['animals']}], animals: ['SSA:0000900']};
+const READER = {time: {at: Date.parse('2026-11-12T18:25:00Z') / 1000, until: null, from: 'text' as const, exact: true}, places: [{name: 'Camano Head', lon: -122.37, lat: 48.06, roles: ['animals'], radius_m: 3700, kind: 'point', chosen: true}], animals: ['SSA:0000900']};
 const READING = {time: READER.time, place: {name: 'Camano Head', lon: -122.37, lat: 48.06, radiusKm: 3, kind: 'point', role: 'where the animals were'},
     animals: ['SSA:0000900'], heading: 'north', behaviour: [], credit: 'Wren Example'};
 const WORDINGS = [{kind: 'comment' as const, id: '101', text: WORDS}, {kind: 'comment' as const, id: '102', text: 'from Mukilteo'},
@@ -275,6 +275,39 @@ describe('a correction of the place (154)', () => {
         const approved = await changed(approve());
         expect((await post(change({place: dragged(null)}, 1, {approval: reading(byHand)}))).status).toBe(422);
         expect((await day()).reports).toEqual([approved]);
+    });
+
+    test('keeps the area of each place the reader offered, its kind and which the reader chose', async () => {
+        const other = {name: 'Hat Island', lon: -122.32, lat: 48.02, roles: [], radius_m: null, kind: null, chosen: false};
+        const said = {...READER, places: [...READER.places, other]};
+        await changed(change({place: chosen}, 0, {reader_said: said}));
+        const {reader_said} = store.prepare('SELECT reader_said FROM review_changes').get()!;
+        expect(JSON.parse(reader_said as string)).toEqual(said);
+    });
+
+    test('400 for a place read with no area, kind or choice, one out of range, or two chosen', async () => {
+        const [place] = READER.places;
+        const {radius_m: _a, ...noArea} = place!;
+        const {kind: _k, ...noKind} = place!;
+        const {chosen: _c, ...noChoice} = place!;
+        for (const places of [[noArea], [noKind], [noChoice], [{...place, radius_m: 0}], [{...place, radius_m: 100_001}],
+            [{...place, kind: 'x'.repeat(201)}], [{...place, chosen: 'yes'}], [{...place, lat: 91}], [place, place]])
+            expect((await post(change({status: 'withheld'}, 0, {reader_said: {...READER, places: places as never}}))).status).toBe(400);
+    });
+
+    test('a chosen place with another area keeps the place whole, and an approval has that area', async () => {
+        const wide = {...chosen, radius_m: 3000};
+        await changed(approve());
+        const made = await changed(change({place: wide}, 1, {approval: reading(CHOSEN)}), scott);
+        expect(made).toMatchObject({status: 'approved', approved: {by: {name: 'Scott'}}, corrections: {place: wide}});
+        expect(made.approval!.reading.place).toEqual({...CHOSEN, radiusKm: 3});
+        const {change: logged} = store.prepare('SELECT change FROM review_changes WHERE version = 2').get()!;
+        expect(JSON.parse(logged as string)).toEqual({place: {kind: 'place', lon: CHOSEN.lon, lat: CHOSEN.lat, radius_m: 3000}});
+    });
+
+    test('400 for an area of no size or too wide beside a chosen place', async () => {
+        for (const radius_m of [0, -1, 100_001, '3000', null])
+            expect((await post(change({place: {...chosen, radius_m} as never}))).status).toBe(400);
     });
 
     test('to no place puts an approved report back to waiting, which undo reverses', async () => {

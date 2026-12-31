@@ -13,7 +13,10 @@ export const CORRECTED = ['place', 'time', 'animals', 'group'] as const;
 
 export function correctedPlace(correction: PlaceCorrection): ReadingPlace | null {
     if (correction.kind === 'none') return null;
-    if (correction.kind === 'place') return correction.place;
+    if (correction.kind === 'place') {
+        const {place, radius_m} = correction;
+        return radius_m === undefined ? place : {...place, radiusKm: radius_m / 1000};
+    }
     return {name: '', lon: correction.lon, lat: correction.lat, radiusKm: correction.radius_m / 1000, kind: null, role: null, byHand: true};
 }
 

@@ -1,6 +1,6 @@
 /** The export of corrections (bd salish-quqf.3), on an invented store: real words are members' own. */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 
@@ -64,7 +64,6 @@ const run = () => execFileSync(process.execPath, [path.join(import.meta.dirname,
 test('a line for each change that set a correction, with the words as they then read', () => {
     const {curator, moved} = invented();
     const before = readFileSync(file);
-    const files = readdirSync(folder);
     const lines = run();
     expect(lines.map(l => [l['source'], l['comment_id'] ?? l['line_text'], l['version'], l['words'], l['stands']])).toEqual([
         ['comment', '101', 1, WORDS, true],
@@ -78,7 +77,6 @@ test('a line for each change that set a correction, with the words as they then 
     expect(lines[3]!['change']).toEqual({place: {kind: 'place', lon: -122.32, lat: 48.02, radius_m: 5000}});
     expect(JSON.stringify(lines)).not.toContain('Curator');
     expect(readFileSync(file)).toEqual(before);
-    expect(readdirSync(folder)).toEqual(files);
 });
 
 test('leaves out the words of a comment since gone from its post', () => {

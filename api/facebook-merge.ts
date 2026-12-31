@@ -4,9 +4,10 @@
  * and 007 adds whether a comment's time is exact.
  *
  * What members wrote is published only once a curator approves it, and until then only
- * curators may see it. So the two functions here that give text back, postsSeenOn and
- * postSummaries (a post's first line only), are for GET /api/review/posts and
- * /api/review/post-list, which answer curators alone; a send is told only counts. The
+ * curators may see it. So postsSeenOn and postSummaries (a post's first line only), which
+ * give text back, are for GET /api/review/posts and /api/review/post-list, which answer
+ * curators alone, and wordingAt is for api/export-corrections.ts, which an operator runs on
+ * the machine; a send is told only counts. The
  * questions the review's store asks (api/review-store.ts) answer yes or no, or ids.
  * facebook-merge.test.ts checks that no other code names the tables or calls them.
  *
@@ -178,6 +179,19 @@ export function missingComments(store: DatabaseSync, postId: string): Map<string
     const comments = store.prepare('SELECT comment_id, last_seen_at FROM facebook_comments WHERE post_id = ?')
         .all(postId) as {comment_id: string, last_seen_at: string}[];
     return new Map(comments.filter(c => isGone(c.last_seen_at, post?.comments_seen_at ?? null)).map(c => [c.comment_id, c.last_seen_at]));
+}
+
+/**
+ * What a comment said at `at`: of the wordings first seen by then, the latest, a whole one
+ * before one that may have been cut short. A sender's clock may run ahead of this server's, so
+ * with none seen by then, the earliest. Null when the store has no wording of the comment.
+ */
+export function wordingAt(store: DatabaseSync, commentId: string, at: string): string | null {
+    const found = store.prepare(`SELECT text FROM facebook_comment_texts WHERE comment_id = :id
+        ORDER BY first_seen_at <= :at DESC, cut_short,
+            CASE WHEN first_seen_at <= :at THEN first_seen_at END DESC, first_seen_at, text LIMIT 1`)
+        .get({id: commentId, at}) as {text: string} | undefined;
+    return found?.text ?? null;
 }
 
 /**

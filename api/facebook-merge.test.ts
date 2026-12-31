@@ -224,4 +224,5 @@ test('only the merge names the tables that hold what members wrote, and only the
     expect(containing(/facebook_(posts|lines|comments|comment_texts)\b/)).toEqual(allowed.sort());
     for (const reader of [/\bpostsSeenOn\b/, /\bpostSummaries\b/])
         expect(containing(reader)).toEqual(['api/facebook-merge.ts', 'api/server.ts']);
+    expect(containing(/\bwordingAt\b/)).toEqual(['api/export-corrections.ts', 'api/facebook-merge.ts']);
 });
