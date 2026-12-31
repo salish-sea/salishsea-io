@@ -34,6 +34,8 @@ The prototype read one past day from a file made by hand. The real one reads liv
 
 **A second tab lists the posts themselves** (added 2026-12-31, bd `salish-i1a.3.35`). Peter wants every post sent at the end of its day or the day after, because people comment on it all day. So `/review?view=posts`, the ONCG Posts tab beside Curate, lists every post anyone has sent, by day, with a link to it on Facebook, when it was last sent and by whom. A post is complete once a send with every comment open took it after its day ended, at midnight in Washington; any other says “Send again” and why. The tab doesn't count them: thousands of the group's posts will never enter the archive. The site learns of a post only when someone sends it ([117](117-sightings-from-a-facebook-group-arrive-when-a-signed-in-person-sends-the-days-post.md)), so the tab can only point out days with no post and numbers skipped among a day's groups. It is for curators, like the rest of the page: Peter decided on 2026-12-31 that people who send posts but aren't curators don't see it for now.
 
+**The list doesn't show Facebook's own count of a post's comments** (Peter, 2026-12-31, bd `salish-i1a.3.45`). The count is on the post's page, but it isn't the true number: on one post it says 39, and opening every thread by hand gives 28. We know only how many comments we have kept, and whether anything was left to open when the post was sent. The list shows both. Beside our number, Facebook's would read as the number we ought to have.
+
 ## Order of work
 
 1. The demo's reading of posts moves into the shared code (`salish-i1a.3.30`).
