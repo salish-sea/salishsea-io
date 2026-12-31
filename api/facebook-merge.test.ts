@@ -209,7 +209,7 @@ test('mergeKeptSends merges again what is still kept, and passes over the rest',
 /**
  * Only curators are shown what members wrote and nothing published takes it (117, 120). A
  * list of routes to try would miss the next one, so this looks for the tables' names
- * instead, and for callers of the one function that gives their text back.
+ * instead, and for callers of the two functions that give any of their text back.
  */
 test('only the merge names the tables that hold what members wrote, and only the API reads them back', () => {
     const root = path.join(import.meta.dirname, '..');
@@ -222,5 +222,6 @@ test('only the merge names the tables that hold what members wrote, and only the
             .filter(f => !/(^|\/)(node_modules|cdk\.out|dist)\//.test(f)));
     const containing = (pattern: RegExp) => files.filter(f => pattern.test(readFileSync(path.join(root, f), 'utf8'))).sort();
     expect(containing(/facebook_(posts|lines|comments|comment_texts)\b/)).toEqual(allowed.sort());
-    expect(containing(/\bpostsSeenOn\b/)).toEqual(['api/facebook-merge.ts', 'api/server.ts']);
+    for (const reader of [/\bpostsSeenOn\b/, /\bpostSummaries\b/])
+        expect(containing(reader)).toEqual(['api/facebook-merge.ts', 'api/server.ts']);
 });

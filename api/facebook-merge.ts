@@ -4,10 +4,11 @@
  * and 007 adds whether a comment's time is exact.
  *
  * What members wrote is published only once a curator approves it, and until then only
- * curators may see it. So the one function here that gives text back, postsSeenOn, is for
- * GET /api/review/posts, which answers curators alone; a send is told only counts. The
+ * curators may see it. So the two functions here that give text back, postsSeenOn and
+ * postSummaries (a post's first line only), are for GET /api/review/posts and
+ * /api/review/post-list, which answer curators alone; a send is told only counts. The
  * questions the review's store asks (api/review-store.ts) answer yes or no, or ids.
- * facebook-merge.test.ts checks that no other code names the tables or calls it.
+ * facebook-merge.test.ts checks that no other code names the tables or calls them.
  *
  * The result doesn't depend on the order sends are merged in, nor change when one is merged
  * twice, because each column is the least or the greatest of what the sends gave it, or
@@ -27,6 +28,7 @@ import { Temporal } from 'temporal-polyfill/implementation';
 
 import { OBSERVATION_TIME_ZONE } from '../src/constants.ts';
 import { currentWording, isGone, type Seen, type SeenComment, type SeenLine, type SeenPost } from '../src/facebook-merged-post.ts';
+import type { PostSummary } from '../src/facebook-post-list.ts';
 import type { FacebookPost } from './facebook-post.ts';
 import { isoMicros } from './sightings.ts';
 
@@ -222,4 +224,34 @@ export function postsSeenOn(store: DatabaseSync, day: Temporal.PlainDate): SeenP
             })),
         })),
     }));
+}
+
+/**
+ * Every post sent, with its first line, how many comments are kept, and when it was last sent
+ * and by whom: for finding the posts to send again (bd salish-i1a.3.35). The sender is the
+ * one whose send took the post at last_seen_at, so a post brought over from the trial site,
+ * whose senders weren't kept, has none until it is sent again.
+ */
+export function postSummaries(store: DatabaseSync): PostSummary[] {
+    const posts = store.prepare(`SELECT p.*, u.contributor_id, c.name,
+            (SELECT count(*) FROM facebook_comments WHERE post_id = p.post_id) AS comments
+        FROM facebook_posts p
+        LEFT JOIN users u ON u.id = (SELECT s.user_id FROM facebook_sends s
+            WHERE s.post_id = p.post_id AND s.error IS NULL AND min(s.captured_at, s.received_at) = p.last_seen_at
+            ORDER BY s.id DESC LIMIT 1)
+        LEFT JOIN contributors c ON c.id = u.contributor_id
+        ORDER BY p.first_seen_at, p.post_id`).all() as {
+            post_id: string, group_id: string, first_seen_at: string, last_seen_at: string, lines_seen_at: string | null,
+            comments_seen_at: string | null, contributor_id: number | null, name: string | null, comments: number}[];
+    const lines = store.prepare('SELECT text, first_seen_at, last_seen_at FROM facebook_lines WHERE post_id = ? ORDER BY position, first_seen_at, text, nth');
+    return posts.map(p => {
+        const first = (lines.all(p.post_id) as {text: string, first_seen_at: string, last_seen_at: string}[])
+            .find(l => !isGone(l.last_seen_at, p.lines_seen_at));
+        return {
+            post_id: p.post_id, group_id: p.group_id,
+            first_line: first ? {text: first.text, first_seen_at: first.first_seen_at} : null,
+            comments: p.comments, first_sent_at: p.first_seen_at, last_sent_at: p.last_seen_at, complete_at: p.comments_seen_at,
+            sent_by: p.contributor_id === null ? null : {id: p.contributor_id, name: p.name!},
+        };
+    });
 }

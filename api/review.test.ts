@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { mergePost, seenOnce, type SeenPost } from './facebook-merge.ts';
 import type { FacebookComment, FacebookPost } from './facebook-post.ts';
 import { serve } from './server.ts';
+import { isoMicros } from './sightings.ts';
+import type { PostSummary } from '../src/facebook-post-list.ts';
 import { mint } from './session.ts';
 import { migrations, openStore } from './store/store.ts';
 import { me, signIn, type Me } from './users.ts';
@@ -143,5 +145,46 @@ describe('GET /api/review/posts', () => {
         expect(post!.comments.map(c => c.id)).toEqual(['101', '902']);
         expect(post!.comments[0]!.texts.map(t => [t.text, t.cutShort]))
             .toEqual([['sec… See more', true], ['first', false], ['second', false]]);
+    });
+});
+
+describe('GET /api/review/post-list', () => {
+    const list = async () => {
+        const response = await get('/api/review/post-list', curator);
+        expect([response.status, response.headers.get('cache-control')]).toEqual([200, 'private, no-store']);
+        return (await response.json() as {posts: PostSummary[]}).posts;
+    };
+    /** The row the write API keeps of a send, by the sender's clock and the API's. */
+    const row = (who: Me, post: string, captured: string, received = captured, error: string | null = null) =>
+        store.prepare(`INSERT INTO facebook_sends (received_at, captured_at, user_id, url, group_id, post_id, html_bytes, html_sha256, file, lines, comments, error)
+            VALUES (?, ?, ?, 'u', ?, ?, 1, 'h', 'f', ?, ?, ?)`).run(isoMicros(new Date(received)), isoMicros(new Date(captured)), who.user_id, GROUP, post,
+            error ? null : 1, error ? null : 1, error);
+
+    test('401 signed out, 403 not a curator', async () => {
+        mergePost(store, sent('1', '2026-11-16T20:00:00Z', ['a title']));
+        for (const [who, status] of [[null, 401], [other, 403]] as const) {
+            const response = await get('/api/review/post-list', who);
+            expect(response.status).toBe(status);
+            expect(Object.keys(await response.json() as object)).toEqual(['error']);
+        }
+    });
+
+    test('gives each post\'s first line as it stands, its latest send and who made it, and no comment', async () => {
+        mergePost(store, sent('1', '2026-11-16T20:00:00Z', ['ORCAS', '10:30 Orcas'], [comment('101', 'a private remark')]));
+        row(curator, '1', '2026-11-16T20:00:00Z');
+        mergePost(store, sent('1', '2026-11-16T22:00:00Z', ['T137s', '10:30 Orcas'], [comment('102', 'another')], {collapsed: 1}));
+        // The sender's clock is a minute fast, so the post counts as taken when it arrived.
+        row(other, '1', '2026-11-16T22:01:00Z', '2026-11-16T22:00:00Z');
+        row(curator, '1', '2026-11-16T23:00:00Z', undefined, 'no comments found');
+        expect(await list()).toEqual([{
+            post_id: '1', group_id: GROUP, first_line: {text: 'T137s', first_seen_at: '2026-11-16T22:00:00.000000Z'}, comments: 2,
+            first_sent_at: '2026-11-16T20:00:00.000000Z', last_sent_at: '2026-11-16T22:00:00.000000Z', complete_at: '2026-11-16T20:00:00.000000Z',
+            sent_by: {id: other.contributor.id, name: 'other'},
+        }]);
+    });
+
+    test('a post brought over with no send kept has no sender, nor one with no text a first line', async () => {
+        mergePost(store, sent('1', '2026-11-16T20:00:00Z', [], [comment('101', 'x')]));
+        expect(await list()).toMatchObject([{first_line: null, sent_by: null, comments: 1}]);
     });
 });
