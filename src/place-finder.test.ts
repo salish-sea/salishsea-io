@@ -170,6 +170,14 @@ describe('finding places in sighting text', () => {
     test('which gold labels it finds, misses, or finds only as a name, and what else it finds', async () => {
         expect(scoreLabels(await loadFinder(), loadGold().map(r => ({id: r.row, text: r.text, places: r.places})))).toEqual(TODAY);
     }, 60_000);
+
+    test('"GG beach" is Golden Gardens, and "GG" alone is nothing (data/abbreviations.tsv)', async () => {
+        const find = await loadFinder();
+        const names = (text: string) => find(text).map(p => p.name + (p.unknown ? '?' : ''));
+        expect(names('Orcas heading north off GG beach')).toEqual(['Golden Gardens Park']);
+        // Maplify's reports write "GG" for the Golden Gate Bridge and for gray whales.
+        expect(names('whales swimming directly under GG Bridge')).toEqual([]);
+    }, 60_000);
 });
 
 /**
