@@ -14,7 +14,7 @@ let curator: boolean;
 let held: ((answer: Response) => void)[] | null;
 
 beforeEach(() => {
-  vi.useFakeTimers({toFake: ['Date'], now: new Date('2026-11-14T20:00:00Z')});
+  vi.useFakeTimers({toFake: ['Date', 'setInterval', 'clearInterval'], now: new Date('2026-11-14T20:00:00Z')});
   window.history.replaceState(null, '', '/review?view=posts&d=2026-11-12');
   asked = [];
   status = 200;
@@ -82,6 +82,17 @@ test('coming back to the page reads the list again', async () => {
   document.dispatchEvent(new Event('visibilitychange'));
   await vi.waitFor(() => expect(text(list.querySelector('.counts')!)).toContain('0 to send again'));
   expect(text(list.querySelectorAll('tr.post')[1]!)).toContain('11:59 you');
+});
+
+test('a list left open past midnight says what is now to be sent again', async () => {
+  // vi.waitFor moves faked timers on, so the wait below may pass more than the one refresh.
+  posts = [{...posts[0]!, first_line: {text: 'Saturday, November 14th - ORCAS', first_seen_at: '2026-11-14T18:00:00.000000Z'},
+    first_sent_at: '2026-11-14T18:00:00.000000Z', last_sent_at: '2026-11-14T18:00:00.000000Z', complete_at: '2026-11-14T18:00:00.000000Z'}];
+  const {list} = await openList();
+  expect(text(list.querySelector('tr.post')!)).toContain('Send again when the day is over');
+  vi.setSystemTime(new Date('2026-11-15T08:01:00Z'));
+  vi.advanceTimersByTime(5 * 60_000);
+  await vi.waitFor(() => expect(text(list.querySelector('tr.post')!)).toContain('Send again: last sent before the day ended'));
 });
 
 test('an answer it can’t use leaves a sentence, and none of the list to someone no longer a curator', async () => {

@@ -16,6 +16,7 @@ import { changedWhen } from './review-decision.ts';
 import { ApiError, fetchPostList } from './write-api.ts';
 
 const COLUMNS = 5;
+const REFRESH_MS = 5 * 60_000;
 const inWords = (date: string) => formatDate(Temporal.PlainDate.from(date), {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
 
 @customElement('review-posts')
@@ -67,16 +68,20 @@ export class ReviewPosts extends LitElement {
   @state() private problem: string | null = null;
   /** The latest load: an earlier one's answer that comes after it is dropped. */
   private loading = 0;
+  private timer: ReturnType<typeof setInterval> | undefined;
 
   override connectedCallback() {
     super.connectedCallback();
     document.addEventListener('visibilitychange', this.onVisible);
+    // A list left open past midnight has posts to send that it hadn't before.
+    this.timer = setInterval(this.onVisible, REFRESH_MS);
     void this.load();
   }
 
   override disconnectedCallback() {
     super.disconnectedCallback();
     document.removeEventListener('visibilitychange', this.onVisible);
+    clearInterval(this.timer);
   }
 
   // A curator sends a post in another tab and comes back to see it here.
