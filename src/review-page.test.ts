@@ -407,6 +407,15 @@ describe('the review page', () => {
     expect(named()).toBe(first);
   });
 
+  test('Back to an address of the shown day naming no report selects none', async () => {
+    const page = await shown();
+    window.history.pushState(null, '', `/review?d=${FIXTURE_DAY}`);
+    await addressOf(page, 'facebook:4');
+    window.history.back();
+    await vi.waitFor(() => expect(named()).toBeNull());
+    await vi.waitFor(() => expect(selectedRow(page)).toBeNull());
+  });
+
   test('Back over a change of day on the other tab selects the report again', async () => {
     const page = await shown();
     const chosen = await addressOf(page, 'facebook:4');

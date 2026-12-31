@@ -528,7 +528,12 @@ export class ReviewPage extends LitElement {
 
   /** Selects the report an address of the shown day names, now or when the day has been read. */
   private want(address: string | null) {
-    if (!address) return;
+    // An address naming no report selects none, as a reload of it would.
+    if (!address) {
+      this.wanted = null;
+      this.selected = null;
+      return;
+    }
     const row = this.shown && this.withCorrections(this.shown).groups.flatMap(g => g.rows).find(r => addressId(r) === address);
     if (row) {
       if (row.id !== this.selected) this.select(row.id);

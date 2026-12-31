@@ -18,7 +18,7 @@ Interface colours are already named by role in [`src/site.css`](../../src/site.c
 
 **It is turned on all at once,** after Peter has seen the finished site on a phone. Until then the dark values are built but nobody gets them.
 
-~~**Two things stay light.** Preview cards, which are seen on other people's pages, and the curators' review page, whose map has colours of its own to check.~~ **Preview cards stay light,** because they are seen on other people's pages. The small maps on the animals and profile pages are pictures of the light map, and are dimmed.
+**Preview cards stay light,** because they are seen on other people's pages. The small maps on the animals and profile pages are pictures of the light map, and are dimmed. ~~**Two things stay light.** Preview cards, which are seen on other people's pages, and the curators' review page, whose map has colours of its own to check.~~
 
 **The review page follows the choice too** (amended 2026-12-31, by Peter). It now has the site's header, as the map page does, and with it the account menu; a choice of Dark offered there has to do something there. Its map's own colours, which were the reason to leave it light, have dark values: the posts' groups, the four speeds and the ring round the selected report ([`src/review-palette.ts`](../../src/review-palette.ts)).
 
