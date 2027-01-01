@@ -85,13 +85,20 @@ describe("a sighting's revision", () => {
         expect(revision(A)).toBeGreaterThan(Math.max(before, highest));
     });
 
-    test('a store restored to an earlier counter still hands out numbers above those already given', () => {
+    test('a store restored to an earlier counter does not hand out a number it has given before', async () => {
         save(A);
-        const given = revision(A)!;
+        const given = [revision(A)!];
+        save(A);
+        given.push(revision(A)!);
+        save(A);
+        given.push(revision(A)!);
         // as a restore from the replica would leave it: a counter from before
         db.exec('UPDATE sighting_revision SET last = 1');
+        // A restore takes seconds at least. Without the wait, the clock could still read the
+        // millisecond the last number was taken from.
+        await new Promise(resolve => setTimeout(resolve, 20));
         save(B);
-        expect(revision(B)).toBeGreaterThanOrEqual(given);
+        expect(revision(B)).toBeGreaterThan(Math.max(...given));
     });
 
     test('the migration gives each sighting already in the store a revision of its own', () => {

@@ -9,6 +9,9 @@
 -- store restored from its replica has an older counter, which would hand out again numbers
 -- that the published files already carry. (`julianday`, not `unixepoch`, so that an older
 -- sqlite3 at a shell can still write.)
+-- The read of one day's sightings, which every open map page makes, is by this column.
+CREATE INDEX observations_observed_at ON observations (observed_at);
+
 CREATE TABLE sighting_revision (
   id   INTEGER PRIMARY KEY CHECK (id = 1),
   last INTEGER NOT NULL

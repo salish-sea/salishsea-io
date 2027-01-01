@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { Temporal } from 'temporal-polyfill/implementation';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { parseFeedback, rateLimiter, submitFeedback } from './feedback.ts';
 import { parseSearch, recordSearch } from './searches.ts';
@@ -372,6 +372,15 @@ describe('a day of sightings anyone may read (decision 158)', () => {
         expect(daySightings(store, day).map(f => f.sighting.id)).toEqual([ID]);
         deleteSighting(store, owner, ID);
         expect(daySightings(store, day)).toEqual([]);
+    });
+
+    test("the day's sightings are found by an index on their times, not by reading every one", () => {
+        const prepare = vi.spyOn(store, 'prepare');
+        daySightings(store, day);
+        const sql = prepare.mock.calls[0]![0];
+        prepare.mockRestore();
+        const plan = store.prepare(`EXPLAIN QUERY PLAN ${sql}`).all('a', 'b') as {detail: string}[];
+        expect(plan.map(step => step.detail)).toContainEqual(expect.stringMatching(/^SEARCH observations USING INDEX observations_observed_at/));
     });
 
     test('over HTTP, signed out: the public shape, not cached, and a day that is no date refused', async () => {
