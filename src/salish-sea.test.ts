@@ -46,6 +46,8 @@ const api = vi.hoisted(() => ({
   /** The days asked for; set `dayError` to make the read fail. */
   dayAsked: [] as string[],
   dayError: null as unknown,
+  /** Answers the next reads in place of the above, one function each, so a test can hold one. */
+  dayReads: [] as (() => Promise<Occurrence[]>)[],
 }));
 vi.mock('./read-path.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./read-path.ts')>();
@@ -122,6 +124,8 @@ vi.mock('./write-api.ts', async (importOriginal) => {
     fetchOwnSightings: async () => { if (api.ownGate) await api.ownGate; return api.own; },
     fetchDaySightings: async (date: string) => {
       api.dayAsked.push(date);
+      const read = api.dayReads.shift();
+      if (read) return read();
       if (api.dayError) throw api.dayError;
       return api.day.filter(o => observedDate(o.observed_at).toString() === date);
     },
@@ -206,6 +210,7 @@ beforeEach(() => {
   api.day = [];
   api.dayAsked = [];
   api.dayError = null;
+  api.dayReads = [];
   captureException.mockClear();
 });
 
@@ -493,7 +498,7 @@ const CONTRIBUTOR = {id: 7, name: 'Contributor', picture: null, editor: false, o
 const storeRow = (id: string, observedAt: string, over: Partial<ReturnType<typeof ownSighting> & {revision: number}> = {}) =>
   ownOccurrence({...ownSighting(id, observedAt), revision: 1, ...over}, CONTRIBUTOR, undefined);
 
-// Decisions 056 and 158: the day comes from the read-path file, and every page lays the store's
+// Decisions 056 and 158: the day comes from the read-path file, and the map page lays the store's
 // sightings of the day over it, because the files trail the store and a save, an edit or a delete
 // is to show to everyone within seconds.
 test('a signed-out visitor and a signed-in contributor both see the store\'s sightings over the day file, the file from memory', async () => {
@@ -586,6 +591,53 @@ describe('what is saved by anyone shows on an open page (decision 158)', () => {
       await page.poll();
       expect(summaryIds(page.el)).toEqual(['summary-saved', 'summary-upstream']);
       expect(await toastText(page.el)).toBeNull();
+    } finally {
+      page.close();
+    }
+  });
+
+  /**
+   * A read is sent by the timer, the visitor acts, the read made after that fails, and only
+   * then does the first one answer, with the store as it was before.
+   */
+  async function actWhileAsking(page: Awaited<ReturnType<typeof open>>, act: () => void, stale: Occurrence[]) {
+    let land!: (sightings: Occurrence[]) => void;
+    api.dayReads = [() => new Promise<Occurrence[]>(resolve => { land = resolve; })];
+    await page.poll();
+    api.dayError = new Error('HTTP 502');
+    const asked = api.dayAsked.length;
+    act();
+    await vi.waitFor(() => expect(api.dayAsked.length).toBeGreaterThan(asked));
+    land(stale);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // Loads the day again, laying whatever answer the page holds over the file.
+    await page.el.fetchOccurrences(day);
+    await page.el.updateComplete;
+  }
+
+  test("an answer to a read sent before the visitor's own save is not taken", async () => {
+    const page = await open(() => [upstream]);
+    try {
+      await vi.waitFor(() => expect(summaryIds(page.el)).toEqual(['summary-upstream']));
+      await actWhileAsking(page,
+        () => page.el.dispatchEvent(new CustomEvent('sighting-saved', {detail: ownSighting('saved', `${day}T20:00:00Z`)})),
+        [storeRow('as-it-was', `${day}T19:00:00Z`)]);
+      expect(summaryIds(page.el)).toEqual(['summary-upstream']);
+    } finally {
+      page.close();
+    }
+  });
+
+  test("a sighting the visitor deletes doesn't come back with an answer to a read sent before", async () => {
+    const row = storeRow('doomed', `${day}T19:00:00Z`);
+    api.day = [row];
+    const page = await open(() => [upstream]);
+    try {
+      await vi.waitFor(async () => { await page.poll(); expect(summaryIds(page.el)).toEqual(['summary-doomed', 'summary-upstream']); });
+      await actWhileAsking(page,
+        () => page.el.dispatchEvent(new CustomEvent('sighting-deleted', {detail: 'doomed'})),
+        [row]);
+      expect(summaryIds(page.el)).toEqual(['summary-upstream']);
     } finally {
       page.close();
     }
