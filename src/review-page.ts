@@ -32,10 +32,10 @@ import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { STAFF_PLACED_M } from './reading-margins.ts';
 import { fetchAllAnimalNames, fetchDayOccurrences, fetchManifest, NotBuiltYet } from './read-path.ts';
 import { CORRECTED } from './review-correction.ts';
-import { AWAY, cannotApprove, readDifferently, readerReading, readerSaidOf, refusal, reportKeyOf, rowIdOf, standing,
+import { AWAY, cannotApprove, readDifferently, readerReading, readerSaidOf, readingPlace, refusal, reportKeyOf, rowIdOf, standing,
   STATUS_WORDS, type Change, type ChangeRequest, type CorrectionChange, type Corrections, type Decision,
   type PlaceCorrection } from './review-decision.ts';
-import { addressId, buildReviewDay, correctDay, groupOf, mergePosts, readPosts, rowIds, type Order, type ReviewDay,
+import { addressId, buildReviewDay, correctDay, groupOf, mergePosts, readPosts, rowIds, samePoint, type Order, type ReviewDay,
   type ReviewRow } from './review-day.ts';
 import './review-map.ts';
 import './review-posts.ts';
@@ -158,6 +158,28 @@ const rounded = (degrees: number) => Math.round(degrees * 1e5) / 1e5;
 type Dragged = Extract<PlaceCorrection, {kind: 'dragged'}>;
 /** A move not saved, and the version of the report it was made on. */
 type Held = {place: Dragged, base: number};
+
+/**
+ * The correction that gives a row's place this area: null to put back what was read, undefined
+ * when it has that area already. The reader's own place with another area is a correction.
+ */
+function withArea(row: ReviewRow, radius_m: number): PlaceCorrection | null | undefined {
+  const {corrections: {place: had}, place: shown, readerPlaces} = row;
+  const metres = (km: number | null) => km === null ? null : Math.round(km * 1000);
+  if (!shown || metres(shown.radiusKm) === radius_m) return undefined;
+  if (had?.kind === 'dragged') {
+    // Choosing the default again leaves the area unset.
+    const {area_set: _, ...point} = had;
+    return {...point, radius_m, ...(radius_m !== STAFF_PLACED_M && {area_set: true as const})};
+  }
+  // The reading may offer no place any more: then there is nothing to put back to.
+  const own = readerPlaces[0];
+  const place = had?.kind === 'place' ? had.place : readingPlace(own!);
+  const isOwn = !!own && samePoint(place, own);
+  // What the reader says now, which may not be the area the saved place had.
+  if (isOwn && metres(own.radiusKm) === radius_m) return null;
+  return isOwn || metres(place.radiusKm) !== radius_m ? {kind: 'place', place, radius_m} : {kind: 'place', place};
+}
 
 /** A change's corrections, if it makes any. */
 function correctionsIn(change: Change): CorrectionChange {
@@ -715,8 +737,13 @@ export class ReviewPage extends LitElement {
   /** The selected report's point was dragged to here, or put here by a click. */
   private movePoint(id: string, lon: number, lat: number) {
     this.arming = null;
-    if (!this.rowsById().get(id)?.facebook) return;
-    const place = {kind: 'dragged', lon: rounded(lon), lat: rounded(lat), radius_m: STAFF_PLACED_M, reason: null} as const;
+    const row = this.rowsById().get(id);
+    if (!row?.facebook) return;
+    // A point moved again keeps the area set for it.
+    const had = row.corrections.place;
+    const place = {kind: 'dragged', lon: rounded(lon), lat: rounded(lat),
+      radius_m: had?.kind === 'dragged' ? had.radius_m : STAFF_PLACED_M,
+      ...(had?.kind === 'dragged' && had.area_set && {area_set: true as const}), reason: null} as const;
     if (!this.isApproved(id)) {
       // A move that failed to save is replaced by this one, and kept until this one is saved.
       if (this.held.has(id)) this.hold(id, {place, base: this.records.get(id)?.version ?? 0});
@@ -728,7 +755,22 @@ export class ReviewPage extends LitElement {
     this.say(id, null);
   }
 
-  /** “Keep my move” or “Save my move”: the held move, on the report as it now shows. */
+  /** The size menu: the area of the place shown, for a moved point or one of the reader's places. */
+  private setArea(id: string, radius_m: number) {
+    const row = this.rowsById().get(id);
+    if (!row?.facebookReport || !row.place) return;
+    const place = withArea(row, radius_m);
+    if (place === undefined) return;
+    const hold = this.held.get(id);
+    // A move not yet saved for want of its reason stays unsaved, with the new area.
+    if (hold && place?.kind === 'dragged' && !place.reason && this.isApproved(id)) {
+      this.hold(id, {place, base: hold.base});
+      return;
+    }
+    this.decide(id, {place});
+  }
+
+  /** “Keep my move” or “Save my move": the held move, on the report as it now shows. */
   private keepMove(id: string) {
     const hold = this.held.get(id);
     if (!hold) return;
@@ -789,7 +831,7 @@ export class ReviewPage extends LitElement {
     // What the curator saw, taken now: a later reading must not slip into an approval.
     const seen = {
       key: reportKeyOf(row),
-      reader_said: readerSaidOf(row),
+      reader_said: readerSaidOf(row, this.loadedRelease),
       // With a correction too: the API records an approved report's approval again with it (154).
       // The reading is the reader's: the API applies the corrections it stores.
       approval: change.status === 'approved' || (corrects && !row.away) ? {wordings: report.restsOn, reading: readerReading(row),
@@ -1066,6 +1108,7 @@ export class ReviewPage extends LitElement {
         <h3>Correcting a place</h3>
         <p>Under the selected report, “change…” offers the other places read, and “No place”. To move its point, press “Move it on the map”, then drag the point, or click or tap the map where it was; <kbd>Esc</kbd> or a second press cancels. Holding <kbd>Option</kbd> (<kbd>Alt</kbd> on Windows and Linux) while you drag the point does the same, and so does an <kbd>Option</kbd>-click for a report with no place.</p>
         <p>A moved point needs a reason: it can’t be approved until you say why. “Put it back” returns to the place read.</p>
+        <p>The “Area” menu says how far round the point the animals may have been: widen or narrow it for a moved point or for a place read, other than a ferry route. The row says what it was.</p>
         <p>An approved report stays approved when you correct it, except that with no place it goes back to waiting. A point you move on an approved report is saved once you say why; until then “Discard my move” or <kbd>u</kbd> drops it.</p>
         <h3>Correcting a time, the animals or the group</h3>
         <p>Under the selected report are a time field, an Animals field and a Group menu. A time is on Washington’s clock, written as 13:05 or 1:05 pm, and only on the day shown; in the hour the clocks repeat in November, the first is taken. Tick “about” if it is only roughly known, and no speed is judged from it.</p>
@@ -1131,6 +1174,7 @@ export class ReviewPage extends LitElement {
           @review-move=${(e: CustomEvent<{id: string, lon: number, lat: number}>) => this.movePoint(e.detail.id, e.detail.lon, e.detail.lat)}
           @review-arm=${(e: CustomEvent<string>) => { this.arming = this.arming === e.detail ? null : e.detail; }}
           @review-keep=${(e: CustomEvent<string>) => this.keepMove(e.detail)}
+          @review-area=${(e: CustomEvent<{id: string, radius_m: number}>) => this.setArea(e.detail.id, e.detail.radius_m)}
           @review-say=${(e: CustomEvent<{id: string, text: string | null}>) => this.say(e.detail.id, e.detail.text)}
           @review-undo=${(e: CustomEvent<string>) => this.decide(e.detail, {undo: true})}
           @review-fit=${(e: CustomEvent<string>) => this.map.value?.fit(day?.groups.find(g => g.id === e.detail)?.rows ?? [])}>

@@ -4,9 +4,10 @@
  * and 007 adds whether a comment's time is exact.
  *
  * What members wrote is published only once a curator approves it, and until then only
- * curators may see it. So the two functions here that give text back, postsSeenOn and
- * postSummaries (a post's first line only), are for GET /api/review/posts and
- * /api/review/post-list, which answer curators alone; a send is told only counts. The
+ * curators may see it. So postsSeenOn and postSummaries (a post's first line only), which
+ * give text back, are for GET /api/review/posts and /api/review/post-list, which answer
+ * curators alone, and wordingsOf (with wordingContext, which gives no words) is for
+ * api/export-corrections.ts, which an operator runs on the machine; a send is told only counts. The
  * questions the review's store asks (api/review-store.ts) answer yes or no, or ids.
  * facebook-merge.test.ts checks that no other code names the tables or calls them.
  *
@@ -29,6 +30,7 @@ import { Temporal } from 'temporal-polyfill/implementation';
 import { OBSERVATION_TIME_ZONE } from '../src/constants.ts';
 import { currentWording, isGone, type Seen, type SeenComment, type SeenLine, type SeenPost } from '../src/facebook-merged-post.ts';
 import type { PostSummary } from '../src/facebook-post-list.ts';
+import { textHash } from '../src/review-correction.ts';
 import type { FacebookPost } from './facebook-post.ts';
 import { isoMicros } from './sightings.ts';
 
@@ -178,6 +180,48 @@ export function missingComments(store: DatabaseSync, postId: string): Map<string
     const comments = store.prepare('SELECT comment_id, last_seen_at FROM facebook_comments WHERE post_id = ?')
         .all(postId) as {comment_id: string, last_seen_at: string}[];
     return new Map(comments.filter(c => isGone(c.last_seen_at, post?.comments_seen_at ?? null)).map(c => [c.comment_id, c.last_seen_at]));
+}
+
+/**
+ * The text of each of these wordings of a post, a wording being named by its comment's id or
+ * its line's place among identical lines, and its text's hash. A comment missing from the post,
+ * or a line gone from it, is `gone` and gives no text; nor does one the store doesn't hold.
+ */
+export function wordingsOf(store: DatabaseSync, postId: string,
+    wordings: readonly {kind: 'comment' | 'line' | 'title', id: string, hash: string}[]): {text: string | null, gone: boolean}[] {
+    const post = store.prepare('SELECT lines_seen_at FROM facebook_posts WHERE post_id = ?').get(postId) as
+        {lines_seen_at: string | null} | undefined;
+    const missing = missingComments(store, postId);
+    const texts = store.prepare(`SELECT t.text FROM facebook_comment_texts t JOIN facebook_comments c USING (comment_id)
+        WHERE c.post_id = ? AND c.comment_id = ?`);
+    const lines = store.prepare('SELECT text, last_seen_at FROM facebook_lines WHERE post_id = ? AND nth = ?');
+    return wordings.map(({kind, id, hash}) => {
+        if (kind === 'comment') {
+            if (missing.has(id)) return {text: null, gone: true};
+            const found = (texts.all(postId, id) as {text: string}[]).find(t => textHash(t.text) === hash);
+            return {text: found?.text ?? null, gone: false};
+        }
+        const line = (lines.all(postId, Number(id)) as {text: string, last_seen_at: string}[]).find(l => textHash(l.text) === hash);
+        const gone = !!line && isGone(line.last_seen_at, post?.lines_seen_at ?? null);
+        return {text: gone ? null : line?.text ?? null, gone};
+    });
+}
+
+/**
+ * Where a wording stands in its post, as last sent: its order among the lines, or among the
+ * comments, and for a comment which one it answers and when it was posted. Nothing of it names
+ * anyone or holds a word of theirs; undefined where the store doesn't hold it.
+ */
+export function wordingContext(store: DatabaseSync, postId: string,
+    {kind, id, hash}: {kind: 'comment' | 'line' | 'title', id: string, hash: string}) {
+    if (kind === 'comment') {
+        const found = store.prepare('SELECT reply_to, posted_at, exact, position FROM facebook_comments WHERE post_id = ? AND comment_id = ?')
+            .get(postId, id);
+        return found && {reply_to: found['reply_to'], posted_at: found['posted_at'], exact: found['exact'] === 1, position: found['position']};
+    }
+    const found = store.prepare('SELECT text, position FROM facebook_lines WHERE post_id = ? AND nth = ?').all(postId, Number(id))
+        .find(l => textHash(l['text'] as string) === hash);
+    return found && {position: found['position']};
 }
 
 /**

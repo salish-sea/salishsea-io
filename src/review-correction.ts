@@ -8,12 +8,25 @@
 
 import type { Corrections, PlaceCorrection, Reading, ReadingPlace } from './review-decision.ts';
 
+/**
+ * A short name for a text that doesn't hold it (32-bit FNV-1a): a line's in the page's address
+ * (review-day.ts), and a wording's in what is kept with a change (api/export-corrections.ts).
+ */
+export function textHash(text: string): string {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+    return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
 /** What of a report a curator can correct. */
 export const CORRECTED = ['place', 'time', 'animals', 'group'] as const;
 
 export function correctedPlace(correction: PlaceCorrection): ReadingPlace | null {
     if (correction.kind === 'none') return null;
-    if (correction.kind === 'place') return correction.place;
+    if (correction.kind === 'place') {
+        const {place, radius_m} = correction;
+        return radius_m === undefined ? place : {...place, radiusKm: radius_m / 1000};
+    }
     return {name: '', lon: correction.lon, lat: correction.lat, radiusKm: correction.radius_m / 1000, kind: null, role: null, byHand: true};
 }
 

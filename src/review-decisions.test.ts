@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 import { resetRelease } from './release.ts';
 import type { ChangeRequest, Decision } from './review-decision.ts';
-import { correctedReading } from './review-correction.ts';
+import { correctedReading, textHash } from './review-correction.ts';
 import { moveByPointer } from './review-drag.ts';
 import { at, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post } from './review-fixture.ts';
 
@@ -805,6 +805,169 @@ describe('a curator’s controls', () => {
     await vi.waitFor(() => expect(sent).toHaveLength(2));
     expect(sent[1]).toMatchObject({base_version: 1, change: {place: {kind: 'none'}}});
     expect(placeCell(page, 'facebook:1')).toContain('no place');
+  });
+});
+
+describe('the area of a place', () => {
+  const area = (page: Element) => table(page).querySelector<HTMLSelectElement>('tr.controls select.area')!;
+  const options = (page: Element) => [...area(page).options].map(o => o.textContent!.trim());
+  const choose = (page: Element, value: string) => {
+    area(page).value = value;
+    area(page).dispatchEvent(new Event('change'));
+  };
+  const placeCell = (page: Element, id: string) => text(row(page, id).querySelector('td.place'));
+  const circleKm = (page: Element) => {
+    const map = page.shadowRoot!.querySelector('review-map')!;
+    return map.day!.groups.flatMap(g => g.rows).find(r => r.id === 'facebook:1')!.place!.radiusKm;
+  };
+  const select = async (page: Element) => {
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(area(page)).toBeTruthy());
+  };
+
+  test('shows the reader’s area among the sizes; widening the reader’s place is a correction, and its own area puts it back', async () => {
+    const page = await shown();
+    await select(page);
+    expect(options(page)).toEqual(['Area: 0.5 km', 'Area: 1.5 km', 'Area: 3 km', 'Area: 3.7 km', 'Area: 5 km']);
+    expect(area(page).value).toBe('3700');
+    choose(page, '5000');
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('waiting you,'));
+    expect(sent[0]!.change).toEqual({place: {kind: 'place', radius_m: 5000, place: expect.objectContaining({name: 'Camano Head', radiusKm: 3.7})}});
+    expect(sent[0]!.reader_said.places[0]).toMatchObject({name: 'Camano Head', radius_m: 3700, kind: 'point', chosen: true});
+    expect(sent[0]!.reader_said.places.filter(p => p.chosen)).toHaveLength(1);
+    expect(placeCell(page, 'facebook:1')).toContain('area widened to 5 km · was 3.7 km');
+    expect(circleKm(page)).toBe(5);
+    // Choosing the place already chosen keeps its area.
+    const places = table(page).querySelector<HTMLSelectElement>('tr.controls select.change')!;
+    places.value = '0';
+    places.dispatchEvent(new Event('change'));
+    expect(sent).toHaveLength(1);
+    choose(page, '3700');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.change).toEqual({place: null});
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:1')).not.toContain('area '));
+  });
+
+  test('narrows another of the reader’s places, which keeps the choice when its own area returns', async () => {
+    const page = await shown();
+    await select(page);
+    const places = table(page).querySelector<HTMLSelectElement>('tr.controls select.change')!;
+    places.value = '1';
+    places.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('waiting you,'));
+    const {place} = sent[0]!.change.place as {place: {radiusKm: number, name: string}};
+    choose(page, '500');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.change.place).toEqual({kind: 'place', radius_m: 500, place});
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:1')).toContain(`area narrowed to 0.5 km · was ${place.radiusKm} km`));
+    choose(page, String(place.radiusKm * 1000));
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    expect(sent[2]!.change.place).toEqual({kind: 'place', place});
+  });
+
+  test('sets a moved point’s area, keeping its reason, and undo puts the area back', async () => {
+    const moved = {kind: 'dragged' as const, lon: -122.5, lat: 48.2, radius_m: 1500, reason: 'context' as const};
+    decisions = [decision({status: 'waiting', post_id: '901', corrections: {place: moved}})];
+    const page = await shown();
+    await select(page);
+    expect(area(page).value).toBe('1500');
+    choose(page, '3000');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.change).toEqual({place: {...moved, radius_m: 3000, area_set: true}});
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:1')).toContain('area widened to 3 km · was 1.5 km'));
+    expect(circleKm(page)).toBe(3);
+    await vi.waitFor(() => expect(button(page, 'undo')?.disabled).toBe(false));
+    button(page, 'undo').click();
+    await vi.waitFor(() => expect(circleKm(page)).toBe(1.5));
+    await vi.waitFor(() => expect(area(page).disabled).toBe(false));
+    choose(page, '3000');
+    await vi.waitFor(() => expect(sent).toHaveLength(3));
+    await vi.waitFor(() => expect(area(page).disabled).toBe(false));
+    // A point moved again keeps the area set for it.
+    page.shadowRoot!.querySelector('review-map')!.dispatchEvent(new CustomEvent('review-move', {detail: {id: 'facebook:1', lon: -122.4, lat: 48.1}, bubbles: true, composed: true}));
+    await vi.waitFor(() => expect(sent).toHaveLength(4));
+    expect(sent[3]!.change.place).toMatchObject({kind: 'dragged', radius_m: 3000, area_set: true, reason: null});
+    // The default chosen again is no area set.
+    await vi.waitFor(() => expect(area(page).disabled).toBe(false));
+    choose(page, '1500');
+    await vi.waitFor(() => expect(sent).toHaveLength(5));
+    expect(sent[4]!.change.place).toEqual({kind: 'dragged', lon: -122.4, lat: 48.1, radius_m: 1500, reason: null});
+  });
+
+  test('puts back only for the area the reader gives now, not the one the saved place had', async () => {
+    const place = {name: 'Camano Head', lon: -122.368, lat: 48.056, radiusKm: 3, kind: 'point', role: null};
+    decisions = [decision({status: 'waiting', post_id: '901', corrections: {place: {kind: 'place', place, radius_m: 5000}}})];
+    const page = await shown();
+    await select(page);
+    choose(page, '3000');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.change.place).toEqual({kind: 'place', place, radius_m: 3000});
+    expect(sent[0]!.reader_said.release).toEqual(expect.any(String));
+  });
+
+  test('an approved report stays approved, sent with what would be approved', async () => {
+    const page = await shown();
+    await select(page);
+    button(page, 'approved').click();
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('approved you,'));
+    await select(page);
+    choose(page, '3000');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.approval).toBeDefined();
+    await vi.waitFor(() => expect(placeCell(page, 'facebook:1')).toContain('area narrowed to 3 km'));
+    expect(decisionCell(page, 'facebook:1')).toContain('approved');
+    expect(decisions.find(d => d.post_id === '901')!.approval!.reading.place!.radiusKm).toBe(3);
+  });
+
+  test('names every wording the reading rests on, without its words', async () => {
+    const page = await shown();
+    await select(page);
+    choose(page, '5000');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    const {wordings} = sent[0]!.reader_said;
+    expect(wordings.map(w => [w.kind, w.id])).toEqual(expect.arrayContaining([['comment', '1'], ['comment', '3'], ['title', '0']]));
+    expect(wordings[0]).toEqual({kind: 'comment', id: '1', first_seen_at: at('10:30'),
+      hash: textHash('10:25 they are passing Camano Head, heading north and milling')});
+    expect(JSON.stringify(sent[0]!.reader_said)).not.toContain('passing');
+  });
+
+  test('a chosen place the reading no longer offers can still be widened', async () => {
+    posts = [post('901', [line('Thursday, November 12th - ORCAS (Port Susan)', 0)], [comment('1', 'Wren Example', '10:30', '10:25 orcas heading north')])];
+    const place = {name: 'Camano Head', lon: -122.368, lat: 48.056, radiusKm: 3.7, kind: 'point', role: null};
+    decisions = [decision({status: 'waiting', post_id: '901', corrections: {place: {kind: 'place', place, radius_m: 5000}}})];
+    const page = await shown();
+    await select(page);
+    choose(page, '500');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.change.place).toEqual({kind: 'place', place, radius_m: 500});
+    await vi.waitFor(() => expect(area(page).disabled).toBe(false));
+    choose(page, '3700');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.change.place).toEqual({kind: 'place', place});
+  });
+
+  test('a ferry route has no size menu, and is sent with its line', async () => {
+    const route = {name: 'Mukilteo–Clinton ferry', lon: -122.33, lat: 47.96, radiusKm: 1, kind: 'ferry route', role: null,
+      line: [[-122.3045, 47.9445], [-122.356, 47.975]] as [number, number][]};
+    decisions = [decision({status: 'waiting', post_id: '901', corrections: {place: {kind: 'place', place: route}}})];
+    const page = await shown();
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(controls(page)).not.toBeNull());
+    expect(area(page)).toBeNull();
+  });
+
+  test('a move not yet saved for want of its reason stays unsaved with its new area', async () => {
+    const page = await shown();
+    await select(page);
+    button(page, 'approved').click();
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('approved you,'));
+    row(page, 'facebook:1').click();
+    await vi.waitFor(() => expect(area(page)).toBeTruthy());
+    page.shadowRoot!.querySelector('review-map')!.dispatchEvent(new CustomEvent('review-move', {detail: {id: 'facebook:1', lon: -122.4, lat: 48.1}, bubbles: true, composed: true}));
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('your move isn’t saved'));
+    choose(page, '5000');
+    await vi.waitFor(() => expect(circleKm(page)).toBe(5));
+    expect(sent).toHaveLength(1);
   });
 });
 

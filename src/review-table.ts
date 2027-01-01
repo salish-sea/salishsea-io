@@ -10,12 +10,16 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import { observationToday, observedZoneName } from './constants.ts';
 import { linkStyles } from './icons.ts';
-import { cannotApprove, changedWhen, needsReason, readDifferently, readingPlace, REASONS, standing, STATUS_WORDS, type Change,
+import { AREAS_M, cannotApprove, changedWhen, needsReason, readDifferently, readingPlace, REASONS, standing, STATUS_WORDS, type Change,
   type Decision, type Reading, type Reason } from './review-decision.ts';
-import { BY_HAND, hopText, OWN_GROUP_LABEL, ROUGH_TIME, SPEED_STEPS, type Hop, type Mark, type PlaceView, type ReviewDay, type ReviewGroup,
+import { BY_HAND, hopText, OWN_GROUP_LABEL, ROUGH_TIME, samePoint, SPEED_STEPS, type Hop, type Mark, type PlaceView, type ReviewDay, type ReviewGroup,
   type ReviewRow } from './review-day.ts';
+import { STAFF_PLACED_M } from './reading-margins.ts';
 import { readAnimals, reportEntity } from './review-occurrence.ts';
 import { clockText, excerpt, fieldTime, marked, onTrack, parseTime, sharedZone, timeOn, trackLines, type TrackCell } from './review-text.ts';
+
+const metres = (km: number) => Math.round(km * 1000);
+const kilometres = (m: number) => `${m / 1000} km`;
 
 const SPEED_WORDS = ['', 'up to twice their usual speed', 'up to three times their usual speed', 'beyond what the join rule allows'];
 
@@ -103,6 +107,7 @@ export class ReviewTable extends LitElement {
     .edit input.time-field { width: 8rem; }
     .edit input.animals-field { width: 18rem; }
     .edit select { min-width: 16rem; }
+    .edit select.area { min-width: 0; }
     .edit label.about { align-items: center; cursor: pointer; display: flex; gap: 4px; margin: 0; min-height: 44px; }
     .edit button[aria-pressed="true"] { background: var(--color-primary-tint); border-color: var(--color-primary); color: var(--color-primary); }
     /* Unset: it asks to be chosen. */
@@ -190,7 +195,8 @@ export class ReviewTable extends LitElement {
     if (top < 80 || top + row.offsetHeight > this.clientHeight) this.scrollTop += top - this.clientHeight / 3;
   }
 
-  private emit(name: 'review-select' | 'review-fit' | 'review-decide' | 'review-undo' | 'review-arm' | 'review-keep' | 'review-say', detail: unknown) {
+  private emit(name: 'review-select' | 'review-fit' | 'review-decide' | 'review-undo' | 'review-arm' | 'review-keep' | 'review-say'
+    | 'review-area', detail: unknown) {
     this.dispatchEvent(new CustomEvent(name, {detail, bubbles: true, composed: true}));
   }
 
@@ -503,6 +509,9 @@ export class ReviewTable extends LitElement {
 
   private correctPlace(row: ReviewRow, value: string) {
     const chosen: PlaceView | undefined = row.readerPlaces[Number(value)];
+    // The place already chosen keeps the area set for it.
+    const had = row.corrections.place;
+    if (chosen && had?.kind === 'place' && samePoint(chosen, had.place)) return;
     // The reader's own choice is no correction.
     const place = value === 'none' ? {kind: 'none'} as const
       : chosen && chosen !== row.readerPlaces[0] ? {kind: 'place', place: readingPlace(chosen)} as const : null;
@@ -544,10 +553,38 @@ export class ReviewTable extends LitElement {
         ${row.readerPlaces.map((p, i) => html`<option value=${i}>${current(p) ? '✓ ' : ''}${[p.name, p.kind, p.near, p.role].filter(Boolean).join(' · ')}</option>`)}
         <option value="none">${correction?.kind === 'none' ? '✓ ' : ''}No place</option>
       </select>
+      ${hold?.conflicting ? nothing : this.renderArea(row, busy)}
       ${correction && !hold ? button('put-back', 'Put it back', () => this.emit('review-decide', {id: row.id, change: {place: null}})) : nothing}
       </span>
       ${armed ? html`<span class="sub">${place ? 'Drag its point, or click' : 'Click'} the map where it was. Esc cancels.</span>` : nothing}
     </div>`;
+  }
+
+  /** The area the place shown has before any a curator set: its own, or for a moved point the staff's figure. */
+  private ownArea({corrections: {place: correction}, readerPlaces}: ReviewRow): number | null {
+    if (correction?.kind === 'dragged') return STAFF_PLACED_M;
+    const km = correction?.kind === 'place' ? correction.place.radiusKm : readerPlaces[0]?.radiusKm;
+    return km == null ? null : metres(km);
+  }
+
+  /** The size menu: the four sizes, with the place's own and the one shown where they are others. */
+  private renderArea(row: ReviewRow, busy: boolean) {
+    // A ferry route is drawn as its line, with no circle to size.
+    if (!row.place || row.place.line) return nothing;
+    const shown = row.place.radiusKm === null ? null : metres(row.place.radiusKm);
+    const sizes = [...new Set([...AREAS_M, this.ownArea(row), shown])].filter(m => m !== null).sort((a, b) => a - b);
+    return html`<select class="area" aria-label="Area" ?disabled=${busy} .value=${live(String(shown ?? ''))}
+        @change=${(e: Event) => this.emit('review-area', {id: row.id, radius_m: Number((e.target as HTMLSelectElement).value)})}>
+      ${shown === null ? html`<option value="" disabled selected>Area: not known</option>` : nothing}
+      ${sizes.map(m => html`<option value=${m} ?selected=${m === shown}>Area: ${kilometres(m)}</option>`)}
+    </select>`;
+  }
+
+  /** That a curator has widened or narrowed the area. */
+  private renderAreaChange(row: ReviewRow) {
+    const own = this.ownArea(row), km = row.place?.radiusKm;
+    if (!row.corrections.place || own === null || km == null || metres(km) === own) return nothing;
+    return html`<span class="sub corrected">area ${metres(km) > own ? 'widened' : 'narrowed'} to ${kilometres(metres(km))} · was ${kilometres(own)}</span>`;
   }
 
   /** That a moved point lacks its reason, or that a move of this curator's isn't saved. */
@@ -567,6 +604,7 @@ export class ReviewTable extends LitElement {
       ? html`<span class="name">${place.name}</span>${detail ? html`<span class="sub">${detail}</span>` : nothing}`
       : html`<span class="sub">${correction ? 'no place' : row.facebook ? 'no place read' : 'no place'}</span>`}
       ${correction ? html`<span class="sub corrected">corrected${moved?.reason ? ` · moved: ${REASONS[moved.reason]}` : ''}</span>` : nothing}
+      ${this.renderAreaChange(row)}
       ${this.renderUnsaved(row)}
       ${unknown.map(name => html`<span class="sub">“${name}” is in none of our lists</span>`)}
       ${selected && others.length

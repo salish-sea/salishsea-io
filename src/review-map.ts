@@ -267,7 +267,8 @@ export class ReviewMap extends LitElement {
     const hex = (role: string) => reviewColour(role, this.scheme);
     const put = (id: typeof SOURCES[number], features: Drawn[]) => map.getSource<GeoJSONSource>(id)!.setData(collection(features));
     const dragged = (r: ReviewRow) => r.id === this.dragging?.id && r.place
-      ? {...r, place: {...r.place, lon: this.dragging.lon, lat: this.dragging.lat, line: undefined, radiusKm: STAFF_PLACED_M / 1000}} : r;
+      ? {...r, place: {...r.place, lon: this.dragging.lon, lat: this.dragging.lat, line: undefined,
+          radiusKm: (r.corrections.place?.kind === 'dragged' ? r.corrections.place.radius_m : STAFF_PLACED_M) / 1000}} : r;
     const rows = new Map(day.groups.flatMap(g => g.rows.map(r => [r.id, {row: dragged(r), colour: g.colour}] as const)));
     const point = (r: ReviewRow): [number, number] => [r.place!.lon, r.place!.lat];
     const lineString = (coordinates: [number, number][], properties: Record<string, unknown>): Drawn =>

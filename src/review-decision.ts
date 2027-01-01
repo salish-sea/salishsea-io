@@ -6,7 +6,7 @@
 import { inObservationZone, observedDate } from './constants.ts';
 import { correctedReading } from './review-correction.ts';
 import type { ReportTime, RestsOn } from './facebook-reports.ts';
-import { reportEntity, reportIdentifiers } from './review-occurrence.ts';
+import { reportEntity, reportIdentifiers, reportPlaces } from './review-occurrence.ts';
 import type { PlaceView, ReviewRow } from './review-day.ts';
 
 export type Status = 'waiting' | 'approved' | 'withheld' | 'not_sighting';
@@ -26,14 +26,19 @@ export type ReadingPlace = {name: string, lon: number, lat: number, line?: [numb
 export const REASONS = {text: 'the text says so', context: 'the reports around it', knowledge: 'what I know'} as const;
 export type Reason = keyof typeof REASONS;
 
+/** The sizes a curator's menu offers for the area round a place, in metres. */
+export const AREAS_M = [500, 1500, 3000, 5000] as const;
+
 /**
- * A curator's correction of a report's place: another of the reader's places, none, or a point
- * dragged on the map, whose reason is null until they give it.
+ * A curator's correction of a report's place: one of the reader's places, none, or a point
+ * dragged on the map, whose reason is null until they give it. A chosen place is kept whole,
+ * and `radius_m` beside it is the area the curator set in place of its own. A dragged point
+ * has `area_set` when the curator chose its area from the menu rather than leaving the default.
  */
 export type PlaceCorrection =
-    {kind: 'place', place: ReadingPlace}
+    {kind: 'place', place: ReadingPlace, radius_m?: number}
     | {kind: 'none'}
-    | {kind: 'dragged', lon: number, lat: number, radius_m: number, reason: Reason | null};
+    | {kind: 'dragged', lon: number, lat: number, radius_m: number, area_set?: true, reason: Reason | null};
 
 /** A curator's time for a report, in epoch seconds; `about` when it is only roughly known. */
 export type TimeCorrection = {at: number, about: boolean};
@@ -104,11 +109,32 @@ export type CorrectionChange = {[K in keyof Corrections]?: Exclude<Corrections[K
 
 export type Change = {status?: Status, note?: string | null, undo?: true} & CorrectionChange;
 
-/** What the reader said when a change was made: no text of a member's. */
+/**
+ * A place the reader offered: its area in metres and its kind, and `chosen` on the one the
+ * reader put the report at. A ferry route has its line, and `radius_m` is then the margin
+ * round it. Changes kept before 2026-12-31 have no area, kind or chosen.
+ */
+export type SaidPlace = {name: string, lon: number, lat: number, line?: [number, number][], roles: string[],
+    radius_m: number | null, kind: string | null, chosen: boolean};
+
+/**
+ * A wording the reading rests on (`Report.restsOn`), named without its words: the comment's id,
+ * or the line's place among identical lines; when that wording was first seen; and its text's
+ * hash (`textHash`), which tells which wording of a comment, or which line of the post, it is.
+ */
+export type SaidWording = {kind: RestsOn['kind'], id: string, first_seen_at: string, hash: string};
+
+/**
+ * What the reader said when a change was made: no text of a member's. `wordings` is what the
+ * reading rests on, the report's own first; changes kept before 2026-12-31 have none.
+ */
 export type ReaderSaid = {
     time: Reading['time'],
-    places: {name: string, lon: number, lat: number, roles: string[]}[],
+    places: SaidPlace[],
     animals: string[],
+    wordings: SaidWording[],
+    /** The commit of the site the page was built from; absent from older changes. */
+    release?: string,
 };
 
 export type ChangeRequest = {
@@ -157,13 +183,18 @@ export function readerReading(row: ReviewRow): Reading {
 export const readingOf = (row: ReviewRow): Reading => correctedReading(readerReading(row), row.corrections);
 
 /** What the reader said of the report on its own post. */
-export function readerSaidOf(row: ReviewRow): ReaderSaid {
+export function readerSaidOf(row: ReviewRow, release?: string): ReaderSaid {
     const own = row.facebookReport!.own;
     const {report} = own ?? row.facebookReport!;
     const reading = readerReading(own ? {...row, facebookReport: {...row.facebookReport!, ...own}} : row);
-    const places = [...report.places, ...report.thread?.places ?? []].flatMap(p =>
-        p.unknown || p.lon == null || p.lat == null ? [] : [{name: p.name, lon: p.lon, lat: p.lat, roles: [...p.roles]}]);
-    return {time: reading.time, places, animals: reading.animals};
+    const found = reportPlaces(report);
+    // The places the curator is offered, the reader's choice first where it has one.
+    const places = row.readerPlaces.map((p, i): SaidPlace => ({name: p.name, lon: p.lon, lat: p.lat, ...(p.line && {line: p.line}),
+        roles: [...new Set(found.filter(f => f.name === p.name).flatMap(f => f.roles))],
+        radius_m: p.radiusKm === null ? null : Math.round(p.radiusKm * 1000), kind: p.kind,
+        chosen: i === 0 && reading.place !== null}));
+    return {time: reading.time, places, animals: reading.animals, wordings: row.facebookReport!.said,
+        ...(release !== undefined && {release})};
 }
 
 /** A point moved by hand with no reason yet (152). */
