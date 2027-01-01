@@ -45,7 +45,8 @@ export const FROM_STORE: readonly {table: string, query: string}[] = [
                observer_lon AS observer_location_lon, observer_lat AS observer_location_lat,
                CAST(observed_at AS TIMESTAMPTZ) AS observed_at, entity_id,
                CAST(contributor_id AS INTEGER) AS contributor_id, CAST(provider_id AS INTEGER) AS provider_id,
-               CAST(collection_id AS INTEGER) AS collection_id, source_url, CAST(accuracy AS INTEGER) AS accuracy
+               CAST(collection_id AS INTEGER) AS collection_id, source_url, CAST(accuracy AS INTEGER) AS accuracy,
+               CAST(revision AS BIGINT) AS revision
         FROM copy.observations`},
     {table: 'public.observation_photos', query: `
         SELECT CAST(id AS INTEGER) AS id, CAST(observation_id AS UUID) AS observation_id,
@@ -81,6 +82,22 @@ export async function main(): Promise<void> {
 }
 
 /**
+ * Give the copy of the store what FROM_STORE reads and the store may not have yet. The API
+ * brings the store's schema up to date as it starts, and after a deploy the build at boot
+ * can read the store first (fly/start.sh). A sighting read then has no revision, so its
+ * row in a day file carries none (decision 158), and the next build gives it one.
+ */
+function addMissingColumns(copy: string): void {
+    const db = new DatabaseSync(copy);
+    try {
+        if (!db.prepare(`SELECT 1 FROM pragma_table_info('observations') WHERE name = 'revision'`).get())
+            db.exec('ALTER TABLE observations ADD COLUMN revision INTEGER');
+    } finally {
+        db.close();
+    }
+}
+
+/**
  * The snapshot from the store (decision 065): FROM_STORE's tables, and when it was taken. The store is copied first, with SQLite's backup, so the four tables
  * agree with each other however the API writes meanwhile; the copy sits beside the
  * snapshot and is removed when done. The moment is the clock's as the copy begins, so
@@ -95,6 +112,7 @@ export async function snapshotStore(out: string, store: string): Promise<void> {
     try {
         await conn.run(`CREATE TEMP TABLE taken AS SELECT now() AS taken_at`);
         await backup(source, copy);
+        addMissingColumns(copy);
         await budget(conn, out, '64MB');
         await conn.run(`ATTACH ${sqlString(out)} AS store`);
         await conn.run('INSTALL sqlite; LOAD sqlite;');

@@ -1,5 +1,5 @@
 import {BrowserClient, breadcrumbsIntegration, dedupeIntegration, defaultStackParser, eventFiltersIntegration, getCurrentScope, globalHandlersIntegration, httpContextIntegration, makeFetchTransport, linkedErrorsIntegration, browserTracingIntegration} from "@sentry/browser";
-import { beforeSend, DENY_URLS, IGNORE_ERRORS } from "./sentry-noise.ts";
+import { beforeSend, DENY_URLS, IGNORE_ERRORS, isDayReadBreadcrumb } from "./sentry-noise.ts";
 import { release } from "./release.ts";
 
 /**
@@ -29,6 +29,7 @@ export const sentryClient = new BrowserClient({
   denyUrls: [...DENY_URLS],
   ignoreErrors: [...IGNORE_ERRORS],
   beforeSend,
+  beforeBreadcrumb: breadcrumb => isDayReadBreadcrumb(breadcrumb) ? null : breadcrumb,
   integrations: [
     browserTracingIntegration(),
     breadcrumbsIntegration(),

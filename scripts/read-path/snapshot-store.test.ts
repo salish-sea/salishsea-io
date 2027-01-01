@@ -8,11 +8,12 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { DuckDBInstance } from '@duckdb/node-api';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
-import { openStore } from '../../api/store/store.ts';
+import { migrations, openStore } from '../../api/store/store.ts';
 import { parseSighting, saveSighting } from '../../api/sightings.ts';
 import { mergePost, seenOnce } from '../../api/facebook-merge.ts';
 import { me, signIn } from '../../api/users.ts';
@@ -53,7 +54,9 @@ const POSTGRES_TYPES = {
     'public.observations': ['id UUID', 'url VARCHAR', 'body VARCHAR', 'count SMALLINT', 'direction VARCHAR',
         'subject_location_lon DOUBLE', 'subject_location_lat DOUBLE', 'observer_location_lon DOUBLE',
         'observer_location_lat DOUBLE', 'observed_at TIMESTAMP WITH TIME ZONE', 'entity_id VARCHAR',
-        'contributor_id INTEGER', 'provider_id INTEGER', 'collection_id INTEGER', 'source_url VARCHAR', 'accuracy INTEGER'],
+        'contributor_id INTEGER', 'provider_id INTEGER', 'collection_id INTEGER', 'source_url VARCHAR', 'accuracy INTEGER',
+        // and the store's own, which Postgres never had either (decision 158)
+        'revision BIGINT'],
     'snapshot.day': ['day VARCHAR'],
     'snapshot.day_clock': ['day VARCHAR', 'now TIMESTAMP WITH TIME ZONE'],
     'snapshot.meta': ['taken_at TIMESTAMP WITH TIME ZONE'],
@@ -121,6 +124,31 @@ describe('the snapshot from the store', () => {
             expect(Number(taken)).toBeGreaterThanOrEqual(before - 1000);
             expect(Number(taken)).toBeLessThanOrEqual(Date.now());
         });
+    });
+});
+
+describe('a store the write API has not yet brought up to date (decision 158)', () => {
+    test('is read all the same, its sightings with no revision, and is not changed', async () => {
+        const storeFile = path.join(dir, 'old.db');
+        const old = new DatabaseSync(storeFile);
+        const added = migrations().find(m => m.name === '012-sighting-revisions.sql')!;
+        old.exec('PRAGMA journal_mode = WAL');
+        for (const m of migrations().filter(m => m.version < added.version)) old.exec(m.sql);
+        old.exec(`INSERT INTO contributors (id, entity_id, name) VALUES (1, 'e1', 'Scott')`);
+        old.exec(`INSERT INTO users (id, google_sub, contributor_id, created_at) VALUES ('u1', 'g1', 1, 'now')`);
+        old.exec(`INSERT INTO observations (id, observed_at, subject_lon, subject_lat, contributor_id, user_id, entity_id, created_at, updated_at)
+            VALUES ('01977c2a-b313-77a9-8433-ffccbd56bf57', '2026-10-05T00:00:00.000000Z', -123, 48, 1, 'u1', 'SSA:0000900', 'now', 'now')`);
+        old.close();
+
+        const snapshot = path.join(dir, 'snapshot.duckdb');
+        await snapshotStore(snapshot, storeFile);
+
+        await reading(snapshot, async query =>
+            expect(await query('SELECT count(*)::INTEGER AS n, count(revision)::INTEGER AS revised FROM s.public.observations'))
+                .toEqual([{n: 1, revised: 0}]));
+        const after = new DatabaseSync(storeFile, {readOnly: true});
+        expect(after.prepare(`SELECT count(*) AS n FROM pragma_table_info('observations') WHERE name = 'revision'`).get()).toMatchObject({n: 0});
+        after.close();
     });
 });
 

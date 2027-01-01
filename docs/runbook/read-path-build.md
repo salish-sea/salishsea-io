@@ -63,6 +63,8 @@ fly ssh console -a salishsea-io -C "node -e \"const db = new (require('node:sqli
 
 **What the build reads users' writes from.** The snapshot reads the native sightings, their photos, contributors and identifications from a consistent copy of the store (`scripts/read-path/snapshot.ts`, typed as Postgres's arrived, so nothing downstream changed at the cutover), named by `READ_PATH_STORE=/data/store/salishsea.db` in `fly.toml`. The API wakes the build after each write. There is no way back to Postgres: it was kept read-only from the cutover and given up on 2026-10-09 (`salish-9uu.3.9`), and the snapshot refuses to run without `READ_PATH_STORE`.
 
+A page doesn't wait for the build to show a change: every map page asks the write API for the store's sightings of the day it shows and lays them over the day file ([decision 158](../decisions/158-the-map-page-lays-the-stores-sightings-of-the-day-over-the-day-file.md)), telling the two apart by the `revision` the database puts on each sighting. So a sighting changed or deleted by hand in the store shows on open pages within seconds, before any build. Anything that should keep a sighting off the map has to be applied to that read (`daySightings`, `api/sightings.ts`) as well as to the build.
+
 Set it only with `API_ENABLED`: without the API nothing writes the store, and a missing store fails the snapshot, so the build stops (loudly) rather than publish a map without native sightings.
 
 Its secrets are Fly secrets. `fly/start.sh` takes them out of the environment before it starts anything and hands them to the API alone:

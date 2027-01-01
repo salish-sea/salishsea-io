@@ -17,6 +17,9 @@
 
 import type { DatabaseSync } from 'node:sqlite';
 
+import { Temporal } from 'temporal-polyfill/implementation';
+
+import { DAY_ZONE } from '../scripts/read-path/pacific-day.ts';
 import { agreedToCurrent, TERMS_VERSION } from '../src/terms.ts';
 import { agreeToTerms, type Me } from './users.ts';
 
@@ -188,6 +191,8 @@ export type OwnSighting = {
     id: string, observed_at: string, location: LonLat, observed_from: LonLat | null, body: string | null,
     count: number | null, direction: string | null, url: string | null, entity_id: string, accuracy: number | null,
     photos: {src: string, license: string}[], contributor_id: number, updated_at: string,
+    /** Changes whenever the sighting does (decision 158). */
+    revision: number,
 };
 
 /**
@@ -209,11 +214,11 @@ export function ownSightings(store: DatabaseSync, contributorId: number, since: 
 }
 
 const SELECT_SIGHTING = `SELECT id, observed_at, subject_lon, subject_lat, observer_lon, observer_lat, body, count,
-            direction, url, entity_id, accuracy, contributor_id, updated_at`;
+            direction, url, entity_id, accuracy, contributor_id, updated_at, revision`;
 type SightingRow = {
     id: string, observed_at: string, subject_lon: number, subject_lat: number, observer_lon: number | null,
     observer_lat: number | null, body: string | null, count: number | null, direction: string | null,
-    url: string | null, entity_id: string, accuracy: number | null, contributor_id: number, updated_at: string};
+    url: string | null, entity_id: string, accuracy: number | null, contributor_id: number, updated_at: string, revision: number};
 
 function sightingFromRow(store: DatabaseSync, r: SightingRow): OwnSighting {
     const photos = store.prepare('SELECT href, license_code FROM observation_photos WHERE observation_id = ? ORDER BY seq')
@@ -224,7 +229,7 @@ function sightingFromRow(store: DatabaseSync, r: SightingRow): OwnSighting {
         observed_from: r.observer_lon === null || r.observer_lat === null ? null : {lon: r.observer_lon, lat: r.observer_lat},
         body: r.body, count: r.count, direction: r.direction, url: r.url, entity_id: r.entity_id, accuracy: r.accuracy,
         photos: photos.map(p => ({src: p.href, license: p.license_code})),
-        contributor_id: r.contributor_id, updated_at: r.updated_at,
+        contributor_id: r.contributor_id, updated_at: r.updated_at, revision: r.revision,
     };
 }
 
@@ -242,4 +247,24 @@ export function publicSighting(store: DatabaseSync, id: string): {sighting: OwnS
         FROM observations WHERE id = ?`).get(id) as (SightingRow & {contributor_name: string | null}) | undefined;
     if (!row) return null;
     return {sighting: sightingFromRow(store, row), contributor: {name: row.contributor_name ?? 'Anonymous'}};
+}
+
+/**
+ * Every sighting the store holds for one Pacific day, with its contributor's name, for
+ * anyone (decision 158): what a page lays over the day's file, so that a save, an edit or a
+ * delete shows before the build has published it.
+ *
+ * It must list what the build puts in that day's file from the store, no more and no less,
+ * because a page removes a sighting of the file that this does not list. So it has the
+ * build's one condition, that the sighting has a contributor (the native arm of
+ * scripts/read-path/derive/occurrences.sql), and the build's day (pacific-day.ts). A rule
+ * that keeps a sighting off the map must be added in both places.
+ */
+export function daySightings(store: DatabaseSync, day: Temporal.PlainDate): {sighting: OwnSighting, contributor: {name: string}}[] {
+    // The stored times are ISO 8601 in UTC with microseconds, so text order is time order.
+    const midnight = (date: Temporal.PlainDate) => isoMicros(new Date(date.toZonedDateTime(DAY_ZONE).epochMilliseconds));
+    const rows = store.prepare(`${SELECT_SIGHTING}, (SELECT name FROM contributors WHERE id = contributor_id) AS contributor_name
+        FROM observations WHERE contributor_id IS NOT NULL AND observed_at >= ? AND observed_at < ? ORDER BY observed_at DESC, id`)
+        .all(midnight(day), midnight(day.add({days: 1}))) as (SightingRow & {contributor_name: string})[];
+    return rows.map(r => ({sighting: sightingFromRow(store, r), contributor: {name: r.contributor_name}}));
 }
