@@ -58,7 +58,7 @@
  * area is changed keeps its reason, which is for its position. An approval agrees with the
  * reader's place only if `place` is in neither `corrected` nor `corrected_now`. The
  * curator saw the animals as read in the group the report was in, where its post may have lent it
- * none of its names (decision 158), and `reader_said` has them with all its post could lend. So an
+ * none of its names (decision 159), and `reader_said` has them with all its post could lend. So an
  * approval confirms the reader's animals only where the report's own words name them, and never
  * where `group` is in either.
  */

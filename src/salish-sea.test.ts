@@ -41,6 +41,13 @@ const api = vi.hoisted(() => ({
   own: [] as unknown[],
   /** Set to hold GET /api/sightings open. */
   ownGate: null as Promise<void> | null,
+  /** The store's sightings, by anyone, as GET /api/sightings?day= answers for their days (decision 158). */
+  day: [] as Occurrence[],
+  /** The days asked for; set `dayError` to make the read fail. */
+  dayAsked: [] as string[],
+  dayError: null as unknown,
+  /** Answers the next reads in place of the above, one function each, so a test can hold one. */
+  dayReads: [] as (() => Promise<Occurrence[]>)[],
 }));
 vi.mock('./read-path.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./read-path.ts')>();
@@ -115,6 +122,13 @@ vi.mock('./write-api.ts', async (importOriginal) => {
     signIn: async () => api.me,
     signOut: async () => {},
     fetchOwnSightings: async () => { if (api.ownGate) await api.ownGate; return api.own; },
+    fetchDaySightings: async (date: string) => {
+      api.dayAsked.push(date);
+      const read = api.dayReads.shift();
+      if (read) return read();
+      if (api.dayError) throw api.dayError;
+      return api.day.filter(o => observedDate(o.observed_at).toString() === date);
+    },
     fetchPublicSighting: ((id: string) =>
       occurrenceQuery.files ? actual.fetchPublicSighting(id) : Promise.resolve(null)) as typeof actual.fetchPublicSighting,
   };
@@ -165,6 +179,7 @@ vi.mock('@sentry/browser', async (importOriginal) => ({
 
 import SalishSea from './salish-sea.ts';
 import { observationToday, observedDate } from './constants.ts';
+import { ownOccurrence } from './own-occurrence.ts';
 import { regionBySlug } from './regions.ts';
 import { Temporal } from 'temporal-polyfill/implementation';
 import { fetchManifest, forgetKeptFiles } from './read-path.ts';
@@ -192,6 +207,10 @@ beforeEach(() => {
   api.meError = null;
   api.own = [];
   api.ownGate = null;
+  api.day = [];
+  api.dayAsked = [];
+  api.dayError = null;
+  api.dayReads = [];
   captureException.mockClear();
 });
 
@@ -475,12 +494,14 @@ const ownSighting = (id: string, observedAt: string) => ({
   count: 2, direction: null, url: null, entity_id: 'SSA:0000002', photos: [], contributor_id: 7, updated_at: observedAt,
 });
 const CONTRIBUTOR = {id: 7, name: 'Contributor', picture: null, editor: false, orcid: null, terms_version: 1};
+/** A sighting as the store's read of its day lists it (decision 158). */
+const storeRow = (id: string, observedAt: string, over: Partial<ReturnType<typeof ownSighting> & {revision: number}> = {}) =>
+  ownOccurrence({...ownSighting(id, observedAt), revision: 1, ...over}, CONTRIBUTOR, undefined);
 
-// Decisions 056 and 065: the day comes from the read-path file. A signed-in
-// contributor's tab overlays their own sightings from the write API, because the
-// files trail the store and a contributor must see a sighting they just saved
-// (decision 055).
-test('a signed-out visitor reads the day file and a signed-in contributor sees their own sightings as saved, the file from memory', async () => {
+// Decisions 056 and 158: the day comes from the read-path file, and the map page lays the store's
+// sightings of the day over it, because the files trail the store and a save, an edit or a delete
+// is to show to everyone within seconds.
+test('a signed-out visitor and a signed-in contributor both see the store\'s sightings over the day file, the file from memory', async () => {
   occurrenceQuery.files = true;
   const fromFile = (date: string) => new Response(JSON.stringify([
     occurrenceFixture('from-file', `${date}T20:00:00Z`),
@@ -495,32 +516,210 @@ test('a signed-out visitor reads the day file and a signed-in contributor sees t
     await el.updateComplete;
     // The manifest has come back (nothing built, here), so the day's file is kept from here on.
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
-    api.own = [ownSighting('live-native', `${el.date}T21:00:00Z`)];
+    api.day = [storeRow('live-native', `${el.date}T21:00:00Z`)];
 
     await el.fetchOccurrences(el.date);
-    await el.updateComplete;
-    expect(fetchSpy).toHaveBeenCalledWith(`/read-path/days/${el.date}.json`);
-    expect(summaryIds(el)).toEqual(['summary-from-file', 'summary-stale-native']);
+    // The file's upstream sighting and the store's, newest first; the file's copy of a sighting
+    // the store no longer lists goes.
+    await vi.waitFor(() => expect(summaryIds(el)).toEqual(['summary-live-native', 'summary-from-file']));
 
     fetchSpy.mockClear();
     Object.assign(el as unknown as {user: unknown, contributor: unknown}, {user: {id: 'contributor'}, contributor: CONTRIBUTOR});
+    api.day = [...api.day, storeRow('just-saved', `${el.date}T22:00:00Z`)];
     await el.fetchOccurrences(el.date);
     await el.updateComplete;
-    // The file comes from memory; their own sightings are read live every time.
-    expect(fetchSpy).not.toHaveBeenCalledWith(`/read-path/days/${el.date}.json`);
-    // The file's upstream sighting and their own as saved, newest first; the file's
-    // copy of their sighting goes, since it may have been deleted or moved since.
-    expect(summaryIds(el)).toEqual(['summary-live-native', 'summary-from-file']);
-
-    // One they save now shows at once, though the day's file is the build's from before it.
-    api.own = [...api.own, ownSighting('just-saved', `${el.date}T22:00:00Z`)];
-    await el.fetchOccurrences(el.date);
-    await el.updateComplete;
+    // The file comes from memory; the store is read every time, and a signed-in tab waits for it.
     expect(fetchSpy).not.toHaveBeenCalledWith(`/read-path/days/${el.date}.json`);
     expect(summaryIds(el)).toEqual(['summary-just-saved', 'summary-live-native', 'summary-from-file']);
   } finally {
     fetchSpy.mockRestore();
   }
+});
+
+describe('what is saved by anyone shows on an open page (decision 158)', () => {
+  const day = '2025-03-09';
+  /** A page on `day`, its file holding `rows`, with the clock's intervals the test's to turn. */
+  async function open(rows: () => unknown[], manifest: Record<string, unknown> = {covered_through: '2099-01-01'}) {
+    occurrenceQuery.files = true;
+    window.history.replaceState({}, '', `/?d=${day}`);
+    vi.useFakeTimers({toFake: ['setInterval', 'clearInterval']});
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url: RequestInfo | URL) => {
+      const u = String(url);
+      if (u.endsWith('manifest.json')) return new Response(JSON.stringify({version: 1, snapshot_taken_at: '2025-03-09T00:00:00.000Z', ...manifest}));
+      if (u.endsWith(`/days/${day}.json`) && rows().length) return new Response(JSON.stringify(rows()));
+      if (u.includes('/read-path/ids/')) return new Response(JSON.stringify({linked: day}));
+      return new Response(null, {status: 404});
+    });
+    const el = document.createElement('salish-sea') as SalishSea;
+    el.date = day;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const poll = async () => { await vi.advanceTimersByTimeAsync(2000); await el.updateComplete; };
+    const close = () => { el.remove(); vi.useRealTimers(); fetchSpy.mockRestore(); window.history.replaceState({}, '', '/'); };
+    return {el, poll, close};
+  }
+  const upstream = occurrenceFixture('upstream', `${day}T18:00:00Z`);
+
+  test('a save, an edit and a delete each show within a poll, signed out', async () => {
+    const page = await open(() => [upstream]);
+    try {
+      await vi.waitFor(() => expect(summaryIds(page.el)).toEqual(['summary-upstream']));
+      api.day = [storeRow('saved', `${day}T19:00:00Z`)];
+      await page.poll();
+      expect(summaryIds(page.el)).toEqual(['summary-saved', 'summary-upstream']);
+      // Moved to an earlier time.
+      api.day = [storeRow('saved', `${day}T17:00:00Z`, {revision: 2})];
+      await page.poll();
+      expect(summaryIds(page.el)).toEqual(['summary-upstream', 'summary-saved']);
+      api.day = [];
+      await page.poll();
+      expect(summaryIds(page.el)).toEqual(['summary-upstream']);
+    } finally {
+      page.close();
+    }
+  });
+
+  test('an answer that changes nothing redraws nothing, and a failed one leaves the list as it was', async () => {
+    const page = await open(() => [upstream]);
+    try {
+      api.day = [storeRow('saved', `${day}T19:00:00Z`)];
+      await vi.waitFor(async () => { await page.poll(); expect(summaryIds(page.el)).toEqual(['summary-saved', 'summary-upstream']); });
+      const list = (page.el as unknown as {sightings: unknown}).sightings;
+      await page.poll();
+      expect((page.el as unknown as {sightings: unknown}).sightings).toBe(list);
+      api.dayError = new Error('HTTP 502');
+      await page.poll();
+      expect(summaryIds(page.el)).toEqual(['summary-saved', 'summary-upstream']);
+      expect(await toastText(page.el)).toBeNull();
+    } finally {
+      page.close();
+    }
+  });
+
+  /**
+   * A read is sent by the timer, the visitor acts, the read made after that fails, and only
+   * then does the first one answer, with the store as it was before.
+   */
+  async function actWhileAsking(page: Awaited<ReturnType<typeof open>>, act: () => void, stale: Occurrence[]) {
+    let land!: (sightings: Occurrence[]) => void;
+    api.dayReads = [() => new Promise<Occurrence[]>(resolve => { land = resolve; })];
+    await page.poll();
+    api.dayError = new Error('HTTP 502');
+    const asked = api.dayAsked.length;
+    act();
+    await vi.waitFor(() => expect(api.dayAsked.length).toBeGreaterThan(asked));
+    land(stale);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    // Loads the day again, laying whatever answer the page holds over the file.
+    await page.el.fetchOccurrences(day);
+    await page.el.updateComplete;
+  }
+
+  test("an answer to a read sent before the visitor's own save is not taken", async () => {
+    const page = await open(() => [upstream]);
+    try {
+      await vi.waitFor(() => expect(summaryIds(page.el)).toEqual(['summary-upstream']));
+      await actWhileAsking(page,
+        () => page.el.dispatchEvent(new CustomEvent('sighting-saved', {detail: ownSighting('saved', `${day}T20:00:00Z`)})),
+        [storeRow('as-it-was', `${day}T19:00:00Z`)]);
+      expect(summaryIds(page.el)).toEqual(['summary-upstream']);
+    } finally {
+      page.close();
+    }
+  });
+
+  test("a sighting the visitor deletes doesn't come back with an answer to a read sent before", async () => {
+    const row = storeRow('doomed', `${day}T19:00:00Z`);
+    api.day = [row];
+    const page = await open(() => [upstream]);
+    try {
+      await vi.waitFor(async () => { await page.poll(); expect(summaryIds(page.el)).toEqual(['summary-doomed', 'summary-upstream']); });
+      await actWhileAsking(page,
+        () => page.el.dispatchEvent(new CustomEvent('sighting-deleted', {detail: 'doomed'})),
+        [row]);
+      expect(summaryIds(page.el)).toEqual(['summary-upstream']);
+    } finally {
+      page.close();
+    }
+  });
+
+  test('a hidden tab does not ask, and one that comes back asks at once', async () => {
+    const page = await open(() => [upstream]);
+    try {
+      await vi.waitFor(() => expect(summaryIds(page.el)).toEqual(['summary-upstream']));
+      Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+      api.dayAsked = [];
+      await page.poll();
+      expect(api.dayAsked).toEqual([]);
+      delete (document as {visibilityState?: unknown}).visibilityState;
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(api.dayAsked).toEqual([day]);
+    } finally {
+      delete (document as {visibilityState?: unknown}).visibilityState;
+      page.close();
+    }
+  });
+
+  test('a day with no file yet shows what the store has, signed out', async () => {
+    api.day = [storeRow('saved', `${day}T19:00:00Z`)];
+    const page = await open(() => [], {covered_through: '2025-03-08'});
+    try {
+      await vi.waitFor(() => expect(summaryIds(page.el)).toEqual(['summary-saved']));
+      expect(await toastText(page.el)).toBe("Today's sightings from other sources arrive with the next update; those reported here are shown.");
+    } finally {
+      page.close();
+    }
+  });
+
+  test('a day with no file yet, and no answer from the store, fails to load', async () => {
+    api.dayError = new Error('HTTP 502');
+    const page = await open(() => [], {covered_through: '2025-03-08'});
+    try {
+      await vi.waitFor(async () => expect(await toastText(page.el)).toBe("Couldn't load sightings. The list may be incomplete."));
+    } finally {
+      page.close();
+    }
+  });
+
+  test('a day with no file yet, whose first read of the store failed, shows once a later read answers', async () => {
+    api.dayError = new Error('HTTP 502');
+    const page = await open(() => [], {covered_through: '2025-03-08'});
+    try {
+      await vi.waitFor(async () => expect(await toastText(page.el)).toBe("Couldn't load sightings. The list may be incomplete."));
+      api.dayError = null;
+      api.day = [storeRow('saved', `${day}T19:00:00Z`)];
+      await page.poll();
+      await vi.waitFor(() => expect(summaryIds(page.el)).toEqual(['summary-saved']));
+    } finally {
+      page.close();
+    }
+  });
+
+  test('a sighting opened by its link, outside the region, follows the store: changed, then deleted', async () => {
+    // Off Tofino, so the list holds it only as the linked sighting.
+    const location = {lon: -126.0, lat: 49.1};
+    const filed = {...occurrenceFixture('linked', `${day}T19:00:00Z`, 7), location, revision: 1};
+    api.day = [storeRow('linked', `${day}T19:00:00Z`, {location})];
+    const page = await open(() => [upstream, filed]);
+    const body = () => (page.el as unknown as {sightings: Occurrence[]}).sightings.find(o => o.id === 'linked')?.body;
+    try {
+      await withScroll(async () => {
+        await vi.waitFor(() => expect(summaryIds(page.el)).toEqual(['summary-upstream']));
+        expect(await hydrate(page.el, 'linked')).toBe('opened');
+        await page.el.updateComplete;
+        expect(summaryIds(page.el)).toEqual(['summary-linked', 'summary-upstream']);
+        api.day = [storeRow('linked', `${day}T19:00:00Z`, {location, revision: 2, body: 'Now three'})];
+        await page.poll();
+        expect(body()).toBe('Now three');
+        api.day = [];
+        await page.poll();
+        expect(summaryIds(page.el)).toEqual(['summary-upstream']);
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+    } finally {
+      page.close();
+    }
+  });
 });
 
 // Decision 022, as amended by 134: a region shows each group with a report inside it, whole. A
@@ -541,9 +740,9 @@ test("a signed-in tab shows the region's groups whole, judged after its own sigh
     document.body.appendChild(el);
     await el.updateComplete;
     el.region = regionBySlug('san-juans');
-    api.own = [
-      {...ownSighting('k-mine', `${el.date}T20:00:00Z`), location: {lon: -124.8, lat: 48.5}},
-      {...ownSighting('h-mine', `${el.date}T20:00:00Z`), location: {lon: -123.0, lat: 48.5}},
+    api.day = [
+      storeRow('k-mine', `${el.date}T20:00:00Z`, {location: {lon: -124.8, lat: 48.5}}),
+      storeRow('h-mine', `${el.date}T20:00:00Z`, {location: {lon: -123.0, lat: 48.5}}),
     ];
     Object.assign(el as unknown as {user: unknown, contributor: unknown}, {user: {id: 'contributor'}, contributor: CONTRIBUTOR});
     await el.fetchOccurrences(el.date);
@@ -576,7 +775,7 @@ test('a sign-in while the day file is on its way shares that request, and shows 
     await fetchManifest();
     let release!: () => void;
     held = new Promise<void>(resolve => { release = resolve; });
-    api.own = [ownSighting('live-native', `${el.date}T20:00:00Z`)];
+    api.day = [storeRow('live-native', `${el.date}T20:00:00Z`)];
     const before = dayRequests;
     const signedOut = el.fetchOccurrences(el.date);
     api.me = {user_id: 'contributor', contributor: CONTRIBUTOR};
@@ -607,7 +806,7 @@ test('a day file still in flight when someone signs in does not overwrite their 
   try {
     document.body.appendChild(el);
     await el.updateComplete;
-    api.own = [ownSighting('live-native', `${el.date}T20:00:00Z`)];
+    api.day = [storeRow('live-native', `${el.date}T20:00:00Z`)];
     const signedOut = el.fetchOccurrences(el.date);   // the file request, held open
     // A read of the same file would share that request; a new one models a server whose answers differ.
     forgetKeptFiles();
@@ -638,7 +837,7 @@ describe("a contributor's own sighting outside the region (salish-36tc)", () => 
   test('one just saved is in the list while it is selected, and leaves with a later reading of the day once it is not', async () => {
     const el = await signedIn();
     const saved = {...ownSighting('saved', `${el.date}T20:00:00Z`), location: OFF_TOFINO};
-    api.own = [saved];
+    api.day = [storeRow('saved', `${el.date}T20:00:00Z`, {location: OFF_TOFINO})];
     // what the form sends, not a finished sighting: it has no taxon
     el.dispatchEvent(new CustomEvent('sighting-saved', {detail: saved}));
     await settled(el);
@@ -652,7 +851,7 @@ describe("a contributor's own sighting outside the region (salish-36tc)", () => 
 
   test('"My last observation" shows it, on the day already on screen', async () => {
     const el = await signedIn();
-    api.own = [{...ownSighting('last', `${el.date}T20:00:00Z`), location: OFF_TOFINO}];
+    api.day = [storeRow('last', `${el.date}T20:00:00Z`, {location: OFF_TOFINO})];
     await el.fetchOccurrences(el.date);
     await el.updateComplete;
     expect(summaryIds(el)).toEqual([]);
@@ -679,6 +878,7 @@ test('a permalink to a sighting saved since the last build opens it from the API
     if (u.endsWith('/read-path/days/2025-03-10.json')) return new Response(JSON.stringify([]));
     return new Response(null, {status: 404});
   });
+  api.day = [storeRow(fresh, '2025-03-10T20:00:00Z')];
   const el = document.createElement('salish-sea') as SalishSea;
   const hydrate = (id: string) =>
     (el as unknown as {hydrateFromOccurrenceId(id: string): Promise<void>}).hydrateFromOccurrenceId(id);

@@ -160,7 +160,7 @@ function parseGroupCorrection(v: unknown): GroupCorrection {
     const what = 'a correction of the group', g = object(v, what);
     const ids = (field: 'with' | 'not_with') => list(g[field], what, x => {
         const id = string(x, what);
-        // A line goes by a hash: its words mustn't outlive it in another report's decision (158).
+        // A line goes by a hash: its words mustn't outlive it in another report's decision (159).
         if (/^facebook:[^:]*:\d+:/.test(id)) throw bad(what);
         return id;
     }, MAX_GROUP);
@@ -364,7 +364,7 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
             next.corrections = {...before.corrections};
             for (const field of fields) {
                 // Who moved a report, and when, is kept with the move: a later note is another
-                // curator's, and moves are replayed in the order they were made (158).
+                // curator's, and moves are replayed in the order they were made (159).
                 if (change[field]) Object.assign(next.corrections, {[field]: field === 'group' ? {...change.group, by, at} : change[field]});
                 else delete next.corrections[field];
             }
@@ -372,7 +372,7 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
                 // An approval that stands is recorded again with the correction (154). One whose
                 // words have changed counts as waiting already, and is not made again by a
                 // correction; nor can one be without a time and a place, or of a report whose group,
-                // and so maybe its animals, have changed (158). Each is let go, so that no approval
+                // and so maybe its animals, have changed (159). Each is let go, so that no approval
                 // kept says other than the report's.
                 const stands = before.approval.wordings.every(w => isCurrentWording(store, postId, w));
                 if (stands && !request.approval) throw new Unacceptable(422, 'a correction of an approved report says what is approved');

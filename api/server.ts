@@ -16,8 +16,11 @@
  *                                             logs each 401 as an error
  *   GET    /api/sightings?since=<time>&until=<time>
  *                                             {sightings}: the signed-in contributor's own,
- *                                             as saved, for the map to lay over the files
- *                                             until a build publishes them; 401 signed out
+ *                                             as saved, for "My last observation"; 401
+ *                                             signed out
+ *   GET    /api/sightings?day=YYYY-MM-DD      {day, sightings}: every sighting of that Pacific
+ *                                             day, as GET /api/sightings/<id> shapes one, for
+ *                                             anyone (158); 400 not a date
  *   GET    /api/sightings/<id>                 {occurrence}: one sighting as the build will
  *                                             publish it, for anyone (salish-9uu.5) — a link
  *                                             shared before the build lands; 404 if none
@@ -70,7 +73,7 @@
  * it, fly/start.sh) at once, so the published files follow within seconds: a running
  * scheduled build yields to it after its current task (fly/build.sh), and a second save
  * follows once the first build is done and a few seconds have passed (coalesce.ts's
- * SAVE_OPTIONS). Until the files carry it, GET /api/sightings/<id> answers for it.
+ * SAVE_OPTIONS). Until the files carry it, the two public reads of sightings answer for it.
  *
  * Anything that changes state must come from an allowed origin: the cookie is SameSite=Lax,
  * and the Origin check is the second lock on the same door.
@@ -99,7 +102,7 @@ import { MAX_PHOTO_BYTES, PHOTO_CACHE_CONTROL, photoFolder, photoName, photoType
 import { putObject } from './s3.ts';
 import { Conflict, decisionsFor, makeChange, MAX_CHANGE_BYTES, parseChange, sweepMissingWords, Unacceptable } from './review-store.ts';
 import { parseSearch, recordSearch } from './searches.ts';
-import { Refused, deleteSighting, ownSightings, parseSighting, publicSighting, saveSighting } from './sightings.ts';
+import { Refused, daySightings, deleteSighting, ownSightings, parseSighting, publicSighting, saveSighting } from './sightings.ts';
 import { cookie, mint, readCookie, signingKey, verifySession } from './session.ts';
 import { openStore } from './store/store.ts';
 import { agreeToTerms, me, sessionEpoch, signIn, signOut, type Me } from './users.ts';
@@ -314,6 +317,15 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
             agreeToTerms(api.store, who, TERMS_VERSION);
             api.changed?.();
             return send(res, 200, me(api.store, who.user_id));
+        }
+        if (url.pathname === '/api/sightings' && method === 'GET' && url.searchParams.has('day')) {
+            // Anyone, without a session: the day's sightings as the store holds them now,
+            // which the map page lays over the day's file (decision 158).
+            const day = calendarDay(url.searchParams.get('day'));
+            const found = daySightings(api.store, day);
+            const names = api.names?.(found.map(f => f.sighting.entity_id));
+            return send(res, 200, {day: day.toString(),
+                sightings: found.map(f => ownOccurrence(f.sighting, f.contributor, names))});
         }
         if (url.pathname === '/api/sightings' && method === 'GET') {
             const who = currentUser(api, req);

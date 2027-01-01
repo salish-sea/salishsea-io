@@ -45,7 +45,7 @@ export type TimeCorrection = {at: number, about: boolean};
 /** What a curator typed for a report's animals, and what the site's reader makes of it. */
 export type AnimalsCorrection = {text: string, identifiers: string[], entity: string | null};
 /**
- * A curator's move of a report (158), by the ids the page's address uses (`addressId`): it is of
+ * A curator's move of a report (159), by the ids the page's address uses (`addressId`): it is of
  * the same animals as the reports in `with`, none for a group of its own, and not of those in
  * `not_with`, which it was listed with. `at` is when it was made, set by the API: moves are
  * replayed in that order.
@@ -163,7 +163,7 @@ export function reportKeyOf(row: ReviewRow): ReportKey {
 
 /**
  * What the reader makes of a Facebook row, whatever a curator has corrected, with the animals
- * its post lends it in the group it is in (158).
+ * its post lends it in the group it is in (159).
  */
 export function readerReading(row: ReviewRow): Reading {
     const {report, title} = row.facebookReport!;

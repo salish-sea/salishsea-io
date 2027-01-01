@@ -1,5 +1,5 @@
 /**
- * A day as the review page shows it (decisions 152 and 158): the day's Facebook reports, read in
+ * A day as the review page shows it (decisions 152 and 159): the day's Facebook reports, read in
  * the browser, and its published ones, in the groups the rule that joins reports into tracks puts
  * them in, with how far and how long each is from the one before it. `readDay` makes the rows,
  * `groupDay` puts them in groups, once each time the day is shown, and `correctDay` shows the
@@ -121,7 +121,7 @@ export type ReviewRow = {
   facebookReport: {report: Report, wordingFirstSeenAt: string, postId: string, title: PostTitle | null,
     /** The wordings the report's reading on its own post rests on, without their words. */
     said: SaidWording[],
-    /** Where `report` and `title` are without some of what its post lends (158), both with all of it. */
+    /** Where `report` and `title` are without some of what its post lends (159), both with all of it. */
     own?: {report: Report, title: PostTitle | null}} | null,
 };
 
@@ -563,7 +563,7 @@ export const isOwn = (group: string) => group.startsWith('own:');
 type Entry = {row: ReviewRow, group: string, guess?: Guess | undefined};
 
 /**
- * The curators' moves in the order they were made (158), each with the ids of the reports it goes
+ * The curators' moves in the order they were made (159), each with the ids of the reports it goes
  * with, or none for a group of its own. `inGroup` are the reports that are in a group with no move.
  * A move still being saved has no time, and comes last. A report named by a move but moved again
  * since isn't counted: where it was when it was named isn't kept. `lost` are the moves left with no
@@ -642,7 +642,7 @@ function headingOf(rows: readonly ReviewRow[], names: Names): string {
 const NEARBY_S = 3 * 3600, NEARBY_KM = 20;
 
 /**
- * The day's rows in groups (158), each listed where it would be had no curator moved it; the
+ * The day's rows in groups (159), each listed where it would be had no curator moved it; the
  * moves are `correctDay`'s. The rule that joins reports into tracks runs over every report that has a
  * place, a species and a time of its own, as corrected, except those a curator's move places. The others
  * are then put where they likely belong, each saying why (`guess`), so that none of them links two groups.
@@ -756,7 +756,7 @@ function correctPlace(row: ReviewRow, correction: PlaceCorrection, near: Near): 
 }
 
 /**
- * What a report takes of what its post lends (158): all of it; only the kind of animal its title
+ * What a report takes of what its post lends (159): all of it; only the kind of animal its title
  * gives; or nothing.
  */
 type Lending = 'all' | 'kind' | 'none';
@@ -804,7 +804,7 @@ export type Order = ReadonlyMap<string, {at: number | null, group: string}>;
 /**
  * The day with these corrections, by row id, and each hop worked out again from them. A moved
  * report is listed in the group it was moved to, and one in a group of its own just below the group
- * it left. Each report shows the animals its post lends it there (158), or for an approved one, by
+ * it left. Each report shows the animals its post lends it there (159), or for an approved one, by
  * `approved` (its reading, with the corrections then in it), whichever of them it was approved with. Where `order` has a row, it is listed by that
  * time and in that group, so that the page says when a correction moves a row; groups keep their
  * order, heading and colour. A row moved but not yet listed there has no hop, being no longer of the group it is in.

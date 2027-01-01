@@ -115,6 +115,18 @@ export const CRAWLER_USER_AGENTS: readonly RegExp[] = [
 ];
 
 /** The minimum of Sentry's event shape these predicates read. */
+/**
+ * Whether a breadcrumb records the map page's read of a day's sightings (decision 158). The
+ * page makes it every two seconds, and Sentry keeps the last hundred breadcrumbs, so these
+ * would leave no room for what came before an error. `sentry.ts` drops them; every other
+ * request, the API's included, is still recorded.
+ */
+export function isDayReadBreadcrumb(breadcrumb: {category?: string, data?: {[key: string]: unknown}}): boolean {
+  const {method, url} = breadcrumb.data ?? {};
+  return breadcrumb.category === 'fetch' && method === 'GET'
+    && typeof url === 'string' && /\/api\/sightings\?day=/.test(url);
+}
+
 export type NoiseCandidate = {
   /** Set by `httpContextIntegration`, from the browser's own `navigator.userAgent`. */
   readonly request?: {

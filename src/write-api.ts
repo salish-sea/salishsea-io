@@ -37,7 +37,7 @@ export class ApiError extends Error {
 }
 
 async function call<T>(method: string, path: string,
-  init: {json?: unknown, body?: Blob, contentType?: string, contentEncoding?: string} = {}): Promise<T> {
+  init: {json?: unknown, body?: Blob, contentType?: string, contentEncoding?: string, signal?: AbortSignal} = {}): Promise<T> {
   const headers: Record<string, string> = {};
   let body: BodyInit | undefined;
   if (init.json !== undefined) {
@@ -48,7 +48,7 @@ async function call<T>(method: string, path: string,
     body = init.body;
     if (init.contentEncoding) headers['content-encoding'] = init.contentEncoding;
   }
-  const response = await fetch(path, {method, headers, body, credentials: 'same-origin'});
+  const response = await fetch(path, {method, headers, body, credentials: 'same-origin', ...(init.signal && {signal: init.signal})});
   const text = await response.text();
   let parsed: unknown = null;
   try { parsed = text ? JSON.parse(text) : null; } catch { /* not JSON: the status says it */ }
@@ -144,27 +144,50 @@ export async function fetchPublicSighting(id: string): Promise<Occurrence | null
 }
 
 /**
- * The day's file rows with the contributor's own sightings laid over them: every file row
- * that is theirs goes (a sighting since deleted or changed must not linger), and their
- * sightings as saved come in, newest first as the files are.
+ * Every sighting the store holds for one Pacific day, by anyone, shaped as the map's
+ * occurrence with its revision: what a page lays over the day's file (`overlayStore`,
+ * decision 158). No session is needed.
  */
-export function overlayOwn<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string, follows?: string, meets?: string}>(
-  file: T[], own: T[], contributorId: number): T[] {
-  // A sighting the build has already published keeps its segment on the live copy
-  // (decision 111), so it stays with the others of its track, and its links (decision
-  // 134), so the line still runs to it; a new one has none and joins them when the day
-  // is grouped (daySegments).
-  const published = new Map(file.flatMap(o => o.segment === undefined ? [] : [[o.id, o] as const]));
-  const live = own.map(o => {
-    const filed = published.get(o.id);
-    return filed ? {...o, segment: filed.segment!, ...(filed.follows !== undefined && {follows: filed.follows}), ...(filed.meets !== undefined && {meets: filed.meets})} : o;
+export async function fetchDaySightings(date: string, signal?: AbortSignal): Promise<Occurrence[]> {
+  return (await call<{sightings: Occurrence[]}>('GET', `/api/sightings?${new URLSearchParams({day: date})}`,
+    signal ? {signal} : {})).sightings;
+}
+
+type Row = {id: string, contributor_id: number | null, revision?: number, observed_at: string, segment?: string, follows?: string, meets?: string};
+
+/**
+ * The day's file rows with the store's sightings for that day laid over them (decision 158).
+ * The file's rows from other sources are left as they are. Of its sightings reported here,
+ * those with a contributor:
+ *
+ * - one the store lists at the same revision keeps the file's row, which has what only the
+ *   build works out;
+ * - one the store lists at another revision, or where the file's row has none, gives way
+ *   to the store's;
+ * - one the store doesn't list has been deleted, or moved to another day, and goes.
+ *
+ * A sighting the file lacks comes in from the store. Newest first, as the files are. This
+ * compares the two as they stand, so it doesn't matter which of them reached the page first.
+ */
+export function overlayStore<T extends Row>(file: T[], store: T[]): T[] {
+  const filed = new Map(file.flatMap(o => o.contributor_id === null ? [] : [[o.id, o] as const]));
+  const live = store.map(o => {
+    const row = filed.get(o.id);
+    if (!row) return o;
+    if (row.revision !== undefined && row.revision === o.revision) return row;
+    // A sighting the build has already published keeps its segment on the store's copy
+    // (decision 111), so it stays with the others of its track, and its links (decision
+    // 134), so the line still runs to it; a new one has none and joins them when the day
+    // is grouped (daySegments).
+    const {segment, follows, meets} = row;
+    return {...o, ...(segment !== undefined && {segment}), ...(follows !== undefined && {follows}), ...(meets !== undefined && {meets})};
   });
-  // A sighting of theirs the file holds that they no longer have is gone from the day. A report
+  // A sighting the file holds that the store no longer lists is gone from the day. A report
   // that followed it follows what it followed, and likewise for a meet, so the line closes the
   // gap instead of beginning again. A link to a report a region left out is another matter: that
   // report is not in the file's rows at all, so it is never here to be relinked.
-  const kept = new Set(own.map(o => o.id));
-  const gone = new Map(file.filter(o => o.contributor_id === contributorId && !kept.has(o.id)).map(o => [o.id, o]));
+  const kept = new Set(store.map(o => o.id));
+  const gone = new Map([...filed].filter(([id]) => !kept.has(id)));
   const across = (target: string | undefined, via: 'follows' | 'meets'): string | undefined => {
     const seen = new Set<string>();
     while (target !== undefined && gone.has(target) && !seen.has(target)) { seen.add(target); target = gone.get(target)![via]; }
@@ -176,23 +199,23 @@ export function overlayOwn<T extends {id: string, contributor_id: number | null,
     const follows = across(o.follows, 'follows'), meets = across(o.meets, 'meets');
     return {...bare, ...(follows !== undefined && {follows}), ...(meets !== undefined && {meets})} as T;
   };
-  return [...file.filter(o => o.contributor_id !== contributorId), ...live].map(relink)
+  return [...file.filter(o => o.contributor_id === null), ...live].map(relink)
     .sort((a, b) => Date.parse(b.observed_at) - Date.parse(a.observed_at));
 }
 
 /**
- * The day a signed-in tab shows: the whole day's file with the contributor's own sightings laid
- * over it (`overlayOwn`), then the region's groups (`withinRegion`, decision 022 as amended by
- * 134). The overlay comes first because a contributor's sighting can move: the group it is in now
- * is the one to show or hide, so the file is not cut by the region before it. With no contributor,
- * or their own sightings failing to load (`own` null), the file alone.
+ * The day a tab shows: the whole day's file with the store's sightings laid over it
+ * (`overlayStore`), then the region's groups (`withinRegion`, decision 022 as amended by
+ * 134). The overlay comes first because a sighting can move: the group it is in now is the
+ * one to show or hide, so the file is not cut by the region before it. With no answer from
+ * the store yet (`store` null), the file alone.
  *
  * The sighting the page has selected (`selected`, its id) is shown wherever it is, if it is the
- * contributor's own: one just saved outside the region must still be seen (decision 055).
+ * signed-in contributor's own: one just saved outside the region must still be seen (decision 055).
  */
-export function signedInDay<T extends {id: string, contributor_id: number | null, observed_at: string, segment?: string, follows?: string, meets?: string, location: {lon: number | null, lat: number | null} | null}>(
-  file: T[], own: T[] | null, contributorId: number | null, area: Area | null, selected: string | null = null): T[] {
-  return withinRegion(contributorId !== null && own ? overlayOwn(file, own, contributorId) : file, area,
+export function shownDay<T extends Row & {location: {lon: number | null, lat: number | null} | null}>(
+  file: T[], store: T[] | null, area: Area | null, contributorId: number | null = null, selected: string | null = null): T[] {
+  return withinRegion(store ? overlayStore(file, store) : file, area,
     row => row.id === selected && contributorId !== null && row.contributor_id === contributorId);
 }
 

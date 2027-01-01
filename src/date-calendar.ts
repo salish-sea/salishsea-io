@@ -420,9 +420,8 @@ export class DateCalendar extends LitElement {
 
     let counts: Counts;
     try {
-      // A signed-in tab's own new sighting reaches the counts with the next build, a
-      // minute or so: the write API overlays only the list, which the counts can't
-      // tell apart from the file's (decision 065).
+      // A sighting just saved, moved or deleted reaches the counts with the next build: the
+      // page lays the store's sightings over the day's list only, not over these (decision 158).
       counts = await fetchCalendarCounts(from, to, regionBySlug(this.regionSlug).slug);
     } catch (error) {
       if (generation !== this.#generation) return;

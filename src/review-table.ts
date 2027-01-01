@@ -1,5 +1,5 @@
 /**
- * The review page's table (decisions 152 and 158): one row per report, grouped, newest first, with
+ * The review page's table (decisions 152 and 159): one row per report, grouped, newest first, with
  * a line down its left edge joining each group's reports in the colour of the speed they imply,
  * and at its end what each post holds that is in no group.
  */
@@ -392,7 +392,7 @@ export class ReviewTable extends LitElement {
 
   /**
    * Moves a report to a group, by the reports that say what that group is, and away from those it
-   * was listed with (158).
+   * was listed with (159).
    */
   private moveGroup(row: ReviewRow, value: string) {
     const groups = this.day!.groups, from = groups.find(g => g.rows.includes(row)), to = groups.find(g => g.id === value);

@@ -1,6 +1,6 @@
 /**
  * /review?d=YYYY-MM-DD&r=<report> (decision 152): a day's Facebook reports, read here in the browser, and
- * its published ones, in groups of the same animals as the map's join rule finds them (decision 158), on a table and a map.
+ * its published ones, in groups of the same animals as the map's join rule finds them (decision 159), on a table and a map.
  * For curators only: they approve, withhold or mark each report not a sighting, with a note
  * and an undo (decision 154), and nothing is published yet. With `view=posts` it shows the
  * ONCG Posts tab instead (review-posts.ts), and reads no day until the Curate tab is shown. The tabs,
