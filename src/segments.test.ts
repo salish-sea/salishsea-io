@@ -641,7 +641,7 @@ describe('daySegments, grouping by what the day file says (decision 111)', () =>
       expect(ids(daySegments([...file, own]))).toEqual([[base.id, 'second'], ['mine']]);
     });
 
-    test('seen before the end of a published segment, it joins as that segment stood at its moment', () => {
+    test('seen before the end of a published segment, it joins at its moment', () => {
       const own = at(10 * 60_000, 'between');
       const segs = daySegments([...file, own]);
       expect(ids(segs)).toEqual([[base.id, 'between', 'second']]);
@@ -650,7 +650,70 @@ describe('daySegments, grouping by what the day file says (decision 111)', () =>
 
     test('a day of nothing but own sightings is joined whole', () => {
       const own = [at(0, 'a'), at(60_000, 'b')];
-      expect(ids(daySegments(own))).toEqual(ids(occurrences2segments(own)));
+      expect(ids(daySegments(own))).toEqual([['a', 'b']]);
+    });
+  });
+
+  describe("a sighting just saved goes where the build's rule puts it (decision 161)", () => {
+    const T0 = Date.parse('2026-12-26T19:30:00Z');
+    const rep = (id: string, minutes: number, lon: number, lat: number, over: Partial<Occurrence> = {}): Occurrence =>
+      ({...occurrences[0]!, id, taxon: {scientific_name: 'Orcinus orca', vernacular_name: 'Killer whale', species_id: 41521} as Occurrence['taxon'],
+        identifiers: [], vitality: null, observed_at_ms: T0 + minutes * 60_000, observed_at: new Date(T0 + minutes * 60_000).toISOString(),
+        location: {lon, lat}, ...over});
+    const links = (segs: Segment[]) => Object.fromEntries([...segs[0]!.links!.of].map(([id, l]) => [id, l.follows?.id]));
+
+    test('the 2026-12-26 test sighting west of the Kitsap Peninsula stays out of the track off Edmonds', () => {
+      const file = [
+        rep('264393', 0, -122.35871, 47.87615, {segment: '264393'}),
+        rep('264396', 50, -122.34961, 47.85819, {segment: '264393', follows: '264393'}),
+        rep('264398', 71, -122.35652, 47.86015, {segment: '264393', follows: '264396'}),
+        rep('264402', 111, -122.35137, 47.85335, {segment: '264393', follows: '264398'}),
+        rep('264410', 175, -122.37713, 47.83335, {segment: '264393', follows: '264402'}),
+      ];
+      const segs = daySegments([...file, rep('own', 160.5, -122.608, 47.874)]);
+      expect(ids(segs)).toEqual([['264393', '264396', '264398', '264402', '264410'], ['own']]);
+      expect(links(segs)).toMatchObject({264410: '264402', own: undefined});
+    });
+
+    test('beside an earlier report than the newest, where the newest is out of reach, it forks the track from it', () => {
+      // The leaders are 12 km on ten minutes later; the sighting is a minute after them, beside the first report.
+      const file = [rep('a', 0, -123.1, 48.5, {segment: 'a'}), rep('b', 50, -123.0, 48.5, {segment: 'a', follows: 'a'}), rep('c', 60, -122.95, 48.5, {segment: 'a', follows: 'b'})];
+      const segs = daySegments([...file, rep('own', 59, -123.1, 48.5)]);
+      expect(ids(segs)).toEqual([['a', 'b', 'own', 'c']]);
+      expect(links(segs)).toEqual({a: undefined, b: 'a', c: 'b', own: 'a'});
+    });
+
+    test('between two reports of a track, it follows the earlier and the later follows it', () => {
+      const file = [rep('a', 0, -123.1, 48.5, {segment: 'a'}), rep('b', 60, -123.0, 48.5, {segment: 'a', follows: 'a'})];
+      const segs = daySegments([...file, rep('own', 30, -123.05, 48.5)]);
+      expect(ids(segs)).toEqual([['a', 'own', 'b']]);
+      expect(links(segs)).toEqual({a: undefined, own: 'a', b: 'own'});
+    });
+
+    test("before a track's first report, it begins the track, which keeps the id the build gave it", () => {
+      const file = [rep('a', 30, -123.1, 48.5, {segment: 'a'}), rep('b', 60, -123.0, 48.5, {segment: 'a', follows: 'a'})];
+      const segs = daySegments([...file, rep('own', 0, -123.11, 48.5)]);
+      expect(ids(segs)).toEqual([['own', 'a', 'b']]);
+      expect(segs[0]!.occurrences.map(o => o.segment)).toEqual(['a', 'a', 'a']);
+      expect(links(segs)).toEqual({own: undefined, a: 'own', b: 'a'});
+    });
+
+    test('two just saved: the second may follow the first', () => {
+      const file = [rep('a', 0, -123.1, 48.5, {segment: 'a'}), rep('b', 10, -123.09, 48.5, {segment: 'a', follows: 'a'})];
+      const segs = daySegments([...file, rep('own2', 60, -123.0, 48.5), rep('own1', 30, -123.05, 48.5)]);
+      expect(links(segs)).toEqual({a: undefined, b: 'a', own1: 'b', own2: 'own1'});
+    });
+
+    test('a dead animal stands alone', () => {
+      const file = [rep('a', 0, -123.1, 48.5, {segment: 'a'})];
+      expect(ids(daySegments([...file, rep('own', 10, -123.1, 48.5, {vitality: 'dead'})]))).toEqual([['a'], ['own']]);
+    });
+
+    test('the published rows are not changed', () => {
+      const file = [rep('a', 0, -123.1, 48.5, {segment: 'a'}), rep('b', 60, -123.0, 48.5, {segment: 'a', follows: 'a'})];
+      const before = structuredClone(file);
+      daySegments([...file, rep('own', 30, -123.05, 48.5)]);
+      expect(file).toEqual(before);
     });
   });
 });

@@ -155,9 +155,9 @@ function groupLines(sightings: readonly Occurrence[], nowMs: number): Located<No
     const atMs = endMs(latest), age = minutes(atMs, nowMs);
     const {lon, lat} = latest.location;
     if (age >= lasts.gone || typeof lon !== 'number' || typeof lat !== 'number') return [];
-    // The segment as the build named it, which is its oldest published report's `segment`. A
-    // sighting of the visitor's own that the build has not published has none.
-    const segment = occurrences.find(o => o.segment !== undefined)?.segment ?? key;
+    // The segment as the build named it, or, where it holds only sightings the build has not
+    // published, as the page did: `daySegments` gives every report one.
+    const segment = occurrences[0]!.segment ?? key;
     const positions = reports.filter(o => o.location.lon != null && o.location.lat != null);
     return [{
       point: {lon, lat}, scientificName: latest.taxon.scientific_name,
