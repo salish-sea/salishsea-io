@@ -161,10 +161,10 @@ test('a correction of other words does not count against an approval', () => {
 
 test('a moved report’s approval says its group was corrected', () => {
     const {store, change, approval} = invented();
-    change(key('101'), {group: {post_id: null}});
-    change(key('101'), {status: 'approved'}, undefined, {...approval, read_in: null});
+    change(key('101'), {group: {with: [], not_with: ['facebook:102']}});
+    change(key('101'), {status: 'approved'}, undefined, approval);
     store.close();
-    expect(run()).toMatchObject([{change: {group: {post_id: null}}, stands: {group: true}},
+    expect(run()).toMatchObject([{change: {group: {with: [], not_with: ['facebook:102']}}, stands: {group: true}},
         {kind: 'approval', corrected: ['group'], corrected_now: ['group']}]);
 });
 

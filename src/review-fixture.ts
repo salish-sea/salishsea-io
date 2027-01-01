@@ -50,7 +50,7 @@ export const FIXTURE_POSTS: SeenPost[] = [
 const taxon = (scientific_name: string, vernacular_name: string, species_id: number, entity_id: string) =>
   ({scientific_name, vernacular_name, species_id, entity_id});
 export const BIGGS = taxon('Orcinus orca rectipinnus', 'Bigg’s killer whale', 41521, 'SSA:0000002');
-const SEAL = taxon('Phoca vitulina', 'Harbor seal', 41695, 'SSA:0000904');
+export const FIXTURE_SEAL = taxon('Phoca vitulina', 'Harbor seal', 41695, 'SSA:0000904');
 
 export function published(id: string, clock: string, lon: number, lat: number, what: Occurrence['taxon'], extra: Partial<Occurrence> = {}): Occurrence {
   return {
@@ -65,7 +65,7 @@ export function published(id: string, clock: string, lon: number, lat: number, w
 export const FIXTURE_PUBLISHED: Occurrence[] = [
   published('maplify:1', '10:45', -122.36, 48.06, BIGGS, {body: 'Four orcas seen from the shore, heading south', identifiers: ['T137'], direction: 'south'}),
   published('maplify:2', '11:50', -122.37, 47.97, BIGGS, {body: 'Orcas off Clinton ferry', identifiers: ['T137']}),
-  published('inaturalist:3', '08:15', -122.73, 48.11, SEAL, {body: 'Harbor seal hauled out', collection: null, provider: 'iNaturalist', provider_slug: 'inaturalist'}),
+  published('inaturalist:3', '08:15', -122.73, 48.11, FIXTURE_SEAL, {body: 'Harbor seal hauled out', collection: null, provider: 'iNaturalist', provider_slug: 'inaturalist'}),
 ];
 
 const name = (entity_id: string, common_name: string, inaturalist_scientific_name: string, species_id: number): AnimalName =>
@@ -75,4 +75,5 @@ export const FIXTURE_NAMES: AnimalName[] = [
   name('SSA:0000900', 'Killer whale', 'Orcinus orca', 41521),
   name('SSA:0000002', 'Bigg’s killer whale', 'Orcinus orca rectipinnus', 41521),
   name('SSA:0000901', 'Humpback whale', 'Megaptera novaeangliae', 41444),
+  name('SSA:0000904', 'Harbor seal', 'Phoca vitulina', 41695),
 ];

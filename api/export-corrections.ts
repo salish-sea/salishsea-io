@@ -56,10 +56,11 @@
  * has no recorded reason (Peter, 2026-12-31), so it isn't evidence about the text by itself. A
  * change of area alone (`changed: 'area'`) is no disagreement about position. A moved point whose
  * area is changed keeps its reason, which is for its position. An approval agrees with the
- * reader's place only if `place` is in neither `corrected` nor `corrected_now`. Where `group` is
- * in either, the curator saw the animals as read in the post the report was moved to, and
- * `reader_said` has them as read on its own post: don't count that approval as confirming the
- * reader's animals.
+ * reader's place only if `place` is in neither `corrected` nor `corrected_now`. The
+ * curator saw the animals as read in the group the report was in, where its post may have lent it
+ * none of its names (decision 158), and `reader_said` has them with all its post could lend. So an
+ * approval confirms the reader's animals only where the report's own words name them, and never
+ * where `group` is in either.
  */
 
 import { DatabaseSync } from 'node:sqlite';

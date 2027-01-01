@@ -117,7 +117,7 @@ describe('the review page', () => {
   test('each report and post links to Facebook in a new tab, and a press on the link selects nothing', async () => {
     const page = await open();
     await vi.waitFor(() => expect(table(page).querySelector('tr.row')).not.toBeNull());
-    const links = [...table(page).querySelectorAll<HTMLAnchorElement>('td.from a, tr.group a')];
+    const links = [...table(page).querySelectorAll<HTMLAnchorElement>('td.from a, tr.left-out a')];
     expect(links.length).toBeGreaterThan(1);
     for (const link of links) {
       expect(link.href).toContain('https://www.facebook.com/groups/1/posts/901/');

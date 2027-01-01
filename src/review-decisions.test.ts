@@ -16,6 +16,9 @@ vi.mock('./finder-lists-browser.ts', () => ({loadFinderListsInBrowser: async () 
   {name: 'Kayak Point', kind: 'point', lon: -122.367, lat: 48.133, zoom: 11, otherNames: []},
   {name: 'Hat Island', kind: 'island', lon: -122.32, lat: 48.02, zoom: 11, otherNames: []},
   {name: 'Mukilteo', kind: 'city', lon: -122.3045, lat: 47.9445, zoom: 11, otherNames: []},
+  {name: 'Clinton', kind: 'town', lon: -122.356, lat: 47.979, zoom: 11, otherNames: []},
+  {name: 'Point No Point', kind: 'point', lon: -122.527, lat: 47.912, zoom: 11, otherNames: []},
+  {name: 'Double Bluff', kind: 'point', lon: -122.546, lat: 47.968, zoom: 11, otherNames: []},
 ], [], []]}));
 
 const ME = 1;
@@ -39,9 +42,9 @@ const pick = ({place, time, animals, group}: ChangeRequest['change']) =>
 const madeCorrections = (held: Decision | undefined, change: ChangeRequest) =>
   Object.fromEntries(Object.entries({...held?.corrections, ...pick(change.change)}).filter(([, v]) => v));
 
-/** Whether what would be approved has a place, with the corrections in it, as the API asks. */
+/** Whether an approval stands through a correction: no move, and a place with the corrections in it, as the API asks. */
 const placed = (held: Decision | undefined, change: ChangeRequest) =>
-  !!change.approval && !!correctedReading(change.approval.reading, madeCorrections(held, change)).place;
+  change.change.group === undefined && !!change.approval && !!correctedReading(change.approval.reading, madeCorrections(held, change)).place;
 
 const history = new Map<string, (Decision | undefined)[]>();
 
@@ -50,6 +53,7 @@ function save(change: ChangeRequest): Response {
   const id = typeof change.report === 'string' ? change.report : `new-${sent.length}`;
   const held = decisions.find(d => d.id === id);
   const key = typeof change.report === 'string' ? undefined : change.report;
+  const moved = change.change.group;
   const made: Decision = {
     ...decision({id, changed_by: {id: ME, name: 'Curator'}, can_undo: !change.change.undo}),
     ...(held ?? {
@@ -68,6 +72,7 @@ function save(change: ChangeRequest): Response {
       ? {format: 1, ...change.approval!, reading: correctedReading(change.approval!.reading, madeCorrections(held, change)), by: ME, at: `${FIXTURE_DAY}T20:00:00.000000Z`} : null,
     approved: change.change.status === 'approved' ? {by: {id: ME, name: 'Curator'}, at: `${FIXTURE_DAY}T20:00:00.000000Z`} : null,
     changed_by: {id: ME, name: 'Curator'}, can_undo: !change.change.undo,
+    ...(moved && {moved_by: {id: ME, name: 'Curator'}}),
   };
   if (change.change.undo) {
     // as the API does: the state before the latest change comes back
@@ -272,10 +277,10 @@ describe('a curator’s controls', () => {
     expect(decisionCell(page, 'facebook:1')).toContain('approved Scott, 10:42 read differently since approved');
   });
 
-  test('a decided report the reader no longer makes is listed under its post', async () => {
+  test('a decided report the reader no longer makes is listed under its post, after the groups', async () => {
     decisions = [decision({id: 'r2', comment_id: '6', status: 'withheld', note: 'only thanks'})];
     const page = await shown();
-    const list = table(page).querySelector('tr.no-longer')!;
+    const list = table(page).querySelector('details.no-longer')!;
     expect(text(list)).toContain('1 decided, no longer a report');
     expect(text(list)).toContain('withheld · Scott, 10:42: Thank you for posting!');
   });
@@ -341,7 +346,7 @@ describe('a curator’s controls', () => {
     decisions = [decision({comment_id: '99', status: 'approved', gone: true, stale: true, approval: approval('secret words'),
       approved: {by: {id: 2, name: 'Scott'}, at: `${FIXTURE_DAY}T18:42:00.000000Z`}})];
     const page = await shown();
-    const list = table(page).querySelector('tr.no-longer')!;
+    const list = table(page).querySelector('details.no-longer')!;
     expect(text(list)).toContain('gone from Facebook · Scott, 10:42');
     expect(text(list)).not.toContain('secret words');
   });
@@ -1027,14 +1032,15 @@ describe('correcting a time, the animals and the group', () => {
     const since = () => text(row(page, 'facebook:1').querySelector('td.since'));
     const before = since();
     await select(page, 'facebook:1');
-    enter(timeField(page), '12:55');
+    // after the last report with a time of its own, and before one with only a rough time
+    enter(timeField(page), '12:35');
     await vi.waitFor(() => expect(since()).not.toBe(before));
     expect(since()).not.toContain('time not known exactly');
     await vi.waitFor(() => expect(aboutBox(page).disabled).toBe(false));
     aboutBox(page).click();
     await vi.waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]!.change).toEqual({time: {at: epoch('12:55'), about: true}});
-    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'time-cell'))).toContain('~12:55 corrected, about'));
+    expect(sent[1]!.change).toEqual({time: {at: epoch('12:35'), about: true}});
+    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'time-cell'))).toContain('~12:35 corrected, about'));
     expect(since()).toContain('time not known exactly');
     expect(row(page, 'facebook:1').querySelector('td.since .swatch')).toBeNull();
   });
@@ -1082,30 +1088,83 @@ describe('correcting a time, the animals and the group', () => {
     expect(text(controls(page))).not.toContain('No animal is read');
   });
 
-  test('a report moved to another post shows under its heading, or on its own, and can go back', async () => {
+  const move = (page: Element, value: string) => {
+    groupMenu(page).value = value;
+    groupMenu(page).dispatchEvent(new Event('change'));
+  };
+  /** The value of the offered group whose label starts so. */
+  const offered = (page: Element, label: string) => [...groupMenu(page).options].find(o => o.textContent!.trim().startsWith(label))!.value;
+  const LINE = 'facebook:901:0:10:05 - Orcas off Kayak Point heading south.';
+  const HUMPBACKS = ['facebook:12', 'facebook:11'];
+
+  test('a report moved to another group is listed there, or in one of its own, and can go back', async () => {
     posts = FIXTURE_POSTS;
     const page = await shown();
     await select(page, 'facebook:1');
     const own = headingOf(page, 'facebook:1');
     expect([...groupMenu(page).options].map(o => o.textContent!.trim())).toEqual(
-      expect.arrayContaining(['Orcas · Port Susan', 'A group of its own']));
-    const choose = (value: string) => {
-      groupMenu(page).value = value;
-      groupMenu(page).dispatchEvent(new Event('change'));
-    };
-    choose('902');
-    await vi.waitFor(() => expect(sent[0]!.change).toEqual({group: {post_id: '902'}}));
-    await vi.waitFor(() => expect(headingOf(page, 'facebook:1')).toContain('Admiralty Inlet'));
-    expect(text(cell(page, 'facebook:1', 'read'))).toContain('moved from Orcas · Port Susan');
+      [expect.stringMatching(/^Biggs · .+10:05/), expect.stringMatching(/^Humpback · Double Bluff.+09:40/), 'A group of its own']);
+    move(page, offered(page, 'Humpback'));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    // It names the reports it is now with, and the ones it was with; a line by no word of it.
+    const {group} = sent[0]!.change;
+    expect(group!.with).toEqual(HUMPBACKS);
+    expect(group!.not_with).toEqual(['maplify:2', 'facebook:4', 'maplify:1', expect.stringMatching(/^facebook:line:[0-9a-f]{8}$/)]);
+    await vi.waitFor(() => expect(headingOf(page, 'facebook:1')).toContain('Double Bluff'));
+    expect(text(cell(page, 'facebook:1', 'read'))).toContain('moved from Biggs');
     await vi.waitFor(() => expect(groupMenu(page).disabled).toBe(false));
-    choose('alone');
-    await vi.waitFor(() => expect(sent[1]!.change).toEqual({group: {post_id: null}}));
-    await vi.waitFor(() => expect(headingOf(page, 'facebook:1')).toContain('A group of its own1 report'));
+    move(page, 'alone');
+    await vi.waitFor(() => expect(sent[1]!.change).toEqual({group: {with: [], not_with: HUMPBACKS}}));
+    await vi.waitFor(() => expect(headingOf(page, 'facebook:1')).toContain('1 report'));
     await vi.waitFor(() => expect(groupMenu(page).disabled).toBe(false));
-    choose('901');
+    act(page, 'put-back-group').click();
     await vi.waitFor(() => expect(sent[2]!.change).toEqual({group: null}));
     await vi.waitFor(() => expect(headingOf(page, 'facebook:1')).toBe(own));
     expect(text(cell(page, 'facebook:1', 'read'))).not.toContain('moved from');
+  });
+
+  test('a report put in a group by a guess says so, and choosing that group confirms it', async () => {
+    const page = await shown();
+    expect(text(row(page, 'facebook:5').querySelector('.guess'))).toBe('in this group by when it was posted');
+    await select(page, 'facebook:5');
+    const [likely] = groupMenu(page).options;
+    expect([text(likely!), likely!.disabled, likely!.selected]).toEqual(['Likely Biggs · Hat Island', true, true]);
+    move(page, offered(page, 'Biggs'));
+    await vi.waitFor(() => expect(sent[0]!.change.group!.with).toContain('facebook:4'));
+    expect(sent[0]!.change.group!.not_with).toEqual([]);
+    await vi.waitFor(() => expect(groupMenu(page).disabled).toBe(false));
+    expect(row(page, 'facebook:5').querySelector('.guess')).toBeNull();
+    expect(text(cell(page, 'facebook:5', 'read'))).not.toContain('moved from');
+  });
+
+  test('a move of an approved report says why it is back to waiting', async () => {
+    posts = FIXTURE_POSTS;
+    const page = await shown();
+    await select(page, 'facebook:1');
+    button(page, 'approved').click();
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('approved you'));
+    await select(page, 'facebook:1');
+    await vi.waitFor(() => expect(groupMenu(page).disabled).toBe(false));
+    move(page, offered(page, 'Humpback'));
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('waiting'));
+    expect(text(controls(page))).toContain('You moved an approved report, so it is back to waiting');
+  });
+
+  test('a report’s thread is under it, and each other report in it can be gone to', async () => {
+    const page = await shown();
+    await select(page, 'facebook:1');
+    const thread = table(page).querySelector('.thread')!;
+    expect(text(thread)).toContain('Orcas · Port Susan');
+    const ids = FIXTURE_POSTS[0]!.comments.filter(c => c.id === '1' || c.replyTo === '1').map(c => c.texts.at(-1)!.text.slice(0, 15));
+    for (const words of ids) expect(text(thread)).toContain(words);
+  });
+
+  test('what was left out of the groups is listed after them, by post', async () => {
+    const page = await shown();
+    const last = [...table(page).querySelectorAll('tbody')].at(-1)!;
+    expect(text(last)).toContain('Left out of the groups, by post');
+    expect(text(last)).toContain('Orcas · Port Susan');
+    expect(text(last)).toContain('Thank you for posting!');
   });
 
   test('u undoes a correction', async () => {
@@ -1165,30 +1224,21 @@ describe('correcting a time, the animals and the group', () => {
     expect(decisionCell(page, 'facebook:1')).not.toContain('read differently');
   });
 
-  const move = (page: Element, value: string) => {
-    groupMenu(page).value = value;
-    groupMenu(page).dispatchEvent(new Event('change'));
-  };
-
-  test('a moved report borrows from the post it moved to, or from none', async () => {
+  test('a moved report’s animals are those its post lends to the group it is now in', async () => {
     posts = FIXTURE_POSTS;
     const page = await shown();
     await select(page, 'facebook:1');
-    move(page, '902');
-    await vi.waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]!.approval!.read_in).toBe('902');
-    expect(sent[0]!.approval!.reading.animals).toEqual(['SSA:0000901']);
-    expect(sent[0]!.approval!.wordings.filter(w => w.post_id === '902').map(w => w.kind)).toEqual(['title']);
-    // its old post's ID line no longer, but its old title still: the clock time's day is read from it
-    expect(sent[0]!.approval!.wordings.filter(w => !w.post_id && w.kind !== 'comment').map(w => w.kind)).toEqual(['title']);
+    move(page, offered(page, 'Humpback'));
+    await vi.waitFor(() => expect(headingOf(page, 'facebook:1')).toContain('Double Bluff'));
     expect(sent[0]!.reader_said.animals).toContain('T137s');
-    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).toContain('Humpback whale (from the title)'));
-    expect(text(cell(page, 'facebook:1', 'read'))).not.toContain('T137s');
-    await vi.waitFor(() => expect(groupMenu(page).disabled).toBe(false));
-    move(page, 'alone');
+    // Its post's reports are of orcas, so there it has none of their names, nor their kind.
+    expect(text(cell(page, 'facebook:1', 'read'))).not.toMatch(/T137|whale/i);
+    await vi.waitFor(() => expect(button(page, 'approved').disabled).toBe(false));
+    button(page, 'approved').click();
     await vi.waitFor(() => expect(sent).toHaveLength(2));
-    expect(sent[1]!.approval).toMatchObject({read_in: null, reading: {animals: []}});
-    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).not.toMatch(/T137s|whale/));
+    expect(sent[1]!.approval!.reading.animals).toEqual([]);
+    // nor does its approval rest on the line that names them, but it does on the title that dates it
+    expect(sent[1]!.approval!.wordings.map(w => w.kind)).toEqual(['comment', 'comment', 'title']);
   });
 
   test('one’s own move takes the row only once it is saved', async () => {
@@ -1198,40 +1248,39 @@ describe('correcting a time, the animals and the group', () => {
     const own = headingOf(page, 'facebook:1');
     let release!: (r: Response) => void;
     answer = () => new Promise(r => { release = r; });
-    move(page, '902');
+    move(page, offered(page, 'Humpback'));
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('saving group…'));
     expect(headingOf(page, 'facebook:1')).toBe(own);
     release(save(sent[0]!));
-    await vi.waitFor(() => expect(headingOf(page, 'facebook:1')).toContain('Admiralty Inlet'));
+    await vi.waitFor(() => expect(headingOf(page, 'facebook:1')).toContain('Double Bluff'));
   });
 
   test('another curator’s move shows where the row is on a poll, and takes it when the day is next opened', async () => {
     posts = FIXTURE_POSTS;
     const page = await shown();
     const before = order(page), own = headingOf(page, 'facebook:1');
-    decisions = [decision({status: 'waiting', corrections: {group: {post_id: '902'}}, moved_by: {id: 2, name: 'Scott'}})];
+    decisions = [decision({status: 'waiting', corrections: {group: {with: HUMPBACKS, not_with: [], at: at('18:42')}}, moved_by: {id: 2, name: 'Scott'}})];
     poll();
-    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).toContain('moved to Group two · Humpbacks · Admiralty Inlet by Scott'));
+    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).toContain('moved to Humpback · Double Bluff by Scott'));
     expect(order(page)).toEqual(before);
     expect(headingOf(page, 'facebook:1')).toBe(own);
     expect(text(row(page, 'facebook:1').querySelector('td.since'))).toBe('');
     page.remove();
     const again = await shown();
-    await vi.waitFor(() => expect(headingOf(again, 'facebook:1')).toContain('Admiralty Inlet'));
-    expect(text(cell(again, 'facebook:1', 'read'))).toContain('moved from Orcas · Port Susan');
+    await vi.waitFor(() => expect(headingOf(again, 'facebook:1')).toContain('Double Bluff'));
+    expect(text(cell(again, 'facebook:1', 'read'))).toContain('moved from Biggs');
   });
 
-  test('a report moved to a post that isn’t on the day says so, can’t be approved, and can be put back', async () => {
-    decisions = [decision({status: 'waiting', corrections: {group: {post_id: '999'}}})];
+  test('a report moved to reports no longer on the day says so, where the join puts it, and can be put back', async () => {
+    decisions = [decision({status: 'waiting', corrections: {group: {with: ['facebook:999'], not_with: []}}})];
     const page = await shown();
     await select(page, 'facebook:1');
-    expect(text(cell(page, 'facebook:1', 'read'))).toContain('moved to a post not on this day');
-    expect(button(page, 'approved').disabled).toBe(true);
-    expect(text(controls(page))).toContain('It was moved to a post not on this day');
+    expect(headingOf(page, 'facebook:1')).toBe(headingOf(page, LINE));
+    expect(text(cell(page, 'facebook:1', 'read'))).toContain('moved to reports that aren’t on this day now');
     act(page, 'put-back-group').click();
     await vi.waitFor(() => expect(sent[0]!.change).toEqual({group: null}));
-    await vi.waitFor(() => expect(button(page, 'approved').disabled).toBe(false));
+    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).not.toContain('moved to'));
   });
 
   const message = (page: Element) => text(controls(page)!.querySelector('.message'));
@@ -1284,27 +1333,24 @@ describe('correcting a time, the animals and the group', () => {
   test('another’s move is named for who made it, whoever changed the report last', async () => {
     posts = FIXTURE_POSTS;
     const page = await shown();
-    decisions = [decision({status: 'waiting', note: 'n', corrections: {group: {post_id: '902'}},
+    decisions = [decision({status: 'waiting', note: 'n', corrections: {group: {with: HUMPBACKS, not_with: []}},
       moved_by: {id: 2, name: 'Scott'}, changed_by: {id: 3, name: 'Pat'}})];
     poll();
-    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).toContain('Admiralty Inlet by Scott'));
+    await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).toContain('Double Bluff by Scott'));
     expect(text(cell(page, 'facebook:1', 'read'))).not.toContain('Pat');
   });
 
-  test('a correction of an approved report moved off the day is refused before it shows', async () => {
-    decisions = [decision({status: 'approved', corrections: {group: {post_id: '999'}},
-      approval: {format: 1, by: 2, at: `${FIXTURE_DAY}T18:42:00.000000Z`, release: 'one', wordings: [],
-        reading: {time: null, place: null, animals: [], heading: null, behaviour: [], credit: null}},
-      approved: {by: {id: 2, name: 'Scott'}, at: `${FIXTURE_DAY}T18:42:00.000000Z`}})];
+  test('a correction moves no row but the curator’s own, and the day is grouped again when it is next opened', async () => {
     const page = await shown();
-    await select(page, 'facebook:1');
-    enter(timeField(page), '12:40');
-    enter(animalsField(page), 'T36Bs');
-    await vi.waitFor(() => expect(text(controls(page))).toContain('It was moved to a post not on this day'));
-    expect(sent).toEqual([]);
-    expect(text(row(page, 'facebook:1').querySelector('td.when'))).not.toContain('corrected');
-    expect(text(cell(page, 'facebook:1', 'read'))).not.toContain('T36Bs');
-    expect(text(row(page, 'facebook:1').querySelector('td.since'))).toBe('');
+    const before = order(page);
+    // Another curator puts it far out in the strait.
+    decisions = [decision({status: 'waiting', comment_id: '4', corrections: {place: {kind: 'dragged', lon: -123.2, lat: 48.5, radius_m: 1500, reason: 'text'}}})];
+    poll();
+    await vi.waitFor(() => expect(text(row(page, 'facebook:4').querySelector('td.place'))).toContain('put there by hand'));
+    expect(order(page)).toEqual(before);
+    page.remove();
+    const again = await shown();
+    expect(headingOf(again, 'facebook:4')).not.toBe(headingOf(again, LINE));
   });
 
   test('the animals are saved when focus leaves their field and its button, not before', async () => {

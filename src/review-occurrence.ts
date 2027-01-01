@@ -90,37 +90,48 @@ const DIRECTIONS: ReadonlySet<string> = new Set(['north', 'northeast', 'east', '
 /** A report's direction as an occurrence has it: a compass point, or null. */
 export const directionOf = (d: string | null): TravelDirection | null => d && DIRECTIONS.has(d) ? d as TravelDirection : null;
 
-/**
- * A report as an occurrence, at its chosen place (`chosenPlace`), or null when it has no time of
- * sighting (`posted` is none) or no place to put it at. `names` are the site's published names of animals (animal-names.json),
- * which give each entity its species, as they do for a sighting not yet built (own-occurrence.ts).
- */
-export function reportToOccurrence(
-  report: Report, title: PostTitle | null,
-  names: ReadonlyMap<string, Pick<AnimalName, 'common_name' | 'taxon_common_name' | 'inaturalist_scientific_name' | 'species_id'>>,
-): Occurrence | null {
-  const place = chosenPlace(report);
-  // A time taken from when it was posted says nothing exact of when the animals were there.
-  if (!place || !report.time || report.time.from === 'posted') return null;
-  const entity = reportEntity(report, title);
+/** The site's published names of animals (animal-names.json), which give each entity its species. */
+type SpeciesNames = ReadonlyMap<string, Pick<AnimalName, 'common_name' | 'taxon_common_name' | 'inaturalist_scientific_name' | 'species_id'>>;
+
+/** The animals of a report as an occurrence has them: what a curator typed for them where they did, else what was read. */
+export function reportAnimals(report: Pick<Report, 'reading' | 'borrowed' | 'thread'>, title: PostTitle | null, names: SpeciesNames,
+  corrected?: AnimalsCorrection): Pick<Occurrence, 'identifiers' | 'taxon'> {
+  // Codes a curator typed that say no species keep the report's.
+  const entity = corrected?.entity ?? reportEntity(report, title);
   const name = entity ? names.get(entity) : undefined;
-  const at = report.time.at * 1000;
   return {
-    id: `facebook:${report.key}`,
-    url: null, attribution: null, body: report.text, accuracy: null, certainty: null, collection: null,
-    confirmation: 'unconfirmed', disagreements: null, vitality: null, contributor_id: null, count: null,
-    direction: directionOf(report.reading.direction ?? report.thread?.direction ?? null),
-    identifiers: reportIdentifiers(report),
-    location: {lon: place.lon, lat: place.lat},
-    observed_at: new Date(at).toISOString(), observed_at_ms: at,
-    observed_from: null, observed_until: null, observer: report.author,
-    organization: null, organization_url: null, photos: [],
-    provider: 'Facebook', provider_slug: 'facebook', source_url: null,
+    identifiers: corrected?.identifiers ?? reportIdentifiers(report),
     taxon: {
       entity_id: entity,
       species_id: name?.species_id ?? null,
       scientific_name: name?.inaturalist_scientific_name ?? null,
       vernacular_name: name?.common_name ?? name?.taxon_common_name ?? null,
     },
+  };
+}
+
+/**
+ * A report as an occurrence, at its chosen place (`chosenPlace`) and time, or null when it has no
+ * time of sighting (`posted` is none) or no place to put it at. `shown` has what the page shows in
+ * place of the reading: a curator's corrections, or the time it was posted where that is to do.
+ */
+export function reportToOccurrence(report: Report, title: PostTitle | null, names: SpeciesNames,
+  shown: {at?: number, place?: {lon: number, lat: number}, animals?: AnimalsCorrection} = {}): Occurrence | null {
+  const place = shown.place ?? chosenPlace(report);
+  // A time taken from when it was posted says nothing exact of when the animals were there.
+  const seconds = shown.at ?? (report.time?.from === 'posted' ? undefined : report.time?.at);
+  if (!place || seconds === undefined) return null;
+  const at = seconds * 1000;
+  return {
+    id: `facebook:${report.key}`,
+    url: null, attribution: null, body: report.text, accuracy: null, certainty: null, collection: null,
+    confirmation: 'unconfirmed', disagreements: null, vitality: null, contributor_id: null, count: null,
+    direction: directionOf(report.reading.direction ?? report.thread?.direction ?? null),
+    location: {lon: place.lon, lat: place.lat},
+    observed_at: new Date(at).toISOString(), observed_at_ms: at,
+    observed_from: null, observed_until: null, observer: report.author,
+    organization: null, organization_url: null, photos: [],
+    provider: 'Facebook', provider_slug: 'facebook', source_url: null,
+    ...reportAnimals(report, title, names, shown.animals),
   };
 }
