@@ -233,7 +233,8 @@ describe('a correction of the place (154)', () => {
         expect((await day()).reports[0]!.corrections).toEqual({place: chosen});
         const [logged] = store.prepare('SELECT change, reader_said FROM review_changes').all();
         // where it was put, and none of its words
-        expect(JSON.parse(logged!['change'] as string)).toEqual({place: {kind: 'place', lon: CHOSEN.lon, lat: CHOSEN.lat}});
+        expect(JSON.parse(logged!['change'] as string))
+            .toEqual({place: {kind: 'place', name: CHOSEN.name, offered: null, lon: CHOSEN.lon, lat: CHOSEN.lat}});
         expect(JSON.parse(logged!['reader_said'] as string)).toEqual(READER);
     });
 
@@ -319,7 +320,8 @@ describe('a correction of the place (154)', () => {
         expect(made).toMatchObject({status: 'approved', approved: {by: {name: 'Scott'}}, corrections: {place: wide}});
         expect(made.approval!.reading.place).toEqual({...CHOSEN, radiusKm: 3});
         const {change: logged} = store.prepare('SELECT change FROM review_changes WHERE version = 2').get()!;
-        expect(JSON.parse(logged as string)).toEqual({place: {kind: 'place', lon: CHOSEN.lon, lat: CHOSEN.lat, radius_m: 3000}});
+        expect(JSON.parse(logged as string)).toEqual({place: {kind: 'place', name: CHOSEN.name, offered: null,
+            lon: CHOSEN.lon, lat: CHOSEN.lat, radius_m: 3000}});
     });
 
     test('400 for an area of no size or too wide beside a chosen place', async () => {

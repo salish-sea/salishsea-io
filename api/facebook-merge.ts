@@ -6,8 +6,8 @@
  * What members wrote is published only once a curator approves it, and until then only
  * curators may see it. So postsSeenOn and postSummaries (a post's first line only), which
  * give text back, are for GET /api/review/posts and /api/review/post-list, which answer
- * curators alone, and wordingsOf is for api/export-corrections.ts, which an operator runs on
- * the machine; a send is told only counts. The
+ * curators alone, and wordingsOf (with wordingContext, which gives no words) is for
+ * api/export-corrections.ts, which an operator runs on the machine; a send is told only counts. The
  * questions the review's store asks (api/review-store.ts) answer yes or no, or ids.
  * facebook-merge.test.ts checks that no other code names the tables or calls them.
  *
@@ -205,6 +205,23 @@ export function wordingsOf(store: DatabaseSync, postId: string,
         const gone = !!line && isGone(line.last_seen_at, post?.lines_seen_at ?? null);
         return {text: gone ? null : line?.text ?? null, gone};
     });
+}
+
+/**
+ * Where a wording stands in its post, as last sent: its order among the lines, or among the
+ * comments, and for a comment which one it answers and when it was posted. Nothing of it names
+ * anyone or holds a word of theirs; undefined where the store doesn't hold it.
+ */
+export function wordingContext(store: DatabaseSync, postId: string,
+    {kind, id, hash}: {kind: 'comment' | 'line' | 'title', id: string, hash: string}) {
+    if (kind === 'comment') {
+        const found = store.prepare('SELECT reply_to, posted_at, exact, position FROM facebook_comments WHERE post_id = ? AND comment_id = ?')
+            .get(postId, id);
+        return found && {reply_to: found['reply_to'], posted_at: found['posted_at'], exact: found['exact'] === 1, position: found['position']};
+    }
+    const found = store.prepare('SELECT text, position FROM facebook_lines WHERE post_id = ? AND nth = ?').all(postId, Number(id))
+        .find(l => textHash(l['text'] as string) === hash);
+    return found && {position: found['position']};
 }
 
 /**

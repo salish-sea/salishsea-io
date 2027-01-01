@@ -167,12 +167,18 @@ function withArea(row: ReviewRow, radius_m: number): PlaceCorrection | null | un
   const {corrections: {place: had}, place: shown, readerPlaces} = row;
   const metres = (km: number | null) => km === null ? null : Math.round(km * 1000);
   if (!shown || metres(shown.radiusKm) === radius_m) return undefined;
-  if (had?.kind === 'dragged') return {...had, radius_m};
+  if (had?.kind === 'dragged') {
+    // Choosing the default again leaves the area unset.
+    const {area_set: _, ...point} = had;
+    return {...point, radius_m, ...(radius_m !== STAFF_PLACED_M && {area_set: true as const})};
+  }
+  // The reading may offer no place any more: then there is nothing to put back to.
   const own = readerPlaces[0];
   const place = had?.kind === 'place' ? had.place : readingPlace(own!);
-  if (metres(place.radiusKm) !== radius_m) return {kind: 'place', place, radius_m};
-  // The reading may offer no place any more: then there is nothing to put back to.
-  return own && samePoint(place, own) ? null : {kind: 'place', place};
+  const isOwn = !!own && samePoint(place, own);
+  // What the reader says now, which may not be the area the saved place had.
+  if (isOwn && metres(own.radiusKm) === radius_m) return null;
+  return isOwn || metres(place.radiusKm) !== radius_m ? {kind: 'place', place, radius_m} : {kind: 'place', place};
 }
 
 /** A change's corrections, if it makes any. */
@@ -736,7 +742,8 @@ export class ReviewPage extends LitElement {
     // A point moved again keeps the area set for it.
     const had = row.corrections.place;
     const place = {kind: 'dragged', lon: rounded(lon), lat: rounded(lat),
-      radius_m: had?.kind === 'dragged' ? had.radius_m : STAFF_PLACED_M, reason: null} as const;
+      radius_m: had?.kind === 'dragged' ? had.radius_m : STAFF_PLACED_M,
+      ...(had?.kind === 'dragged' && had.area_set && {area_set: true as const}), reason: null} as const;
     if (!this.isApproved(id)) {
       // A move that failed to save is replaced by this one, and kept until this one is saved.
       if (this.held.has(id)) this.hold(id, {place, base: this.records.get(id)?.version ?? 0});
@@ -824,7 +831,7 @@ export class ReviewPage extends LitElement {
     // What the curator saw, taken now: a later reading must not slip into an approval.
     const seen = {
       key: reportKeyOf(row),
-      reader_said: readerSaidOf(row),
+      reader_said: readerSaidOf(row, this.loadedRelease),
       // With a correction too: the API records an approved report's approval again with it (154).
       // The reading is the reader's: the API applies the corrections it stores.
       approval: change.status === 'approved' || (corrects && !row.away) ? {wordings: report.restsOn, reading: readerReading(row),

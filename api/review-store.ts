@@ -135,7 +135,8 @@ function parsePlaceCorrection(v: unknown): PlaceCorrection {
     const lon = degrees(c['lon'], 180, 'a point'), lat = degrees(c['lat'], 90, 'a point'), radius_m = radius(c['radius_m'], MAX_RADIUS_M);
     const reason = c['reason'] ?? null;
     if (reason !== null && !(typeof reason === 'string' && REASON_IDS.has(reason))) throw bad('a reason');
-    return {kind: 'dragged', lon, lat, radius_m, reason: reason as Reason | null};
+    if (c['area_set'] !== undefined && c['area_set'] !== true) throw bad('an area');
+    return {kind: 'dragged', lon, lat, radius_m, ...(c['area_set'] && {area_set: true as const}), reason: reason as Reason | null};
 }
 
 function parseTimeCorrection(v: unknown): TimeCorrection {
@@ -197,7 +198,8 @@ function parseReaderSaid(v: unknown): ReaderSaid {
     const places = list(r['places'], 'reader_said.places', parseSaidPlace);
     if (places.filter(p => p.chosen).length > 1) throw bad('one chosen place');
     return {time: readTime(r['time']), places, animals: strings(r['animals'], 'reader_said.animals'),
-        wordings: list(r['wordings'], 'reader_said.wordings', parseSaidWording, MAX_WORDINGS)};
+        wordings: list(r['wordings'], 'reader_said.wordings', parseSaidWording, MAX_WORDINGS),
+        ...(r['release'] !== undefined && {release: string(r['release'], 'reader_said.release')})};
 }
 
 function parseWording(v: unknown): Wording {
@@ -334,7 +336,8 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
         earlier.pop();
         // A state kept before there were corrections has none.
         next = {status: last.status, note: last.note, corrections: last.corrections ?? {}, approval: last.approval};
-        record = {status: next.status, note: next.note, place: loggedPlace(next.corrections.place), undo_of: row.version};
+        record = {status: next.status, note: next.note, place: loggedPlace(next.corrections.place, reader_said.places),
+            undo_of: row.version};
         for (const field of ['time', 'animals', 'group'] as const) {
             if (next.corrections[field] || before.corrections[field]) Object.assign(record, {[field]: next.corrections[field] ?? null});
         }
@@ -349,6 +352,8 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
             next.approval = change.status === 'approved' ? approve() : null;
         }
         const fields = correctionsIn(change);
+        // A correction that leaves an approval with no time or place withdraws it.
+        let withdrawn = false;
         if (fields.length) {
             next.corrections = {...before.corrections};
             for (const field of fields) {
@@ -366,11 +371,16 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
                 if (stands) checkReadIn(postId, next.corrections, request.approval!);
                 const reading = stands ? correctedReading(request.approval!.reading, next.corrections) : null;
                 if (reading?.time && reading.place) next.approval = approve();
-                else [next.status, next.approval] = ['waiting', null];
+                else {
+                    [next.status, next.approval] = ['waiting', null];
+                    // Not where its words had changed: that is nothing the curator decided.
+                    withdrawn = stands;
+                }
             }
         }
-        record = {...(change.status !== undefined && {status: change.status}), ...(change.note !== undefined && {note: change.note}),
-            ...(change.place !== undefined && {place: loggedPlace(change.place)}),
+        record = {...(change.status !== undefined && {status: change.status}), ...(withdrawn && {status: next.status}),
+            ...(change.note !== undefined && {note: change.note}),
+            ...(change.place !== undefined && {place: loggedPlace(change.place, reader_said.places)}),
             ...(change.time !== undefined && {time: change.time}), ...(change.animals !== undefined && {animals: change.animals}),
             ...(change.group !== undefined && {group: change.group})};
         earlier.push({...before, by});
@@ -418,13 +428,16 @@ function checkGroup(store: DatabaseSync, postId: string, {post_id}: GroupCorrect
 }
 
 /** What the history says of a correction of the place: where it put the report, in no words. */
-function loggedPlace(c: PlaceCorrection | null | undefined) {
+function loggedPlace(c: PlaceCorrection | null | undefined, offered: readonly SaidPlace[]) {
     if (!c) return null;
     if (c.kind === 'none') return {kind: c.kind};
+    if (c.kind === 'dragged') return {kind: c.kind, lon: c.lon, lat: c.lat, radius_m: c.radius_m,
+        ...(c.area_set && {area_set: c.area_set}), reason: c.reason};
+    const {name, lon, lat} = c.place;
+    // Which of the reader's places it is, by name too: two can be at one point.
+    const index = offered.findIndex(p => p.name === name && Math.abs(p.lon - lon) < 1e-4 && Math.abs(p.lat - lat) < 1e-4);
     // A chosen place's area is logged only where the curator set it: reader_said has its own.
-    if (c.kind === 'place') return {kind: c.kind, lon: c.place.lon, lat: c.place.lat,
-        ...(c.radius_m !== undefined && {radius_m: c.radius_m})};
-    return {kind: c.kind, lon: c.lon, lat: c.lat, radius_m: c.radius_m, reason: c.reason};
+    return {kind: c.kind, name, offered: index < 0 ? null : index, lon, lat, ...(c.radius_m !== undefined && {radius_m: c.radius_m})};
 }
 
 /**

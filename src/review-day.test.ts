@@ -151,20 +151,24 @@ describe('published tracks under posts', () => {
     expect([...built.hops.values()].map(h => h.step)).toEqual([0]);
   });
 
-  test('between two Facebook reports only an area a curator set is forgiven in a hop', () => {
+  test('between two Facebook reports only area a curator added is forgiven in a hop', () => {
     const built = build([orcas('a', ['1', '10:00 orcas off Camano Head'], ['2', '10:10 orcas off Kayak Point'])]);
     const [kayak, camano] = built.groups[0]!.rows;
     // Over 8 km in ten minutes, as each place's own area doesn't excuse.
     expect(built.hops.get('facebook:2')!.step).toBe(3);
     const step = (corrections: [string, Corrections][]) => correctDay(built, new Map(corrections)).hops.get('facebook:2')!.step;
     const chosen = (row: typeof kayak, radius_m?: number) => ({place: {kind: 'place' as const, place: readingPlace(row!.place!), radius_m}});
-    // Choosing a place with its own area forgives nothing; widening it forgives that much.
+    // Choosing a place with its own area, or narrowing it, forgives nothing.
     expect(step([['facebook:1', chosen(camano)]])).toBe(3);
-    expect(step([['facebook:1', chosen(camano, 5000)], ['facebook:2', chosen(kayak, 5000)]])).toBe(0);
-    // A moved point's area is the curator's.
-    const moved = (lat: number, radius_m: number) => ({place: {kind: 'dragged' as const, lon: -122.368, lat, radius_m, reason: 'text' as const}});
+    expect(step([['facebook:1', chosen(camano, 500)], ['facebook:2', chosen(kayak, 500)]])).toBe(3);
+    // Widening forgives only what was added: 5 km round each is not 10 km forgiven.
+    expect(step([['facebook:1', chosen(camano, 5000)], ['facebook:2', chosen(kayak, 5000)]])).toBe(2);
+    expect(step([['facebook:1', chosen(camano, 10_000)], ['facebook:2', chosen(kayak, 10_000)]])).toBe(0);
+    // A moved point's area is forgiven where the curator set it wider than the default.
+    const moved = (lat: number, radius_m: number) => ({place: {kind: 'dragged' as const, lon: -122.368, lat, radius_m,
+      ...(radius_m !== 1500 && {area_set: true as const}), reason: 'text' as const}});
     const both = (first: number, second: number) => step([['facebook:1', moved(48.056, first)], ['facebook:2', moved(48.156, second)]]);
-    expect([both(500, 500), both(5000, 500), both(5000, 5000)]).toEqual([3, 2, 0]);
+    expect([both(1500, 1500), both(500, 500), both(5000, 500), both(5000, 5000)]).toEqual([3, 3, 2, 0]);
   });
 
   test('a track that fits no post is its own group, named by its source and animals', () => {

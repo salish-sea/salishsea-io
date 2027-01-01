@@ -17,7 +17,7 @@ import type { AnimalName } from './catalog.ts';
 import { correctedPlace, textHash } from './review-correction.ts';
 import type { Corrections, PlaceCorrection, SaidWording } from './review-decision.ts';
 import type { FinderPlace, Found, Role } from './place-finder.ts';
-import { MARGIN_KM, ROUTE_MARGIN_KM } from './reading-margins.ts';
+import { MARGIN_KM, ROUTE_MARGIN_KM, STAFF_PLACED_M } from './reading-margins.ts';
 import { chosenPlace, placed, reportEntity, reportIdentifiers, reportPlaces, reportToOccurrence } from './review-occurrence.ts';
 import { HOP_ALLOWANCE_M, HOP_LIMIT_HOURS, HOP_LIMIT_M, pairScore } from './segments.ts';
 import { labelForSegment } from './symbology.ts';
@@ -403,9 +403,14 @@ export function postLabel(title: PostTitle | null): string {
   return [title.group && `Group ${title.group.toLowerCase()}`, kind, title.region].filter(Boolean).join(' · ') || 'Post';
 }
 
-/** Whether a curator set the area of a row's place: a moved point's, or one over a chosen place's own. */
-function curatorsArea({corrections: {place}}: ReviewRow): boolean {
-  return place?.kind === 'dragged' || (place?.kind === 'place' && place.radius_m !== undefined);
+/**
+ * How much area a curator added to a row's place, in km: what they set beyond a chosen place's
+ * own, or for a moved point the area they set, if wider than the default. Narrowing adds none.
+ */
+function addedArea({corrections: {place}}: ReviewRow): number {
+  if (place?.kind === 'dragged') return place.area_set && place.radius_m > STAFF_PLACED_M ? place.radius_m / 1000 : 0;
+  if (place?.kind === 'place' && place.radius_m !== undefined) return Math.max(0, place.radius_m / 1000 - (place.place.radiusKm ?? 0));
+  return 0;
 }
 
 /** The hops down a group, each from the report before it that has a time and a place. */
@@ -418,10 +423,10 @@ function hopsOf(rows: readonly ReviewRow[], hops: Map<string, Hop>): void {
     const approximate = before.approximate || row.approximate;
     // Between a Facebook report and a published one, as when the track was fitted to the post:
     // the Facebook report is placed only as closely as its place's radius. Between two Facebook
-    // reports, only an area a curator set is forgiven, so that widening a place can bring an
+    // reports, only area a curator added is forgiven, so that widening a place can bring an
     // implied speed within reason.
     const slack = before.facebook !== row.facebook ? (before.facebook ? before : row).place!.radiusKm ?? 0
-      : [before, row].reduce((sum, r) => sum + (curatorsArea(r) ? r.place!.radiusKm ?? 0 : 0), 0);
+      : addedArea(before) + addedArea(row);
     hops.set(row.id, {
       from: before.id,
       km: Math.round(metres * 10) / 10,

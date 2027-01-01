@@ -873,7 +873,7 @@ describe('the area of a place', () => {
     expect(area(page).value).toBe('1500');
     choose(page, '3000');
     await vi.waitFor(() => expect(sent).toHaveLength(1));
-    expect(sent[0]!.change).toEqual({place: {...moved, radius_m: 3000}});
+    expect(sent[0]!.change).toEqual({place: {...moved, radius_m: 3000, area_set: true}});
     await vi.waitFor(() => expect(placeCell(page, 'facebook:1')).toContain('area widened to 3 km · was 1.5 km'));
     expect(circleKm(page)).toBe(3);
     await vi.waitFor(() => expect(button(page, 'undo')?.disabled).toBe(false));
@@ -886,7 +886,23 @@ describe('the area of a place', () => {
     // A point moved again keeps the area set for it.
     page.shadowRoot!.querySelector('review-map')!.dispatchEvent(new CustomEvent('review-move', {detail: {id: 'facebook:1', lon: -122.4, lat: 48.1}, bubbles: true, composed: true}));
     await vi.waitFor(() => expect(sent).toHaveLength(4));
-    expect(sent[3]!.change.place).toMatchObject({kind: 'dragged', radius_m: 3000, reason: null});
+    expect(sent[3]!.change.place).toMatchObject({kind: 'dragged', radius_m: 3000, area_set: true, reason: null});
+    // The default chosen again is no area set.
+    await vi.waitFor(() => expect(area(page).disabled).toBe(false));
+    choose(page, '1500');
+    await vi.waitFor(() => expect(sent).toHaveLength(5));
+    expect(sent[4]!.change.place).toEqual({kind: 'dragged', lon: -122.4, lat: 48.1, radius_m: 1500, reason: null});
+  });
+
+  test('puts back only for the area the reader gives now, not the one the saved place had', async () => {
+    const place = {name: 'Camano Head', lon: -122.368, lat: 48.056, radiusKm: 3, kind: 'point', role: null};
+    decisions = [decision({status: 'waiting', post_id: '901', corrections: {place: {kind: 'place', place, radius_m: 5000}}})];
+    const page = await shown();
+    await select(page);
+    choose(page, '3000');
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]!.change.place).toEqual({kind: 'place', place, radius_m: 3000});
+    expect(sent[0]!.reader_said.release).toEqual(expect.any(String));
   });
 
   test('an approved report stays approved, sent with what would be approved', async () => {

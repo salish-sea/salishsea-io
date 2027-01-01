@@ -24,8 +24,8 @@ const comment = (id: string, text: string, over: Partial<FacebookComment> = {}):
     id, text, at: Date.parse('2026-11-12T19:00:00Z') / 1000, exact: true, ago: '', author: 'Wren Example',
     kind: 'comment', replyTo: null, replyToName: null, media: [], ...over,
 });
-const wording = (kind: 'comment' | 'line' | 'title', id: string, text: string) =>
-    ({kind, id, first_seen_at: '2026-11-12T20:00:00.000000Z', hash: textHash(text)});
+const wording = (kind: 'comment' | 'line' | 'title', id: string, text: string, seen = '20:00') =>
+    ({kind, id, first_seen_at: `2026-11-12T${seen}:00.000000Z`, hash: textHash(text)});
 const CAMANO = {name: 'Camano Head', lon: -122.37, lat: 48.06, roles: ['animals'], radius_m: 3700, kind: 'point', chosen: true};
 const HAT = {name: 'Hat Island', lon: -122.32, lat: 48.02, roles: ['animals'], radius_m: 2800, kind: 'island', chosen: false};
 const said = (...wordings: ChangeRequest['reader_said']['wordings']): ChangeRequest['reader_said'] =>
@@ -80,13 +80,20 @@ test('a line for each correction and approval, with every wording the reading re
     store.close();
     const before = readFileSync(file);
     const lines = run();
-    expect(lines.map(l => [l['kind'], l['version'], l['stands']])).toEqual([['approval', 1, true], ['correction', 3, true]]);
+    expect(lines.map(l => [l['kind'], l['version'], l['stands']]))
+        .toEqual([['approval', 1, {status: true}], ['correction', 3, {place: true}]]);
+    expect(lines[0]).toMatchObject({corrected_now: ['place'], wording_current: true});
+    // What a reader needs of each wording, and no name.
+    expect(lines[0]!['wordings'][1]).toMatchObject({reply_to: '101', posted_at: expect.stringMatching(/^2026-11-12T19/), exact: true,
+        position: 1});
+    expect(lines[0]!['wordings'][2]).toMatchObject({kind: 'title', position: 0});
+    expect(JSON.stringify(lines)).not.toContain('Wren Example');
     expect(lines[0]).toMatchObject({post_id: '900', source: 'comment', comment_id: '101', by: curator, at: '2026-11-12T21:00:00.000000Z',
         change: {status: 'approved'}, corrected: [], gone: false, reader_said: {places: [CAMANO, HAT]}});
     expect(lines[0]!['reader_said']).not.toHaveProperty('wordings');
     expect(lines[0]!['wordings'].map((w: {kind: string, id: string, text: string}) => [w.kind, w.id, w.text]))
         .toEqual([['comment', '101', WORDS], ['comment', '102', REPLY], ['title', '0', TITLE]]);
-    expect(lines[1]).toMatchObject({change: {place: moved}, place: {choice: 'moved', offered: null, changed: 'both'}});
+    expect(lines[1]).toMatchObject({change: {place: moved}, place: {choice: 'moved', offered: null, changed: 'position'}});
     expect(JSON.stringify(lines)).not.toMatch(/private note|Curator/);
     expect(readFileSync(file)).toEqual(before);
 });
@@ -98,9 +105,11 @@ test('the words are the ones the curator saw, whatever the comment has said sinc
     send(store, '2026-11-12T20:40:00Z', [comment('101', WORDS), reply()]);
     change(key('101'), {place: moved}, said(wording('comment', '101', WORDS)));
     send(store, '2026-11-12T22:00:00Z', [comment('101', 'something else'), reply()]);
-    change(key('101'), {animals: {text: 'T137s', identifiers: ['T137s'], entity: null}}, said(wording('comment', '101', `${WORDS} (edit)`)));
+    change(key('101'), {animals: {text: 'T137s', identifiers: ['T137s'], entity: null}},
+        said(wording('comment', '101', `${WORDS} (edit)`, '20:20')));
     store.close();
-    expect(run().map(l => l['wordings'][0].text)).toEqual([WORDS, `${WORDS} (edit)`]);
+    expect(run().map(l => [l['wordings'][0].text, l['wordings'][0].first_seen_at, l['wording_current']])).toEqual([
+        [WORDS, '2026-11-12T20:00:00.000000Z', false], [`${WORDS} (edit)`, '2026-11-12T20:20:00.000000Z', false]]);
 });
 
 test('only the latest change that set a field stands: put back, set again, undone or noted', () => {
@@ -120,10 +129,55 @@ test('only the latest change that set a field stands: put back, set again, undon
     change(LINE_KEY, {undo: true});              // 2
     store.close();
     expect(run().map(l => [l['comment_id'] ?? 'line', l['version'], l['stands']])).toEqual([
-        ['101', 1, false], ['101', 3, true], ['101', 4, true], ['102', 1, true], ['102', 2, false], ['line', 1, false]]);
+        ['101', 1, {place: false}], ['101', 3, {place: true}], ['101', 4, {animals: true}],
+        ['102', 1, {place: true}], ['102', 2, {place: false}], ['line', 1, {place: false}]]);
 });
 
-test('an approval stands only while it is the report’s latest and the report is approved', () => {
+test('a change to words since edited leaves what was decided of the earlier words standing', () => {
+    const {store, change, approval} = invented();
+    const edited = `${WORDS} (edit)`;
+    const after = said(wording('comment', '101', edited, '22:00'));
+    change(key('101'), {status: 'approved'}, undefined, approval);   // 1
+    change(key('101'), {place: moved}, undefined, approval);         // 2
+    send(store, '2026-11-12T22:00:00Z', [comment('101', edited), reply()]);
+    const again = {...approval, wordings: [{kind: 'comment' as const, id: '101', text: edited}]};
+    change(key('101'), {status: 'approved'}, after, again);          // 3
+    change(key('101'), {place: {kind: 'none'}}, after, again);       // 4
+    store.close();
+    expect(run().map(l => [l['version'], l['stands'], l['wording_current'], l['corrected_now']])).toEqual([
+        [1, {status: true}, false, ['place']], [2, {place: true}, false, undefined],
+        // The place withdrew the approval of the same words.
+        [3, {status: false}, true, ['place']], [4, {place: true}, true, undefined]]);
+});
+
+test('a correction of other words does not count against an approval', () => {
+    const {store, change, approval} = invented();
+    change(key('101'), {status: 'approved'}, undefined, approval);
+    send(store, '2026-11-12T22:00:00Z', [comment('101', 'reworded'), reply()]);
+    change(key('101'), {place: moved}, said(wording('comment', '101', 'reworded', '22:00')), approval);
+    store.close();
+    expect(run()[0]).toMatchObject({stands: {status: true}, corrected: [], corrected_now: [], wording_current: false});
+});
+
+test('a moved report’s approval says its group was corrected', () => {
+    const {store, change, approval} = invented();
+    change(key('101'), {group: {post_id: null}});
+    change(key('101'), {status: 'approved'}, undefined, {...approval, read_in: null});
+    store.close();
+    expect(run()).toMatchObject([{change: {group: {post_id: null}}, stands: {group: true}},
+        {kind: 'approval', corrected: ['group'], corrected_now: ['group']}]);
+});
+
+test('names the offered place chosen, where two are at one point', () => {
+    const {store, change} = invented();
+    const twin = {...CAMANO, name: 'Camano Point', chosen: false};
+    const reader = {...said(wording('comment', '101', WORDS)), places: [CAMANO, twin], release: 'abc123'};
+    change(key('101'), {place: {kind: 'place', place: {name: twin.name, lon: twin.lon, lat: twin.lat, radiusKm: 3.7, kind: 'point', role: null}}}, reader);
+    store.close();
+    expect(run()[0]).toMatchObject({change: {place: {name: 'Camano Point', offered: 1}}, place: {offered: 1}, reader_said: {release: 'abc123'}});
+});
+
+test('an approval stands only while no later change of the status was made to its words', () => {
     const {store, change, approval} = invented();
     change(key('101'), {place: moved});
     change(key('101'), {status: 'approved'}, undefined, approval);   // 2
@@ -133,7 +187,7 @@ test('an approval stands only while it is the report’s latest and the report i
     change(key('101'), {undo: true});
     store.close();
     expect(run().filter(l => l['kind'] === 'approval').map(l => [l['version'], l['stands'], l['corrected']]))
-        .toEqual([[2, false, ['place']], [4, true, ['place']]]);
+        .toEqual([[2, {status: false}, ['place']], [4, {status: true}, ['place']]]);
 });
 
 test('says what a correction of the place chose and what it changed', () => {
@@ -144,6 +198,7 @@ test('says what a correction of the place chose and what it changed', () => {
         {kind: 'place', place: place(HAT)},
         {kind: 'place', place: place(HAT), radius_m: 3700},
         {kind: 'none'},
+        {...moved, lon: CAMANO.lon, lat: CAMANO.lat, area_set: true},
         {...moved, lon: CAMANO.lon, lat: CAMANO.lat},
     ];
     for (const p of each) change(key('101'), {place: p});
@@ -154,6 +209,7 @@ test('says what a correction of the place chose and what it changed', () => {
         {choice: 'offered', offered: 1, changed: 'position'},
         {choice: 'none', offered: null, changed: 'position'},
         {choice: 'moved', offered: null, changed: 'area'},
+        {choice: 'moved', offered: null, changed: 'none'},
     ]);
 });
 
@@ -165,7 +221,18 @@ test('reads a change kept before areas and wordings were: a moved point was 1,50
         JSON.stringify({place: {kind: 'dragged', lon: -122.5, lat: 48.2, reason: 'text'}}), JSON.stringify(old));
     store.close();
     expect(run()[0]).toMatchObject({change: {place: {radius_m: 1500}}, place: {choice: 'moved', changed: null},
-        wordings: null, stands: true});
+        wordings: null, wording_current: null, stands: {place: true}});
+});
+
+test('with no wordings kept, any later change withdraws, and an approval needs the report approved', () => {
+    const {store, change, approval} = invented();
+    change(key('101'), {status: 'approved'}, undefined, approval);
+    change(key('101'), {place: {kind: 'none'}}, undefined, approval);
+    // As changes were kept before: no wordings, and no record of the approval being withdrawn.
+    store.prepare('UPDATE review_changes SET reader_said = NULL').run();
+    store.prepare(`UPDATE review_changes SET change = json_remove(change, '$.status') WHERE version = 2`).run();
+    store.close();
+    expect(run()[0]).toMatchObject({kind: 'approval', stands: {status: false}, corrected_now: ['place']});
 });
 
 test('gives no words of a comment or a line since gone from its post', () => {

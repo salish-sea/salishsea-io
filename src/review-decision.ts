@@ -32,12 +32,13 @@ export const AREAS_M = [500, 1500, 3000, 5000] as const;
 /**
  * A curator's correction of a report's place: one of the reader's places, none, or a point
  * dragged on the map, whose reason is null until they give it. A chosen place is kept whole,
- * and `radius_m` beside it is the area the curator set in place of its own.
+ * and `radius_m` beside it is the area the curator set in place of its own. A dragged point
+ * has `area_set` when the curator chose its area from the menu rather than leaving the default.
  */
 export type PlaceCorrection =
     {kind: 'place', place: ReadingPlace, radius_m?: number}
     | {kind: 'none'}
-    | {kind: 'dragged', lon: number, lat: number, radius_m: number, reason: Reason | null};
+    | {kind: 'dragged', lon: number, lat: number, radius_m: number, area_set?: true, reason: Reason | null};
 
 /** A curator's time for a report, in epoch seconds; `about` when it is only roughly known. */
 export type TimeCorrection = {at: number, about: boolean};
@@ -132,6 +133,8 @@ export type ReaderSaid = {
     places: SaidPlace[],
     animals: string[],
     wordings: SaidWording[],
+    /** The commit of the site the page was built from; absent from older changes. */
+    release?: string,
 };
 
 export type ChangeRequest = {
@@ -180,7 +183,7 @@ export function readerReading(row: ReviewRow): Reading {
 export const readingOf = (row: ReviewRow): Reading => correctedReading(readerReading(row), row.corrections);
 
 /** What the reader said of the report on its own post. */
-export function readerSaidOf(row: ReviewRow): ReaderSaid {
+export function readerSaidOf(row: ReviewRow, release?: string): ReaderSaid {
     const own = row.facebookReport!.own;
     const {report} = own ?? row.facebookReport!;
     const reading = readerReading(own ? {...row, facebookReport: {...row.facebookReport!, ...own}} : row);
@@ -190,7 +193,8 @@ export function readerSaidOf(row: ReviewRow): ReaderSaid {
         roles: [...new Set(found.filter(f => f.name === p.name).flatMap(f => f.roles))],
         radius_m: p.radiusKm === null ? null : Math.round(p.radiusKm * 1000), kind: p.kind,
         chosen: i === 0 && reading.place !== null}));
-    return {time: reading.time, places, animals: reading.animals, wordings: row.facebookReport!.said};
+    return {time: reading.time, places, animals: reading.animals, wordings: row.facebookReport!.said,
+        ...(release !== undefined && {release})};
 }
 
 /** A point moved by hand with no reason yet (152). */
