@@ -1,6 +1,7 @@
 /**
- * The review page's table (decision 152): one row per report, grouped, newest first, with a line
- * down its left edge joining each group's reports in the colour of the speed they imply.
+ * The review page's table (decisions 152 and 159): one row per report, grouped, newest first, with
+ * a line down its left edge joining each group's reports in the colour of the speed they imply,
+ * and at its end what each post holds that is in no group.
  */
 
 import { css, html, LitElement, nothing } from 'lit';
@@ -12,8 +13,8 @@ import { observationToday, observedZoneName } from './constants.ts';
 import { linkStyles } from './icons.ts';
 import { AREAS_M, cannotApprove, changedWhen, needsReason, readDifferently, readingPlace, REASONS, standing, STATUS_WORDS, type Change,
   type Decision, type Reading, type Reason } from './review-decision.ts';
-import { BY_HAND, hopText, OWN_GROUP_LABEL, ROUGH_TIME, samePoint, SPEED_STEPS, type Hop, type Mark, type PlaceView, type ReviewDay, type ReviewGroup,
-  type ReviewRow } from './review-day.ts';
+import { addressId, BY_HAND, hopText, isOwn, NONE, OWN_GROUP_LABEL, ROUGH_TIME, samePoint, SPEED_STEPS, type Guess, type Hop, type Mark,
+  type PlaceView, type PostFold, type ReviewDay, type ReviewGroup, type ReviewRow } from './review-day.ts';
 import { STAFF_PLACED_M } from './reading-margins.ts';
 import { readAnimals, reportEntity } from './review-occurrence.ts';
 import { clockText, excerpt, fieldTime, marked, onTrack, parseTime, sharedZone, timeOn, trackLines, type TrackCell } from './review-text.ts';
@@ -21,7 +22,21 @@ import { clockText, excerpt, fieldTime, marked, onTrack, parseTime, sharedZone, 
 const metres = (km: number) => Math.round(km * 1000);
 const kilometres = (m: number) => `${m / 1000} km`;
 
+/** As many reports of a group as the API takes in a move (api/review-store.ts). */
+const MOST_NAMED = 500;
+
 const SPEED_WORDS = ['', 'up to twice their usual speed', 'up to three times their usual speed', 'beyond what the join rule allows'];
+
+/** What a report listed in a group only as likely says of why. */
+const GUESS_WORDS: Record<Guess, string> = {
+  time: 'in this group by when it was posted',
+  thread: 'in this group by its thread',
+  post: 'in this group by its post and time',
+};
+
+/** The reports of a group that say what the group is: not those only likely of it, nor one moved away, nor `row` itself. */
+const membersBeside = (group: ReviewGroup | undefined, row: ReviewRow): ReviewRow[] =>
+  !group || group.id === NONE ? [] : group.rows.filter(r => r.id !== row.id && !r.guess && !r.movingTo);
 
 /** Whether focus is leaving a field's group: from its input to its box or “Put it back” is not. */
 const leaves = (e: FocusEvent) =>
@@ -154,11 +169,18 @@ export class ReviewTable extends LitElement {
       width: 100%;
     }
     summary { cursor: pointer; line-height: 44px; min-height: 44px; }
+    tr.folds td { line-height: 44px; }
     .left-out ul { list-style: none; margin: 0; padding: 0 0 8px; }
     .left-out li { padding: 4px 0; }
+    .thread { padding-top: 8px; }
+    .thread > .label { font-size: var(--fs-caption); font-weight: 400; }
+    .thread ul { list-style: none; margin: 4px 0 0; max-width: 44rem; padding: 0; }
+    .thread li { border-left: 2px solid var(--color-border); padding: 4px 8px; }
+    .thread li.reply { margin-left: 24px; }
+    .thread li.here { background: var(--color-surface); border-left: 4px solid var(--color-primary); }
+    .thread button { background: none; border: 0; color: var(--color-primary); cursor: pointer; font: inherit; text-decoration: underline; }
     /* A 44px target (rule 12) that makes no row or heading taller. */
-    td.from a, tr.group a { display: inline-block; margin: -12px -4px; padding: 12px 4px; }
-    tr.group a { font-size: var(--fs-caption); font-weight: 400; margin-left: 12px; }
+    td.from a, .left-out td > a, .thread a, .thread button { display: inline-block; margin: -12px -4px; padding: 12px 4px; }
   `];
 
   @property({attribute: false}) day: ReviewDay | null = null;
@@ -211,8 +233,31 @@ export class ReviewTable extends LitElement {
       <thead><tr>
         <th aria-label="Track"></th><th>${zone ? `Time (${zone})` : 'Time'}</th><th>Decision</th><th>From</th><th>Report</th><th>Read as</th><th>Place</th><th>Since the one before</th>
       </tr></thead>
-      ${day.groups.map(group => this.renderGroup(group, day.hops, times))}
+      ${repeat(day.groups, g => g.id, group => this.renderGroup(group, day.hops, times))}
+      ${this.listed ? nothing : this.renderFolds(day.posts)}
     </table>`;
+  }
+
+  /** What each post holds that is listed in no group, folded: lines and comments, other days' reports, and decisions on what is no longer a report. */
+  private renderFolds(posts: readonly PostFold[]) {
+    const folds = posts.map(post => ({post, gone: [...this.records].filter(([id, d]) => d.post_id === post.id && !post.reportIds.includes(id))}))
+      .filter(({post, gone}) => post.leftOut.length || post.otherDay.length || gone.length);
+    if (!folds.length) return nothing;
+    return html`<tbody>
+      <tr class="group folds"><td colspan="8">Left out of the groups, by post</td></tr>
+      ${folds.map(({post, gone}) => html`<tr class="left-out"><td colspan="8">
+        <a href=${post.url} target="_blank" rel="noopener noreferrer" title="Open this post on Facebook">${post.label}</a>
+        ${gone.length ? this.renderNoLongerReports(post, gone) : nothing}
+        ${post.otherDay.length ? html`<details>
+          <summary>${post.otherDay.length} ${post.otherDay.length === 1 ? 'report' : 'reports'} of another day</summary>
+          <ul>${post.otherDay.map(r => html`<li>${r.author ? html`<span class="name">${r.author}</span>: ` : nothing}${r.text}</li>`)}</ul>
+        </details>` : nothing}
+        ${post.leftOut.length ? html`<details>
+          <summary>${post.leftOut.length} ${post.leftOut.length === 1 ? 'line or comment' : 'lines and comments'} left out</summary>
+          <ul>${post.leftOut.map(l => html`<li><span class="name">${l.kind}</span>${l.author ? html` · ${l.author}` : nothing}: ${l.text}</li>`)}</ul>
+        </details>` : nothing}
+      </td></tr>`)}
+    </tbody>`;
   }
 
   private renderGroup(group: ReviewGroup, hops: ReadonlyMap<string, Hop>, times: ReadonlyMap<string, number | null>) {
@@ -223,21 +268,11 @@ export class ReviewTable extends LitElement {
     return html`<tbody>
       <tr class="group"><td colspan="8">
         <button type="button" @click=${() => this.emit('review-fit', group.id)}>
-          <span class="swatch" style="background:${group.colour}"></span>${group.label}<span class="sub">${group.post ? 'Facebook post · ' : ''}${count}</span>
+          <span class="swatch" style="background:${group.colour}"></span>${group.label}<span class="sub">${count}</span>
         </button>
-        ${group.url ? html`<a class="post-link" href=${group.url} target="_blank" rel="noopener noreferrer">Post on Facebook</a>` : nothing}
       </td></tr>
       ${repeat(rows, row => row.id, row => html`${this.renderRow(row, group, hops.get(row.id), lines.get(row.id)!, times)}
         ${row.id === this.selected && row.facebook ? this.renderControls(row) : nothing}`)}
-      ${this.renderNoLongerReports(group)}
-      ${group.otherDay.length ? html`<tr class="left-out"><td colspan="8"><details>
-        <summary>${group.otherDay.length} ${group.otherDay.length === 1 ? 'report' : 'reports'} of another day in this post</summary>
-        <ul>${group.otherDay.map(r => html`<li>${r.author ? html`<span class="name">${r.author}</span>: ` : nothing}${r.text}</li>`)}</ul>
-      </details></td></tr>` : nothing}
-      ${group.leftOut.length ? html`<tr class="left-out"><td colspan="8"><details>
-        <summary>${group.leftOut.length} ${group.leftOut.length === 1 ? 'line or comment' : 'lines and comments'} of this post left out</summary>
-        <ul>${group.leftOut.map(l => html`<li><span class="name">${l.kind}</span>${l.author ? html` · ${l.author}` : nothing}: ${l.text}</li>`)}</ul>
-      </details></td></tr>` : nothing}
     </tbody>`;
   }
 
@@ -258,14 +293,15 @@ export class ReviewTable extends LitElement {
         ${this.renderWasTime(row)}</td>
       <td class="decision">${row.facebook ? this.renderDecision(row) : nothing}</td>
       <td class="from">${row.url ? html`<a href=${row.url} target="_blank" rel="noopener noreferrer"
-          title=${row.facebookReport?.report.row === 'line' ? 'Open its post on Facebook' : 'Open this comment on Facebook'}>${row.source}</a>` : row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span></td>
+          title=${row.facebookReport?.report.row === 'line' ? 'Open its post on Facebook' : 'Open this comment on Facebook'}>${row.source}</a>` : row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span>${row.post
+          ? html`<span class="sub">on <a href=${row.post.url} target="_blank" rel="noopener noreferrer" title="Open its post on Facebook">${row.post.label}</a></span>` : nothing}</td>
       <td class="report">${this.renderText(row.text, row.marks)}
-        ${row.answers ? html`<span class="said">In answer to ${row.answers.author}: ${excerpt(row.answers.text)}</span>` : nothing}
-        ${row.replies.map(r => html`<span class="said"><span class="name">${r.author}</span>: ${excerpt(r.text)}</span>`)}</td>
+        ${row.answers && !selected ? html`<span class="said">In answer to ${row.answers.author}: ${excerpt(row.answers.text)}</span>` : nothing}
+        ${(selected ? [] : row.replies).map(r => html`<span class="said"><span class="name">${r.author}</span>: ${excerpt(r.text)}</span>`)}</td>
       <td class="read">${row.read.join(' · ') || html`<span class="sub">nothing read</span>`}
         ${row.corrections.animals ? html`<span class="sub corrected">corrected · was ${row.was?.animals?.join(' · ') || 'nothing read'}</span>` : nothing}
         ${this.renderMoved(row)}</td>
-      <td class="place">${this.renderPlace(row, selected)}</td>
+      <td class="place">${this.renderPlace(row, selected)}${row.guess ? html`<span class="sub guess">${GUESS_WORDS[row.guess]}</span>` : nothing}</td>
       <td class="since">${hop ? this.renderHop(hop, times) : nothing}</td>
     </tr>`;
   }
@@ -276,14 +312,15 @@ export class ReviewTable extends LitElement {
     return html`<span class="sub was">was ${read.rough ? ROUGH_TIME : read.at === null ? 'no time' : clockText(read.at, read.until, this.namedTimes)}</span>`;
   }
 
-  /** That a report is listed under another group than its post, or has been moved to one. */
+  /** That a curator moved the report to the group it is listed in, or to another. */
   private renderMoved(row: ReviewRow) {
     // The latest change may be another's note, so it doesn't say who moved it.
     const by = this.records.get(row.id)?.moved_by;
     return html`${row.movedFrom ? html`<span class="sub moved-from">moved from ${row.movedFrom}</span>` : nothing}
-      ${row.movingTo && !this.sending.has(row.id)
-        ? html`<span class="sub moving-to">moved to ${row.movingTo}${by ? ` by ${by.id === this.me ? 'you' : by.name}` : nothing}</span>` : nothing}
-      ${row.away ? html`<span class="sub moving-to">moved to a post not on this day</span>` : nothing}`;
+      ${row.movingTo && !row.moveLost && !this.sending.has(row.id)
+        ? html`<span class="sub moving-to">moved to ${row.movingTo.label}${by ? ` by ${by.id === this.me ? 'you' : by.name}` : nothing}</span>` : nothing}
+      ${row.moveLost ? html`<span class="sub moving-to">the reports it was moved to have since gone or changed group${row.movingTo
+        ? `, so it goes back to “${row.movingTo.label}”` : nothing}</span>` : nothing}`;
   }
 
   /** Says why a field's value was not saved, or takes that back once the field is read again. */
@@ -353,13 +390,16 @@ export class ReviewTable extends LitElement {
     this.emit('review-decide', {id: row.id, change: {animals}});
   }
 
+  /**
+   * Moves a report to a group, by the reports that say what that group is, and away from those it
+   * was listed with (159).
+   */
   private moveGroup(row: ReviewRow, value: string) {
-    const own = row.facebookReport!.postId;
-    const post_id = value === 'alone' ? null : value;
-    const had = row.corrections.group;
-    if (post_id === own) {
-      if (had) this.emit('review-decide', {id: row.id, change: {group: null}});
-    } else if (!had || had.post_id !== post_id) this.emit('review-decide', {id: row.id, change: {group: {post_id}}});
+    const groups = this.day!.groups, from = groups.find(g => g.rows.includes(row)), to = groups.find(g => g.id === value);
+    const names = (rows: ReviewRow[]) => rows.map(addressId).slice(0, MOST_NAMED);
+    this.emit('review-decide', {id: row.id, change: {group: {
+      with: names(membersBeside(to, row)), not_with: to === from ? [] : names(membersBeside(from, row)),
+    }}});
   }
 
   private renderAnimalsField(row: ReviewRow) {
@@ -376,17 +416,30 @@ export class ReviewTable extends LitElement {
       </span></div>`;
   }
 
+  /** " · 13:05–15:20", which tells apart two groups with one heading. */
+  private hoursOf(group: ReviewGroup): string {
+    const times = group.rows.flatMap(r => r.at === null || r.movingTo ? [] : [r.at]);
+    if (!times.length) return '';
+    const [first, last] = [Math.min(...times), Math.max(...times)];
+    return ` · ${clockText(first, last === first ? null : last, this.namedTimes)}`;
+  }
+
   private renderGroupMenu(row: ReviewRow) {
     const busy = !!this.sending.get(row.id)?.status;
-    const moved = row.corrections.group;
-    const current = moved ? moved.post_id ?? 'alone' : row.facebookReport!.postId;
-    const posts = this.day!.groups.filter(g => g.post);
+    const groups = this.day!.groups, listed = groups.find(g => g.rows.includes(row))!;
+    const target = row.movingTo?.id ?? listed.id;
+    // Its group is only likely, or it has none: nothing is chosen, so that the likely one can be,
+    // if it holds a report to say this one is with.
+    const unsure = !row.movingTo && (row.guess || target === NONE);
+    const offered = groups.filter(g => membersBeside(g, row).length || (!unsure && g.id === target && !isOwn(g.id)));
+    const current = unsure ? '' : offered.some(g => g.id === target) ? target : 'alone';
     return html`<div class="field" data-field="group">
       <span class="label">Group</span>
       <span class="line">
         <select class="group-menu" aria-label="Group" ?disabled=${busy} .value=${live(current)}
             @change=${(e: Event) => this.moveGroup(row, (e.target as HTMLSelectElement).value)}>
-          ${posts.map(g => html`<option value=${g.id.slice('post:'.length)} ?selected=${g.id === `post:${current}`}>${g.label}</option>`)}
+          ${unsure ? html`<option value="" disabled ?selected=${current === ''}>${row.guess ? `Likely ${listed.label}` : 'Choose its group'}</option>` : nothing}
+          ${repeat(offered, g => g.id, g => html`<option value=${g.id} ?selected=${g.id === current}>${g.label}${this.hoursOf(g)}</option>`)}
           <option value="alone" ?selected=${current === 'alone'}>${OWN_GROUP_LABEL}</option>
         </select>
         ${this.putBack(row, 'group')}
@@ -418,7 +471,7 @@ export class ReviewTable extends LitElement {
   /** The approved wordings the report no longer rests on, and whether its own is one. */
   private changedWords(row: ReviewRow, d: Decision) {
     const now = row.facebookReport!.report.restsOn;
-    const old = d.approval!.wordings.filter(w => !now.some(n => n.kind === w.kind && n.id === w.id && n.text === w.text && n.post_id === w.post_id));
+    const old = d.approval!.wordings.filter(w => !now.some(n => n.kind === w.kind && n.id === w.id && n.text === w.text));
     const {key} = row.facebookReport!.report;
     return {old, own: old.some(w => w.kind === 'comment' && w.id === key)};
   }
@@ -451,6 +504,30 @@ export class ReviewTable extends LitElement {
     }
   }
 
+  /** The report's thread as it is on Facebook, each other report in it linked to its row and saying its group. */
+  private renderThread(row: ReviewRow) {
+    const entries = row.thread ?? [], post = row.post!;
+    const groups = new Map(this.day!.groups.flatMap(g => g.rows.map(r => [r.id, g] as const)));
+    const words = row.facebookReport!.report.row === 'line' ? 'A line of the post'
+      : entries.length > 1 ? 'Its thread on Facebook, under' : 'A comment with no replies, under';
+    const where = (id: string) => {
+      const group = groups.get(id)!;
+      return group === groups.get(row.id) ? 'a report in this group' : group.id === NONE ? 'a report not in a group yet' : `a report in ${group.label}`;
+    };
+    return html`<div class="thread">
+      <span class="label">${words} <a href=${post.url} target="_blank" rel="noopener noreferrer">${post.label}</a></span>
+      ${entries.length > 1 ? html`<ul>${entries.map(e => html`<li class="${e.reply ? 'reply' : ''} ${e.id === row.id ? 'here' : ''}">
+          <span class="sub">${[
+            e.author && html`<span class="name">${e.author}</span>`,
+            e.at !== null && `posted ${e.rough ? '~' : ''}${clockText(e.at, null, this.namedTimes)}`,
+            e.id === row.id ? 'this report' : groups.has(e.id)
+              && html`<button type="button" aria-label=${[where(e.id), e.author && `by ${e.author}`, e.at !== null && `posted ${clockText(e.at, null, this.namedTimes)}`].filter(Boolean).join(', ')}
+                  @click=${() => this.emit('review-select', e.id)}>${where(e.id)}</button>`,
+          ].filter(part => !!part).map((part, i) => html`${i ? ' · ' : ''}${part}`)}</span>
+          ${e.text || html`<span class="sub">no words</span>`}</li>`)}</ul>` : nothing}
+    </div>`;
+  }
+
   private renderControls(row: ReviewRow) {
     const d = this.records.get(row.id);
     const state = standing(d);
@@ -463,6 +540,7 @@ export class ReviewTable extends LitElement {
       html`<button type="button" data-act=${status} ?disabled=${disabled || busy}
           @click=${() => this.emit('review-decide', {id: row.id, change: {status}})}>${label}${key ? html`<kbd>${key}</kbd>` : nothing}</button>`;
     return html`<tr class="controls"><td colspan="8">
+      ${this.renderThread(row)}
       <div class="edit">${this.renderTimeField(row)}${this.renderAnimalsField(row)}${this.renderGroupMenu(row)}${this.renderCorrecting(row)}</div>
       <div class="buttons">
         ${button('approved', 'Approve', 'a', !!no || (state === 'approved' && !changed))}
@@ -487,18 +565,14 @@ export class ReviewTable extends LitElement {
   }
 
   /** The post's decided reports that the reader no longer makes (decision 154). */
-  private renderNoLongerReports(group: ReviewGroup) {
-    if (!group.post) return nothing;
-    const post = group.id.slice('post:'.length);
-    const gone = [...this.records].filter(([id, d]) => d.post_id === post && !group.reportIds.includes(id));
-    if (!gone.length) return nothing;
+  private renderNoLongerReports(post: PostFold, gone: readonly (readonly [string, Decision])[]) {
     // What it says now, for one that is still on the post; a deleted comment's words are not shown.
-    const words = (d: Decision) => d.line_text ?? group.leftOut.find(l => l.key === d.comment_id)?.text ?? 'no longer on the post';
-    return html`<tr class="left-out no-longer"><td colspan="8"><details>
+    const words = (d: Decision) => d.line_text ?? post.leftOut.find(l => l.key === d.comment_id)?.text ?? 'no longer on the post';
+    return html`<details class="no-longer">
       <summary>${gone.length} decided, no longer ${gone.length === 1 ? 'a report' : 'reports'}</summary>
       <ul>${gone.map(([, d]) => html`<li><span class="name">${STATUS_WORDS[standing(d)]}</span> · ${this.whoWhen(d)}${d.gone ? nothing : `: ${words(d)}`}
         ${d.note ? html`<span class="sub">Note: ${d.note}</span>` : nothing}</li>`)}</ul>
-    </details></td></tr>`;
+    </details>`;
   }
 
   private renderText(text: string, marks: readonly Mark[]) {

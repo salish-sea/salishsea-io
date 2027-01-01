@@ -55,10 +55,6 @@ export function postLabels(rows: readonly Row[], standing: ReadonlySet<string> =
   return new Set(names.map((n) => n.kind)).size === 1 ? [...new Set(names.map((n) => n.label))] : [];
 }
 
-/** Whether a row can mean these animals: it names none, and no other kind of animal. */
-export const canBorrow = (row: Pick<Row, 'reading'>, labels: readonly string[]): boolean =>
-  !!labels.length && !row.reading.claims?.length && !otherAnimal(row, labels);
-
 /**
  * For one post's rows, the animals each row means but doesn't name, by row key. Only rows
  * that say something a sighting says get one: "Thank you" means no animals. `standing` is the

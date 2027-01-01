@@ -44,8 +44,13 @@ export type PlaceCorrection =
 export type TimeCorrection = {at: number, about: boolean};
 /** What a curator typed for a report's animals, and what the site's reader makes of it. */
 export type AnimalsCorrection = {text: string, identifiers: string[], entity: string | null};
-/** The post a report belongs with, or null for a group of its own (154). */
-export type GroupCorrection = {post_id: string | null};
+/**
+ * A curator's move of a report (159), by the ids the page's address uses (`addressId`): it is of
+ * the same animals as the reports in `with`, none for a group of its own, and not of those in
+ * `not_with`, which it was listed with. `at` is when it was made, set by the API: moves are
+ * replayed in that order.
+ */
+export type GroupCorrection = {with: string[], not_with: string[], at?: string};
 
 export type Corrections = {place?: PlaceCorrection, time?: TimeCorrection, animals?: AnimalsCorrection, group?: GroupCorrection};
 
@@ -66,12 +71,8 @@ export type Reading = {
 
 /** `by` (a contributor's id) and `at` are the approval's own, which a later note or undo doesn't change. */
 export type Approval = {format: 1, wordings: Wording[], reading: Reading, release: string, by: number, at: string};
-/**
- * An approval as a page sends it: the reader's own reading, to which the API applies the
- * corrections it stores. `read_in` is the post the reading borrowed from where the report was
- * moved, null for a group of its own, and absent for its own post.
- */
-export type GivenApproval = Omit<Approval, 'format' | 'by' | 'at'> & {read_in?: string | null};
+/** An approval as a page sends it: the reader's own reading, to which the API applies the corrections it stores. */
+export type GivenApproval = Omit<Approval, 'format' | 'by' | 'at'>;
 
 /** Which report: its comment's id, or a line's own text. */
 export type ReportKey =
@@ -161,8 +162,8 @@ export function reportKeyOf(row: ReviewRow): ReportKey {
 }
 
 /**
- * What the reader makes of a Facebook row, whatever a curator has corrected; for a moved report,
- * as read in the group it was moved to.
+ * What the reader makes of a Facebook row, whatever a curator has corrected, with the animals
+ * its post lends it in the group it is in (159).
  */
 export function readerReading(row: ReviewRow): Reading {
     const {report, title} = row.facebookReport!;
@@ -182,7 +183,7 @@ export function readerReading(row: ReviewRow): Reading {
 /** The reading of a Facebook row with its corrections, as an approval keeps it. */
 export const readingOf = (row: ReviewRow): Reading => correctedReading(readerReading(row), row.corrections);
 
-/** What the reader said of the report on its own post. */
+/** What the reader said of the report, with everything its post could lend it, whatever group it is in. */
 export function readerSaidOf(row: ReviewRow, release?: string): ReaderSaid {
     const own = row.facebookReport!.own;
     const {report} = own ?? row.facebookReport!;
@@ -200,11 +201,8 @@ export function readerSaidOf(row: ReviewRow, release?: string): ReaderSaid {
 /** A point moved by hand with no reason yet (152). */
 export const needsReason = (row: ReviewRow) => row.corrections.place?.kind === 'dragged' && row.corrections.place.reason === null;
 
-export const AWAY = 'It was moved to a post not on this day, so it can’t be approved here.';
-
 /** Why a report can't be approved, or null (152: an approval needs a time, a place and a reason for a moved point). */
 export function cannotApprove(row: ReviewRow): string | null {
-    if (row.away) return AWAY;
     if (!row.place) return row.corrections.place ? 'It has no place, so it can’t be approved.' : 'No place was read, so it can’t be approved.';
     if (row.at === null) return 'No time was read, so it can’t be approved.';
     if (needsReason(row)) return 'Say why it moved before approving it.';
@@ -218,14 +216,22 @@ export function standing(d: Decision | undefined): Standing {
     return d.status === 'approved' && d.stale ? 'waiting' : d.status;
 }
 
-/** An approved report that the reader now reads differently from the same words (154). */
-export function readDifferently(row: ReviewRow, d: Decision | undefined): boolean {
-    // A report moved to a post not on this day can't be read as it was approved.
-    if (d?.status !== 'approved' || d.stale || !d.approval || row.away) return false;
+/** Whether a row shows the reading that was approved. */
+export function showsReading(row: ReviewRow, approved: Reading): boolean {
     // A corrected place is the correction's, which an approval always has: rewording how it shows,
     // or a new area for points put by hand, marks nothing.
     const compared = (r: Reading) => JSON.stringify(sorted(row.corrections.place ? {...r, place: null} : r));
-    return compared(d.approval.reading) !== compared(readingOf(row));
+    return compared(approved) === compared(readingOf(row));
+}
+
+/** The reading a report stands approved with, or null. */
+export const approvedReading = (d: Decision | undefined): Reading | null =>
+    d?.status === 'approved' && !d.stale && d.approval ? d.approval.reading : null;
+
+/** An approved report that the reader now reads differently from the same words (154). */
+export function readDifferently(row: ReviewRow, d: Decision | undefined): boolean {
+    const approved = approvedReading(d);
+    return !!approved && !showsReading(row, approved);
 }
 
 // The store keeps the reading as it arrived, but not necessarily its keys' order.

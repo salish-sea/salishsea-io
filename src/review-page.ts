@@ -1,6 +1,6 @@
 /**
- * /review?d=YYYY-MM-DD&r=<report> (decision 152): a day's Facebook reports, read here in the browser and
- * grouped by the post they came from, beside the day's published reports, on a table and a map.
+ * /review?d=YYYY-MM-DD&r=<report> (decision 152): a day's Facebook reports, read here in the browser, and
+ * its published ones, in groups of the same animals as the map's join rule finds them (decision 159), on a table and a map.
  * For curators only: they approve, withhold or mark each report not a sighting, with a note
  * and an undo (decision 154), and nothing is published yet. With `view=posts` it shows the
  * ONCG Posts tab instead (review-posts.ts), and reads no day until the Curate tab is shown. The tabs,
@@ -32,11 +32,11 @@ import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { STAFF_PLACED_M } from './reading-margins.ts';
 import { fetchAllAnimalNames, fetchDayOccurrences, fetchManifest, NotBuiltYet } from './read-path.ts';
 import { CORRECTED } from './review-correction.ts';
-import { AWAY, cannotApprove, readDifferently, readerReading, readerSaidOf, readingPlace, refusal, reportKeyOf, rowIdOf, standing,
+import { approvedReading, cannotApprove, readDifferently, readerReading, readerSaidOf, readingPlace, refusal, reportKeyOf, rowIdOf, standing,
   STATUS_WORDS, type Change, type ChangeRequest, type CorrectionChange, type Corrections, type Decision,
   type PlaceCorrection } from './review-decision.ts';
-import { addressId, buildReviewDay, correctDay, groupOf, mergePosts, readPosts, rowIds, samePoint, type Order, type ReviewDay,
-  type ReviewRow } from './review-day.ts';
+import { addressId, correctDay, groupDay, groupsOf, listedRows, mergePosts, readDay, readPosts, refreshed, rowIds, samePoint,
+  type DayReading, type Order, type ReviewDay, type ReviewRow } from './review-day.ts';
 import './review-map.ts';
 import './review-posts.ts';
 import './review-table.ts';
@@ -111,12 +111,11 @@ function mergeDecisions(answers: readonly {posts: readonly SeenPost[], reports: 
   return [...byId.values()].map(x => x.d);
 }
 
-/** Whether a row the page shows would rest on other words in the newer reading. */
-function wordsChanged(shown: ReviewDay, next: ReviewDay): boolean {
-  const words = (day: ReviewDay) => new Map(day.groups.flatMap(g => g.rows)
-    .map(r => [r.id, JSON.stringify(r.facebookReport?.report.restsOn ?? null)]));
-  const after = words(next);
-  return [...words(shown)].some(([id, w]) => after.has(id) && after.get(id) !== w);
+/** Whether a newer reading lists other reports than the page shows, or one that would rest on other words. */
+function differs(shown: ReviewDay, listed: readonly ReviewRow[]): boolean {
+  const words = (rows: readonly ReviewRow[]) => new Map(rows.map(r => [r.id, JSON.stringify(r.facebookReport?.report.restsOn ?? null)]));
+  const before = words(shown.groups.flatMap(g => g.rows)), after = words(listed);
+  return before.size !== after.size || [...before].some(([id, w]) => after.get(id) !== w);
 }
 
 /** What to say of a change the API wouldn't take. Its own words are not shown. */
@@ -127,7 +126,7 @@ const REFUSALS: Partial<Record<number, string>> = {
   422: 'Not saved: an approval needs a time, a place, a reason for a moved point and the report’s own words.',
 };
 
-async function loadDay(date: string): Promise<{day: ReviewDay, decisions: Decision[]}> {
+async function loadDay(date: string): Promise<{reading: DayReading, decisions: Decision[]}> {
   // The API answers by the day a line or comment was first sent, so what happened late on a day
   // and was sent after midnight is in the next day's answer.
   const next = Temporal.PlainDate.from(date).add({days: 1});
@@ -147,7 +146,7 @@ async function loadDay(date: string): Promise<{day: ReviewDay, decisions: Decisi
   // Without the names no report would have a species, and the groups would fall apart: fail instead.
   const names = await fetchAllAnimalNames();
   return {
-    day: buildReviewDay({date, reads, others: others.map(o => ({...o, observed_at_ms: Date.parse(o.observed_at)})), places, names}),
+    reading: readDay({date, reads, others: others.map(o => ({...o, observed_at_ms: Date.parse(o.observed_at)})), places, names}),
     decisions: mergeDecisions(answers, posts),
   };
 }
@@ -357,7 +356,7 @@ export class ReviewPage extends LitElement {
   @state() private date = dayOf(window.location.search);
   @state() private shown: ReviewDay | null = null;
   /** A newer reading of the day, with other rows than the shown one, waiting for a press. */
-  @state() private pending: ReviewDay | null = null;
+  @state() private pending: DayReading | null = null;
   @state() private problem: string | null = null;
   @state() private selected: string | null = null;
   /** Whether “How this page works” is open. */
@@ -468,19 +467,20 @@ export class ReviewPage extends LitElement {
     this.loading = date;
     const load = ++this.loads;
     try {
-      const {day, decisions} = await loadDay(date);
+      const {reading, decisions} = await loadDay(date);
       if (load !== this.loads || date !== this.date) return;
       this.problem = null;
       // Another's change shows at once, in its row, even while new reports wait behind the bar.
-      this.takeLoaded(decisions, day, load);
+      this.takeLoaded(decisions, reading, load);
       const shown = this.shown;
-      // New rows, or other words under a row, wait behind the bar: a decision is on what is read.
-      if (!shown || shown.date !== date || (rowIds(shown).join('\n') === rowIds(day).join('\n') && !wordsChanged(shown, day))) {
-        this.showReading(day);
-        // Not on a poll, which would move a row for a time another curator corrected.
-        if (!shown || shown.date !== date) this.takeOrder(day);
+      // Reports are put in groups when the day is first shown, and then stay there. New reports, or
+      // other words under one, wait behind the bar: a decision is on what is read.
+      if (!shown || shown.date !== date) this.showGrouped(reading);
+      else if (differs(shown, this.listing(reading))) this.pending = reading;
+      else {
+        this.showReading(refreshed(shown, reading));
         this.pending = null;
-      } else this.pending = day;
+      }
     } catch (error) {
       if (load !== this.loads || date !== this.date) return;
       // Say what to do, never what was in the answer: it may hold what members wrote.
@@ -612,13 +612,29 @@ export class ReviewPage extends LitElement {
   }
 
   private takePending() {
-    const pending = this.pending;
-    if (pending) {
-      // A new report that is already decided doesn't come into a list of those waiting.
-      if (this.onlyWaiting) this.hide(this.shown ? rowIds(pending).filter(id => !rowIds(this.shown!).includes(id)) : [], pending);
-      this.showReading(pending);
-      this.takeOrder(pending);
+    if (this.pending) this.showGrouped(this.pending);
+  }
+
+  /** The rows a reading lists: every whale's, and any a curator has decided on or the page already shows. */
+  private listing(reading: DayReading): ReviewRow[] {
+    return listedRows(reading, this.keep());
+  }
+
+  private keep(): ReadonlySet<string> {
+    return new Set([...this.records.keys(), ...this.shown ? rowIds(this.shown) : []]);
+  }
+
+  /** Puts a reading's reports in groups and shows them, each where it now belongs. */
+  private showGrouped(reading: DayReading) {
+    const today = reading.date === observationToday().toString();
+    const day = groupDay(reading, this.correctionsShown(), this.keep(), today ? Date.now() : undefined);
+    // A new report that is already decided doesn't come into a list of those waiting.
+    if (this.onlyWaiting && this.shown) {
+      const had = new Set(rowIds(this.shown));
+      this.hide(rowIds(day).filter(id => !had.has(id)), day);
     }
+    this.showReading(day);
+    this.takeOrder(day);
     this.pending = null;
   }
 
@@ -627,9 +643,8 @@ export class ReviewPage extends LitElement {
    * state, and whether an approval is stale or its comment gone changes with no new version.
    * Only this page's own saves can be newer than the answer, and those are kept.
    */
-  private takeLoaded(decisions: readonly Decision[], day: ReviewDay, load: number) {
-    const posts = new Set([...decisions.map(d => d.post_id),
-      ...day.groups.filter(g => g.post).map(g => g.id.slice('post:'.length))]);
+  private takeLoaded(decisions: readonly Decision[], reading: DayReading, load: number) {
+    const posts = new Set([...decisions.map(d => d.post_id), ...reading.posts.map(p => p.id)]);
     const records = new Map([...this.records].filter(([id, d]) => !posts.has(d.post_id) || (this.savedDuring.get(id) ?? 0) >= load));
     for (const d of decisions) {
       const id = rowIdOf(d), held = this.records.get(id);
@@ -645,10 +660,8 @@ export class ReviewPage extends LitElement {
     if (!held || d.version > held.version) this.records = new Map(this.records).set(id, d);
   }
 
-  /** The day as it shows: `day` with the curators' corrections, saved, being saved or held. */
-  private withCorrections(day: ReviewDay): ReviewDay {
-    const from = [day, this.records, this.correcting, this.held, this.order];
-    if (this.corrected && from.every((x, i) => x === this.corrected!.from[i])) return this.corrected.day;
+  /** The curators' corrections, saved, being saved or held, by row id. */
+  private correctionsShown(): Map<string, Corrections> {
     const corrections = new Map<string, Corrections>([...this.records].flatMap(([id, d]) =>
       Object.keys(d.corrections).length ? [[id, {...d.corrections}]] : []));
     for (const [id, pending] of this.correcting) {
@@ -662,7 +675,18 @@ export class ReviewPage extends LitElement {
     }
     // A move made before another's change shows theirs, and is marked in the row.
     for (const [id, {place}] of this.held) if (!this.conflicts(id)) corrections.set(id, {...corrections.get(id), place});
-    const made = correctDay(day, corrections, this.order);
+    return corrections;
+  }
+
+  /** The day as it shows: `day` with the curators' corrections, and each approved report as it was approved. */
+  private withCorrections(day: ReviewDay): ReviewDay {
+    const from = [day, this.records, this.correcting, this.held, this.order];
+    if (this.corrected && from.every((x, i) => x === this.corrected!.from[i])) return this.corrected.day;
+    const approved = new Map([...this.records].flatMap(([id, d]) => {
+      const reading = approvedReading(d);
+      return reading ? [[id, {reading, corrections: d.corrections}] as const] : [];
+    }));
+    const made = correctDay(day, this.correctionsShown(), this.order, approved);
     this.corrected = {from, day: made};
     return made;
   }
@@ -675,14 +699,12 @@ export class ReviewPage extends LitElement {
 
   /** After this curator's own save of a time or a group, or an undo: the row goes to its place. */
   private async reorder(id: string, record: Decision, change: Change) {
-    const groups = this.shown?.groups ?? [];
-    const origin = groups.find(g => g.rows.some(r => r.id === id));
-    const read = origin?.rows.find(r => r.id === id), had = this.order.get(id);
+    const read = this.shown?.groups.flatMap(g => g.rows).find(r => r.id === id), had = this.order.get(id);
     if (!read || !had) return;
+    const saved = new Map([...this.records].map(([row, d]) => [row, d.corrections])).set(id, record.corrections);
     const next = {
       at: change.time !== undefined || change.undo ? record.corrections.time?.at ?? read.at : had.at,
-      group: change.group !== undefined || change.undo
-        ? groupOf(read, record.corrections, origin!.id, new Set(groups.map(g => g.id))) : had.group,
+      group: change.group !== undefined || change.undo ? groupsOf(this.shown!, saved).get(id) ?? had.group : had.group,
     };
     if (next.at === had.at && next.group === had.group) return;
     this.order = new Map(this.order).set(id, next);
@@ -805,9 +827,6 @@ export class ReviewPage extends LitElement {
     const held = this.records.get(id);
     const before = held?.status ?? 'waiting';
     const wasApproved = before === 'approved' && !held!.stale;
-    // An approved report in a group not on this day can't be read there, so only its group is
-    // corrected here: refused before anything shows the correction.
-    if (wasApproved && corrects && row.away && change.group === undefined) { this.say(id, AWAY); return; }
     if (hold && change.status !== undefined && !this.correcting.get(id)?.place) {
       if (this.conflicts(id)) { this.say(id, 'Keep your move or discard it first.'); return; }
       if (!hold.place.reason) { this.say(id, 'Say why it moved first, or discard your move.'); return; }
@@ -827,15 +846,15 @@ export class ReviewPage extends LitElement {
       const no = cannotApprove(row);
       if (no) { this.say(id, no); return; }
     }
-    const {report, readIn} = row.facebookReport!;
+    const {report} = row.facebookReport!;
     // What the curator saw, taken now: a later reading must not slip into an approval.
     const seen = {
       key: reportKeyOf(row),
       reader_said: readerSaidOf(row, this.loadedRelease),
       // With a correction too: the API records an approved report's approval again with it (154).
       // The reading is the reader's: the API applies the corrections it stores.
-      approval: change.status === 'approved' || (corrects && !row.away) ? {wordings: report.restsOn, reading: readerReading(row),
-        release: this.loadedRelease, ...(readIn !== undefined && {read_in: readIn})} : undefined,
+      approval: change.status === 'approved' || corrects ? {wordings: report.restsOn, reading: readerReading(row),
+        release: this.loadedRelease} : undefined,
       ...(change.time && {day: this.date}),
     };
     this.sending = new Map(this.sending).set(id, change);
@@ -880,7 +899,8 @@ export class ReviewPage extends LitElement {
         this.takeSaved(record);
         if (change.time !== undefined || change.group !== undefined || change.undo) this.reorder(id, record, change);
         if (Object.keys(correctionsIn(change)).length && wasApproved && record.status === 'waiting')
-          this.say(id, 'An approval needs a time, a place and the current words, so this is back to waiting.');
+          this.say(id, change.group !== undefined ? 'You moved this approved report, so it is back to waiting: its new group may change its animals.'
+            : 'An approval needs a time, a place and the current words, so this is back to waiting.');
       }
       return {report: record.id, base_version: record.version};
     } catch (error) {
@@ -1080,22 +1100,25 @@ export class ReviewPage extends LitElement {
           <h2 id="guide-title">How this page works</h2>
           <button type="button" @click=${this.closeGuide}>Close</button>
         </div>
-        <p>A day’s reports from the Orca Network Facebook group, as the site reads them, grouped by post, beside the reports already published.</p>
+        <p>A day’s reports from the Orca Network Facebook group, as the site reads them, beside the reports already published. They are in groups of the same animals, as the map joins reports into tracks.</p>
         <p>You can approve a report, withhold it, mark it not a sighting, or correct its place, time, animals and group. Nothing is published yet.</p>
         <h3>Reading a row</h3>
         <dl>
           <dt>Time</dt><dd>and where it came from</dd>
           <dt>Decision</dt><dd>${Object.values(STATUS_WORDS).slice(0, 4).join(', ')}, with who decided and when. An approval whose words have changed since counts as waiting.</dd>
-          <dt>From</dt><dd>the source, and who reported; “Facebook” opens the comment there, or for a line of a post, the post</dd>
+          <dt>From</dt><dd>the source, who reported, and the post it is on; “Facebook” opens the comment there, or for a line of a post, the post</dd>
           <dt>Report</dt><dd>the text, places found underlined</dd>
           <dt>Read as</dt><dd>what the site understood</dd>
           <dt>Place</dt><dd>and its role, such as where the animals were</dd>
           <dt>Since the one before</dt><dd>measured in a straight line; the map’s Key explains the colours</dd>
         </dl>
-        <p>What a post leaves out is folded under it.</p>
+        <p>Only whales, dolphins and porpoises are listed, and reports that name no animal. What else each post holds is folded at the end.</p>
+        <h3>How reports are grouped</h3>
+        <p>A report joins a group when it is of the same species as one there, and near enough in time and distance to have been the same animals. One with no time of its own, no place or no animals is put where it likely belongs, by when it was posted, its thread or its post, and says so under its place. The rest are under “Not in a group yet”.</p>
+        <p>Reports are grouped when you open the day, or take in new reports, and then stay put while you work. A report that names no animals is given those of its post only in the group most of the post’s reports are in.</p>
         <p>Comments added after a post was last sent aren’t here. The ONCG Posts tab says when each was last sent.</p>
         <h3>Selecting a report</h3>
-        <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places (numbered as in its row), and thickens the line from the one before.</p>
+        <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places (numbered as in its row), and thickens the line from the one before. Under the row is its thread as on Facebook, each other report in it saying which group it is in.</p>
         <h3>Deciding</h3>
         <p>The selected report has the buttons and a note. After a decision the next waiting report is selected; go back to a report to undo it. A change is saved at once; if another curator changed the report first, yours is not saved and you see theirs.</p>
         <dl>
@@ -1112,8 +1135,9 @@ export class ReviewPage extends LitElement {
         <p>An approved report stays approved when you correct it, except that with no place it goes back to waiting. A point you move on an approved report is saved once you say why; until then “Discard my move” or <kbd>u</kbd> drops it.</p>
         <h3>Correcting a time, the animals or the group</h3>
         <p>Under the selected report are a time field, an Animals field and a Group menu. A time is on Washington’s clock, written as 13:05 or 1:05 pm, and only on the day shown; in the hour the clocks repeat in November, the first is taken. Tick “about” if it is only roughly known, and no speed is judged from it.</p>
-        <p>Type the animals as a post would name them (“T137s, T36Bs”, “J pod”, “humpbacks”): the site reads them. The Group menu moves a report under another post’s heading, or gives it a group of its own; it then borrows animals from that post, not its old one.</p>
-        <p>A time or the animals are saved on <kbd>Enter</kbd> or when you leave the field. The row says what was read (“was 9:01”, “moved from …”), and “Put it back” returns to it. A corrected report that was approved stays approved. Once your change of a time or a group is saved, the row moves; another curator’s shows where the row is until you next open the day.</p>
+        <p>Type the animals as a post would name them (“T137s, T36Bs”, “J pod”, “humpbacks”): the site reads them.</p>
+        <p>The Group menu moves a report to the group whose animals it is of, such as one written on the wrong post, or gives it a group of its own. Where a report is only likely in its group, choosing that group confirms it. An approved report you move goes back to waiting, as its animals may change.</p>
+        <p>A time or the animals are saved on <kbd>Enter</kbd> or when you leave the field. The row says what was read (“was 9:01”, “moved from …”), and “Put it back” returns to it. A report that was approved stays approved when you correct its time or animals. Once your change of a time or a group is saved, the row moves; another curator’s shows where the row is until you next open the day.</p>
         <h3>Sharing and new reports</h3>
         <p>The address names the day and selected report: reload it, or send it to another curator. New reports wait behind a “new reports” bar, so nothing moves while you read.</p>
       </div>` : nothing}
@@ -1144,9 +1168,10 @@ export class ReviewPage extends LitElement {
     const day = this.shown && this.withCorrections(this.shown);
     const title = formatDate(Temporal.PlainDate.from(this.date), {weekday: 'long', month: 'long', day: 'numeric', year: 'numeric'});
     const rows = day?.groups.flatMap(g => g.rows) ?? [];
-    const otherDay = day?.groups.reduce((n, g) => n + g.otherDay.length, 0) ?? 0;
+    const otherDay = day?.posts.reduce((n, p) => n + p.otherDay.length, 0) ?? 0;
     const waiting = rows.filter(r => r.facebook && standing(this.records.get(r.id)) === 'waiting').length;
-    const fresh = this.pending && day ? rowIds(this.pending).filter(id => !rowIds(day).includes(id)).length : 0;
+    const had = new Set(rows.map(r => r.id));
+    const fresh = this.pending && day ? this.listing(this.pending).filter(r => !had.has(r.id)).length : 0;
     const posts = this.postsTab;
     this.curateSeen ||= !posts;
     // One template for both tabs, so that switching leaves what they share as it is.
