@@ -1508,10 +1508,13 @@ describe('a report already published (160)', () => {
     await vi.waitFor(() => expect(sent[2]?.change).toEqual({time: {at: Date.parse(at('11:15')) / 1000, about: false}}));
     // what was said is still the source's own, not what the corrections make of it
     expect(sent[2]!.reader_said).toEqual(sent[0]!.reader_said);
-    await vi.waitFor(() => expect(decisionCell(page, ID)).toContain('you,'));
+    await vi.waitFor(() => expect(text(row(page, ID).querySelector('td.when'))).toContain('corrected'));
     press('u');
     await vi.waitFor(() => expect(sent[3]?.change).toEqual({undo: true}));
-    await vi.waitFor(() => expect(text(row(page, ID).querySelector('td.place'))).toContain('put there by hand'));
+    await vi.waitFor(() => expect(text(row(page, ID).querySelector('td.when'))).not.toContain('corrected'));
+    expect(text(row(page, ID).querySelector('td.when'))).toContain('10:45');
+    expect(text(row(page, ID).querySelector('td.place'))).toContain('put there by hand');
+    expect(text(row(page, ID))).toContain('Humpback whale');
   });
 
   test('an area set where its source gave none says what was set', async () => {
