@@ -66,6 +66,10 @@ describe('the days', () => {
   test('a dated title that says nothing else is shown as written', () => {
     expect(days([post('Wednesday, December 30th', '12-31T08:00')])[0]!.posts[0]!.label).toBe('Wednesday, December 30th');
   });
+  test('a post that opens with a paragraph is named by the start of it', () => {
+    const paragraph = 'Thank you to everyone who came out to the shore this month to watch for whales with us. '.repeat(7);
+    expect(days([post(paragraph, '12-31T08:00')])[0]!.posts[0]!.label).toBe('Thank you to everyone who came out to the shore this month…');
+  });
   test('its posts are in the order they were made, each with its address on Facebook', () => {
     const list = days([
       post('Wednesday, December 30th - GROUP TWO ORCAS', '12-31T08:00', {post_id: '1000', group_id: '7'}),
