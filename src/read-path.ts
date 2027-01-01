@@ -1,10 +1,9 @@
 /**
  * What the site reads: the static files the read-path build writes (decision 056).
  * A day of sightings on the map, and the calendar's counts, read files; the
- * manifest tells an open tab when a new build has landed. A signed-in tab overlays
- * its contributor's own sightings from the write API (write-api.ts, decision 065):
- * the files trail the store by up to a build, and a contributor must see a sighting
- * they just saved (decision 055).
+ * manifest tells an open tab when a new build has landed. The files trail the store by
+ * up to a build, and a save is to show to everyone within seconds, so every page lays the
+ * write API's read of the day over the day's file (write-api.ts, decision 158).
  */
 
 import { areaContains, type Area } from './extents.ts';
@@ -228,9 +227,9 @@ async function readKept<T>(url: string, init?: RequestInit): Promise<T | null> {
  * throws too, and the caller reports it.
  *
  * The not-built-yet case is its own error, because one caller can do better
- * than report it: a signed-in tab reads its own sightings live, so for the
+ * than report it: the map page reads the store's sightings live, so for the
  * minutes between Pacific midnight and the first build of the new day it shows
- * those alone rather than nothing (salish-xv35.22).
+ * those alone rather than nothing (salish-xv35.22, decision 158).
  */
 export class NotBuiltYet extends Error {
   override readonly name = 'NotBuiltYet';

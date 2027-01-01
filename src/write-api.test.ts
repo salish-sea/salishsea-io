@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
-import { fetchPublicSighting, overlayOwn, ownOccurrence, signedInDay, sightingBody, type OwnSighting } from './write-api.ts';
+import { fetchDaySightings, fetchPublicSighting, overlayStore, ownOccurrence, shownDay, sightingBody, type OwnSighting } from './write-api.ts';
 import type { UpsertObservationArgs } from './types.ts';
 import { daySegments } from './segments.ts';
 import type { Occurrence } from './types.ts';
@@ -27,57 +27,67 @@ describe("a contributor's own sighting, before a build has it", () => {
     expect(ownOccurrence(sighting(), {name: 'Ann'}, undefined).taxon).toMatchObject({scientific_name: null, entity_id: 'SSA:0000002'});
   });
 
-  test("the overlay replaces every file row of theirs, keeps everyone else's, newest first", () => {
-    const row = (id: string, contributor_id: number | null, observed_at: string) => ({id, contributor_id, observed_at});
-    const file = [row('mine-old', 7, '2026-10-05T18:00:00Z'), row('theirs', 8, '2026-10-05T17:30:00Z'), row('inat', null, '2026-10-05T16:00:00Z')];
-    const own = [row('mine-new', 7, '2026-10-05T17:45:00Z')];
-    expect(overlayOwn(file, own, 7).map(r => r.id)).toEqual(['mine-new', 'theirs', 'inat']);
+});
+
+describe("the store's day laid over the day file (decision 158)", () => {
+  const row = (id: string, contributor_id: number | null, observed_at: string, revision?: number, more: Record<string, string> = {}) =>
+    ({id, contributor_id, observed_at, ...(revision !== undefined && {revision}), ...more});
+  const at = (hour: number) => `2026-10-05T${hour}:00:00Z`;
+
+  test("the file's row stays where the revisions match, and gives way where they differ or the file's has none", () => {
+    const file = [row('same', 7, at(18), 3, {place: 'built'}), row('edited', 8, at(17), 4, {place: 'built'}),
+      row('old-file', 8, at(16), undefined, {place: 'built'}), row('inat', null, at(15))];
+    const store = [row('same', 7, at(18), 3), row('edited', 8, at(17), 5), row('old-file', 8, at(16), 6)];
+    expect(overlayStore(file, store)).toEqual([file[0], store[1], store[2], file[3]]);
+  });
+
+  test("a row of a store restored to an earlier state replaces a file's newer number too", () => {
+    expect(overlayStore([row('a', 7, at(18), 9)], [row('a', 7, at(18), 8)])).toEqual([row('a', 7, at(18), 8)]);
+  });
+
+  test("a sighting the file lacks comes in; one the store doesn't list goes, whoever's; other sources' stay; newest first", () => {
+    const file = [row('gone', 7, at(18), 1), row('theirs-gone', 8, at(17), 2), row('inat', null, at(16))];
+    expect(overlayStore(file, [row('new', 8, at(15), 3)]).map(r => r.id)).toEqual(['inat', 'new']);
+    expect(overlayStore(file, [row('new', 8, at(19), 3)]).map(r => r.id)).toEqual(['new', 'inat']);
+  });
+
+  test("a replaced row keeps the segment and links the file gave it (decisions 111 and 134), so its track still draws to it", () => {
+    const filed = row('published', 7, at(18), 1, {segment: 'oldest', follows: 'oldest', meets: 'other', place: 'built'});
+    const live = row('published', 7, at(18), 2);
+    expect(overlayStore([filed], [live, row('new', 7, at(19), 3)])).toEqual([
+      row('new', 7, at(19), 3), row('published', 7, at(18), 2, {segment: 'oldest', follows: 'oldest', meets: 'other'})]);
   });
 });
 
-describe("a published sighting of the contributor's, overlaid live", () => {
-  test('the live copy keeps the segment the file gave it; a new one has none', () => {
-    const row = (id: string, observed_at: string, segment?: string) => ({id, contributor_id: 7, observed_at, ...(segment ? {segment} : {})});
-    const file = [row('published', '2026-10-05T18:00:00Z', 'oldest')];
-    const own = [row('published', '2026-10-05T18:00:00Z'), row('new', '2026-10-05T19:00:00Z')];
-    expect(overlayOwn(file, own, 7)).toEqual([row('new', '2026-10-05T19:00:00Z'), row('published', '2026-10-05T18:00:00Z', 'oldest')]);
-  });
-
-  test('and the links the file gave it (decision 134), so its track still draws to it', () => {
-    const filed = {id: 'published', contributor_id: 7, observed_at: '2026-10-05T18:00:00Z', segment: 'oldest', follows: 'oldest', meets: 'other'};
-    const live = {id: 'published', contributor_id: 7, observed_at: '2026-10-05T18:00:00Z'};
-    expect(overlayOwn([filed], [live], 7)).toEqual([filed]);
-  });
-});
-
-describe("a deleted sighting of the contributor's closes the gap in its track (salish-2rki.15)", () => {
+describe('a deleted sighting closes the gap in its track (salish-2rki.15)', () => {
+  // A contributor's is a sighting reported here, which the store lists or not; null is another source's report.
   const row = (id: string, contributor_id: number | null, follows?: string, meets?: string) =>
-    ({id, contributor_id, observed_at: '2026-10-05T18:00:00Z', segment: 's', ...(follows && {follows}), ...(meets && {meets})});
+    ({id, contributor_id, observed_at: '2026-10-05T18:00:00Z', revision: 1, segment: 's', ...(follows && {follows}), ...(meets && {meets})});
   const links = (rows: {id: string, follows?: string, meets?: string}[]) => Object.fromEntries(rows.map(r => [r.id, [r.follows, r.meets]]));
 
   test('the report that followed it follows what it followed, in the middle of a branch', () => {
-    const file = [row('a', 8), row('b', 7, 'a'), row('c', 8, 'b'), row('d', 8, 'c')];
-    expect(links(overlayOwn(file, [], 7))).toEqual({a: [undefined, undefined], c: ['a', undefined], d: ['c', undefined]});
+    const file = [row('a', null), row('b', 7, 'a'), row('c', null, 'b'), row('d', null, 'c')];
+    expect(links(overlayStore(file, []))).toEqual({a: [undefined, undefined], c: ['a', undefined], d: ['c', undefined]});
   });
 
   test("at a branch's start, the report that followed it begins a line", () => {
-    const file = [row('b', 7), row('c', 8, 'b'), row('d', 8, 'b')];
-    expect(links(overlayOwn(file, [], 7))).toEqual({c: [undefined, undefined], d: [undefined, undefined]});
+    const file = [row('b', 7), row('c', null, 'b'), row('d', null, 'b')];
+    expect(links(overlayStore(file, []))).toEqual({c: [undefined, undefined], d: [undefined, undefined]});
   });
 
   test('a meet is carried over too, and two deleted in a row are both passed', () => {
-    const file = [row('a', 8), row('x', 8), row('b', 7, 'a'), row('c', 7, 'b', 'x'), row('d', 8, 'c', 'c'), row('e', 8, 'b', 'b')];
-    expect(links(overlayOwn(file, [], 7))).toEqual({a: [undefined, undefined], x: [undefined, undefined], d: ['a', 'x'], e: ['a', undefined]});
+    const file = [row('a', null), row('x', null), row('b', 7, 'a'), row('c', 7, 'b', 'x'), row('d', null, 'c', 'c'), row('e', null, 'b', 'b')];
+    expect(links(overlayStore(file, []))).toEqual({a: [undefined, undefined], x: [undefined, undefined], d: ['a', 'x'], e: ['a', undefined]});
   });
 
-  test("a link to a report the region left out is not touched: it is not a deleted report of theirs", () => {
-    const file = [row('c', 8, 'out'), row('mine', 7, 'out')];
-    expect(links(overlayOwn(file, [row('mine', 7)], 7))).toEqual({c: ['out', undefined], mine: ['out', undefined]});
+  test('a link to a report the region left out is not touched: it is not a deleted sighting', () => {
+    const file = [row('c', null, 'out'), row('mine', 7, 'out')];
+    expect(links(overlayStore(file, [row('mine', 7)]))).toEqual({c: ['out', undefined], mine: ['out', undefined]});
   });
 
-  test('a sighting they still have is not deleted', () => {
-    const file = [row('b', 7), row('c', 8, 'b')];
-    expect(links(overlayOwn(file, [row('b', 7)], 7))).toEqual({b: [undefined, undefined], c: ['b', undefined]});
+  test('a sighting the store still lists is not deleted', () => {
+    const file = [row('b', 7), row('c', null, 'b')];
+    expect(links(overlayStore(file, [row('b', 7)]))).toEqual({b: [undefined, undefined], c: ['b', undefined]});
   });
 });
 
@@ -105,40 +115,54 @@ describe("a contributor's own sighting joins a group before the build has it (sa
   });
 });
 
-describe("the day a signed-in tab shows: the overlay, then the region's groups (decision 022, as amended)", () => {
+describe("the day a tab shows: the store laid over the file, then the region's groups (decision 022, as amended)", () => {
   // The region is the box from 0 to 1 in each direction.
   const box: [number, number, number, number] = [0, 0, 1, 1];
   const row = (id: string, contributor_id: number | null, lon: number, segment?: string) =>
     ({id, contributor_id, observed_at: '2026-10-05T18:00:00Z', location: {lon, lat: 0.5}, ...(segment && {segment})});
-  // g has a report inside the box and one outside it; h is wholly outside; k's only report inside is the contributor's.
-  const file = [row('g-in', 8, 0.5, 'g'), row('g-out', 8, 2, 'g'), row('h-out', 8, 3, 'h'), row('k-mine', 7, 0.5, 'k'), row('k-out', 8, 2, 'k')];
+  // g has a report inside the box and one outside it; h is wholly outside; k's only report inside is a contributor's.
+  const file = [row('g-in', null, 0.5, 'g'), row('g-out', null, 2, 'g'), row('h-out', null, 3, 'h'), row('k-mine', 7, 0.5, 'k'), row('k-out', null, 2, 'k')];
   const ids = (rows: {id: string}[]) => rows.map(r => r.id).sort();
 
   test('each group with a report inside the box, whole, and no group without one', () => {
-    expect(ids(signedInDay(file, [row('k-mine', 7, 0.5)], 7, box))).toEqual(['g-in', 'g-out', 'k-mine', 'k-out']);
+    expect(ids(shownDay(file, [row('k-mine', 7, 0.5)], box))).toEqual(['g-in', 'g-out', 'k-mine', 'k-out']);
   });
 
-  test("an own sighting moved out of the box takes its group with it, where it was the group's only report inside", () => {
-    expect(ids(signedInDay(file, [row('k-mine', 7, 2.5)], 7, box))).toEqual(['g-in', 'g-out']);
+  test("a sighting moved out of the box takes its group with it, where it was the group's only report inside", () => {
+    expect(ids(shownDay(file, [row('k-mine', 7, 2.5)], box))).toEqual(['g-in', 'g-out']);
   });
 
-  test('an own sighting moved into the box brings its whole group, and a new one is judged by its own place', () => {
+  test('a sighting moved into the box brings its whole group, and a new one is judged by its own place', () => {
     const filedOut = [...file, row('h-mine', 7, 3, 'h')];
-    expect(ids(signedInDay(filedOut, [row('k-mine', 7, 2.5), row('h-mine', 7, 0.5)], 7, box))).toEqual(['g-in', 'g-out', 'h-mine', 'h-out']);
-    expect(ids(signedInDay(file, [row('k-mine', 7, 0.5), row('new-in', 7, 0.5), row('new-out', 7, 3)], 7, box)))
+    expect(ids(shownDay(filedOut, [row('k-mine', 7, 2.5), row('h-mine', 7, 0.5)], box))).toEqual(['g-in', 'g-out', 'h-mine', 'h-out']);
+    expect(ids(shownDay(file, [row('k-mine', 7, 0.5), row('new-in', 8, 0.5), row('new-out', 7, 3)], box)))
       .toEqual(['g-in', 'g-out', 'k-mine', 'k-out', 'new-in']);
   });
 
   test("the contributor's selected sighting is shown wherever it is, with its group; anyone else's is not", () => {
-    const own = [row('k-mine', 7, 2.5), row('new-out', 7, 3)];
-    expect(ids(signedInDay(file, own, 7, box, 'new-out'))).toEqual(['g-in', 'g-out', 'new-out']);
-    expect(ids(signedInDay(file, own, 7, box, 'k-mine'))).toEqual(['g-in', 'g-out', 'k-mine', 'k-out']);
-    expect(ids(signedInDay(file, own, 7, box, 'h-out'))).toEqual(['g-in', 'g-out']);
+    const store = [row('k-mine', 7, 2.5), row('new-out', 7, 3), row('theirs-out', 8, 3)];
+    expect(ids(shownDay(file, store, box, 7, 'new-out'))).toEqual(['g-in', 'g-out', 'new-out']);
+    expect(ids(shownDay(file, store, box, 7, 'k-mine'))).toEqual(['g-in', 'g-out', 'k-mine', 'k-out']);
+    expect(ids(shownDay(file, store, box, 7, 'theirs-out'))).toEqual(['g-in', 'g-out']);
+    expect(ids(shownDay(file, store, box, null, 'new-out'))).toEqual(['g-in', 'g-out']);
   });
 
-  test("without their own sightings, the file's groups; with no region, the whole day", () => {
-    expect(ids(signedInDay(file, null, 7, box))).toEqual(['g-in', 'g-out', 'k-mine', 'k-out']);
-    expect(ids(signedInDay(file, [row('k-mine', 7, 2.5)], 7, null))).toEqual(['g-in', 'g-out', 'h-out', 'k-mine', 'k-out']);
+  test("without an answer from the store, the file's groups; with no region, the whole day", () => {
+    expect(ids(shownDay(file, null, box))).toEqual(['g-in', 'g-out', 'k-mine', 'k-out']);
+    expect(ids(shownDay(file, [row('k-mine', 7, 2.5)], null))).toEqual(['g-in', 'g-out', 'h-out', 'k-mine', 'k-out']);
+  });
+});
+
+describe('fetchDaySightings (decision 158)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  test("asks for the day and answers its sightings; a failure throws", async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(JSON.stringify({day: '2026-10-05', sightings: [{id: 'a'}]})))
+      .mockResolvedValueOnce(new Response('', {status: 502}));
+    expect(await fetchDaySightings('2026-10-05')).toEqual([{id: 'a'}]);
+    expect(String(fetchSpy.mock.calls[0]![0])).toBe('/api/sightings?day=2026-10-05');
+    await expect(fetchDaySightings('2026-10-05')).rejects.toThrow(/502/);
   });
 });
 

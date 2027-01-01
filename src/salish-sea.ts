@@ -20,7 +20,8 @@ import type { CloneSightingEvent, EditSightingEvent } from "./obs-summary.ts";
 import { fetchBriefMonth, fetchDayOccurrences, fetchDayStretches, fetchAnimalNames, fetchForecasts, findOccurrence, NO_STRETCHES, NotBuiltYet, prefetchDay, watchManifest } from "./read-path.ts";
 import { insertStretches, stretchesWithin, type Names } from './stretches.ts';
 import './stretch-card.ts';
-import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, signedInDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
+import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, shownDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
+import { StoreDay } from "./store-day.ts";
 import { initSentry } from "./sentry.ts";
 import { startInactiveSpan, type Span } from "@sentry/browser";
 import './error-toast.ts';
@@ -32,7 +33,7 @@ import { agreedToCurrent } from './terms.ts';
 import { reportError, type ErrorReport } from './report-error.ts';
 import { v7 } from "uuid";
 import { fromLonLat } from './map-view.ts';
-import { type Extent, isExtent, observationToday, OBSERVATION_TIME_ZONE, observedDate } from "./constants.ts";
+import { type Extent, isExtent, observationToday, observedDate } from "./constants.ts";
 import { DEFAULT_REGION_SLUG, regionBySlug, type Region } from './regions.ts';
 import { ObsPanel } from "./obs-panel.ts";
 import { createRef, ref } from "lit/directives/ref.js";
@@ -91,15 +92,19 @@ const BRIEF_PARAM = 'b';
  * first loads; each change of day now says whether its wait ran out (`day.month_wait`, docs/site-usage.md).
  */
 const MONTH_WAIT = 300;
+/** How often a tab in view asks the store for the sightings of the day it shows (decision 158). */
+const STORE_POLL_MS = 2000;
 /** At most how long the neighbouring days' fetch waits for the page to be idle, in milliseconds. */
 const NEIGHBOURS_WAIT = 2000;
 /** A change of day being timed for Sentry (salish-pice): its day, its span, when it began, whether the tab was hidden during it. */
 /** A change of day under way; `monthKept` is whether the page had the new day's month file when its first run began. */
 type DayTiming = {date: string, span: Span, started: number, hidden: boolean, stopWatching: () => void, monthKept?: boolean};
-/** Who the day's list is for: a signed-in contributor's own sightings are laid over the file. */
-type Viewer = {user: User | undefined, contributor: Contributor | undefined};
+/** Who the day's list is for: a signed-in tab waits for the store's sightings before drawing it. */
+type Viewer = {user: User | undefined};
 /** The day's reports as read, and what a run says about them. */
-type DayRead = {rows: Omit<Occurrence, 'observed_at_ms'>[], ownFailure: unknown, notBuiltYet: boolean};
+type DayRead = {rows: DayRow[], notBuiltYet: boolean};
+/** A report as a day file or the API gives it, before the page adds its time in milliseconds. */
+type DayRow = Omit<Occurrence, 'observed_at_ms'>;
 /** The day's stretches as read, or why they couldn't be. */
 type StretchResult = {day: StretchDay, names: Names | undefined} | {error: unknown};
 /** How many months' brief files the page keeps, so going back and forth across a month's end doesn't drop the reasons. */
@@ -384,6 +389,14 @@ export default class SalishSea extends LitElement {
   @property({attribute: false})
   private sightings: Occurrence[] = []
 
+  /** The store's sightings for the day shown, as the API last answered (decision 158). */
+  #storeDay = new StoreDay();
+  /** The whole day's rows as its file had them, for the reports last drawn: what a new answer from the store is laid over. */
+  #fileRows: {date: string, rows: DayRow[]} | null = null;
+  #storePoll: ReturnType<typeof setInterval> | undefined;
+  /** Whether a request the timer made is still out, so that the timer doesn't stack them. */
+  #polling = false;
+
   /**
    * The animal or matriline the sidebar shows in place of the day's list, or null for
    * the list (salish-7ds1.1). In the URL as `s=`, so a link opens it and Back leaves it.
@@ -442,6 +455,65 @@ export default class SalishSea extends LitElement {
       map.setSubjectSightings(null, SUBJECT_ANIMAL);
       map.setOccurrences(this.sightings);
     }
+  }
+
+  #pollStore = () => {
+    if (this.#polling || document.visibilityState !== 'visible') return;
+    this.#polling = true;
+    void this.#askStore(this.date).finally(() => { this.#polling = false; });
+  };
+
+  /** A tab that comes back asks at once, whatever was out when it was hidden. */
+  #askStoreOnReturn = () => {
+    if (document.visibilityState === 'visible') void this.#askStore(this.date);
+  };
+
+  /** Asks the store for `date`'s sightings, and redraws the day on screen if the answer is new. */
+  async #askStore(date: string): Promise<void> {
+    if (await this.#storeDay.ask(date)) this.#redrawDay();
+  }
+
+  /** Lays the store's latest answer over the file rows of the day on screen, and draws the list if that changes it. */
+  #redrawDay() {
+    const file = this.#fileRows, shown = this.#sightingsFor, region = this.#region;
+    // Not while another day or region is on its way: its own load draws it.
+    if (!this.isConnected || this.#listFailed || !file || file.date !== this.date
+      || shown?.date !== file.date || shown.region !== region.slug) return;
+    const rows = this.#compose(file.rows, file.date, region);
+    if (JSON.stringify(this.#withPinned(rows, file.date)) !== JSON.stringify(this.sightings))
+      this.receiveOccurrences(rows, file.date, region.slug);
+  }
+
+  /** The day's reports as they are to be shown: the file's rows with the store's sightings laid over them, in the region. */
+  #compose(file: DayRow[], date: string, region: Region): Occurrence[] {
+    const store = this.#storeDay.on(date) as DayRow[] | null;
+    return shownDay(file, store, region.area, this.contributor?.id ?? null, this.focusedOccurrenceId)
+      .map(record => ({observed_at_ms: Date.parse(record.observed_at), ...record}) as Occurrence);
+  }
+
+  /**
+   * The linked sighting to keep in `date`'s list ({@link #permalinkOccurrence}), as the store
+   * now has it. Null for a sighting reported here that the store's answer for the day doesn't
+   * list, since it has been deleted or moved to another day.
+   */
+  #linkedSighting(date: string): Occurrence | null {
+    const pinned = this.#permalinkOccurrence;
+    const store = this.#storeDay.on(date);
+    if (!pinned || pinned.contributor_id === null || !store || observedDate(pinned.observed_at).toString() !== date) return pinned;
+    const saved = store.find(o => o.id === pinned.id);
+    if (!saved) return null;
+    return saved.revision === pinned.revision ? pinned : {...saved, observed_at_ms: Date.parse(saved.observed_at)};
+  }
+
+  /** `occurrences` with the linked sighting merged in, if it is selected, of this day, and not among them. */
+  #withPinned(occurrences: Occurrence[], date: string): Occurrence[] {
+    const pinned = this.#linkedSighting(date);
+    return pinned
+      && pinned.id === this.focusedOccurrenceId
+      && observedDate(pinned.observed_at).toString() === date
+      && !occurrences.some(o => o.id === pinned.id)
+      ? [...occurrences, pinned].sort((a, b) => b.observed_at_ms - a.observed_at_ms)
+      : occurrences;
   }
 
   /** Each minute, and when the tab comes back: the lines are made again, and the forecasts asked for. */
@@ -747,7 +819,7 @@ export default class SalishSea extends LitElement {
       if (this.#opensInPlace(occurrence)) animateCards(this, () => this.focusOccurrence(occurrence));
       else this.focusOccurrence(occurrence);
       // "My last observation" can be on this day and outside the region: reading the day again
-      // brings it in, now that it is selected (`signedInDay`). Another day is read in any case.
+      // brings it in, now that it is selected (`shownDay`). Another day is read in any case.
       if (occurrence && this.date === day && !this.sightings.some(o => o.id === occurrence.id))
         this.refetchOccurrences(day);
     });
@@ -802,6 +874,7 @@ export default class SalishSea extends LitElement {
       // A first sighting carries the contributor's agreement to the terms of use (#739).
       const agreed = (evt as CustomEvent<{agree_terms?: number}>).detail.agree_terms;
       if (agreed !== undefined && this.contributor) this.contributor = {...this.contributor, terms_version: agreed};
+      this.#storeDay.overtake();
       this.focusOccurrence(occurrence);
       // focusOccurrence only triggers fetchOccurrences when the date changes.
       // Explicitly refresh so a newly saved sighting for the current date appears immediately.
@@ -816,6 +889,7 @@ export default class SalishSea extends LitElement {
       // row's disappearance is a consequence of the click that asked for it.
       // The refetch reconciles the rest of the list.
       this.sightings = this.sightings.filter(sighting => sighting.id !== id);
+      this.#storeDay.overtake(id);
       // A lookup of their last sighting still under way may have found this one.
       this.#ownChanges++;
       if (!this.subject) this.mapRef.value?.setOccurrences(this.sightings);
@@ -851,6 +925,9 @@ export default class SalishSea extends LitElement {
     window.addEventListener('popstate', this.#handlePopState);
     this.#minute = setInterval(this.#look, 60_000);
     document.addEventListener('visibilitychange', this.#look);
+    // A save, an edit or a delete by anyone is to show within three seconds (decision 158).
+    this.#storePoll = setInterval(this.#pollStore, STORE_POLL_MS);
+    document.addEventListener('visibilitychange', this.#askStoreOnReturn);
     // The write API's session is a cookie it set (decision 065): ask who it names.
     // Here and not in the constructor: a copy of this element that is never
     // attached to the page (a cloned DOM) never renders its map, and the refetch
@@ -862,8 +939,8 @@ export default class SalishSea extends LitElement {
         if (returning) this.refetchOccurrences(this.date);
       });
     // The day comes from the read-path files, which change when a build lands; the
-    // manifest says when one has (decision 056). A tab's own saves refetch on their
-    // own events, and everyone else's arrive with the build the manifest announces.
+    // manifest says when one has (decision 056). What is saved here shows before that,
+    // from the store (#pollStore); reports from other sources arrive with the build.
     this.#stopManifestWatch = watchManifest(async () => {
       this.panelRef.value?.revalidateCalendar();
       // A failed load is retried on the next poll rather than waiting for the
@@ -895,6 +972,8 @@ export default class SalishSea extends LitElement {
     window.removeEventListener('popstate', this.#handlePopState);
     clearInterval(this.#minute);
     document.removeEventListener('visibilitychange', this.#look);
+    clearInterval(this.#storePoll);
+    document.removeEventListener('visibilitychange', this.#askStoreOnReturn);
     if (this.#mapMoveDebounceTimer) {
       clearTimeout(this.#mapMoveDebounceTimer);
     }
@@ -959,7 +1038,7 @@ export default class SalishSea extends LitElement {
   /** The write API's answer to who is signed in, applied (decision 065). */
   #signedInAs(me: Me | null) {
     this.user = me ? {id: me.user_id} : undefined;
-    // Before the refetch, which overlays this contributor's own sightings.
+    // Before the refetch, which waits for the store's sightings when someone is signed in.
     const contributor = me ? me.contributor as Contributor : undefined;
     this.contributor = contributor;
     // Where the list comes from changes with who is signed in.
@@ -1054,13 +1133,7 @@ export default class SalishSea extends LitElement {
     if (forDate !== this.date || forRegion !== this.#region.slug)
       return;
 
-    const pinned = this.#permalinkOccurrence;
-    const merged = pinned
-      && pinned.id === this.focusedOccurrenceId
-      && observedDate(pinned.observed_at).toString() === forDate
-      && !occurrences.some(o => o.id === pinned.id)
-      ? [...occurrences, pinned].sort((a, b) => b.observed_at_ms - a.observed_at_ms)
-      : occurrences;
+    const merged = this.#withPinned(occurrences, forDate);
 
     // Another day's or region's list replaces the one on screen, with its detections: the ones
     // that came ahead of the reports, or none. A refresh of the same list keeps its own.
@@ -1300,7 +1373,7 @@ export default class SalishSea extends LitElement {
     // Off the page, nothing would abort the run (an answer to who is signed in that comes after
     // the page left): a page put back loads its day again (connectedCallback).
     if (!this.isConnected) return true;
-    void this.#day.run([date, this.#region, {user: this.user, contributor: this.contributor}]);
+    void this.#day.run([date, this.#region, {user: this.user}]);
     for (;;) {
       const reports = this.#reports;
       const outcome = await reports;
@@ -1316,8 +1389,8 @@ export default class SalishSea extends LitElement {
   /**
    * Once a new day's list is drawn, while the page is idle, reads the days either side into
    * memory (`prefetchDay`), so a step with Previous day or Next day draws at once (salish-aa55,
-   * decision 141). Not past today; not for a signed-in contributor, whose list waits for their own
-   * sightings from the write API anyway; not in a tab in the background, nor when the browser
+   * decision 141). Not past today; not for a signed-in contributor, whose list waits for the store's
+   * sightings anyway; not in a tab in the background, nor when the browser
    * asks to save data. Not on the redraw after a new build either, so an idle tab doesn't ask for
    * four more files every five minutes: after a build, a step to a neighbour checks it, as any
    * day kept from an older build is.
@@ -1376,7 +1449,7 @@ export default class SalishSea extends LitElement {
 
       let day: DayRead;
       try {
-        day = await step(this.#readReports(date, region, viewer));
+        day = await step(this.#readReports(date, viewer));
         live();
       } catch (err) {
         live();
@@ -1399,10 +1472,8 @@ export default class SalishSea extends LitElement {
         }
         return;
       }
-      if (day.ownFailure)
-        reportError(this, "Couldn't load your latest sightings; showing them as last published.", {cause: day.ownFailure});
       if (day.notBuiltYet)
-        reportError(this, "Today's sightings from other sources arrive with the next update; yours are shown.", {capture: false});
+        reportError(this, "Today's sightings from other sources arrive with the next update; those reported here are shown.", {capture: false});
 
       // A new month's reports wait a little for the month's brief file, so the brief comes with
       // its reports and gives its reasons from the start; one that comes later adds them when it does.
@@ -1419,10 +1490,8 @@ export default class SalishSea extends LitElement {
         monthWait = monthKept ? 'kept' : 'came_first';
       }
 
-      const occurrences = day.rows.map(record => ({
-        observed_at_ms: Date.parse(record.observed_at),
-        ...record,
-      }));
+      this.#fileRows = {date, rows: day.rows};
+      const occurrences = this.#compose(day.rows, date, region);
       if (timing && timing === this.#dayTiming) {
         timing.span.setAttribute('day.reports_ms', Math.round(reportsArrived - timing.started));
         timing.span.setAttribute('day.month_wait', monthWait);
@@ -1431,7 +1500,7 @@ export default class SalishSea extends LitElement {
       const early = stretchesIn ? this.#takeStretches(stretchesIn) : null;
       // A day whose reports failed before and come now is new to the visitor too.
       const newList = this.#listFailed || this.#sightingsFor?.date !== date || this.#sightingsFor.region !== region.slug;
-      this.receiveOccurrences(occurrences as Occurrence[], date, region.slug, early);
+      this.receiveOccurrences(occurrences, date, region.slug, early);
       settle(true);
       if (newList) this.#fetchNeighbours(date, viewer);
       if (!stretchesIn) {
@@ -1449,43 +1518,31 @@ export default class SalishSea extends LitElement {
   }
 
   /**
-   * The day's reports: the day's file (decision 056), with the region's groups taken in
-   * read-path.ts (`withinRegion`). The files trail the store by up to a build, and a contributor
-   * must see a sighting they just saved (decision 055), so a signed-in tab overlays its own
-   * sightings from the write API (decision 065). Draws and says nothing: the run does.
+   * The day's reports as their file has them (decision 056), and a request for the store's
+   * sightings of the day, which are laid over them as they are drawn (`#compose`, decision
+   * 158). A signed-in tab waits for that answer, so that what its contributor has just saved,
+   * changed or deleted is right on the first drawing (decision 055); a signed-out tab draws
+   * the file at once, and the answer redraws the list if it differs. Draws and says nothing:
+   * the run does.
    */
-  async #readReports(date: string, region: Region, {user, contributor}: Viewer): Promise<DayRead> {
-    type Row = Omit<Occurrence, 'observed_at_ms'>;
-    if (!user) return {rows: await fetchDayOccurrences<Row>(date, region.area), ownFailure: null, notBuiltYet: false};
-    // Between Pacific midnight and the first build of the new day, the day has no file yet. A
-    // signed-out tab is told so (as an error); a signed-in one still has its own sightings live,
-    // and a contributor who just saved one must see it (decision 055), so the file side reads as
-    // empty for now, and a notice says the rest is on its way. Not a failure of ours, so Sentry
-    // doesn't hear it (salish-xv35.22).
-    let notBuiltYet = false;
-    // The whole day: the region's groups are taken after the overlay (`signedInDay`).
-    const fileSide = fetchDayOccurrences<Row>(date, null).catch((err: unknown) => {
+  async #readReports(date: string, {user}: Viewer): Promise<DayRead> {
+    // Between Pacific midnight and the first build of the new day, the day has no file yet.
+    // What has been reported here is in the store, so the file side reads as empty for now and
+    // a notice says the rest is on its way. Not a failure of ours, so Sentry doesn't hear it
+    // (salish-xv35.22). With no answer from the store either, there is nothing to show, and
+    // the day fails to load.
+    let notBuiltYet: NotBuiltYet | null = null;
+    // The whole day: the region's groups are taken after the overlay (`shownDay`).
+    const fileSide = fetchDayOccurrences<DayRow>(date, null).catch((err: unknown) => {
       if (!(err instanceof NotBuiltYet)) throw err;
-      notBuiltYet = true;
-      return [] as Row[];
+      notBuiltYet = err;
+      return [] as DayRow[];
     });
-    const startOfDay = Temporal.PlainDate.from(date).toZonedDateTime({timeZone: OBSERVATION_TIME_ZONE, plainTime: '00:00:00'});
-    const endOfDay = startOfDay.add({days: 1});
-    // Their own failing to load leaves the published day standing, theirs included as of the
-    // last build, rather than failing the list.
-    let ownFailure: unknown = null;
-    const [file, own] = await Promise.all([
-      fileSide,
-      contributor
-        ? fetchOwnSightings(new Date(startOfDay.epochMilliseconds), new Date(endOfDay.epochMilliseconds))
-          .catch((err: unknown) => { ownFailure = err; return null; })
-        : [],
-    ]);
-    const names = own?.length ? await fetchAnimalNames(own.map(o => o.entity_id)).catch(() => undefined) : undefined;
-    // A contributor's own sightings as saved, over the file's copies of them; everyone else's come with the build.
-    const rows = signedInDay(file, contributor && own ? own.map(o => ownOccurrence(o, contributor, names)) as unknown as Row[] : null,
-      contributor?.id ?? null, region.area, this.focusedOccurrenceId);
-    return {rows, ownFailure, notBuiltYet};
+    const storeSide = this.#askStore(date);
+    const rows = await fileSide;
+    if (user || notBuiltYet) await storeSide;
+    if (notBuiltYet && this.#storeDay.on(date) === null) throw notBuiltYet;
+    return {rows, notBuiltYet: notBuiltYet !== null};
   }
 
   /** The day's stretches in the region, with names for their species; never rejects. */
