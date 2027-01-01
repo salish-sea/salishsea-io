@@ -19,6 +19,7 @@ import { Protocol } from 'pmtiles';
 import { mapControlStyles } from './map-controls.ts';
 import { PALETTES } from './map-palette.ts';
 import { STAFF_PLACED_M } from './reading-margins.ts';
+import { isBout } from './review-correction.ts';
 import { moveByPointer } from './review-drag.ts';
 import { OTHER_COLOUR, SPEED_STEPS, type ReviewDay, type ReviewRow } from './review-day.ts';
 import { reviewColour } from './review-palette.ts';
@@ -188,8 +189,8 @@ export class ReviewMap extends LitElement {
       cursor: name => { map.getCanvas().style.cursor = name; },
     }, {
       selected: () => {
-        const row = this.day?.groups.flatMap(g => g.rows).find(r => r.id === this.selected && r.facebook);
-        return row ? {id: row.id, placed: !!row.place} : null;
+        const row = this.day?.groups.flatMap(g => g.rows).find(r => r.id === this.selected);
+        return row && !isBout(row.id) ? {id: row.id, placed: !!row.place} : null;
       },
       armed: () => this.armed,
       moving: at => { this.dragging = at; this.draw(); },

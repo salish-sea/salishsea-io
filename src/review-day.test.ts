@@ -560,3 +560,56 @@ describe('where a report is on Facebook', () => {
     expect(urls).toEqual({line: post901, comment: `${post901}?comment_id=42`, reply: `${post901}?comment_id=42&reply_comment_id=43`});
   });
 });
+
+describe('a correction of a report already published (160)', () => {
+  const PORT_SUSAN = [-122.36, 48.06] as const;
+  const two = () => [maplify('maplify:1', '10:00', ...PORT_SUSAN), maplify('maplify:2', '10:30', ...PORT_SUSAN)];
+  const far: Corrections = {place: {kind: 'dragged', lon: -123.2, lat: 48.5, radius_m: 1500, reason: 'text'}};
+
+  test('of its place, time or animals puts it where the join then does', () => {
+    const together = (corrections: Made) => {
+      const built = build([], two(), corrections);
+      return groupOf(built, 'maplify:1') === groupOf(built, 'maplify:2');
+    };
+    expect(together({})).toBe(true);
+    expect(together({'maplify:2': far})).toBe(false);
+    expect(together({'maplify:2': {animals: {text: 'humpback', identifiers: [], entity: 'SSA:0000901'}}})).toBe(false);
+    // an hour later the other animals could have got that far
+    const apart = [two()[0]!, maplify('maplify:2', '10:02', -122.37, 47.95)];
+    const joined = (corrections: Made) => new Set(build([], apart, corrections).groups.map(g => g.id)).size === 1;
+    expect([joined({}), joined({'maplify:2': {time: {at: Date.parse(at('11:30')) / 1000, about: false}}})]).toEqual([false, true]);
+  });
+
+  test('shows beside what its source gave, and putting it back shows that again', () => {
+    const time = {at: Date.parse(at('11:30')) / 1000, about: false};
+    const row = rowOf(build([], two(), {'maplify:2': {...far, time, animals: {text: 'T137s', identifiers: ['T137s'], entity: 'SSA:0000002'}}}), 'maplify:2');
+    expect(row).toMatchObject({at: time.at, place: {lon: -123.2, lat: 48.5, radiusKm: 1.5}});
+    expect(row.read[0]).toBe('T137s');
+    expect(row.was).toMatchObject({animals: ['Bigg’s killer whale'], at: {at: Date.parse(at('10:30')) / 1000}});
+    expect(row.others.map(p => [p.lon, p.lat])).toEqual([[...PORT_SUSAN]]);
+    // what was published is untouched, for the next change to say
+    expect(row.occurrence).toEqual(two()[1]);
+    expect(rowOf(build([], two()), 'maplify:2')).toMatchObject({others: [], place: {lon: PORT_SUSAN[0]}});
+  });
+
+  test('of its animals names its group', () => {
+    const built = build([], [two()[0]!], {'maplify:1': {animals: {text: 'humpback', identifiers: [], entity: 'SSA:0000901'}}});
+    expect(built.groups.map(g => g.label)).toEqual([expect.stringMatching(/^Humpback/)]);
+  });
+
+  test('codes that say no species keep the source’s', () => {
+    const row = rowOf(build([], [two()[0]!], {'maplify:1': {animals: {text: 'CRC53', identifiers: ['CRC53'], entity: BIGGS.entity_id}}}), 'maplify:1');
+    expect([row.species, row.speciesId]).toEqual([BIGGS.scientific_name, BIGGS.species_id]);
+  });
+
+  test('moves it to a Facebook report’s group, one of its own, and a Facebook report to its', () => {
+    const posts = [titled('b', 'HUMPBACKS (Admiralty Inlet)', ['7', '10:12 humpback off Double Bluff'])];
+    const built = (corrections: Made) => build(posts, two(), corrections);
+    const same = (b: ReviewDay, a: string, c: string) => groupOf(b, a) === groupOf(b, c);
+    expect(same(built({}), 'maplify:1', 'facebook:7')).toBe(false);
+    expect(same(built({'maplify:1': withThese(['facebook:7'], undefined, ['maplify:2'])}), 'maplify:1', 'facebook:7')).toBe(true);
+    expect(same(built({'facebook:7': withThese(['maplify:2'])}), 'maplify:1', 'facebook:7')).toBe(true);
+    const alone = built({'maplify:1': withThese([], undefined, ['maplify:2'])});
+    expect(alone.groups.find(g => g.rows.some(r => r.id === 'maplify:1'))!.rows).toHaveLength(1);
+  });
+});

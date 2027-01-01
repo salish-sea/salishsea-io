@@ -228,6 +228,10 @@ export const fetchReviewDay = async (day: string) => {
   return {posts: answer.posts, reports: answer.reports ?? []};
 };
 
+/** What curators have decided about these published reports, and about any last shown on this day (decision 160). */
+export const fetchPublishedDecisions = async (day: string, ids: readonly string[]) =>
+  (await call<{reports: Decision[]}>('POST', '/api/review/published', {json: {day, ids}})).reports;
+
 /** Every Facebook post sent, its first line but none of its comments: for curators only (bd salish-i1a.3.35). */
 export const fetchPostList = async () =>
   (await call<{posts: PostSummary[]}>('GET', '/api/review/post-list')).posts;

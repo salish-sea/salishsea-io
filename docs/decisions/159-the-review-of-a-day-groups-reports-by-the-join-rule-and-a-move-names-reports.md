@@ -1,6 +1,6 @@
 # 159 — The review of a day groups reports by the rule that joins them into tracks, not by Facebook post, and moving a report names the reports it belongs with
 
-**Status:** accepted · **Decided:** 2026-12-31, by Peter, after trying a prototype on the posts of ten real days · **Work:** bd `salish-i1a.3.17.16` · **Amends:** [152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md) (a Facebook report's group is its post), [154](154-a-curators-decision-pins-every-wording-it-rests-on-and-a-group-move-is-a-correction.md) (moving a report names a post) · **Builds on:** [062](062-segment-edits-are-claims-about-sightings.md) and [133](133-where-a-group-divides-its-track-forks-and-curators-can-link-or-separate-reports.md) (claims that two reports are, or are not, the same animals), [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md) (the join rule)
+**Status:** accepted, amended by [160](160-curators-correct-published-reports-in-the-review-before-they-can-withhold-one.md) (curators can correct, move and annotate other channels' reports; withholding one waits) · **Decided:** 2026-12-31, by Peter, after trying a prototype on the posts of ten real days · **Work:** bd `salish-i1a.3.17.16` · **Amends:** [152](152-the-review-of-a-day-is-a-page-of-the-site-and-an-approval-keeps-the-report-as-approved.md) (a Facebook report's group is its post), [154](154-a-curators-decision-pins-every-wording-it-rests-on-and-a-group-move-is-a-correction.md) (moving a report names a post) · **Builds on:** [062](062-segment-edits-are-claims-about-sightings.md) and [133](133-where-a-group-divides-its-track-forks-and-curators-can-link-or-separate-reports.md) (claims that two reports are, or are not, the same animals), [134](134-a-track-branches-where-the-animals-spread-or-divide-and-its-branches-become-groups-when-they-stay-apart.md) (the join rule)
 
 ## Context
 
@@ -32,7 +32,7 @@ Peter's view: there is no reason to organise the tab around the posts rather tha
 
 **A report's thread is in its panel.** Since its post no longer surrounds it, the selected report shows the whole thread it is from, with the reports other rows were made from linked, and each row links to its post. What each post left out, its reports of other days and decisions about what is no longer a report are folded at the end of the page, a fold for each post.
 
-**Deciding on other channels' reports comes second** (bd `salish-i1a.3.17.19`). They are now listed beside Facebook's, but a curator still can't approve, withhold or move them: that needs decisions kept by something other than a Facebook post (152's table does not) and a rule for what withholding a published report does.
+**Deciding on other channels' reports comes second** (bd `salish-i1a.3.17.19`). They are now listed beside Facebook's. A curator can correct, move and annotate them, but not yet approve or withhold them, which needs a rule for what withholding a published report does ([160](160-curators-correct-published-reports-in-the-review-before-they-can-withhold-one.md)). ~~A curator still can't approve, withhold or move them: that needs decisions kept by something other than a Facebook post (152's table does not) and a rule for what withholding a published report does.~~ (Amended 2027-01-01: the store now keeps decisions about them.)
 
 Production had no stored decisions when this was decided, so no move names a post and nothing is migrated. The API refuses the old form.
 
@@ -53,4 +53,4 @@ Production had no stored decisions when this was decided, so no move names a pos
 - A report that arrives after a move can't join the group through the moved report, only through the others in it.
 - If a report is moved again, earlier moves that named it don't follow it. One that named no other does nothing from then on, and the curator has to move that report again.
 - A report that is only likely in a group can't be confirmed there once every other report in the group has been moved away, because there is none to name.
-- Two published reports wrongly joined stay joined until other channels' reports can be decided on.
+- ~~Two published reports wrongly joined stay joined until other channels' reports can be decided on.~~ (Amended 2027-01-01: a curator can move one in the review ([160](160-curators-correct-published-reports-in-the-review-before-they-can-withhold-one.md)), though the map still joins them.)

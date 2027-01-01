@@ -320,6 +320,7 @@ The review of a day ([`src/review-page.ts`](../src/review-page.ts), [`src/review
 - **Its two views are tabs under the site's header,** “Curate” and “ONCG Posts” (posts in the Orca Network Community Group), marked as the navigation marks the page you are on. They are links, so each has its own address (`?view=posts`) and opens in a new tab as any link does. A plain press switches inside the page, as a day in the list of posts does: the header, the tabs and the row under them stay where they are, nothing fades, and Curate keeps its map, its selection and its place in the table. A load of a new page cross-faded one view over the other.
 - **A guess says it is one, and on what.** A report whose own words don't settle its group is listed in the likeliest, and says under its place what put it there (“in this group by when it was posted”). Its Group menu starts at “Likely …”, which can't be chosen, so that confirming a guess is a choice the curator makes.
 - **What a record was taken from is a press away, not all round it.** Selecting a report shows the whole Facebook thread it is from in its panel, each other report in it linked to its row and saying which group that is in. What a post held that became no report is folded at the end of the page, by post.
+- **What can't be done yet isn't offered, and the page says what a change does.** A report already published has the same fields as any other, but no Approve or Withhold, since the map would go on showing it ([decision 160](decisions/160-curators-correct-published-reports-in-the-review-before-they-can-withhold-one.md)). Its panel says that it is published and that changes don't reach the map yet. Its Decision cell is blank until someone changes something, then says “published”, who and when, and, where it is published differently since, which part. A decision whose report has left the day is folded at the end of the page, not dropped.
 - **A record links to where it came from.** A Facebook report's “Facebook” opens its comment or reply there, or for a line of a post, the post, and the post's name under it opens the post. Both leave the site, so they open a new tab and carry the mark (rule 8), and a press on one selects nothing.
 - **A list says in words what it can't know, and counts nothing as left to do.** The ONCG Posts tab ([`src/review-posts.ts`](../src/review-posts.ts)) lists every post sent, by day, with a link to it on Facebook, when it was last sent and by whom. Its status column says in plain text whether the post was sent after its day ended. No count of posts to send again heads the list, since thousands of the group's posts will never be sent. Days with no post, and numbers skipped among a day's groups, are listed too, as “may not have been sent”: the site hears only of the posts people send, so it can't say that one exists.
 
@@ -362,6 +363,10 @@ The pictures of a refused change, of moving a point and of the “Area” menu w
 ![A report moved to another group, listed there and saying where it was moved from](images/review-moved-group.png)
 
 ![What each post held that is in no group, folded at the end of the page](images/review-left-out.png)
+
+![A published report corrected, above it one published differently since a curator's note](images/review-published.png)
+
+![A decision whose report is no longer published, folded at the end of the page](images/review-unpublished.png)
 
 ![The ONCG Posts tab, with invented posts, and the second group and three days with no post](images/review-posts.png)
 
