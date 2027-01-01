@@ -1025,13 +1025,15 @@ test('a new build makes a signed-out tab refetch its day', async () => {
       ? new Response(JSON.stringify({version: 1, snapshot_taken_at: takenAt, covered_through: '2099-01-01'}))
       : new Response(JSON.stringify([occurrenceFixture('from-file', '2025-03-09T20:00:00Z')])));
   const el = document.createElement('salish-sea') as SalishSea;
-  const dayFetches = () => fetchSpy.mock.calls.filter(([url]) => String(url).includes('/read-path/days/')).length;
+  // Its own day only: once that is drawn, a signed-out tab reads the days either side as well (decision 141).
+  const dayFetches = () => fetchSpy.mock.calls.filter(([url]) => String(url).endsWith(`/read-path/days/${el.date}.json`)).length;
   const calendarFetches = () => fetchSpy.mock.calls.filter(([url]) => String(url).includes('/read-path/calendar/')).length;
   try {
     document.body.appendChild(el);
     await el.updateComplete;
     await vi.waitFor(() => expect(fetchSpy).toHaveBeenCalledWith('/read-path/manifest.json'));
     await vi.waitFor(() => expect(calendarFetches()).toBeGreaterThan(0));
+    await vi.waitFor(() => expect(dayFetches()).toBeGreaterThan(0));
     const before = dayFetches();
     const calendarBefore = calendarFetches();
 
