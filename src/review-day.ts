@@ -630,7 +630,11 @@ export const groupsOf = (day: ReviewDay, corrections: ReadonlyMap<string, Correc
 function publishedAs({occurrence, place, corrections}: ReviewRow, names: Names): Occurrence {
   const {segment: _s, follows: _f, meets: _m, ...source} = occurrence as Occurrence & {meets?: unknown};
   const shown: Occurrence = {...source};
-  if (corrections.place && place) shown.location = {lon: place.lon, lat: place.lat};
+  if (corrections.place && place) {
+    shown.location = {lon: place.lon, lat: place.lat};
+    // Whether it only relays a hydrophone is worked out again, from the new point (`markedReport`).
+    delete shown.relays;
+  }
   if (corrections.time) {
     shown.observed_at_ms = corrections.time.at * 1000;
     shown.observed_at = new Date(shown.observed_at_ms).toISOString();

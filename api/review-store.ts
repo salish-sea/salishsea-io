@@ -325,7 +325,7 @@ function toDecision(store: DatabaseSync, row: Row, viewer: number): Decision {
         gone: row.comment_id !== null && missingComments(store, row.post_id!).has(row.comment_id),
         stale: approval !== null && approval.wordings.some(w => !isCurrentWording(store, row.post_id!, w)),
         can_undo: row.changed_by === viewer && earlier.at(-1)?.by === viewer,
-        ...(row.source === 'published' && {said: saidAt(store, row)}),
+        ...(row.source === 'published' && {said: saidOf(store, row)}),
     };
 }
 
@@ -335,9 +335,35 @@ export function decisionsFor(store: DatabaseSync, postIds: readonly string[], vi
     return postIds.flatMap(id => (of.all(id) as Row[]).map(row => toDecision(store, row, viewer)));
 }
 
-/** What was said of the report when its current version was made. */
-const saidAt = (store: DatabaseSync, {id, version}: Row) => JSON.parse((store.prepare(
-    'SELECT reader_said FROM review_changes WHERE report_id = ? AND version = ?').get(id, version) as {reader_said: string}).reader_said) as ReaderSaid;
+/**
+ * What the source of a published report said of each thing a curator corrected, when that
+ * correction was made, and of the rest at the latest change. So a note added after the source
+ * fixed its own entry doesn't hide that an older correction still overrides the fix. Its text is
+ * as it was at the oldest correction that stands, since any of them may rest on it.
+ */
+function saidOf(store: DatabaseSync, {id}: Row): ReaderSaid {
+    const changes = (store.prepare('SELECT change, reader_said FROM review_changes WHERE report_id = ? ORDER BY version').all(id) as
+        {change: string, reader_said: string}[]).map(row => ({
+        change: JSON.parse(row.change) as {place?: unknown, time?: unknown, animals?: unknown, group?: unknown, undo_of?: number},
+        said: JSON.parse(row.reader_said) as ReaderSaid,
+    }));
+    // The changes not undone: an undo takes back the latest.
+    const kept: typeof changes = [];
+    for (const made of changes) {
+        if (made.change.undo_of !== undefined) kept.pop();
+        else kept.push(made);
+    }
+    const latest = changes.at(-1)!.said;
+    /** The change that set the correction of a field that stands, if one does. */
+    const setBy = (field: 'place' | 'time' | 'animals' | 'group') => {
+        const last = kept.findLast(made => made.change[field] !== undefined);
+        return last && last.change[field] !== null ? last : undefined;
+    };
+    const [place, time, animals, group] = [setBy('place'), setBy('time'), setBy('animals'), setBy('group')];
+    const oldest = kept.find(made => made === place || made === time || made === animals || made === group);
+    return {...latest, places: (place?.said ?? latest).places, time: (time?.said ?? latest).time,
+        animals: (animals?.said ?? latest).animals, text_hash: (oldest?.said ?? latest).text_hash!};
+}
 
 /**
  * The decisions about these published reports, whatever day they were made on, and any about a

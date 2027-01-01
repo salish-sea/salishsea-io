@@ -642,13 +642,34 @@ describe('a report already published (160)', () => {
         await changed(decide({animals: {text: 'T137s', identifiers: ['T137s'], entity: 'SSA:0000002'}}, 2));
         await changed(decide({group: {with: ['maplify:cascadia:1'], not_with: ['facebook:101']}}, 3));
         const last = await changed(decide({note: 'n'}, 4, {reader_said: {...SAID, text_hash: 'ffffffff'}}), scott);
-        expect(last).toMatchObject({version: 5, note: 'n', said: {text_hash: 'ffffffff'}, moved_by: {name: 'Peter'},
+        expect(last).toMatchObject({version: 5, note: 'n', said: SAID, moved_by: {name: 'Peter'},
             corrections: {place: moved, time, animals: {text: 'T137s'}, group: {with: ['maplify:cascadia:1']}}});
         expect(await decided('2026-11-12', [KEY_PUBLISHED.published_id], scott)).toEqual([last]);
         const undone = await changed(decide({undo: true}, 5), scott);
-        expect(undone).toMatchObject({note: null, corrections: {place: moved}});
+        expect(undone).toMatchObject({note: null, corrections: {...last.corrections}});
+        expect(Object.keys(undone.corrections).sort()).toEqual(['animals', 'group', 'place', 'time']);
         // and no post's decisions are any different for it
         expect((await day()).reports).toEqual([]);
+    });
+
+    test('a later change doesn’t hide what the source has said differently since a correction that stands', async () => {
+        const said = (hash: string, lat: number) => ({reader_said: {...SAID, text_hash: hash, time: {...SAID.time, at: SAID.time.at + lat},
+            places: [{name: 'x', lon: -122, lat: 48 + lat, roles: [], radius_m: null, kind: null, chosen: true}]}});
+        const [a, b, c] = [said('0000000a', 0), said('0000000b', .1), said('0000000c', .2)];
+        const time = {at: Date.parse('2026-11-12T19:00:00Z') / 1000, about: false};
+        await changed(decide({time}, 0, a));
+        // the time is as it was when corrected, and so is the text; the place, not corrected, as at the note
+        const noted = {...b.reader_said, time: a.reader_said.time, text_hash: '0000000a'};
+        expect((await changed(decide({note: 'n'}, 1, b))).said).toEqual(noted);
+        // each correction has its own
+        expect((await changed(decide({place: moved}, 2, b))).said).toEqual(noted);
+        expect((await changed(decide({note: 'm'}, 3, c))).said).toEqual(noted);
+        // putting the time back leaves the place's, and undoing that restores the time's
+        expect((await changed(decide({time: null}, 4, c))).said).toEqual({...c.reader_said, places: b.reader_said.places, text_hash: '0000000b'});
+        expect((await changed(decide({undo: true}, 5, c))).said).toEqual(noted);
+        // with no correction left, it is what the source said at the latest change
+        await changed(decide({time: null}, 6, c));
+        expect((await changed(decide({place: null}, 7, c))).said).toEqual(c.reader_said);
     });
 
     test('its status can’t be decided, nor can it be approved with a correction', async () => {

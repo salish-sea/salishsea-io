@@ -1469,7 +1469,7 @@ describe('a report already published (160)', () => {
   const noted = (said: Partial<ReaderSaid> = {}, over: Partial<Decision> = {}) => decision({id: 'p1', post_id: null, source: 'published', comment_id: null,
     published_id: ID, published_day: FIXTURE_DAY, status: 'waiting', note: 'seen twice', ...over, said: {
       time: {at: Date.parse(at('10:45')) / 1000, until: null, from: 'source', exact: true},
-      places: [{name: 'x', lon: -122.36, lat: 48.06, roles: [], radius_m: null, kind: null, chosen: true}], animals: [], wordings: [],
+      places: [{name: 'x', lon: -122.36, lat: 48.06, roles: [], radius_m: null, kind: null, chosen: true}], animals: ['Orcinus orca rectipinnus', 'T137'], wordings: [],
       text_hash: textHash(FIXTURE_PUBLISHED[0]!.body!), ...said}});
 
   test('has the corrections and a note, and no buttons to approve or withhold it', async () => {
@@ -1492,7 +1492,7 @@ describe('a report already published (160)', () => {
     // its text is the source's, and isn't kept
     expect(JSON.stringify(sent[0])).not.toContain('Four orcas');
     await vi.waitFor(() => expect(decisionCell(page, ID)).toContain('published you,'));
-    expect(decisionCell(page, ID)).not.toMatch(/waiting|changed its/);
+    expect(decisionCell(page, ID)).not.toMatch(/waiting|differently/);
     expect(selected(page)).toBe(ID);
   });
 
@@ -1532,14 +1532,18 @@ describe('a report already published (160)', () => {
     expect(sent).toEqual([]);
   });
 
-  test('says what its source has changed since the decision, and nothing once all of it is undone', async () => {
+  test('says what is published differently since the decision, and nothing once all of it is undone', async () => {
     decisions = [noted()];
     const page = await shown();
     expect(decisionCell(page, ID)).toContain('published Scott, 10:42');
-    expect(decisionCell(page, ID)).not.toContain('source');
+    expect(decisionCell(page, ID)).not.toContain('since');
     decisions = [noted({text_hash: '00000000', time: {at: 1, until: null, from: 'source', exact: true}, places: []})];
     poll();
-    await vi.waitFor(() => expect(decisionCell(page, ID)).toContain('its source has since changed its time, place, and text'));
+    await vi.waitFor(() => expect(decisionCell(page, ID)).toContain('published differently since: time, place, text'));
+    // as when an observation is identified again
+    decisions = [noted({animals: ['Orcinus orca']})];
+    poll();
+    await vi.waitFor(() => expect(decisionCell(page, ID)).toMatch(/published differently since: animals(?!,)/));
     decisions = [noted({text_hash: '00000000'}, {note: null})];
     poll();
     await vi.waitFor(() => expect(decisionCell(page, ID).trim()).toBe(''));

@@ -489,7 +489,7 @@ export class ReviewTable extends LitElement {
       ${d?.status === 'approved' && d.stale ? html`<span class="sub changed">${this.changedWords(row, d).own
         ? 'the observer edited it since it was approved' : 'what it rests on was edited since it was approved'}</span>` : nothing}
       ${!pending && readDifferently(row, d) ? html`<span class="sub changed">read differently since approved</span>` : nothing}
-      ${!pending && since.length ? html`<span class="sub changed">its source has since changed its ${new Intl.ListFormat('en').format(since)}</span>` : nothing}
+      ${!pending && since.length ? html`<span class="sub changed">published differently since: ${since.join(', ')}</span>` : nothing}
       ${d?.note ? html`<span class="sub" title=${d.note}>has a note</span>` : nothing}`;
   }
 

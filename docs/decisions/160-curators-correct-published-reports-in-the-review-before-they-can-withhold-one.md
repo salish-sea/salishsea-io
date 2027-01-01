@@ -18,7 +18,7 @@ The Curate tab lists a day's published reports (from Maplify and iNaturalist, th
 
 **A decision is kept under the report's id on the site**, such as `maplify:whale_alert:264558`, in the same table as Facebook's, so that versions, undo and history are one implementation. The page asks the API for the decisions on the reports in the day's file. The store also keeps the day the report was last shown on, so that the page can list a decision whose report has left that day.
 
-**What the source said is kept with each change**: its time, its place, the animals and a hash of its text, and never the text, which the source may take down. Where the source says something else now, the row says which of them its source has since changed, because Orca Network's staff may fix their own entry after a curator has corrected it. The correction stands until a curator puts it back.
+**What the source said is kept with each change**: its time, its place, the animals and a hash of its text, and never the text, which the source may take down. Where the report is published differently now, the row says so and says which of these changed, because Orca Network's staff may fix their own entry after a curator has corrected it. Each corrected thing is compared with what the source said when it was corrected, so a later note doesn't hide the change. The correction stands until a curator puts it back. A change in the radius of its place isn't mentioned, since for most sources the radius is our own estimate.
 
 **A hydrophone bout's place and time can't be corrected.** Its place is the hydrophone's and its time is the span its moderators gave. It can be moved, and its animals corrected.
 
@@ -32,7 +32,7 @@ The Curate tab lists a day's published reports (from Maplify and iNaturalist, th
 ## Limits
 
 - **An id can change.** Maplify gives a sighting a new id when it moves it to another source, and a bout's id includes its species. The report then has no decisions, and the old one is listed at the end of its day as no longer published.
-- **A sighting reported here can be deleted and saved again under its id.** A correction would then be on the new one, whose row then says what its source has since changed.
+- **A sighting reported here can be deleted and saved again under its id.** A correction would then be on the new one, whose row then says what is published differently.
 - The store's table can't tell whether a published report exists, since the published files are the build's. It takes a curator's page at its word.
 - Most of a track is usually published reports, so moving one more often changes how the rest of the track is joined when the day is next opened.
 - `api/export-corrections.ts` leaves published reports out: it scores the reading of Facebook's posts.

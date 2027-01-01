@@ -108,7 +108,10 @@ export type Decision = {
     stale: boolean,
     /** The person asking made the latest change and may undo it. */
     can_undo: boolean,
-    /** For a published report, what its source said of it when the latest change was made (160). */
+    /**
+     * For a published report, what its source said of each thing corrected when it was corrected,
+     * and of the rest when the latest change was made (160).
+     */
     said?: ReaderSaid,
 };
 
@@ -200,7 +203,8 @@ function sourceSaidOf({occurrence, readerPlaces}: ReviewRow): ReaderSaid {
     return {
         time: {at: observed_at_ms / 1000, until: observed_until ? Date.parse(observed_until) / 1000 : null, from: 'source', exact: true},
         places: readerPlaces.map((p): SaidPlace => ({name: p.name.slice(0, 200), lon: p.lon, lat: p.lat, roles: [],
-            radius_m: p.radiusKm === null ? null : Math.round(p.radiusKm * 1000) || null, kind: p.kind, chosen: true})),
+            // The API takes none wider than 100 km, which says nothing of where the animals were.
+            radius_m: p.radiusKm === null || p.radiusKm > 100 ? null : Math.round(p.radiusKm * 1000) || null, kind: p.kind, chosen: true})),
         animals: [...identifiers ?? [], ...taxon.scientific_name ? [taxon.scientific_name] : []],
         wordings: [],
         // The text itself is the source's to take down.
@@ -208,13 +212,19 @@ function sourceSaidOf({occurrence, readerPlaces}: ReviewRow): ReaderSaid {
     };
 }
 
-/** What of a published report its source has changed since a curator last decided about it: of its time, place and text. */
+/**
+ * What of a published report is published differently since a curator decided about it: its time,
+ * place, animals and text. The radius of its place is left out, since for most sources it is this
+ * site's own estimate (`accuracy`, docs/data-provenance.md).
+ */
 export function changedSince(row: ReviewRow, d: Decision | undefined): string[] {
     if (!d?.said || !row.occurrence) return [];
     const was = d.said, now = sourceSaidOf(row), [p, q] = [was.places[0], now.places[0]];
     const moved = p && q ? Math.abs(p.lon - q.lon) > 1e-5 || Math.abs(p.lat - q.lat) > 1e-5 : p !== q;
     return [...was.time?.at !== now.time!.at || was.time.until !== now.time!.until ? ['time'] : [],
-        ...moved ? ['place'] : [], ...was.text_hash !== now.text_hash ? ['text'] : []];
+        ...moved ? ['place'] : [],
+        ...[...was.animals].sort().join('\n') !== [...now.animals].sort().join('\n') ? ['animals'] : [],
+        ...was.text_hash !== now.text_hash ? ['text'] : []];
 }
 
 /** Whether anything a curator decided about a report stands, and has not all been undone or put back. */
