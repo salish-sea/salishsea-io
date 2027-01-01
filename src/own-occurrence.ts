@@ -3,7 +3,7 @@
  * (decision 065). The API answers with it: one sighting by id (`GET /api/sightings/<id>`,
  * salish-9uu.5), so a link shared the moment it is saved opens, and its preview renders,
  * before the build, and a day's sightings (`GET /api/sightings?day=`, decision 158), which
- * every page lays over the day's file. The map also shapes a contributor's own last sighting
+ * the map page lays over the day's file. The map also shapes a contributor's own last sighting
  * with it.
  *
  * No Vite or browser dependency: api/server.ts runs this under node.

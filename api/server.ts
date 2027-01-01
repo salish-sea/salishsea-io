@@ -320,7 +320,7 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
         }
         if (url.pathname === '/api/sightings' && method === 'GET' && url.searchParams.has('day')) {
             // Anyone, without a session: the day's sightings as the store holds them now,
-            // which every page lays over the day's file (decision 158).
+            // which the map page lays over the day's file (decision 158).
             const day = calendarDay(url.searchParams.get('day'));
             const found = daySightings(api.store, day);
             const names = api.names?.(found.map(f => f.sighting.entity_id));

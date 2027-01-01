@@ -30,7 +30,7 @@ Who may change a sighting: its owner, or anyone whose contributor row has `edito
 
 **Photos and the replica live in S3, in the Orcasound AWS account** (Peter, 2026-10-05). Photos are public, served at `salishsea.io/media/` through a CloudFront behavior, so their URLs belong to the site rather than to a bucket. Litestream replicates the store continuously to a private bucket beside the existing nightly backup bucket. The API's credentials can write those two places and nothing else. All of it is CDK, in `infra/`.
 
-*Amended 2026-12-31 ([158](158-every-page-lays-the-stores-sightings-of-the-day-over-the-day-file.md)):* **a save, an edit or a delete is now seen by everyone within seconds.** Every page lays the store's sightings of the day over the day file, so the overlay below is no longer the author's alone, and no longer waits for the next build to reach others.
+*Amended 2026-12-31 ([158](158-the-map-page-lays-the-stores-sightings-of-the-day-over-the-day-file.md)):* **a save, an edit or a delete is now seen by everyone within seconds.** The map page lays the store's sightings of the day over the day file, so the overlay below is no longer the author's alone, and no longer waits for the next build to reach others.
 
 **A save is seen at once by its author, and by everyone at the next build** (Peter, 2026-10-05). The API serves the signed-in user's own sightings for the days they view, which the map overlays on the files as it overlays Supabase's today. After a write, the API wakes the build, so the published files follow within a minute or two. Saves stay fast; the build stays one queue. The build reads the store in place of Postgres's four tables, through a task like the frozen Happywhale file's, and the Realtime broadcast and its listener retire.
 
