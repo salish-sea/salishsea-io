@@ -681,6 +681,20 @@ describe('what is saved by anyone shows on an open page (decision 158)', () => {
     }
   });
 
+  test('a day with no file yet, whose first read of the store failed, shows once a later read answers', async () => {
+    api.dayError = new Error('HTTP 502');
+    const page = await open(() => [], {covered_through: '2025-03-08'});
+    try {
+      await vi.waitFor(async () => expect(await toastText(page.el)).toBe("Couldn't load sightings. The list may be incomplete."));
+      api.dayError = null;
+      api.day = [storeRow('saved', `${day}T19:00:00Z`)];
+      await page.poll();
+      await vi.waitFor(() => expect(summaryIds(page.el)).toEqual(['summary-saved']));
+    } finally {
+      page.close();
+    }
+  });
+
   test('a sighting opened by its link, outside the region, follows the store: changed, then deleted', async () => {
     // Off Tofino, so the list holds it only as the linked sighting.
     const location = {lon: -126.0, lat: 49.1};

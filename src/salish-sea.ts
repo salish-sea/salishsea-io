@@ -473,12 +473,19 @@ export default class SalishSea extends LitElement {
     if (await this.#storeDay.ask(date)) this.#redrawDay();
   }
 
-  /** Lays the store's latest answer over the file rows of the day on screen, and draws the list if that changes it. */
+  /**
+   * Lays the store's latest answer over the file rows of the day on screen, and draws the list if
+   * that changes it. A day whose load failed has no rows to lay it over, so it is loaded again.
+   */
   #redrawDay() {
     const file = this.#fileRows, shown = this.#sightingsFor, region = this.#region;
     // Not while another day or region is on its way: its own load draws it.
-    if (!this.isConnected || this.#listFailed || !file || file.date !== this.date
-      || shown?.date !== file.date || shown.region !== region.slug) return;
+    if (!this.isConnected || shown?.date !== this.date || shown.region !== region.slug) return;
+    if (this.#listFailed) {
+      this.refetchOccurrences(this.date);
+      return;
+    }
+    if (!file || file.date !== this.date) return;
     const rows = this.#compose(file.rows, file.date, region);
     if (JSON.stringify(this.#withPinned(rows, file.date)) !== JSON.stringify(this.sightings))
       this.receiveOccurrences(rows, file.date, region.slug);
