@@ -676,7 +676,7 @@ describe('daySegments, grouping by what the day file says (decision 111)', () =>
     });
 
     test('beside an earlier report than the newest, where the newest is out of reach, it forks the track from it', () => {
-      // The leaders are 12 km on ten minutes later; the sighting is a minute after them, beside the first report.
+      // Nine minutes before the sighting the newest report is 7 km away, too far to have swum; the first is at the same spot.
       const file = [rep('a', 0, -123.1, 48.5, {segment: 'a'}), rep('b', 50, -123.0, 48.5, {segment: 'a', follows: 'a'}), rep('c', 60, -122.95, 48.5, {segment: 'a', follows: 'b'})];
       const segs = daySegments([...file, rep('own', 59, -123.1, 48.5)]);
       expect(ids(segs)).toEqual([['a', 'b', 'own', 'c']]);
@@ -702,6 +702,26 @@ describe('daySegments, grouping by what the day file says (decision 111)', () =>
       const file = [rep('a', 0, -123.1, 48.5, {segment: 'a'}), rep('b', 10, -123.09, 48.5, {segment: 'a', follows: 'a'})];
       const segs = daySegments([...file, rep('own2', 60, -123.0, 48.5), rep('own1', 30, -123.05, 48.5)]);
       expect(links(segs)).toEqual({a: undefined, b: 'a', own1: 'b', own2: 'own1'});
+    });
+
+    test('on a day whose one published report follows nothing, each is still linked by the rule and not by time', () => {
+      // `own2` is beside the first report, and too far from `own1`, nine minutes before it, to have come from there.
+      const segs = daySegments([rep('a', 0, -123.1, 48.5, {segment: 'a'}), rep('own1', 50, -123.0, 48.5), rep('own2', 59, -123.1, 48.5)]);
+      expect(links(segs)).toEqual({a: undefined, own1: 'a', own2: 'a'});
+    });
+
+    test('on a file from before the build wrote links, the track stays in time order', () => {
+      const file = [rep('a', 0, -123.1, 48.5, {segment: 'a'}), rep('b', 50, -123.0, 48.5, {segment: 'a'})];
+      expect(links(daySegments([...file, rep('own', 59, -123.1, 48.5)]))).toEqual({a: undefined, b: 'a', own: 'b'});
+    });
+
+    test('a published report that now follows it loses the gap and the route by sea from the report before', () => {
+      const file = [rep('a', 0, -123.1, 48.5, {segment: 'a'}),
+        rep('b', 60, -123.0, 48.5, {segment: 'a', follows: 'a', gap: true, leg: [[-123.1, 48.5], [-123.05, 48.45], [-123.0, 48.5]]})];
+      const [segment] = daySegments([...file, rep('own', 30, -123.05, 48.5)]);
+      const b = segment!.occurrences.find(o => o.id === 'b')!;
+      expect([b.follows, b.gap, b.leg]).toEqual(['own', undefined, undefined]);
+      expect(segment2travelLine(segment!)!.geometry.coordinates).toEqual([[-123.1, 48.5], [-123.05, 48.5], [-123.0, 48.5]]);
     });
 
     test('a dead animal stands alone', () => {

@@ -39,4 +39,4 @@ So the fault that was noticed was the rare one. The common one was a sighting sh
 
 - A wrong join across land is still possible where no later report contradicts it: 6 of 692 sightings were joined where the build leaves them alone. Each was a hop of more than 10 km, and lasts until the build.
 - The page cannot read the registered animals each report names, which the build uses to choose between links. The measurement leaves them out of the build too. Without them it still gave every one of the 4,361 whale reports, on the days that hold a sighting reported here, the segment that was published.
-- Over all 16,842 whale reports from every source, each taken out of its whole day in turn, 13,186 + 3,243 are placed and linked as the build does, where 10,522 + 3,300 were. Reports the build leaves alone are joined somewhat more often than before (135, up from 78).
+- Over all 16,842 whale reports from every source, each taken out of its whole day in turn, 16,429 are placed and linked as the build does, where 13,822 were. Reports the build leaves alone are joined somewhat more often than before (135, up from 78).

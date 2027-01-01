@@ -66,15 +66,18 @@ for (const name of days) {
         if (!measured.has(key)) measured.set(key, bySea(a, b));
         return measured.get(key)!;
     };
-    const build = (reports: Doc[]) => dayTracks(reports.map(unplaced), metres).flatMap(s => s.occurrences);
+    // `now` is the build's clock, which a meet of two branches waits on. It is given for every day here,
+    // and the build has it only for a day that ended less than an hour ago: on an older day it changes nothing.
+    const build = (reports: Doc[], now?: number) =>
+        dayTracks(reports.map(unplaced), metres, now === undefined ? {} : {now}).flatMap(s => s.occurrences);
     for (const doc of docs) {
         if (!everyReport && doc.provider_slug !== 'direct') continue;
         const rest = docs.filter(d => d.id !== doc.id), saved = savedAt(doc.id);
-        const cases: [string, Doc[]][] = [['over the whole day', rest]];
+        const cases: [string, Doc[], number?][] = [['over the whole day', rest]];
         if (!everyReport && saved !== null) cases.push(['as the day stood when it was saved', rest.filter(d =>
-            (savedAt(d.id) ?? Date.parse(d.observed_at) + ARRIVES_AFTER_MS) < saved)]);
-        for (const [when, there] of cases) {
-            const got = verdict(build(there), build([...there, doc]), doc);
+            (savedAt(d.id) ?? Date.parse(d.observed_at) + ARRIVES_AFTER_MS) < saved), saved]);
+        for (const [when, there, now] of cases) {
+            const got = verdict(build(there, now), build([...there, doc], now), doc);
             const tally = counts.get(when) ?? new Map<string, number>();
             counts.set(when, tally.set(got, (tally.get(got) ?? 0) + 1));
         }

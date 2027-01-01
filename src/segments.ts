@@ -61,9 +61,10 @@ export function linksOf(segment: Segment): Links {
 /**
  * The links of a day's segments, as the reports' `follows` and `meets` say them (decision
  * 134): `dayLinks` in src/track-links.ts. A segment takes its published reports' links (those
- * with a `segment`), less a link that names a newer report; a tab's own unpublished sighting
- * (decision 111), and a report that lost its link so, follow the nearest newest report of
- * each branch. A segment with no published link at all is linked in time order.
+ * with a `segment`), less a link that names a newer report; a report that lost its link so
+ * follows the nearest newest report of each branch. A sighting the build hasn't published has
+ * been given its `segment` and its link by then (`placeUnpublished`). A segment with no link at
+ * all is linked in time order.
  */
 export function dayLinks(segments: readonly Segment[]): Links {
   return walk.dayLinks(segments.map(s => s.occurrences), (a, b) => a.location?.lon != null && a.location.lat != null && b.location?.lon != null && b.location.lat != null ? straightLine(coord(a), coord(b)) : null);
@@ -665,13 +666,24 @@ function placeUnpublished(day: Occurrence[], own: Occurrence): Occurrence[] {
     day.some(o => o.follows === from.id && o.segment === from.segment && oldestFirst(own, o) < 0 && places.get(o.id)!.segment !== place.segment);
   const followers = displaces ? [] : day.filter(o => places.get(o.id)!.follows === own.id).sort(oldestFirst);
   const segment = displaces ? own.id : from?.segment ?? followers[0]?.segment ?? own.id;
-  // A day none of whose reports has a `follows` is drawn in time order (`dayLinks`), and stays so.
-  if (!day.some(o => o.follows !== undefined)) return [...day, {...own, segment}];
+  // A file from before `follows` was written has tracks of several reports and no `follows`. It is
+  // drawn in time order (`dayLinks`), and stays so. A day of reports that each stand alone has none either.
+  if (!day.some(o => o.follows !== undefined) && new Set(day.map(o => o.segment)).size < day.length)
+    return [...day, {...own, segment}];
   const after = new Set(followers.filter(o => o.segment === segment));
   return [
-    ...day.map(o => after.has(o) ? {...o, follows: own.id} : o),
+    ...day.map(o => after.has(o) ? followingNow(o, own) : o),
     {...own, segment, ...(from && !displaces && {follows: from.id})},
   ];
+}
+
+/**
+ * The published report, following `own` from now on. Its `leg` and `gap` tell of the way from the
+ * sighting it followed before: nothing lies between it and `own`, so no bout makes a gap there.
+ */
+function followingNow(report: Occurrence, own: Occurrence): Occurrence {
+  const {leg: _leg, gap: _gap, ...rest} = report;
+  return {...rest, follows: own.id};
 }
 
 /** Reports that carry their `segment`, oldest first, as segments in the order they begin, each given the day's links (`dayLinks`). */
