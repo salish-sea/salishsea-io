@@ -479,9 +479,11 @@ export default class SalishSea extends LitElement {
 
   /**
    * Sends Sentry a span for each sighting this answer is the first to bring to the list on
-   * screen, saying how long after its save that was (salish-guss). Not for the visitor's own,
-   * which their page shows by another path. Called after the redraw and before Lit draws it,
-   * so each span lasts as long as the drawing. It carries nothing that names the sighting.
+   * screen (salish-guss). It says how long after the sighting's save the API answered
+   * (`save.after_ms`), and it lasts as long as the page then takes to draw, since this is
+   * called after the redraw and before Lit draws it; the answer's trip from the API to the
+   * page is not measured. Not for the visitor's own, which their page shows by another path.
+   * It carries nothing that names the sighting.
    */
   async #timeSavesSeen(date: string, {now, since}: Answer): Promise<void> {
     // A server from before it sent its clock gives no delay to report.
@@ -496,6 +498,9 @@ export default class SalishSea extends LitElement {
         span.setAttribute('save.kind', kind);
         span.setAttribute('save.answer_gap_ms', since.ms);
         if (kind === 'new') span.setAttribute('save.observed_before_ms', now - Date.parse(sighting.observed_at));
+        // Nobody sees a sighting drawn behind an animal's page or in a tab in the background.
+        if (this.subject) span.setAttribute('save.covered', true);
+        if (document.visibilityState !== 'visible') span.setAttribute('save.hidden', true);
         return span;
       });
     if (!spans.length) return;

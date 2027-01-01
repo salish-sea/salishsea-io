@@ -791,6 +791,37 @@ describe('what is saved by anyone shows on an open page (decision 158)', () => {
       }
     });
 
+    test("a sighting drawn while an animal's page covers the list is marked covered", async () => {
+      const page = await watching([]);
+      try {
+        Object.assign(page.el as unknown as {subject: unknown}, {subject: {kind: 'individuals', id: '0000002'}});
+        await page.el.updateComplete;
+        api.day = [others('saved')];
+        await page.poll();
+        expect(saves()).toEqual([expect.objectContaining({ended: true,
+          attributes: expect.objectContaining({'save.covered': true})})]);
+        expect(saves()[0]!.attributes).not.toHaveProperty('save.hidden');
+      } finally {
+        page.close();
+      }
+    });
+
+    test('a sighting read while the tab is hidden is marked hidden', async () => {
+      const page = await watching([]);
+      // A hidden tab's timer doesn't ask, but its day is loaded again for a new build.
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      try {
+        api.day = [others('saved')];
+        await page.el.fetchOccurrences(day);
+        await vi.waitFor(() => expect(saves()).toEqual([expect.objectContaining({ended: true,
+          attributes: expect.objectContaining({'save.hidden': true})})]));
+        expect(saves()[0]!.attributes).not.toHaveProperty('save.covered');
+      } finally {
+        visibility.mockRestore();
+        page.close();
+      }
+    });
+
     test('a sighting outside the region shown sends none', async () => {
       const page = await watching([]);
       try {
