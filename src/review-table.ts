@@ -11,7 +11,8 @@ import { repeat } from 'lit/directives/repeat.js';
 
 import { observationToday, observedZoneName } from './constants.ts';
 import { linkStyles } from './icons.ts';
-import { AREAS_M, cannotApprove, changedWhen, needsReason, readDifferently, readingPlace, REASONS, standing, STATUS_WORDS, type Change,
+import { isBout } from './review-correction.ts';
+import { AREAS_M, cannotApprove, changedSince, changedWhen, decidedOn, needsReason, readDifferently, readingPlace, REASONS, standing, STATUS_WORDS, type Change,
   type Decision, type Reading, type Reason } from './review-decision.ts';
 import { addressId, BY_HAND, hopText, isOwn, NONE, OWN_GROUP_LABEL, ROUGH_TIME, samePoint, SPEED_STEPS, type Guess, type Hop, type Mark,
   type PlaceView, type PostFold, type ReviewDay, type ReviewGroup, type ReviewRow } from './review-day.ts';
@@ -196,6 +197,8 @@ export class ReviewTable extends LitElement {
   @property({attribute: false}) arming: string | null = null;
   /** Moves not saved, by row id. */
   @property({attribute: false}) held: ReadonlyMap<string, {conflicting: boolean, reason: boolean, approved: boolean}> = new Map();
+  /** What was decided about published reports that have since left the day. */
+  @property({attribute: false}) unpublished: readonly Decision[] = [];
   /** Notes typed and not yet saved, by row id. */
   private drafts = new Map<string, string>();
   /** The note each row last sent and hasn't had answered. */
@@ -234,7 +237,7 @@ export class ReviewTable extends LitElement {
         <th aria-label="Track"></th><th>${zone ? `Time (${zone})` : 'Time'}</th><th>Decision</th><th>From</th><th>Report</th><th>Read as</th><th>Place</th><th>Since the one before</th>
       </tr></thead>
       ${repeat(day.groups, g => g.id, group => this.renderGroup(group, day.hops, times))}
-      ${this.listed ? nothing : this.renderFolds(day.posts)}
+      ${this.listed ? nothing : html`${this.renderFolds(day.posts)}${this.renderUnpublished()}`}
     </table>`;
   }
 
@@ -260,6 +263,24 @@ export class ReviewTable extends LitElement {
     </tbody>`;
   }
 
+  /** What was decided about published reports that their sources have since taken down, or moved to another day (decision 160). */
+  private renderUnpublished() {
+    const gone = this.unpublished;
+    if (!gone.length) return nothing;
+    const was = ({said, corrections: {time}}: Decision) => {
+      const at = time?.at ?? said?.time?.at;
+      return [at !== undefined && clockText(at, null, this.namedTimes), said?.places[0]?.name].filter(x => !!x).join(' · ');
+    };
+    return html`<tbody>
+      <tr class="group folds"><td colspan="8">Decided on, and no longer published on this day</td></tr>
+      <tr class="left-out unpublished"><td colspan="8"><details>
+        <summary>${gone.length} ${gone.length === 1 ? 'report' : 'reports'}</summary>
+        <ul>${gone.map(d => html`<li><span class="name">${d.published_id}</span> · ${was(d)} · changed by ${this.whoWhen(d)}
+          ${d.note ? html`<span class="sub">Note: ${d.note}</span>` : nothing}</li>`)}</ul>
+      </details></td></tr>
+    </tbody>`;
+  }
+
   private renderGroup(group: ReviewGroup, hops: ReadonlyMap<string, Hop>, times: ReadonlyMap<string, number | null>) {
     const lines = trackLines(group.rows, hops);
     const rows = this.listed ? group.rows.filter(r => this.listed!.has(r.id)) : group.rows;
@@ -272,7 +293,7 @@ export class ReviewTable extends LitElement {
         </button>
       </td></tr>
       ${repeat(rows, row => row.id, row => html`${this.renderRow(row, group, hops.get(row.id), lines.get(row.id)!, times)}
-        ${row.id === this.selected && row.facebook ? this.renderControls(row) : nothing}`)}
+        ${row.id === this.selected ? this.renderControls(row) : nothing}`)}
     </tbody>`;
   }
 
@@ -291,7 +312,7 @@ export class ReviewTable extends LitElement {
           : `${row.timeFrom === ROUGH_TIME || row.corrections.time?.about ? '~' : ''}${clockText(row.at, row.until, this.namedTimes)}`}</span>
         ${row.timeFrom ? html`<span class="sub">${row.timeFrom}</span>` : nothing}
         ${this.renderWasTime(row)}</td>
-      <td class="decision">${row.facebook ? this.renderDecision(row) : nothing}</td>
+      <td class="decision">${this.renderDecision(row)}</td>
       <td class="from">${row.url ? html`<a href=${row.url} target="_blank" rel="noopener noreferrer"
           title=${row.facebookReport?.report.row === 'line' ? 'Open its post on Facebook' : 'Open this comment on Facebook'}>${row.source}</a>` : row.source}<span class="sub">${row.observer ?? (row.facebook ? 'in the post' : '')}</span>${row.post
           ? html`<span class="sub">on <a href=${row.post.url} target="_blank" rel="noopener noreferrer" title="Open its post on Facebook">${row.post.label}</a></span>` : nothing}</td>
@@ -353,9 +374,10 @@ export class ReviewTable extends LitElement {
     const at = typed === shown ? Math.floor(row.at!) : timeOn(this.day!.date, typed);
     if (at === null) return this.refuse(row, 'time', 'That time didn’t happen on this day: the clocks went forward.');
     if (at > Date.now() / 1000) return this.refuse(row, 'time', 'That time hasn’t come yet.');
-    // The time the report's own words or its observer gave is no correction of them.
-    const {time} = row.facebookReport!.report;
-    const asRead = !about && !!time && time.from !== 'posted' && time.until === null && fieldTime(time.at) === typed;
+    // The time the report's own words, its observer or its source gave is no correction of them.
+    const read = row.facebookReport?.report.time, source = row.was?.at ?? row;
+    const time = !row.facebookReport ? source : read && read.from !== 'posted' ? read : null;
+    const asRead = !about && !!time && time.at !== null && time.until === null && fieldTime(time.at) === typed;
     if (asRead && !row.corrections.time) return;
     this.emit('review-decide', {id: row.id, change: {time: asRead ? null : {at, about}}});
   }
@@ -384,8 +406,8 @@ export class ReviewTable extends LitElement {
       this.emit('review-decide', {id: row.id, change: {animals: null}});
       return;
     }
-    const {report, title} = row.facebookReport!;
-    const animals = readAnimals(typed, reportEntity(report, title));
+    const {facebookReport: read, occurrence} = row;
+    const animals = readAnimals(typed, read ? reportEntity(read.report, read.title) : occurrence!.taxon.entity_id);
     if (!animals) return this.refuse(row, 'animals', `No animal is read in “${typed}”. Try a code, a pod or a kind of whale.`);
     this.emit('review-decide', {id: row.id, change: {animals}});
   }
@@ -455,8 +477,10 @@ export class ReviewTable extends LitElement {
   private renderDecision(row: ReviewRow) {
     const d = this.records.get(row.id);
     const pending = this.sending.get(row.id);
-    const state = standing(d);
-    const word = !pending ? STATUS_WORDS[state] : pending.undo ? 'undoing…' : pending.status ? `saving: ${STATUS_WORDS[pending.status]}`
+    // A published report is not waiting for anyone: it says only what has been decided of it.
+    if (!row.facebook && !pending && !decidedOn(d) && !this.held.has(row.id)) return nothing;
+    const state = standing(d), since = decidedOn(d) ? changedSince(row, d) : [];
+    const word = !pending ? row.facebook ? STATUS_WORDS[state] : 'published' : pending.undo ? 'undoing…' : pending.status ? `saving: ${STATUS_WORDS[pending.status]}`
       : pending.place !== undefined ? 'saving place…' : pending.time !== undefined ? 'saving time…'
       : pending.animals !== undefined ? 'saving animals…' : pending.group !== undefined ? 'saving group…' : 'saving note…';
     return html`<span class="state-${state}">${word}</span>
@@ -465,6 +489,7 @@ export class ReviewTable extends LitElement {
       ${d?.status === 'approved' && d.stale ? html`<span class="sub changed">${this.changedWords(row, d).own
         ? 'the observer edited it since it was approved' : 'what it rests on was edited since it was approved'}</span>` : nothing}
       ${!pending && readDifferently(row, d) ? html`<span class="sub changed">read differently since approved</span>` : nothing}
+      ${!pending && since.length ? html`<span class="sub changed">published differently since: ${since.join(', ')}</span>` : nothing}
       ${d?.note ? html`<span class="sub" title=${d.note}>has a note</span>` : nothing}`;
   }
 
@@ -533,20 +558,22 @@ export class ReviewTable extends LitElement {
     const state = standing(d);
     const busy = !!this.sending.get(row.id)?.status;
     const changed = readDifferently(row, d);
-    const no = cannotApprove(row);
+    const no = row.facebook ? cannotApprove(row) : null;
     const message = this.messages.get(row.id);
     this.settleNote(row.id, d?.note ?? '');
     const button = (status: 'approved' | 'withheld' | 'not_sighting' | 'waiting', label: string, key: string, disabled: boolean) =>
       html`<button type="button" data-act=${status} ?disabled=${disabled || busy}
           @click=${() => this.emit('review-decide', {id: row.id, change: {status}})}>${label}${key ? html`<kbd>${key}</kbd>` : nothing}</button>`;
     return html`<tr class="controls"><td colspan="8">
-      ${this.renderThread(row)}
-      <div class="edit">${this.renderTimeField(row)}${this.renderAnimalsField(row)}${this.renderGroupMenu(row)}${this.renderCorrecting(row)}</div>
+      ${row.facebook ? this.renderThread(row)
+        : html`<p>This report is already published. What you change here doesn’t change the map yet.</p>`}
+      <div class="edit">${isBout(row.id) ? nothing : this.renderTimeField(row)}${this.renderAnimalsField(row)}${this.renderGroupMenu(row)}${
+        isBout(row.id) ? nothing : this.renderCorrecting(row)}</div>
       <div class="buttons">
-        ${button('approved', 'Approve', 'a', !!no || (state === 'approved' && !changed))}
+        ${!row.facebook ? nothing : html`${button('approved', 'Approve', 'a', !!no || (state === 'approved' && !changed))}
         ${button('withheld', 'Withhold', 'w', state === 'withheld')}
         ${button('not_sighting', 'Not a sighting', 'x', state === 'not_sighting')}
-        ${button('waiting', 'Back to waiting', '', (d?.status ?? 'waiting') === 'waiting')}
+        ${button('waiting', 'Back to waiting', '', (d?.status ?? 'waiting') === 'waiting')}`}
         ${d?.can_undo || this.held.has(row.id) ? html`<button type="button" data-act="undo" ?disabled=${this.sending.has(row.id)}
             @click=${() => this.emit('review-undo', row.id)}>Undo<kbd>u</kbd></button>` : nothing}
       </div>
@@ -654,10 +681,11 @@ export class ReviewTable extends LitElement {
     </select>`;
   }
 
-  /** That a curator has widened or narrowed the area. */
+  /** That a curator has widened or narrowed the area, or set one where the source gave none. */
   private renderAreaChange(row: ReviewRow) {
     const own = this.ownArea(row), km = row.place?.radiusKm;
-    if (!row.corrections.place || own === null || km == null || metres(km) === own) return nothing;
+    if (!row.corrections.place || km == null || metres(km) === own) return nothing;
+    if (own === null) return html`<span class="sub corrected">area set to ${kilometres(metres(km))} · none was given</span>`;
     return html`<span class="sub corrected">area ${metres(km) > own ? 'widened' : 'narrowed'} to ${kilometres(metres(km))} · was ${kilometres(own)}</span>`;
   }
 

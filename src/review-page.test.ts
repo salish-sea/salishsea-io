@@ -44,6 +44,7 @@ beforeEach(() => {
     if (url === '/api/session') return json(me);
     if (url === '/api/me') return json(me);
     if (url.startsWith('/api/review/posts')) return status === 200 ? json({day: FIXTURE_DAY, posts}) : json({error: 'no'}, status);
+    if (url === '/api/review/published') return json({reports: []});
     if (url.endsWith('manifest.json')) return json({version: 1, snapshot_taken_at: '2026-11-12T20:00:00Z', covered_through: FIXTURE_DAY});
     if (url.includes('/days/')) return json(FIXTURE_PUBLISHED);
     if (url.endsWith('animal-names.json')) return json(FIXTURE_NAMES);

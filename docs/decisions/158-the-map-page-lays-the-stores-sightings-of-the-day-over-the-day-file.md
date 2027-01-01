@@ -31,7 +31,7 @@ The build is as it was, and still runs after each save.
 
 - **Other pages that read day files wait for the build:** an animal's timeline ([`subject-timeline.ts`](../../src/subject-timeline.ts)) and the curators' review page ([`review-page.ts`](../../src/review-page.ts)) lay nothing over them, so a deleted sighting stays there until its build.
 - **Calendar counts wait for the build.**
-- **A sighting shown from the store is the API's approximation** until its build lands: it lacks its place name, its landmark, its behaviour and its place in a track, beyond the segment and links its file row had.
+- **A sighting shown from the store is the API's approximation** until its build lands: it lacks its place name, its landmark, its behaviour and its place in a track, beyond the segment and links its file row had. *The page works out a place in a track for a new one itself, by the build's rule in straight lines ([161](161-the-page-places-a-just-saved-sighting-by-the-builds-rule-in-straight-lines.md)).*
 - **Any future way to withhold a sighting** (a takedown, a curator's hiding, an unpublished draft) must apply to this read as well as to the build. A condition in the build alone would leave the sighting on every open map.
 - **A report from another source** still arrives with the build and the manifest.
 

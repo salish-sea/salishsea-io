@@ -4,7 +4,7 @@
  */
 
 import { inObservationZone, observedDate } from './constants.ts';
-import { correctedReading } from './review-correction.ts';
+import { correctedReading, textHash } from './review-correction.ts';
 import type { ReportTime, RestsOn } from './facebook-reports.ts';
 import { reportEntity, reportIdentifiers, reportPlaces } from './review-occurrence.ts';
 import type { PlaceView, ReviewRow } from './review-day.ts';
@@ -60,7 +60,7 @@ export const readingPlace = (place: PlaceView): ReadingPlace => ({name: place.na
 
 /** The reader's reading a curator saw when approving, with their correction of its place. */
 export type Reading = {
-    time: {at: number, until: number | null, from: ReportTime['from'] | 'curator', exact: boolean} | null,
+    time: {at: number, until: number | null, from: ReportTime['from'] | 'curator' | 'source', exact: boolean} | null,
     place: ReadingPlace | null,
     animals: string[],
     heading: string | null,
@@ -74,18 +74,23 @@ export type Approval = {format: 1, wordings: Wording[], reading: Reading, releas
 /** An approval as a page sends it: the reader's own reading, to which the API applies the corrections it stores. */
 export type GivenApproval = Omit<Approval, 'format' | 'by' | 'at'>;
 
-/** Which report: its comment's id, or a line's own text. */
+/** Which report: its comment's id, a line's own text, or for a published one its id on the site (160). */
 export type ReportKey =
     {post_id: string, source: 'comment', comment_id: string}
-    | {post_id: string, source: 'line', line_text: string, line_nth: number};
+    | {post_id: string, source: 'line', line_text: string, line_nth: number}
+    | {source: 'published', published_id: string};
 
 export type Decision = {
     id: string,
-    post_id: string,
-    source: 'comment' | 'line',
+    /** Null for a published report, and so is all that says which part of a post a report is. */
+    post_id: string | null,
+    source: 'comment' | 'line' | 'published',
     comment_id: string | null,
     line_text: string | null,
     line_nth: number | null,
+    /** A published report's id on the site, and the day it was shown on when last changed here. */
+    published_id: string | null,
+    published_day: string | null,
     version: number,
     status: Status,
     note: string | null,
@@ -103,6 +108,11 @@ export type Decision = {
     stale: boolean,
     /** The person asking made the latest change and may undo it. */
     can_undo: boolean,
+    /**
+     * For a published report, what its source said of each thing corrected when it was corrected,
+     * and of the rest when the latest change was made (160).
+     */
+    said?: ReaderSaid,
 };
 
 /** Corrections to make; null puts what was read back. */
@@ -128,12 +138,15 @@ export type SaidWording = {kind: RestsOn['kind'], id: string, first_seen_at: str
 /**
  * What the reader said when a change was made: no text of a member's. `wordings` is what the
  * reading rests on, the report's own first; changes kept before 2026-12-31 have none.
+ * For a published report it is what its source said: one place, chosen, the codes and the
+ * scientific name of its animals, no wordings, and `text_hash`, its text's (`textHash`).
  */
 export type ReaderSaid = {
     time: Reading['time'],
     places: SaidPlace[],
     animals: string[],
     wordings: SaidWording[],
+    text_hash?: string,
     /** The commit of the site the page was built from; absent from older changes. */
     release?: string,
 };
@@ -144,17 +157,18 @@ export type ChangeRequest = {
     change: Change,
     approval?: GivenApproval,
     reader_said: ReaderSaid,
-    /** With a time: the day the report is shown on, which the time must be of. */
+    /** The day the report is shown on: with a time, which must be of that day, and with any change to a published report. */
     day?: string,
 };
 
 /** The table's id of the report a decision is about (review-day.ts's row ids). */
-export const rowIdOf = (d: Pick<Decision, 'post_id' | 'source' | 'comment_id' | 'line_text' | 'line_nth'>): string =>
-    d.source === 'comment' ? `facebook:${d.comment_id}` : `facebook:${d.post_id}:${d.line_nth}:${d.line_text}`;
+export const rowIdOf = (d: Pick<Decision, 'post_id' | 'source' | 'comment_id' | 'line_text' | 'line_nth' | 'published_id'>): string =>
+    d.source === 'published' ? d.published_id! : d.source === 'comment' ? `facebook:${d.comment_id}` : `facebook:${d.post_id}:${d.line_nth}:${d.line_text}`;
 
-/** The key the API takes for a Facebook row's report. */
+/** The key the API takes for a row's report. */
 export function reportKeyOf(row: ReviewRow): ReportKey {
-    const {report, postId} = row.facebookReport!;
+    if (!row.facebookReport) return {source: 'published', published_id: row.id};
+    const {report, postId} = row.facebookReport;
     if (report.row !== 'line') return {post_id: postId, source: 'comment', comment_id: report.key};
     // A line's key is its post's id, its place among identical lines, and its text.
     const nth = Number(report.key.slice(postId.length + 1).split(':', 1)[0]);
@@ -183,9 +197,47 @@ export function readerReading(row: ReviewRow): Reading {
 /** The reading of a Facebook row with its corrections, as an approval keeps it. */
 export const readingOf = (row: ReviewRow): Reading => correctedReading(readerReading(row), row.corrections);
 
-/** What the reader said of the report, with everything its post could lend it, whatever group it is in. */
+/** What a published report's source says of it, whatever a curator has corrected (160). */
+function sourceSaidOf({occurrence, readerPlaces}: ReviewRow): ReaderSaid {
+    const {observed_at_ms, observed_until, identifiers, taxon, body} = occurrence!;
+    return {
+        time: {at: observed_at_ms / 1000, until: observed_until ? Date.parse(observed_until) / 1000 : null, from: 'source', exact: true},
+        places: readerPlaces.map((p): SaidPlace => ({name: p.name.slice(0, 200), lon: p.lon, lat: p.lat, roles: [],
+            // The API takes none wider than 100 km, which says nothing of where the animals were.
+            radius_m: p.radiusKm === null || p.radiusKm > 100 ? null : Math.round(p.radiusKm * 1000) || null, kind: p.kind, chosen: true})),
+        animals: [...identifiers ?? [], ...taxon.scientific_name ? [taxon.scientific_name] : []],
+        wordings: [],
+        // The text itself is the source's to take down.
+        text_hash: textHash(body ?? ''),
+    };
+}
+
+/**
+ * What of a published report is published differently since a curator decided about it: its time,
+ * place, animals and text. The radius of its place is left out, since for most sources it is this
+ * site's own estimate (`accuracy`, docs/data-provenance.md).
+ */
+export function changedSince(row: ReviewRow, d: Decision | undefined): string[] {
+    if (!d?.said || !row.occurrence) return [];
+    const was = d.said, now = sourceSaidOf(row), [p, q] = [was.places[0], now.places[0]];
+    const moved = p && q ? Math.abs(p.lon - q.lon) > 1e-5 || Math.abs(p.lat - q.lat) > 1e-5 : p !== q;
+    return [...was.time?.at !== now.time!.at || was.time.until !== now.time!.until ? ['time'] : [],
+        ...moved ? ['place'] : [],
+        ...[...was.animals].sort().join('\n') !== [...now.animals].sort().join('\n') ? ['animals'] : [],
+        ...was.text_hash !== now.text_hash ? ['text'] : []];
+}
+
+/** Whether anything a curator decided about a report stands, and has not all been undone or put back. */
+export const decidedOn = (d: Decision | undefined): d is Decision =>
+    !!d && (d.status !== 'waiting' || d.note !== null || Object.keys(d.corrections).length > 0);
+
+/**
+ * What the reader said of the report, with everything its post could lend it, whatever group it
+ * is in; for a published report, what its source says.
+ */
 export function readerSaidOf(row: ReviewRow, release?: string): ReaderSaid {
-    const own = row.facebookReport!.own;
+    if (!row.facebookReport) return {...sourceSaidOf(row), ...(release !== undefined && {release})};
+    const own = row.facebookReport.own;
     const {report} = own ?? row.facebookReport!;
     const reading = readerReading(own ? {...row, facebookReport: {...row.facebookReport!, ...own}} : row);
     const found = reportPlaces(report);

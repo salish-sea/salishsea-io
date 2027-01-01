@@ -54,6 +54,10 @@
  *   GET    /api/review/post-list              {posts}: every post sent, with its first line,
  *                                             how many comments are kept, and when it was last
  *                                             sent and by whom: 401 signed out, 403 not a curator
+ *   POST   /api/review/published  {day, ids}  {reports}: what curators have decided about these
+ *                                             published reports, and about any last shown on
+ *                                             that day (160): a read, sent as a POST for its
+ *                                             length; 401, 403, 400
  *   POST   /api/review/changes                {report, base_version, change, approval?,
  *                                             reader_said}: a curator's decision (152, 154),
  *                                             review-store.ts; answers {report}, the state made;
@@ -101,7 +105,7 @@ import { googleKeys, InvalidToken, verifyIdToken, type KeySource } from './googl
 import { startNotifier, storeQueue } from './notifier.ts';
 import { MAX_PHOTO_BYTES, PHOTO_CACHE_CONTROL, photoFolder, photoName, photoType } from './photos.ts';
 import { putObject } from './s3.ts';
-import { Conflict, decisionsFor, makeChange, MAX_CHANGE_BYTES, parseChange, sweepMissingWords, Unacceptable } from './review-store.ts';
+import { Conflict, decisionsFor, makeChange, MAX_CHANGE_BYTES, parseChange, parsePublishedRead, publishedDecisions, sweepMissingWords, Unacceptable } from './review-store.ts';
 import { parseSearch, recordSearch } from './searches.ts';
 import { Refused, daySightings, deleteSighting, ownSightings, parseSighting, publicSighting, saveSighting } from './sightings.ts';
 import { cookie, mint, readCookie, signingKey, verifySession } from './session.ts';
@@ -425,6 +429,11 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
         if (url.pathname === '/api/review/post-list' && method === 'GET') {
             curatorOf(api, req);
             return send(res, 200, {posts: postSummaries(api.store)}, {'cache-control': 'private, no-store'});
+        }
+        if (url.pathname === '/api/review/published' && method === 'POST') {
+            const who = curatorOf(api, req);
+            const {day, ids} = parsePublishedRead(await json(req, MAX_CHANGE_BYTES));
+            return send(res, 200, {reports: publishedDecisions(api.store, day, ids, who.contributor.id)}, {'cache-control': 'private, no-store'});
         }
         if (url.pathname === '/api/review/changes' && method === 'POST') {
             const who = curatorOf(api, req);

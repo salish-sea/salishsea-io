@@ -621,3 +621,125 @@ describe('a comment missing from its post (154)', () => {
         expect(await only()).toMatchObject({stale: true, gone: false});
     });
 });
+
+describe('a report already published (160)', () => {
+    const KEY_PUBLISHED = {source: 'published' as const, published_id: 'maplify:whale_alert:264558'};
+    const SAID = {...READER, time: {...READER.time, from: 'source' as const}, wordings: [], text_hash: '0123abcd'};
+    const moved = {kind: 'dragged' as const, lon: -122.5, lat: 48.2, radius_m: 1500, reason: 'text' as const};
+    const decide = (made: ChangeRequest['change'], base_version = 0, more: Partial<ChangeRequest> = {}): ChangeRequest =>
+        ({report: KEY_PUBLISHED, base_version, change: made, day: '2026-11-12', reader_said: SAID, ...more});
+    const ask = (body: unknown, who: Me | null = wren) => fetch(`${base}/api/review/published`, {method: 'POST', body: JSON.stringify(body),
+        headers: {'content-type': 'application/json', origin: ORIGIN, ...cookie(who)}});
+    const decided = async (on: string, ids: string[], who: Me = wren) =>
+        (await (await ask({day: on, ids}, who)).json() as {reports: Decision[]}).reports;
+
+    test('is corrected, moved and noted under its id on the site, and each change says what its source said', async () => {
+        const time = {at: Date.parse('2026-11-12T19:00:00Z') / 1000, about: false};
+        const first = await changed(decide({place: moved}));
+        expect(first).toMatchObject({...KEY_PUBLISHED, post_id: null, comment_id: null, published_day: '2026-11-12', status: 'waiting',
+            gone: false, stale: false, corrections: {place: moved}, said: SAID, can_undo: true});
+        await changed(decide({time}, 1, {report: first.id}));
+        await changed(decide({animals: {text: 'T137s', identifiers: ['T137s'], entity: 'SSA:0000002'}}, 2));
+        await changed(decide({group: {with: ['maplify:cascadia:1'], not_with: ['facebook:101']}}, 3));
+        const last = await changed(decide({note: 'n'}, 4, {reader_said: {...SAID, text_hash: 'ffffffff'}}), scott);
+        expect(last).toMatchObject({version: 5, note: 'n', said: SAID, moved_by: {name: 'Peter'},
+            corrections: {place: moved, time, animals: {text: 'T137s'}, group: {with: ['maplify:cascadia:1']}}});
+        expect(await decided('2026-11-12', [KEY_PUBLISHED.published_id], scott)).toEqual([last]);
+        const undone = await changed(decide({undo: true}, 5), scott);
+        expect(undone).toMatchObject({note: null, corrections: {...last.corrections}});
+        expect(Object.keys(undone.corrections).sort()).toEqual(['animals', 'group', 'place', 'time']);
+        // and no post's decisions are any different for it
+        expect((await day()).reports).toEqual([]);
+    });
+
+    test('a later change doesn’t hide what the source has said differently since a correction that stands', async () => {
+        const said = (hash: string, lat: number) => ({reader_said: {...SAID, text_hash: hash, time: {...SAID.time, at: SAID.time.at + lat},
+            places: [{name: 'x', lon: -122, lat: 48 + lat, roles: [], radius_m: null, kind: null, chosen: true}]}});
+        const [a, b, c] = [said('0000000a', 0), said('0000000b', .1), said('0000000c', .2)];
+        const time = {at: Date.parse('2026-11-12T19:00:00Z') / 1000, about: false};
+        await changed(decide({time}, 0, a));
+        // the time is as it was when corrected, and so is the text; the place, not corrected, as at the note
+        const noted = {...b.reader_said, time: a.reader_said.time, text_hash: '0000000a'};
+        expect((await changed(decide({note: 'n'}, 1, b))).said).toEqual(noted);
+        // each correction has its own
+        expect((await changed(decide({place: moved}, 2, b))).said).toEqual(noted);
+        expect((await changed(decide({note: 'm'}, 3, c))).said).toEqual(noted);
+        // putting the time back leaves the place's, and undoing that restores the time's
+        expect((await changed(decide({time: null}, 4, c))).said).toEqual({...c.reader_said, places: b.reader_said.places, text_hash: '0000000b'});
+        expect((await changed(decide({undo: true}, 5, c))).said).toEqual(noted);
+        // with no correction left, it is what the source said at the latest change
+        await changed(decide({time: null}, 6, c));
+        expect((await changed(decide({place: null}, 7, c))).said).toEqual(c.reader_said);
+    });
+
+    test('its status can’t be decided, nor can it be approved with a correction', async () => {
+        const approval = {wordings: WORDINGS, reading: READING, release: 'abc'};
+        for (const status of ['approved', 'withheld', 'not_sighting', 'waiting'] as const)
+            expect((await refused(decide({status}, 0, status === 'approved' ? {approval} : {}))).status).toBe(422);
+        expect(await changed(decide({place: moved}, 0, {approval}))).toMatchObject({status: 'waiting', approval: null});
+    });
+
+    test('a hydrophone bout keeps its place and time; its animals can be corrected', async () => {
+        const report = {source: 'published' as const, published_id: 'orcasound:bout_1:SSA:0000900'};
+        const time = {at: READER.time.at, about: false};
+        for (const made of [{place: moved}, {time}]) expect((await refused(decide(made, 0, {report}))).status).toBe(422);
+        const noted = await changed(decide({note: 'n'}, 0, {report}));
+        expect((await refused(decide({place: moved}, 1, {report: noted.id}))).status).toBe(422);
+        expect((await changed(decide({animals: {text: 'J pod', identifiers: ['J pod'], entity: null}}, 1, {report}))).corrections).toHaveProperty('animals');
+    });
+
+    test('its time stays on its day and out of the future, however old the report', async () => {
+        const at = (iso: string) => ({time: {at: Date.parse(iso) / 1000, about: false}});
+        expect((await refused(decide(at('2026-11-13T19:00:00Z')))).status).toBe(400);
+        const old = {...SAID, time: {...SAID.time, at: Date.parse('2019-06-02T19:00:00Z') / 1000}};
+        expect((await changed(decide(at('2019-06-02T20:00:00Z'), 0, {day: '2019-06-02', reader_said: old}))).corrections.time).toBeDefined();
+        const ahead = {...SAID, time: {...SAID.time, at: Date.parse('2099-06-02T19:00:00Z') / 1000}};
+        expect((await refused(decide(at('2099-06-02T20:00:00Z'), 1, {day: '2099-06-02', reader_said: ahead}))).status).toBe(400);
+    });
+
+    test.each([
+        ['no day', {day: undefined}], ['a day that is none', {day: 'today'}], ['no hash of its text', {reader_said: {...SAID, text_hash: undefined}}],
+        ['its text for the hash', {reader_said: {...SAID, text_hash: WORDS}}], ['no id', {report: {...KEY_PUBLISHED, published_id: ''}}],
+        ['a Facebook row’s id', {report: {...KEY_PUBLISHED, published_id: 'facebook:101'}}],
+        ['an id too long to be one', {report: {...KEY_PUBLISHED, published_id: 'x'.repeat(5000)}}],
+        ['itself to be with', {change: {group: {with: [KEY_PUBLISHED.published_id], not_with: []}}}],
+    ])('400 for %s', async (_, more) => {
+        expect((await refused({...decide({note: 'n'}), ...more})).status).toBe(400);
+        expect(store.prepare('SELECT count(*) AS n FROM review_reports').get()).toMatchObject({n: 0});
+    });
+
+    test('a second curator’s first change on the same report meets the first’s', async () => {
+        await changed(decide({note: 'n'}));
+        expect(await refused(decide({place: moved}), scott)).toMatchObject({status: 409, reason: 'version', report: {note: 'n'}});
+    });
+
+    test('are read by id whatever their day, and by the day they were last shown on, once each', async () => {
+        await changed(decide({note: 'n'}));
+        const id = KEY_PUBLISHED.published_id;
+        const notes = async (...asked: [string, string[]]) => (await decided(...asked)).map(d => d.note);
+        expect(await notes('2026-11-20', [id])).toEqual(['n']);
+        expect(await notes('2026-11-12', [])).toEqual(['n']);
+        expect(await notes('2026-11-12', [id, id, 'maplify:cascadia:9'])).toEqual(['n']);
+        expect(await notes('2026-11-20', ['maplify:cascadia:9'])).toEqual([]);
+        // a change on another day's page takes it there
+        await changed(decide({note: 'm'}, 1, {day: '2026-11-13'}));
+        expect([await notes('2026-11-12', []), await notes('2026-11-13', [])]).toEqual([[], ['m']]);
+    });
+
+    test('are for curators only, and aren’t kept by the browser', async () => {
+        for (const [who, status] of [[null, 401], [other, 403]] as const) {
+            const response = await ask({day: '2026-11-12', ids: []}, who);
+            expect([response.status, Object.keys(await response.json() as object)]).toEqual([status, ['error']]);
+        }
+        expect((await ask({day: '2026-11-12', ids: []})).headers.get('cache-control')).toBe('private, no-store');
+        for (const body of [{}, {day: '2026-11-12'}, {day: 'x', ids: []}, {day: '2026-11-12', ids: [1]}, {day: '2026-11-12', ids: Array(5001).fill('a')}])
+            expect((await ask(body)).status).toBe(400);
+    });
+
+    test('the sweep of missing comments’ words passes them by', async () => {
+        await changed(decide({note: 'n'}));
+        const before = await changed(decide({place: moved}, 1));
+        sweepMissingWords(store, new Date('2027-01-01T00:00:00Z'));
+        expect(await decided('2026-11-12', [])).toEqual([before]);
+    });
+});

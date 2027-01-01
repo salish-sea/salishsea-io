@@ -1,5 +1,5 @@
 /**
- * What curators decide about a day's reports (decisions 152 and 154): 009-review-decisions.sql
+ * What curators decide about a day's reports (decisions 152, 154 and 160): 013-published-decisions.sql
  * has the tables. Every change is made on a version and refused if the report has moved on,
  * so no one approves what they didn't see, and every change is kept.
  *
@@ -13,7 +13,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 
 import { isoMicros } from './sightings.ts';
-import { CORRECTED, correctedReading, textHash } from '../src/review-correction.ts';
+import { CORRECTED, correctedReading, isBout, textHash } from '../src/review-correction.ts';
 import { hasReport, isCurrentWording, missingComments, postFirstSeenAt } from './facebook-merge.ts';
 import type { AnimalsCorrection, Approval, Change, ChangeRequest, CorrectionChange, Corrections, Decision, GivenApproval, GroupCorrection,
     PlaceCorrection, ReaderSaid, Reading, ReadingPlace, Reason, ReportKey, SaidPlace, SaidWording, Status, TimeCorrection, Wording } from '../src/review-decision.ts';
@@ -43,8 +43,8 @@ type State = {status: Status, note: string | null, corrections: Corrections, app
 type Earlier = State & {by: number};
 
 type Row = {
-    id: string, post_id: string, source: 'comment' | 'line', comment_id: string | null, line_text: string | null,
-    line_nth: number | null, version: number, status: Status, note: string | null, corrections: string, approval: string | null,
+    id: string, post_id: string | null, source: 'comment' | 'line' | 'published', comment_id: string | null, line_text: string | null,
+    line_nth: number | null, published_id: string | null, published_day: string | null, version: number, status: Status, note: string | null, corrections: string, approval: string | null,
     earlier: string, missing: string, changed_by: number, changed_at: string,
 };
 
@@ -57,8 +57,11 @@ const MAX_WORDINGS = 100, MAX_TEXT = 10_000, MAX_ALL_TEXT = 200_000;
 export const MAX_CHANGE_BYTES = 1024 * 1024;
 const ERASE_AFTER_MS = 7 * 86_400_000;
 const CHOICES: ReadonlySet<string> = new Set<Status>(['waiting', 'approved', 'withheld', 'not_sighting']);
-// Where the reader can say a time came from. A curator's own is only ever added here (correctedReading).
-const TIME_FROM = ['text', 'reply', 'posted'] as const;
+// Where the reader can say a time came from, or a published report's source. A curator's own is only ever added here (correctedReading).
+const TIME_FROM = ['text', 'reply', 'posted', 'source'] as const;
+// More reports than a day's file has, many times over.
+const MAX_PUBLISHED = 5000;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_ANIMALS_TEXT = 200, MAX_IDENTIFIER = 40;
 // How long before its post was first seen a sighting on it can be: a post is made for one day,
 // but may first be sent well after it. And how far this server's clock may be behind a curator's.
@@ -202,12 +205,19 @@ function parseSaidWording(v: unknown): SaidWording {
     return {kind, id, first_seen_at: string(w['first_seen_at'], 'a wording', 40), hash};
 }
 
+function textHashIn(v: unknown): string {
+    const hash = string(v, 'reader_said.text_hash');
+    if (!/^[0-9a-f]{8}$/.test(hash)) throw bad('reader_said.text_hash');
+    return hash;
+}
+
 function parseReaderSaid(v: unknown): ReaderSaid {
     const r = object(v, 'reader_said');
     const places = list(r['places'], 'reader_said.places', parseSaidPlace);
     if (places.filter(p => p.chosen).length > 1) throw bad('one chosen place');
     return {time: readTime(r['time']), places, animals: strings(r['animals'], 'reader_said.animals'),
         wordings: list(r['wordings'], 'reader_said.wordings', parseSaidWording, MAX_WORDINGS),
+        ...(r['text_hash'] !== undefined && {text_hash: textHashIn(r['text_hash'])}),
         ...(r['release'] !== undefined && {release: string(r['release'], 'reader_said.release')})};
 }
 
@@ -220,9 +230,18 @@ function parseWording(v: unknown): Wording {
     return {kind, id, text: string(w['text'], 'a wording', MAX_TEXT)};
 }
 
+/** A published report's id on the site. That it is one can't be told here: the files are the build's (160). */
+function publishedId(v: unknown): string {
+    const id = string(v, 'a report');
+    // A Facebook report's row id may hold what a member wrote.
+    if (!id || id.startsWith('facebook:')) throw bad('a report');
+    return id;
+}
+
 function parseKey(v: unknown): string | ReportKey {
     if (typeof v === 'string') return string(v, 'a report');
     const k = object(v, 'a report');
+    if (k['source'] === 'published') return {source: 'published', published_id: publishedId(k['published_id'])};
     const post_id = string(k['post_id'], 'a report');
     if (k['source'] === 'comment') return {post_id, source: 'comment', comment_id: string(k['comment_id'], 'a report')};
     if (k['source'] !== 'line') throw bad('a report');
@@ -262,13 +281,23 @@ export function parseChange(body: Record<string, unknown>): ChangeRequest {
         approval = {wordings, reading: parseReading(a['reading']), release: string(a['release'], 'approval.release')};
     }
     const day = body['day'] === undefined ? undefined : string(body['day'], 'day');
-    if (change.time && !(day && /^\d{4}-\d{2}-\d{2}$/.test(day))) throw bad('the day with a time');
+    if (day !== undefined && !DAY.test(day)) throw bad('the day');
+    if (change.time && !day) throw bad('the day with a time');
     return {report: parseKey(body['report']), base_version: base_version as number, change, ...(approval && {approval}), ...(day && {day}),
         reader_said: parseReaderSaid(body['reader_said'])};
 }
 
+/** Which published reports a page asks for the decisions on: {day, ids}. */
+export function parsePublishedRead(body: Record<string, unknown>): {day: string, ids: string[]} {
+    const day = string(body['day'], 'day');
+    if (!DAY.test(day)) throw bad('the day');
+    return {day, ids: list(body['ids'], 'ids', publishedId, MAX_PUBLISHED)};
+}
+
 function rowFor(store: DatabaseSync, key: string | ReportKey): Row | undefined {
     if (typeof key === 'string') return store.prepare('SELECT * FROM review_reports WHERE id = ?').get(key) as Row | undefined;
+    if (key.source === 'published')
+        return store.prepare("SELECT * FROM review_reports WHERE source = 'published' AND published_id = ?").get(key.published_id) as Row | undefined;
     return (key.source === 'comment'
         ? store.prepare("SELECT * FROM review_reports WHERE source = 'comment' AND post_id = ? AND comment_id = ?")
             .get(key.post_id, key.comment_id)
@@ -289,13 +318,14 @@ function toDecision(store: DatabaseSync, row: Row, viewer: number): Decision {
     if (corrections.group) corrections.group = group as GroupCorrection;
     return {
         id: row.id, post_id: row.post_id, source: row.source, comment_id: row.comment_id, line_text: row.line_text,
-        line_nth: row.line_nth, version: row.version, status: row.status, note: row.note,
+        line_nth: row.line_nth, published_id: row.published_id, published_day: row.published_day, version: row.version, status: row.status, note: row.note,
         corrections, ...(mover !== undefined && {moved_by: contributor(mover)}), approval,
         changed_by: contributor(row.changed_by), changed_at: row.changed_at,
         approved: approval && {by: contributor(approval.by), at: approval.at},
-        gone: row.comment_id !== null && missingComments(store, row.post_id).has(row.comment_id),
-        stale: approval !== null && approval.wordings.some(w => !isCurrentWording(store, row.post_id, w)),
+        gone: row.comment_id !== null && missingComments(store, row.post_id!).has(row.comment_id),
+        stale: approval !== null && approval.wordings.some(w => !isCurrentWording(store, row.post_id!, w)),
         can_undo: row.changed_by === viewer && earlier.at(-1)?.by === viewer,
+        ...(row.source === 'published' && {said: saidOf(store, row)}),
     };
 }
 
@@ -303,6 +333,47 @@ function toDecision(store: DatabaseSync, row: Row, viewer: number): Decision {
 export function decisionsFor(store: DatabaseSync, postIds: readonly string[], viewer: number): Decision[] {
     const of = store.prepare('SELECT * FROM review_reports WHERE post_id = ? ORDER BY rowid');
     return postIds.flatMap(id => (of.all(id) as Row[]).map(row => toDecision(store, row, viewer)));
+}
+
+/**
+ * What the source of a published report said of each thing a curator corrected, when that
+ * correction was made, and of the rest at the latest change. So a note added after the source
+ * fixed its own entry doesn't hide that an older correction still overrides the fix. Its text is
+ * as it was at the oldest correction that stands, since any of them may rest on it.
+ */
+function saidOf(store: DatabaseSync, {id}: Row): ReaderSaid {
+    const changes = (store.prepare('SELECT change, reader_said FROM review_changes WHERE report_id = ? ORDER BY version').all(id) as
+        {change: string, reader_said: string}[]).map(row => ({
+        change: JSON.parse(row.change) as {place?: unknown, time?: unknown, animals?: unknown, group?: unknown, undo_of?: number},
+        said: JSON.parse(row.reader_said) as ReaderSaid,
+    }));
+    // The changes not undone: an undo takes back the latest.
+    const kept: typeof changes = [];
+    for (const made of changes) {
+        if (made.change.undo_of !== undefined) kept.pop();
+        else kept.push(made);
+    }
+    const latest = changes.at(-1)!.said;
+    /** The change that set the correction of a field that stands, if one does. */
+    const setBy = (field: 'place' | 'time' | 'animals' | 'group') => {
+        const last = kept.findLast(made => made.change[field] !== undefined);
+        return last && last.change[field] !== null ? last : undefined;
+    };
+    const [place, time, animals, group] = [setBy('place'), setBy('time'), setBy('animals'), setBy('group')];
+    const oldest = kept.find(made => made === place || made === time || made === animals || made === group);
+    return {...latest, places: (place?.said ?? latest).places, time: (time?.said ?? latest).time,
+        animals: (animals?.said ?? latest).animals, text_hash: (oldest?.said ?? latest).text_hash!};
+}
+
+/**
+ * The decisions about these published reports, whatever day they were made on, and any about a
+ * report last shown on this day, which its source may have withdrawn or moved since (160).
+ */
+export function publishedDecisions(store: DatabaseSync, day: string, ids: readonly string[], viewer: number): Decision[] {
+    const of = store.prepare("SELECT * FROM review_reports WHERE source = 'published' AND published_id = ?");
+    const onDay = store.prepare("SELECT * FROM review_reports WHERE source = 'published' AND published_day = ? ORDER BY rowid").all(day) as Row[];
+    const rows = new Map([...onDay, ...ids.flatMap(id => of.all(id) as Row[])].map(row => [row.id, row]));
+    return [...rows.values()].map(row => toDecision(store, row, viewer));
 }
 
 /** Make one change, in one transaction. `by` is the curator's contributor id. */
@@ -324,9 +395,11 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
     if (row && row.version !== base_version) throw new Conflict('version', toDecision(store, row, by));
     if (!row) {
         if (typeof key === 'string' || base_version !== 0) throw new Unacceptable(404, 'no such report');
-        if (!hasReport(store, key.post_id, key)) throw new Unacceptable(404, 'no such report on that post');
+        if (key.source !== 'published' && !hasReport(store, key.post_id, key)) throw new Unacceptable(404, 'no such report on that post');
     }
-    const postId = row ? row.post_id : (key as ReportKey).post_id;
+    const part = row ?? key as ReportKey;
+    const postId = part.source === 'published' ? null : part.post_id!;
+    if (part.source === 'published') checkPublished(part.published_id!, request);
 
     const earlier: Earlier[] = row ? JSON.parse(row.earlier) : [];
     const before: State = row
@@ -348,10 +421,10 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
             if (next.corrections[field] || before.corrections[field]) Object.assign(record, {[field]: next.corrections[field] ?? null});
         }
     } else {
-        if (change.time) checkTime(store, postId, change.time, Date.parse(at) / 1000, [day!, ...reader_said.time ? [dayOf(reader_said.time.at)] : []]);
+        if (change.time) checkTime(postId === null ? undefined : postFirstSeenAt(store, postId), change.time, Date.parse(at) / 1000, [day!, ...reader_said.time ? [dayOf(reader_said.time.at)] : []]);
         if (change.group) checkGroup(row, key, change.group);
         next = {...before};
-        const approve = () => ({...approvalOf(store, postId, row, key, next.corrections, request.approval!, by), by, at});
+        const approve = () => ({...approvalOf(store, postId!, row, key, next.corrections, request.approval!, by), by, at});
         if (change.note !== undefined) next.note = change.note;
         if (change.status !== undefined) {
             next.status = change.status;
@@ -374,7 +447,7 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
                 // correction; nor can one be without a time and a place, or of a report whose group,
                 // and so maybe its animals, have changed (159). Each is let go, so that no approval
                 // kept says other than the report's.
-                const stands = before.approval.wordings.every(w => isCurrentWording(store, postId, w));
+                const stands = before.approval.wordings.every(w => isCurrentWording(store, postId!, w));
                 if (stands && !request.approval) throw new Unacceptable(422, 'a correction of an approved report says what is approved');
                 const reading = stands && change.group === undefined ? correctedReading(request.approval!.reading, next.corrections) : null;
                 if (reading?.time && reading.place) next.approval = approve();
@@ -398,15 +471,18 @@ function change(store: DatabaseSync, by: number, request: ChangeRequest, at: str
     const id = row?.id ?? randomUUID();
     if (row) {
         store.prepare(`UPDATE review_reports SET version = ?, status = ?, note = ?, corrections = ?, approval = ?, earlier = ?,
-                changed_by = ?, changed_at = ? WHERE id = ?`)
+                published_day = ?, changed_by = ?, changed_at = ? WHERE id = ?`)
             .run(version, next.status, next.note, JSON.stringify(next.corrections), next.approval && JSON.stringify(next.approval),
-                JSON.stringify(earlier), by, at, id);
+                JSON.stringify(earlier), row.source === 'published' ? day! : null, by, at, id);
     } else {
         const k = key as ReportKey;
-        store.prepare(`INSERT INTO review_reports (id, post_id, source, comment_id, line_text, line_nth, version, status, note,
-                corrections, approval, earlier, changed_by, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-            .run(id, k.post_id, k.source, k.source === 'comment' ? k.comment_id : null, k.source === 'line' ? k.line_text : null,
-                k.source === 'line' ? k.line_nth : null, version, next.status, next.note, JSON.stringify(next.corrections),
+        const published = k.source === 'published';
+        store.prepare(`INSERT INTO review_reports (id, post_id, source, comment_id, line_text, line_nth, published_id, published_day,
+                version, status, note, corrections, approval, earlier, changed_by, changed_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+            .run(id, published ? null : k.post_id, k.source, k.source === 'comment' ? k.comment_id : null,
+                k.source === 'line' ? k.line_text : null, k.source === 'line' ? k.line_nth : null,
+                published ? k.published_id : null, published ? day! : null, version, next.status, next.note, JSON.stringify(next.corrections),
                 next.approval && JSON.stringify(next.approval), JSON.stringify(earlier), by, at);
     }
     logChange(store, id, version, by, at, record, reader_said);
@@ -418,20 +494,33 @@ const PACIFIC = new Intl.DateTimeFormat('en-CA', {timeZone: 'America/Los_Angeles
 /** The day a time is of on Washington's clock, "2026-11-12". */
 const dayOf = (at: number) => PACIFIC.format(at * 1000);
 
-/** A time stays on the day the report is shown on: another day isn't offered. */
-function checkTime(store: DatabaseSync, postId: string, {at}: TimeCorrection, now: number, days: readonly string[]): void {
+/**
+ * A time stays on the day the report is shown on: another day isn't offered. `postSeen` is when
+ * the report's post was first seen, null where there is no such post, and undefined for a
+ * published report, which is on none.
+ */
+function checkTime(postSeen: string | null | undefined, {at}: TimeCorrection, now: number, days: readonly string[]): void {
     if (days.some(d => d !== dayOf(at))) throw new Unacceptable(400, 'send a time on the day the report is shown');
-    const seen = postFirstSeenAt(store, postId);
-    if (seen === null) throw new Unacceptable(404, 'no such post');
-    if (at > now + CLOCK_S || at < Date.parse(seen) / 1000 - TIME_BEFORE_POST_S)
+    if (postSeen === null) throw new Unacceptable(404, 'no such post');
+    if (at > now + CLOCK_S || (postSeen !== undefined && at < Date.parse(postSeen) / 1000 - TIME_BEFORE_POST_S))
         throw new Unacceptable(400, 'send a time near the post’s');
+}
+
+/** What a curator can't change of a published report (160). */
+function checkPublished(id: string, {change, day, reader_said}: ChangeRequest): void {
+    // A published report is on the map whatever is decided here, so none can be said to be withheld.
+    if (change.status !== undefined) throw new Unacceptable(422, 'a published report’s status can’t be decided yet');
+    if (isBout(id) && (change.place || change.time)) throw new Unacceptable(422, 'a hydrophone bout’s place and time can’t be corrected');
+    if (day === undefined) throw bad('the day a published report is shown on');
+    if (reader_said.text_hash === undefined) throw bad('reader_said.text_hash');
 }
 
 /** A report isn't said to be with, or apart from, itself. */
 function checkGroup(row: Row | undefined, key: string | ReportKey, group: GroupCorrection): void {
     const k = row ?? key as ReportKey;
     // As the page's address names them (`addressId`, review-day.ts).
-    const own = k.source === 'comment' ? `facebook:${k.comment_id}`
+    const own = k.source === 'published' ? k.published_id!
+        : k.source === 'comment' ? `facebook:${k.comment_id}`
         : `facebook:line:${textHash(`facebook:${k.post_id}:${k.line_nth}:${k.line_text}`)}`;
     if (group.with.includes(own) || group.not_with.includes(own)) throw bad('a correction of the group');
 }
@@ -486,7 +575,7 @@ function logChange(store: DatabaseSync, id: string, version: number, by: number,
 export function sweepMissingWords(store: DatabaseSync, now = new Date()): void {
     store.exec('BEGIN IMMEDIATE');
     try {
-        const rows = store.prepare("SELECT * FROM review_reports WHERE approval IS NOT NULL OR earlier != '[]' OR missing != '{}'")
+        const rows = store.prepare("SELECT * FROM review_reports WHERE source != 'published' AND (approval IS NOT NULL OR earlier != '[]' OR missing != '{}')")
             .all() as Row[];
         const update = store.prepare('UPDATE review_reports SET approval = ?, earlier = ?, missing = ? WHERE id = ?');
         for (const row of rows) {
@@ -494,7 +583,7 @@ export function sweepMissingWords(store: DatabaseSync, now = new Date()): void {
             const earlier = JSON.parse(row.earlier) as Earlier[];
             const held = new Set([approval, ...earlier.map(e => e.approval)]
                 .flatMap(a => a?.wordings.flatMap(w => w.kind === 'comment' && w.text !== null ? [w.id] : []) ?? []));
-            const gone = held.size ? missingComments(store, row.post_id) : new Map<string, string>();
+            const gone = held.size ? missingComments(store, row.post_id!) : new Map<string, string>();
             const since = JSON.parse(row.missing) as Record<string, string>;
             // One seen since it was found missing has come back and gone again: its week starts over.
             const missing = Object.fromEntries([...held].filter(id => gone.has(id))
