@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import * as path from 'node:path';
 import {
+  isDayReadBreadcrumb,
   beforeSend,
   CRAWLER_USER_AGENTS,
   DENY_URLS,
@@ -250,5 +251,18 @@ describe('the filter lists match what they claim', () => {
       expect(re.test('https://salishsea.io/assets/main-abc.js'), String(re)).toBe(false);
     }
     expect(DENY_URLS.some((re) => re.test('iabjs://bridge'))).toBe(true);
+  });
+});
+
+describe('isDayReadBreadcrumb (decision 158)', () => {
+  const fetched = (method: string, url: string) => ({category: 'fetch', data: {method, url, status_code: 200}});
+
+  test("only the map page's read of a day is left out", () => {
+    expect(isDayReadBreadcrumb(fetched('GET', '/api/sightings?day=2026-10-05'))).toBe(true);
+    expect(isDayReadBreadcrumb(fetched('GET', 'https://salishsea.io/api/sightings?day=2026-10-05'))).toBe(true);
+    expect(isDayReadBreadcrumb(fetched('PUT', '/api/sightings/abc'))).toBe(false);
+    expect(isDayReadBreadcrumb(fetched('GET', '/api/sightings/abc'))).toBe(false);
+    expect(isDayReadBreadcrumb(fetched('GET', '/api/sightings?since=a&until=b'))).toBe(false);
+    expect(isDayReadBreadcrumb({category: 'navigation', data: {to: '/api/sightings?day=2026-10-05'}})).toBe(false);
   });
 });
