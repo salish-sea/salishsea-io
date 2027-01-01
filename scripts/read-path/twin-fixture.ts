@@ -25,6 +25,9 @@ export async function fixtureSnapshot(out: string): Promise<void> {
         // load.sql names each table's file under {dir}, which EXPORT DATABASE wrote absolute.
         const load = await readFile(path.join(TWIN_FIXTURE, 'load.sql'), 'utf8');
         await conn.run(load.replaceAll('{dir}', TWIN_FIXTURE.replaceAll("'", "''")));
+        // The export predates the sighting's revision (decision 158). Null, as here, is what the
+        // snapshot holds of a store without it, and leaves the documents as expected.
+        await conn.run('ALTER TABLE public.observations ADD COLUMN revision BIGINT');
         // The fixture was exported when the register was a schema of the snapshot; the build
         // keeps it in a file of its own beside the mirrors now (register-file.ts), so the
         // fixture is laid out the same way.

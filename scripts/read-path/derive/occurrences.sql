@@ -394,7 +394,10 @@ CREATE OR REPLACE TEMP VIEW native_occurrences AS
          coalesce(r.behaviour, []) AS behaviour,
          r.group_part AS group_part,
          reading_absent(r.claims) AS absent,
-         report_claims(r.claims) AS claims
+         report_claims(r.claims) AS claims,
+         -- the store's number for this state of the sighting, which a page compares with the
+         -- store's own (decision 158); only this arm has one
+         o.revision
   FROM public.observations o
   LEFT JOIN memory.reading r ON r.id = CAST(o.id AS VARCHAR)
   JOIN public.contributors con ON con.id = o.contributor_id

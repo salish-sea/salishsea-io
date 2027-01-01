@@ -149,10 +149,19 @@ export function changedInputs(env: NodeJS.ProcessEnv = process.env): string[] | 
 // (writePlaces): null for an occurrence it leaves where it is.
 const PLACED = `CASE WHEN p.placed_lon IS NOT NULL THEN {'lat': p.placed_lat, 'lon': p.placed_lon} END`;
 const OBSERVED_FROM = `coalesce(o.observed_from, CASE WHEN p.placed_lon IS NOT NULL THEN {'lat': p.from_lat, 'lon': p.from_lon} END)`;
+/**
+ * The occurrence's document. The native arm's also carries the sighting's `revision` (decision
+ * 158), copied from the store; a merge with a null leaves the key out, so a snapshot of a
+ * store with no revisions yet gives the same document as before they existed.
+ */
+function document(source: Source): string {
+    const doc = `occurrence_doc(o, p.place, p.landmark, p.accuracy_floor, ${PLACED}, ${OBSERVED_FROM})`;
+    return source === 'native' ? `CAST(json_merge_patch(${doc}, json_object('revision', o.revision)) AS VARCHAR)` : doc;
+}
 const COLUMNS: readonly {name: string, type: string, from: (source: Source) => string}[] = [
     {name: 'id', type: 'VARCHAR', from: () => 'o.id'},
     {name: 'observed_at', type: 'TIMESTAMPTZ', from: () => 'o.observed_at'},
-    {name: 'doc', type: 'VARCHAR', from: () => 'occurrence_doc(o, p.place, p.landmark, p.accuracy_floor, ' + PLACED + ', ' + OBSERVED_FROM + ')'},
+    {name: 'doc', type: 'VARCHAR', from: source => document(source)},
     {name: 'source', type: 'VARCHAR', from: source => `'${source}'`},
     // Which case of the rule gave a Maplify occurrence its accuracy (uncertainty-floor.ts's
     // AccuracyBasis) or, for an iNaturalist cetacean the rule placed seaward, `near-shore-seaward`; null
