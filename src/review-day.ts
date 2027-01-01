@@ -105,7 +105,7 @@ export type ReviewRow = {
   movedFrom?: string,
   /** The group it has been moved to, where it isn't listed there yet. */
   movingTo?: {id: string, label: string},
-  /** A curator moved it to reports none of which is on this day. */
+  /** A curator moved it to reports none of which it can be put with now: gone, moved again, or in no group. */
   moveLost?: true,
   /** The reader's places, its choice first: what a correction chooses among. */
   readerPlaces: PlaceView[],
@@ -563,38 +563,50 @@ export const isOwn = (group: string) => group.startsWith('own:');
 type Entry = {row: ReviewRow, group: string, guess?: Guess | undefined};
 
 /**
- * The group each report is in once the curators' moves are replayed over `entries`, in the order
- * they were made (158): each goes where most of the reports it names then are. A move still being
- * saved has no time, and comes last. `lost` are the moves naming no report of the day, which change nothing.
+ * The curators' moves in the order they were made (158), each with the ids of the reports it goes
+ * with, or none for a group of its own. `inGroup` are the reports that are in a group with no move.
+ * A move still being saved has no time, and comes last. A report named by a move but moved again
+ * since isn't counted: where it was when it was named isn't kept. `lost` are the moves left with no
+ * report to go with, which change nothing.
  */
-function replay(entries: readonly Entry[], corrections: ReadonlyMap<string, Corrections>): {at: Map<string, string>, lost: Set<string>} {
-  const at = new Map(entries.map(e => [e.row.id, e.group]));
-  const ids = new Map(entries.map(e => [addressId(e.row), e.row.id]));
-  // A report only likely to be in a group says nothing of where the others in it are.
-  const settled = new Set(entries.filter(e => !e.guess && e.group !== NONE).map(e => e.row.id));
-  const lost = new Set<string>();
+function movesOf(rows: readonly ReviewRow[], inGroup: Iterable<string>, corrections: ReadonlyMap<string, Corrections>):
+    {moves: {id: string, beside: string[]}[], lost: Set<string>} {
+  const ids = new Map(rows.map(r => [addressId(r), r.id]));
+  const settled = new Set(inGroup), lost = new Set<string>();
   const madeAt = (move: GroupCorrection) => move.at === undefined ? Infinity : Date.parse(move.at);
-  const moves = entries.flatMap(({row}) => {
+  const made = rows.flatMap(row => {
     const move = row.facebook ? corrections.get(row.id)?.group : undefined;
     return move ? [{id: row.id, move}] : [];
   }).sort((a, b) => (madeAt(a.move) === madeAt(b.move) ? 0 : madeAt(a.move) - madeAt(b.move)) || a.id.localeCompare(b.id));
-  for (const {id, move} of moves) {
+  const later = new Set(made.map(m => m.id));
+  const moves = made.flatMap(({id, move}) => {
+    const beside = move.with.flatMap(address => {
+      const named = ids.get(address);
+      return named && !later.has(named) && settled.has(named) ? [named] : [];
+    });
+    later.delete(id);
+    if (move.with.length && !beside.length) {
+      lost.add(id);
+      return [];
+    }
+    settled.add(id);
+    return [{id, beside}];
+  });
+  return {moves, lost};
+}
+
+/** The group each report is in once the curators' moves are replayed over `entries`: each goes where most of the reports it names then are. */
+function replay(entries: readonly Entry[], corrections: ReadonlyMap<string, Corrections>): {at: Map<string, string>, lost: Set<string>} {
+  const at = new Map(entries.map(e => [e.row.id, e.group]));
+  // A report only likely to be in a group says nothing of where the others in it are.
+  const {moves, lost} = movesOf(entries.map(e => e.row), entries.filter(e => !e.guess && e.group !== NONE).map(e => e.row.id), corrections);
+  for (const {id, beside} of moves) {
+    const votes = new Map<string, number>();
+    for (const named of beside) votes.set(at.get(named)!, (votes.get(at.get(named)!) ?? 0) + 1);
     let group: string | null = null;
-    if (!move.with.length) group = `own:${id}`;
-    else {
-      const votes = new Map<string, number>();
-      for (const address of move.with) {
-        const named = ids.get(address);
-        if (named && named !== id && settled.has(named)) votes.set(at.get(named)!, (votes.get(at.get(named)!) ?? 0) + 1);
-      }
-      // Of two with as many, the one named first.
-      for (const [g, n] of votes) if (group === null || n > votes.get(group)!) group = g;
-    }
-    if (group === null) lost.add(id);
-    else {
-      at.set(id, group);
-      settled.add(id);
-    }
+    // Of two with as many, the one named first.
+    for (const [g, n] of votes) if (group === null || n > votes.get(group)!) group = g;
+    at.set(id, group ?? `own:${id}`);
   }
   return {at, lost};
 }
@@ -632,7 +644,7 @@ const NEARBY_S = 3 * 3600, NEARBY_KM = 20;
 /**
  * The day's rows in groups (158), each listed where it would be had no curator moved it; the
  * moves are `correctDay`'s. The rule that joins reports into tracks runs over every report that has a
- * place, a species and a time of its own, as corrected, except those a curator has moved. The others
+ * place, a species and a time of its own, as corrected, except those a curator's move places. The others
  * are then put where they likely belong, each saying why (`guess`), so that none of them links two groups.
  * `keep` are rows to list whatever animal they are of. `now`, in epoch milliseconds, is for
  * today, whose last reports may yet be met by others.
@@ -644,10 +656,13 @@ export function groupDay(reading: DayReading, corrections: ReadonlyMap<string, C
   const correctionsOf = (r: ReviewRow) => r.facebook ? corrections.get(r.id) : undefined;
   // With all its post lends, since which group a post lends names to isn't known until they are made.
   const shown = new Map(rows.map(r => [r.id, correctRow(r, correctionsOf(r), 'all', reading)]));
-  const placedRows = rows.flatMap(row => {
+  const readable = rows.flatMap(row => {
     const occurrence = asOccurrence(shown.get(row.id)!, names);
-    return occurrence ? [{row, occurrence, exact: !row.approximate || !!correctionsOf(row)?.time, moved: !!correctionsOf(row)?.group}] : [];
+    return occurrence ? [{row, occurrence, exact: !row.approximate || !!correctionsOf(row)?.time}] : [];
   });
+  // A move that is lost leaves its report to the rule, as if it had never been made.
+  const held = new Set(movesOf(rows, readable.filter(p => p.exact).map(p => p.row.id), corrections).moves.map(m => m.id));
+  const placedRows = readable.map(p => ({...p, moved: held.has(p.row.id)}));
   const joined = dayTracks(placedRows.filter(p => p.exact && !p.moved).map(p => p.occurrence) as unknown as Record<string, unknown>[],
     undefined, now === undefined ? {} : {now}).map(t => ({id: `track:${t.occurrences[0]!.id}`, occurrences: t.occurrences}));
 
@@ -693,11 +708,7 @@ export function groupDay(reading: DayReading, corrections: ReadonlyMap<string, C
 
   const listed = new Set(rows.map(r => r.id));
   const day: ReviewDay = {date: reading.date, groups: [], hops: new Map(), homes, near: reading.near, names,
-    posts: reading.posts.map(post => {
-      const notWhales = reading.rows.filter(r => r.facebook && postOf(r) === post.id && !listed.has(r.id));
-      return {...post, leftOut: [...notWhales.map(r => ({key: r.facebookReport!.report.key, kind: 'not a whale' as const, author: r.observer, text: r.text})),
-        ...post.leftOut]};
-    })};
+    posts: foldsOf(reading, listed)};
   const byId = new Map<string, ReviewGroup>();
   for (const {row, group, guess} of entries.values()) {
     if (!byId.has(group)) byId.set(group, {id: group, label: group === NONE ? 'Not in a group yet' : '', colour: OTHER_COLOUR, rows: []});
@@ -718,12 +729,18 @@ export function groupDay(reading: DayReading, corrections: ReadonlyMap<string, C
   return day;
 }
 
+/** What each post holds that is in no group: its reports of other animals not in `listed`, and what the reader left out. */
+const foldsOf = (reading: DayReading, listed: ReadonlySet<string>): PostFold[] => reading.posts.map(post => {
+  const others = reading.rows.filter(r => r.facebookReport?.postId === post.id && !listed.has(r.id) && !mayBeWhale(r.species));
+  return {...post, leftOut: [...others.map(r => ({key: r.facebookReport!.report.key, kind: 'not a whale' as const, author: r.observer, text: r.text})),
+    ...post.leftOut]};
+});
+
 /** A shown day with its rows as a newer reading has them, each where it was. */
 export function refreshed(day: ReviewDay, reading: DayReading): ReviewDay {
   const rows = new Map(reading.rows.map(r => [r.id, r]));
-  const posts = new Map(day.posts.map(p => [p.id, p]));
   return {...day, groups: day.groups.map(g => ({...g, rows: g.rows.map(r => ({...rows.get(r.id) ?? r, ...(r.guess && {guess: r.guess})}))})),
-    posts: reading.posts.map(p => ({...p, leftOut: [...(posts.get(p.id)?.leftOut ?? []).filter(l => l.kind === 'not a whale'), ...p.leftOut]}))};
+    posts: foldsOf(reading, new Set(rowIds(day)))};
 }
 
 /** A row with a curator's correction of its place: the reader's other places are then all but the one shown. */
@@ -788,12 +805,12 @@ export type Order = ReadonlyMap<string, {at: number | null, group: string}>;
  * The day with these corrections, by row id, and each hop worked out again from them. A moved
  * report is listed in the group it was moved to, and one in a group of its own just below the group
  * it left. Each report shows the animals its post lends it there (158), or for an approved one, by
- * `approved`, whichever of them it was approved with. Where `order` has a row, it is listed by that
+ * `approved` (its reading, with the corrections then in it), whichever of them it was approved with. Where `order` has a row, it is listed by that
  * time and in that group, so that the page says when a correction moves a row; groups keep their
  * order, heading and colour. A row moved but not yet listed there has no hop, being no longer of the group it is in.
  */
 export function correctDay(day: ReviewDay, corrections: ReadonlyMap<string, Corrections>, order: Order = new Map(),
-  approved: ReadonlyMap<string, Reading> = new Map()): ReviewDay {
+  approved: ReadonlyMap<string, {reading: Reading, corrections: Corrections}> = new Map()): ReviewDay {
   const entries = entriesOf(day), {at, lost} = replay(entries, corrections);
   const moveOf = (row: ReviewRow) => row.facebook && !lost.has(row.id) ? corrections.get(row.id)?.group : undefined;
 
@@ -813,11 +830,14 @@ export function correctDay(day: ReviewDay, corrections: ReadonlyMap<string, Corr
   };
   const correct = (row: ReviewRow): ReviewRow => {
     if (!row.facebookReport) return row;
-    const withLending = (lending: Lending) => correctRow(row, corrections.get(row.id), lending, day);
-    const shown = withLending(lendingOf(row)), reading = approved.get(row.id);
+    const correction = corrections.get(row.id), now = lendingOf(row), approval = approved.get(row.id);
     // An approval is of what the curator saw, whatever group the post's reports have gone to since.
-    if (!reading || showsReading(shown, reading)) return shown;
-    return (['all', 'kind', 'none'] as const).map(withLending).find(r => showsReading(r, reading)) ?? shown;
+    // It is looked for in the row as it was approved, so that a correction not yet saved, which keeps
+    // the approval, keeps its animals too; a move doesn't.
+    const stands = approval && (approval.corrections.group ?? null) === (correction?.group ?? null);
+    const then = stands ? ([now, 'all', 'kind', 'none'] as const)
+      .find(lending => showsReading(correctRow(row, approval.corrections, lending, day), approval.reading)) : undefined;
+    return correctRow(row, correction, then ?? now, day);
   };
 
   const groups = day.groups.map(g => ({...g, rows: [] as ReviewRow[]}));

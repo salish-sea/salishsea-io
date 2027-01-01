@@ -684,7 +684,7 @@ export class ReviewPage extends LitElement {
     if (this.corrected && from.every((x, i) => x === this.corrected!.from[i])) return this.corrected.day;
     const approved = new Map([...this.records].flatMap(([id, d]) => {
       const reading = approvedReading(d);
-      return reading ? [[id, reading] as const] : [];
+      return reading ? [[id, {reading, corrections: d.corrections}] as const] : [];
     }));
     const made = correctDay(day, this.correctionsShown(), this.order, approved);
     this.corrected = {from, day: made};
@@ -899,7 +899,7 @@ export class ReviewPage extends LitElement {
         this.takeSaved(record);
         if (change.time !== undefined || change.group !== undefined || change.undo) this.reorder(id, record, change);
         if (Object.keys(correctionsIn(change)).length && wasApproved && record.status === 'waiting')
-          this.say(id, change.group !== undefined ? 'You moved an approved report, so it is back to waiting: its new group may change its animals.'
+          this.say(id, change.group !== undefined ? 'You moved this approved report, so it is back to waiting: its new group may change its animals.'
             : 'An approval needs a time, a place and the current words, so this is back to waiting.');
       }
       return {report: record.id, base_version: record.version};

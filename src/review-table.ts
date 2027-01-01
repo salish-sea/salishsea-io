@@ -317,9 +317,10 @@ export class ReviewTable extends LitElement {
     // The latest change may be another's note, so it doesn't say who moved it.
     const by = this.records.get(row.id)?.moved_by;
     return html`${row.movedFrom ? html`<span class="sub moved-from">moved from ${row.movedFrom}</span>` : nothing}
-      ${row.movingTo && !this.sending.has(row.id)
+      ${row.movingTo && !row.moveLost && !this.sending.has(row.id)
         ? html`<span class="sub moving-to">moved to ${row.movingTo.label}${by ? ` by ${by.id === this.me ? 'you' : by.name}` : nothing}</span>` : nothing}
-      ${row.moveLost ? html`<span class="sub moving-to">moved to reports that aren’t on this day now</span>` : nothing}`;
+      ${row.moveLost ? html`<span class="sub moving-to">the reports it was moved to have since gone or changed group${row.movingTo
+        ? `, so it goes back to “${row.movingTo.label}”` : nothing}</span>` : nothing}`;
   }
 
   /** Says why a field's value was not saved, or takes that back once the field is read again. */
@@ -427,9 +428,10 @@ export class ReviewTable extends LitElement {
     const busy = !!this.sending.get(row.id)?.status;
     const groups = this.day!.groups, listed = groups.find(g => g.rows.includes(row))!;
     const target = row.movingTo?.id ?? listed.id;
-    // Its group is only likely, or it has none: nothing is chosen, so that the likely one can be.
+    // Its group is only likely, or it has none: nothing is chosen, so that the likely one can be,
+    // if it holds a report to say this one is with.
     const unsure = !row.movingTo && (row.guess || target === NONE);
-    const offered = groups.filter(g => membersBeside(g, row).length || (g.id === target && g.id !== NONE && !isOwn(g.id)));
+    const offered = groups.filter(g => membersBeside(g, row).length || (!unsure && g.id === target && !isOwn(g.id)));
     const current = unsure ? '' : offered.some(g => g.id === target) ? target : 'alone';
     return html`<div class="field" data-field="group">
       <span class="label">Group</span>
@@ -519,7 +521,8 @@ export class ReviewTable extends LitElement {
             e.author && html`<span class="name">${e.author}</span>`,
             e.at !== null && `posted ${e.rough ? '~' : ''}${clockText(e.at, null, this.namedTimes)}`,
             e.id === row.id ? 'this report' : groups.has(e.id)
-              && html`<button type="button" @click=${() => this.emit('review-select', e.id)}>${where(e.id)}</button>`,
+              && html`<button type="button" aria-label=${[where(e.id), e.author && `by ${e.author}`, e.at !== null && `posted ${clockText(e.at, null, this.namedTimes)}`].filter(Boolean).join(', ')}
+                  @click=${() => this.emit('review-select', e.id)}>${where(e.id)}</button>`,
           ].filter(part => !!part).map((part, i) => html`${i ? ' · ' : ''}${part}`)}</span>
           ${e.text || html`<span class="sub">no words</span>`}</li>`)}</ul>` : nothing}
     </div>`;

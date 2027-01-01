@@ -47,6 +47,8 @@ const placed = (held: Decision | undefined, change: ChangeRequest) =>
   change.change.group === undefined && !!change.approval && !!correctedReading(change.approval.reading, madeCorrections(held, change)).place;
 
 const history = new Map<string, (Decision | undefined)[]>();
+/** When the stand-in API saved its latest move, each a second after the last. */
+const movedAt = () => new Date(Date.parse(`${FIXTURE_DAY}T20:00:00Z`) + sent.length * 1000).toISOString();
 
 /** The stand-in API's own saving: enough of the real one's rules for the page. */
 function save(change: ChangeRequest): Response {
@@ -65,7 +67,7 @@ function save(change: ChangeRequest): Response {
     status: (held?.approval && Object.keys(pick(change.change)).length && !placed(held, change))
       ? 'waiting' : change.change.status ?? held?.status ?? 'waiting',
     note: change.change.note !== undefined ? change.change.note : held?.note ?? null,
-    corrections: madeCorrections(held, change),
+    corrections: {...madeCorrections(held, change), ...(moved && {group: {...moved, at: movedAt()}})},
     // As the API does: an approval stands, recorded again with a correction, unless that leaves no place.
     approval: change.change.status === 'approved' || (Object.keys(pick(change.change)).length && held?.approval && placed(held, change))
       // the corrections are applied to what was sent, as the API applies them
@@ -1147,7 +1149,70 @@ describe('correcting a time, the animals and the group', () => {
     await vi.waitFor(() => expect(groupMenu(page).disabled).toBe(false));
     move(page, offered(page, 'Humpback'));
     await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('waiting'));
-    expect(text(controls(page))).toContain('You moved an approved report, so it is back to waiting');
+    expect(text(controls(page))).toContain('You moved this approved report, so it is back to waiting');
+  });
+
+  test('a report put with one that is then moved on says so, and is put in no group the curator didn’t choose', async () => {
+    posts = FIXTURE_POSTS;
+    const page = await shown();
+    const settled = () => vi.waitFor(() => expect(groupMenu(page).disabled).toBe(false));
+    await select(page, 'facebook:12');
+    move(page, 'alone');
+    await vi.waitFor(() => expect(headingOf(page, 'facebook:12')).toContain('1 report'));
+    await select(page, 'facebook:4');
+    await settled();
+    move(page, 'own:facebook:12');
+    await vi.waitFor(() => expect(headingOf(page, 'facebook:4')).toContain('2 reports'));
+    expect(sent[1]!.change.group!.with).toEqual(['facebook:12']);
+    await select(page, 'facebook:12');
+    await settled();
+    move(page, offered(page, 'Biggs'));
+    await vi.waitFor(() => expect(text(cell(page, 'facebook:4', 'read'))).toContain('the reports it was moved to have since gone or changed group'));
+    expect(text(cell(page, 'facebook:4', 'read'))).toContain('so it goes back to “Biggs');
+    expect(text(cell(page, 'facebook:4', 'read'))).not.toMatch(/Double Bluff|by you/);
+    page.remove();
+    const again = await shown();
+    expect(headingOf(again, 'facebook:4')).toBe(headingOf(again, 'maplify:2'));
+    expect(text(cell(again, 'facebook:4', 'read'))).toContain('have since gone or changed group');
+  });
+
+  test('a report likely in a group with no other report to name can’t be confirmed there', async () => {
+    // 77, with no place of its own, is likely with 12, the only other humpback.
+    posts = [FIXTURE_POSTS[0]!, {...FIXTURE_POSTS[1]!, comments: FIXTURE_POSTS[1]!.comments.filter(c => c.id === '12')
+      .flatMap(c => [c, {...c, id: '77', position: 77, texts: [{...c.texts[0]!, text: 'Still heading south'}]}])}];
+    const page = await shown();
+    await select(page, 'facebook:77');
+    const options = () => [...groupMenu(page).options].map(o => text(o).trim());
+    expect(options()).toEqual([expect.stringContaining('Likely Humpback'), expect.stringContaining('Biggs'), expect.stringContaining('Humpback'), 'A group of its own']);
+    await select(page, 'facebook:12');
+    move(page, offered(page, 'Biggs'));
+    await vi.waitFor(() => expect(headingOf(page, 'facebook:12')).toBe(headingOf(page, 'facebook:4')));
+    await select(page, 'facebook:77');
+    await vi.waitFor(() => expect(options()).toEqual([expect.stringContaining('Likely Humpback'), expect.stringContaining('Biggs'), 'A group of its own']));
+  });
+
+  test('a corrected time keeps the animals an approval has, though its post has since lent them elsewhere', async () => {
+    posts = FIXTURE_POSTS;
+    const page = await shown();
+    await select(page, 'facebook:1');
+    button(page, 'approved').click();
+    await vi.waitFor(() => expect(decisionCell(page, 'facebook:1')).toContain('approved you'));
+    page.remove();
+    // Another curator finds the post's other reports were of the humpbacks.
+    const theirs = {with: HUMPBACKS, not_with: [], at: at('12:42')};
+    decisions = [...decisions, ...['4', '5'].map(id => decision({id: `r${id}`, comment_id: id, status: 'waiting', corrections: {group: theirs}})),
+      decision({id: 'line', source: 'line', comment_id: null, line_text: LINE.slice('facebook:901:0:'.length), line_nth: 0, status: 'waiting', corrections: {group: theirs}})];
+    const again = await shown();
+    expect(headingOf(again, LINE)).toBe(headingOf(again, 'facebook:11'));
+    await select(again, 'facebook:1');
+    expect(text(cell(again, 'facebook:1', 'read'))).toContain('T137s');
+    enter(timeField(again), '10:20');
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]!.approval!.reading.animals).toEqual(sent[0]!.approval!.reading.animals);
+    expect(sent[1]!.approval!.wordings).toEqual(sent[0]!.approval!.wordings);
+    await vi.waitFor(() => expect(text(cell(again, 'facebook:1', 'time-cell'))).toContain('corrected'));
+    expect(decisionCell(again, 'facebook:1')).toContain('approved you');
+    expect(text(cell(again, 'facebook:1', 'read'))).toContain('T137s');
   });
 
   test('a report’s thread is under it, and each other report in it can be gone to', async () => {
@@ -1277,7 +1342,7 @@ describe('correcting a time, the animals and the group', () => {
     const page = await shown();
     await select(page, 'facebook:1');
     expect(headingOf(page, 'facebook:1')).toBe(headingOf(page, LINE));
-    expect(text(cell(page, 'facebook:1', 'read'))).toContain('moved to reports that aren’t on this day now');
+    expect(text(cell(page, 'facebook:1', 'read'))).toContain('the reports it was moved to have since gone or changed group');
     act(page, 'put-back-group').click();
     await vi.waitFor(() => expect(sent[0]!.change).toEqual({group: null}));
     await vi.waitFor(() => expect(text(cell(page, 'facebook:1', 'read'))).not.toContain('moved to'));

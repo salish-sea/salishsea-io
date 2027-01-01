@@ -125,8 +125,12 @@ describe('the day', () => {
     expect(listedRows(read, new Set(['facebook:2'])).map(r => r.id)).toEqual(['facebook:1', 'facebook:2']);
     const built = groupDay(read);
     expect(built.posts[0]!.leftOut.filter(l => l.kind === 'not a whale').map(l => l.key)).toEqual(['2']);
-    // what a poll brings keeps what the day's first showing left out
+    // what a poll brings keeps what the day's first showing left out, in its latest words, and once
     expect(refreshed(built, read).posts).toEqual(built.posts);
+    const seals = (...comments: ReturnType<typeof comment>[]) =>
+      refreshed(built, reading([{...posts[0]!, comments: [posts[0]!.comments[0]!, ...comments]}], [seal])).posts[0]!.leftOut.filter(l => l.kind === 'not a whale' || l.key === '2').map(l => [l.key, l.text]);
+    expect(seals(comment('2', 'Robin Sample', '11:00', '11:00 two harbor seals off Langley'))).toEqual([['2', '11:00 two harbor seals off Langley']]);
+    expect(seals()).toEqual([]);
   });
 
   test('measures each report from the one before it in its group, in a straight line', () => {
@@ -411,15 +415,38 @@ describe('a report a curator moved', () => {
     const moves = (first: string | undefined, second: string | undefined) => build(two(), [],
       {'facebook:5': withThese(['facebook:4'], first), 'facebook:4': withThese(['facebook:1', 'facebook:2'], second)});
     const early = at('18:00'), late = at('19:00');
-    expect(groupOf(moves(early, late), 'facebook:5')).toBe('track:facebook:3');
     expect(groupOf(moves(late, early), 'facebook:5')).toBe('track:facebook:1');
+    // 4 has moved on since 5 was put with it, and where it was then isn't kept: 5 is back with the rule.
+    const since = moves(early, late);
+    expect([groupOf(since, 'facebook:5'), rowOf(since, 'facebook:5').moveLost, rowOf(since, 'facebook:4').moveLost])
+      .toEqual(['track:facebook:1', true, undefined]);
     expect(groupOf(moves(undefined, early), 'facebook:5')).toBe('track:facebook:1');
+  });
+
+  test('put with a report that has since been moved again goes with the others it was put with', () => {
+    // 2 was in a group of its own when 5 was put with it, and was then moved to 3 and 4.
+    const again = (...ids: string[]) => build(two(), [],
+      {'facebook:5': withThese(ids, at('18:00')), 'facebook:2': withThese(['facebook:3', 'facebook:4'], at('19:00'))});
+    expect(groupOf(again('facebook:2', 'facebook:1'), 'facebook:5')).toBe('track:facebook:1');
+    expect(rowOf(again('facebook:2', 'facebook:1'), 'facebook:5').moveLost).toBeUndefined();
+    expect(groupOf(again('facebook:2', 'facebook:3'), 'facebook:5')).toBe('track:facebook:3');
+    expect(rowOf(again('facebook:2'), 'facebook:5').moveLost).toBe(true);
+  });
+
+  test('put with a report that is only likely in its group, or in none, is not placed by it', () => {
+    const posts = [...two(), post('c', [line('Thursday, November 12th - ORCAS (Port Susan)', 0)], [comment('6', 'Lee Fictional', '10:22', 'orcas off Hat Island'),
+      comment('7', 'Lee Fictional', '20:00', '20:00 orcas')])];
+    expect([rowOf(build(posts), 'facebook:6').guess, groupOf(build(posts), 'facebook:7')]).toEqual(['time', 'none']);
+    for (const id of ['facebook:6', 'facebook:7']) {
+      const built = build(posts, [], {'facebook:4': withThese([id])});
+      expect([groupOf(built, 'facebook:4'), rowOf(built, 'facebook:4').moveLost]).toEqual([groupOf(build(posts), 'facebook:4'), true]);
+    }
   });
 
   test('to a group of its own is listed alone, and others can join it there', () => {
     const own = build(two(), [], {'facebook:5': withThese([])});
-    expect(members(own)).toEqual([['5'], ['2', '1'], ['4', '3']].toSorted((a, b) => own.groups.findIndex(g => g.rows[0]!.id === `facebook:${a[0]}`)
-      - own.groups.findIndex(g => g.rows[0]!.id === `facebook:${b[0]}`)));
+    // just below the group it left
+    expect(members(own)).toEqual([['2', '1'], ['5'], ['4', '3']]);
     expect(groupOf(own, 'facebook:5')).toBe('own:facebook:5');
     const joined = build(two(), [], {'facebook:5': withThese([], at('18:00')), 'facebook:2': withThese(['facebook:5'], at('19:00'))});
     expect(groupOf(joined, 'facebook:2')).toBe('own:facebook:5');
@@ -438,6 +465,9 @@ describe('a report a curator moved', () => {
     const posts = [orcas('a', ['1', '10:00 orcas off Kayak Point'], ['2', '10:20 orcas off Camano Head'], ['3', '10:40 orcas off Clinton'])];
     expect(members(build(posts))).toEqual([['3', '2', '1']]);
     expect(build(posts, [], {'facebook:2': withThese([])}).groups.map(g => g.rows.length).toSorted()).toEqual([1, 1, 1]);
+    // but a move with no report left to go with leaves it linking them, as if it were never made
+    const lost = build(posts, [], {'facebook:2': withThese(['maplify:77'])});
+    expect([members(lost), rowOf(lost, 'facebook:2').moveLost]).toEqual([[['3', '2', '1']], true]);
   });
 
   test('named by a line is found by the line’s opaque name', () => {
@@ -492,12 +522,17 @@ describe('the names a post lends', () => {
   });
 
   test('a report approved with them keeps them when most of its post is found elsewhere', () => {
-    const before = build(posts()), approved = new Map([['facebook:1', readerReading(rowOf(before, 'facebook:1'))]]);
+    const before = build(posts()), 
+      approved = new Map([['facebook:1', {reading: readerReading(rowOf(before, 'facebook:1')), corrections: {}}]]);
     const [p] = posts();
     const grown = groupDay(reading([{...p!, comments: [...p!.comments, ...[['4', '10:20 blows off Double Bluff'], ['5', '10:30 blows off Double Bluff']]
       .map(([id, text]) => comment(id!, 'Lee Fictional', text!.slice(0, 5), text!))]}]));
     expect(readAs(correctDay(grown, new Map()), 'facebook:1')).toBe('Killer whale (from the title)');
-    expect(readAs(correctDay(grown, new Map(), new Map(), approved), 'facebook:1')).toBe('T137s (from the post)');
+    const shownAs = (corrections: Corrections) => readAs(correctDay(grown, new Map([['facebook:1', corrections]]), new Map(), approved), 'facebook:1');
+    expect(shownAs({})).toBe('T137s (from the post)');
+    // a corrected time keeps the approval, so the names it is approved with; a move ends it
+    expect(shownAs({time: {at: Date.parse(at('10:05')) / 1000, about: false}})).toBe('T137s (from the post)');
+    expect(shownAs(withThese([]))).toBeUndefined();
   });
 });
 
