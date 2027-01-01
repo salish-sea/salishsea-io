@@ -61,9 +61,10 @@ export function linksOf(segment: Segment): Links {
 /**
  * The links of a day's segments, as the reports' `follows` and `meets` say them (decision
  * 134): `dayLinks` in src/track-links.ts. A segment takes its published reports' links (those
- * with a `segment`), less a link that names a newer report; a tab's own unpublished sighting
- * (decision 111), and a report that lost its link so, follow the nearest newest report of
- * each branch. A segment with no published link at all is linked in time order.
+ * with a `segment`), less a link that names a newer report; a report that lost its link so
+ * follows the nearest newest report of each branch. A sighting the build hasn't published has
+ * been given its `segment` and its link by then (`placeUnpublished`). A segment with no link at
+ * all is linked in time order.
  */
 export function dayLinks(segments: readonly Segment[]): Links {
   return walk.dayLinks(segments.map(s => s.occurrences), (a, b) => a.location?.lon != null && a.location.lat != null && b.location?.lon != null && b.location.lat != null ? straightLine(coord(a), coord(b)) : null);
@@ -127,24 +128,12 @@ export function todaysPlaces(occurrences: Occurrence[], distanceM: DistanceM = s
  * report in it oldest first, and the segments linked as the places say (`dayLinks`).
  */
 export function tracksFrom(occurrences: readonly Occurrence[], places: ReadonlyMap<string, BranchPlace>): Segment[] {
-  const bySegment = new Map<string, Segment>();
-  for (const report of occurrences.toSorted(oldestFirst)) {
+  return grouped(occurrences.toSorted(oldestFirst).map(report => {
     const place = places.get(report.id);
     if (!place) throw new Error(`no place for report ${report.id}`);
     const {follows: _follows, meets: _meets, ...rest} = report;
-    const placed = {...rest, segment: place.segment, ...(place.follows && {follows: place.follows}), ...(place.meets && {meets: place.meets})} as Occurrence;
-    const segment = bySegment.get(place.segment);
-    if (!segment) bySegment.set(place.segment, startSegment(placed));
-    else {
-      segment.occurrences.push(placed);
-      segment.lastOccurrenceAt = new Date(placed.observed_at_ms);
-      segment.taxon = placed.taxon;
-    }
-  }
-  const segments = [...bySegment.values()];
-  const links = dayLinks(segments);
-  for (const segment of segments) segment.links = links;
-  return segments;
+    return {...rest, segment: place.segment, ...(place.follows && {follows: place.follows}), ...(place.meets && {meets: place.meets})} as Occurrence;
+  }));
 }
 
 /**
@@ -152,7 +141,7 @@ export function tracksFrom(occurrences: readonly Occurrence[], places: ReadonlyM
  * when the animals could not have swum between them within the rule's limit. The
  * default is the straight line; the build passes the distance by sea
  * (`seaDistanceFor` in sea-distance.ts), and the browser, which has no water mask,
- * keeps the straight line for a tab's own unpublished sightings (decision 111).
+ * keeps the straight line for sightings the build has not published (decisions 111 and 161).
  */
 export type DistanceM = (a: LonLat, b: LonLat) => number | null;
 
@@ -641,53 +630,75 @@ export function branchingTracks(occurrences: Occurrence[], distanceM: DistanceM 
  * A day's occurrences as travel segments, for the browser (decision 111). The
  * build has already decided the segments of the published reports and written
  * each one's `segment` on it, so those are grouped by it, not joined again. An
- * occurrence without the field is one the day file doesn't have yet (a signed-in
- * tab's own sighting, from the write API): it joins by `joinScore`, as the
- * published segments stood at its moment, or starts a segment of its own, until
- * the next build publishes it. A day no occurrence of which carries the field
- * (a file written before the build did this) is joined whole, as it always was.
+ * occurrence without the field is one the day file doesn't have yet (a sighting
+ * just saved, from the write API): `placeUnpublished` puts it where the build
+ * most likely will. A day no occurrence of which carries the field (nothing but
+ * sightings just saved) is joined whole, by the build's rule in straight lines.
  * Each segment is given the day's links (`dayLinks`), which it is drawn along.
  */
 export function daySegments(occurrences: Occurrence[]): Segment[] {
   const sorted = occurrences.toSorted(oldestFirst);
   if (!sorted.some(o => o.segment !== undefined))
-    return linked(occurrences2segments(occurrences));
+    return tracksFrom(sorted, branchingTracks(sorted).reports);
+  let day = sorted.filter(o => o.segment !== undefined);
+  for (const own of sorted)
+    if (own.segment === undefined) day = placeUnpublished(day, own);
+  return grouped(day.sort(oldestFirst));
+}
+
+/**
+ * The day with one sighting added that the build hasn't placed yet (decision 161): given the
+ * `segment` of the report it follows, or else of the oldest report that follows it, and the
+ * `follows` its line is drawn by. What it follows is what the build's rule (`branchingTracks`)
+ * says over the whole day, in straight lines, since the browser has no water mask. The published
+ * reports stay in the segments the build put them in, whatever the rule says of them here.
+ *
+ * In straight lines the rule can join across land. So a hop longer than a fork may reach
+ * (`BRANCH_REACH_M`) is refused where it would leave a published report, one that followed the
+ * same report, out of its track: that track is the better evidence of where the animals went.
+ * The sighting then stands alone until the build places it.
+ */
+function placeUnpublished(day: Occurrence[], own: Occurrence): Occurrence[] {
+  const {reports: places} = branchingTracks([...day, own]);
+  const place = places.get(own.id)!;
+  const from = day.find(o => o.id === place.follows);
+  const displaces = from && distance(coord(from), coord(own), {units: 'meters'}) > BRANCH_REACH_M &&
+    day.some(o => o.follows === from.id && o.segment === from.segment && oldestFirst(own, o) < 0 && places.get(o.id)!.segment !== place.segment);
+  const followers = displaces ? [] : day.filter(o => places.get(o.id)!.follows === own.id).sort(oldestFirst);
+  const segment = displaces ? own.id : from?.segment ?? followers[0]?.segment ?? own.id;
+  // A file from before `follows` was written has tracks of several reports and no `follows`. It is
+  // drawn in time order (`dayLinks`), and stays so. A day of reports that each stand alone has none either.
+  if (!day.some(o => o.follows !== undefined) && new Set(day.map(o => o.segment)).size < day.length)
+    return [...day, {...own, segment}];
+  const after = new Set(followers.filter(o => o.segment === segment));
+  return [
+    ...day.map(o => after.has(o) ? followingNow(o, own) : o),
+    {...own, segment, ...(from && !displaces && {follows: from.id})},
+  ];
+}
+
+/**
+ * The published report, following `own` from now on. Its `leg` and `gap` tell of the way from the
+ * sighting it followed before: nothing lies between it and `own`, so no bout makes a gap there.
+ */
+function followingNow(report: Occurrence, own: Occurrence): Occurrence {
+  const {leg: _leg, gap: _gap, ...rest} = report;
+  return {...rest, follows: own.id};
+}
+
+/** Reports that carry their `segment`, oldest first, as segments in the order they begin, each given the day's links (`dayLinks`). */
+function grouped(reports: readonly Occurrence[]): Segment[] {
   const bySegment = new Map<string, Segment>();
-  const unpublished: Occurrence[] = [];
-  for (const occurrence of sorted) {
-    if (occurrence.segment === undefined) { unpublished.push(occurrence); continue; }
-    const segment = bySegment.get(occurrence.segment);
-    if (!segment) bySegment.set(occurrence.segment, startSegment(occurrence));
+  for (const report of reports) {
+    const segment = bySegment.get(report.segment!);
+    if (!segment) bySegment.set(report.segment!, startSegment(report));
     else {
-      segment.occurrences.push(occurrence);
-      segment.lastOccurrenceAt = new Date(occurrence.observed_at_ms);
-      segment.taxon = occurrence.taxon;
+      segment.occurrences.push(report);
+      segment.lastOccurrenceAt = new Date(report.observed_at_ms);
+      segment.taxon = report.taxon;
     }
   }
   const segments = [...bySegment.values()];
-  for (const occurrence of unpublished) {
-    const dead = occurrence.vitality === 'dead';
-    let best: Segment | null = null;
-    let bestScore = Infinity;
-    for (const segment of dead ? [] : segments) {
-      // The segment as it stood when this was seen: a later report doesn't count.
-      const before = segment.occurrences.filter(o => oldestFirst(o, occurrence) < 0);
-      if (before.length === 0) continue;
-      const score = joinScore({...segment, occurrences: before}, occurrence);
-      if (score < bestScore) { best = segment; bestScore = score; }
-    }
-    if (!best) { segments.push(startSegment(occurrence)); continue; }
-    const at = best.occurrences.findIndex(o => oldestFirst(o, occurrence) > 0);
-    best.occurrences.splice(at < 0 ? best.occurrences.length : at, 0, occurrence);
-    const last = best.occurrences[best.occurrences.length - 1]!;
-    best.lastOccurrenceAt = new Date(last.observed_at_ms);
-    best.taxon = last.taxon;
-  }
-  return linked(segments.toSorted((a, b) => oldestFirst(a.occurrences[0]!, b.occurrences[0]!)));
-}
-
-/** The segments, each given the day's links (`dayLinks`). */
-function linked(segments: Segment[]): Segment[] {
   const links = dayLinks(segments);
   for (const segment of segments) segment.links = links;
   return segments;
