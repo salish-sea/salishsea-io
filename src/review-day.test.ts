@@ -275,6 +275,7 @@ describe('speeds, times and text', () => {
     expect(nearTown(places)({name: 'Camano Head', lon: -122.368, lat: 48.056})).toMatch(/of Langley$/);
     expect(postLabel(null)).toBe('Post with no dated title');
     expect(excerpt('a'.repeat(200))).toHaveLength(140);
+    expect(excerpt('Orcas! 🐋🐋', 9)).toBe('Orcas!…');
     expect(marked('off Hat Island now', [{start: 4, end: 14, animals: true, role: ''}]).map(p => p.text)).toEqual(['off ', 'Hat Island', ' now']);
   });
 
