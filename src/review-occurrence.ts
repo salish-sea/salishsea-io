@@ -93,20 +93,24 @@ export const directionOf = (d: string | null): TravelDirection | null => d && DI
 /** The site's published names of animals (animal-names.json), which give each entity its species. */
 type SpeciesNames = ReadonlyMap<string, Pick<AnimalName, 'common_name' | 'taxon_common_name' | 'inaturalist_scientific_name' | 'species_id'>>;
 
+/** A register entity as an occurrence's taxon. */
+export function taxonOf(entity: string | null, names: SpeciesNames): Occurrence['taxon'] {
+  const name = entity ? names.get(entity) : undefined;
+  return {
+    entity_id: entity,
+    species_id: name?.species_id ?? null,
+    scientific_name: name?.inaturalist_scientific_name ?? null,
+    vernacular_name: name?.common_name ?? name?.taxon_common_name ?? null,
+  };
+}
+
 /** The animals of a report as an occurrence has them: what a curator typed for them where they did, else what was read. */
 export function reportAnimals(report: Pick<Report, 'reading' | 'borrowed' | 'thread'>, title: PostTitle | null, names: SpeciesNames,
   corrected?: AnimalsCorrection): Pick<Occurrence, 'identifiers' | 'taxon'> {
   // Codes a curator typed that say no species keep the report's.
-  const entity = corrected?.entity ?? reportEntity(report, title);
-  const name = entity ? names.get(entity) : undefined;
   return {
     identifiers: corrected?.identifiers ?? reportIdentifiers(report),
-    taxon: {
-      entity_id: entity,
-      species_id: name?.species_id ?? null,
-      scientific_name: name?.inaturalist_scientific_name ?? null,
-      vernacular_name: name?.common_name ?? name?.taxon_common_name ?? null,
-    },
+    taxon: taxonOf(corrected?.entity ?? reportEntity(report, title), names),
   };
 }
 

@@ -11,6 +11,9 @@
  * make its `-wal` and `-shm` beside a store nothing else has open). No note or name is exported,
  * though members' words may contain names.
  *
+ * Corrections of reports already published (decision 160) are left out: no reading of a Facebook
+ * post is scored by them.
+ *
  * Each line has:
  * - `kind`: `correction` or `approval`.
  * - `report` (our id) and its key: `post_id`, `source`, and `comment_id` or `line_nth`.
@@ -129,7 +132,7 @@ export function* correctionLines(store: DatabaseSync): Generator<string> {
         const rows = (store.prepare(`SELECT c.report_id, c.version, c.changed_by, c.changed_at, c.change, c.reader_said,
                 r.post_id, r.source, r.comment_id, r.line_text, r.line_nth, r.status
             FROM review_changes c JOIN review_reports r ON r.id = c.report_id
-            ORDER BY c.report_id, c.version`).all() as Row[]).map(row => ({...row, change: JSON.parse(row.change) as Change,
+            WHERE r.source != 'published' ORDER BY c.report_id, c.version`).all() as Row[]).map(row => ({...row, change: JSON.parse(row.change) as Change,
                 said: row.reader_said === null ? null : JSON.parse(row.reader_said) as ReaderSaid}));
         const histories = new Map<string, typeof rows>();
         for (const row of rows) histories.set(row.report_id, [...histories.get(row.report_id) ?? [], row]);

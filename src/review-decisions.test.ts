@@ -3,8 +3,9 @@
 
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
+import { forgetKeptFiles } from './read-path.ts';
 import { resetRelease } from './release.ts';
-import type { ChangeRequest, Decision } from './review-decision.ts';
+import type { ChangeRequest, Decision, ReaderSaid } from './review-decision.ts';
 import { correctedReading, textHash } from './review-correction.ts';
 import { moveByPointer } from './review-drag.ts';
 import { at, comment, FIXTURE_DAY, FIXTURE_NAMES, FIXTURE_POSTS, FIXTURE_PUBLISHED, line, post } from './review-fixture.ts';
@@ -23,6 +24,7 @@ vi.mock('./finder-lists-browser.ts', () => ({loadFinderListsInBrowser: async () 
 
 const ME = 1;
 let posts: typeof FIXTURE_POSTS;
+let published: typeof FIXTURE_PUBLISHED;
 let decisions: Decision[];
 let sent: ChangeRequest[];
 /** Answers a change; by default, saves it. */
@@ -30,7 +32,7 @@ let answer: (change: ChangeRequest) => Response | Promise<Response>;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {status});
 
 const decision = (over: Partial<Decision> = {}): Decision => ({
-  id: 'r1', post_id: '901', source: 'comment', comment_id: '1', line_text: null, line_nth: null, version: 1, status: 'withheld',
+  id: 'r1', post_id: '901', source: 'comment', comment_id: '1', line_text: null, line_nth: null, published_id: null, published_day: null, version: 1, status: 'withheld',
   note: null, corrections: {}, approval: null, approved: null, gone: false, changed_by: {id: 2, name: 'Scott'}, changed_at: `${FIXTURE_DAY}T18:42:00.000000Z`, stale: false,
   can_undo: false, ...over,
 });
@@ -59,11 +61,13 @@ function save(change: ChangeRequest): Response {
   const made: Decision = {
     ...decision({id, changed_by: {id: ME, name: 'Curator'}, can_undo: !change.change.undo}),
     ...(held ?? {
-      post_id: key!.post_id, source: key!.source,
+      post_id: key!.source === 'published' ? null : key!.post_id, source: key!.source,
+      published_id: key!.source === 'published' ? key!.published_id : null, published_day: key!.source === 'published' ? change.day! : null,
       comment_id: key!.source === 'comment' ? key!.comment_id : null,
       line_text: key!.source === 'line' ? key!.line_text : null, line_nth: key!.source === 'line' ? key!.line_nth : null,
     }),
     version: change.base_version + 1,
+    ...((held ?? key!).source === 'published' && {said: change.reader_said}),
     status: (held?.approval && Object.keys(pick(change.change)).length && !placed(held, change))
       ? 'waiting' : change.change.status ?? held?.status ?? 'waiting',
     note: change.change.note !== undefined ? change.change.note : held?.note ?? null,
@@ -90,23 +94,29 @@ beforeEach(() => {
   vi.setSystemTime(new Date(`${FIXTURE_DAY}T21:00:00Z`)); // the afternoon of the invented day
   window.history.replaceState(null, '', `/review?d=${FIXTURE_DAY}`);
   posts = [FIXTURE_POSTS[0]!];
+  published = FIXTURE_PUBLISHED;
   decisions = [];
   history.clear();
   sent = [];
   answer = save;
   resetRelease();
+  forgetKeptFiles();
   vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
     const url = String(input);
     if (url === '/release.json') return json({release: 'one'});
     if (url === '/api/me') return json({user_id: 'u', contributor: {id: ME, name: 'Curator', curator: true}});
-    if (url.startsWith('/api/review/posts')) return json({day: FIXTURE_DAY, posts, reports: decisions});
+    if (url.startsWith('/api/review/posts')) return json({day: FIXTURE_DAY, posts, reports: decisions.filter(d => d.source !== 'published')});
+    if (url === '/api/review/published') {
+      const {day, ids} = JSON.parse(String(init!.body)) as {day: string, ids: string[]};
+      return json({reports: decisions.filter(d => d.source === 'published' && (ids.includes(d.published_id!) || d.published_day === day))});
+    }
     if (url === '/api/review/changes') {
       const change = JSON.parse(String(init!.body)) as ChangeRequest;
       sent.push(change);
       return answer(change);
     }
     if (url.endsWith('manifest.json')) return json({version: 1, snapshot_taken_at: '2026-11-12T20:00:00Z', covered_through: FIXTURE_DAY});
-    if (url.includes('/days/')) return json(FIXTURE_PUBLISHED);
+    if (url.includes('/days/')) return json(published);
     if (url.endsWith('animal-names.json')) return json(FIXTURE_NAMES);
     return json({}, 404);
   });
@@ -1438,5 +1448,133 @@ describe('correcting a time, the animals and the group', () => {
     enter(animalsField(page), 'CRC53');
     await vi.waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]!.change.animals).toEqual({text: 'CRC53', identifiers: ['CRC53'], entity: 'SSA:0000905'});
+  });
+});
+
+describe('a report already published (160)', () => {
+  const ID = 'maplify:1';
+  const field = <T extends HTMLElement>(page: Element, selector: string) => controls(page)!.querySelector<T>(selector)!;
+  const choose = async (page: Element, id = ID) => {
+    row(page, id).click();
+    await vi.waitFor(() => expect(row(page, id).classList).toContain('selected'));
+    await vi.waitFor(() => expect(controls(page)).not.toBeNull());
+  };
+  const enter = (input: HTMLInputElement, value: string) => {
+    input.value = value;
+    input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, composed: true}));
+  };
+  const drag = (page: Element, id: string) => page.shadowRoot!.querySelector('review-map')!
+    .dispatchEvent(new CustomEvent('review-move', {detail: {id, lon: -122.5, lat: 48.2}, bubbles: true, composed: true}));
+  /** What a curator decided on it while its source said what the fixture says, with these differences. */
+  const noted = (said: Partial<ReaderSaid> = {}, over: Partial<Decision> = {}) => decision({id: 'p1', post_id: null, source: 'published', comment_id: null,
+    published_id: ID, published_day: FIXTURE_DAY, status: 'waiting', note: 'seen twice', ...over, said: {
+      time: {at: Date.parse(at('10:45')) / 1000, until: null, from: 'source', exact: true},
+      places: [{name: 'x', lon: -122.36, lat: 48.06, roles: [], radius_m: null, kind: null, chosen: true}], animals: [], wordings: [],
+      text_hash: textHash(FIXTURE_PUBLISHED[0]!.body!), ...said}});
+
+  test('has the corrections and a note, and no buttons to approve or withhold it', async () => {
+    const page = await shown();
+    expect(decisionCell(page, ID).trim()).toBe('');
+    await choose(page);
+    expect(text(controls(page))).toContain('doesn’t change the map yet');
+    for (const act of ['approved', 'withheld', 'not_sighting', 'waiting']) expect(button(page, act)).toBeNull();
+    for (const key of ['a', 'w', 'x']) press(key);
+    expect(sent).toEqual([]);
+
+    const note = field<HTMLTextAreaElement>(page, 'textarea');
+    note.value = 'seen twice';
+    note.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({report: {source: 'published', published_id: ID}, base_version: 0, change: {note: 'seen twice'}, day: FIXTURE_DAY,
+      reader_said: {time: {at: Date.parse(at('10:45')) / 1000, from: 'source'}, places: [{lon: -122.36, lat: 48.06, chosen: true}],
+        animals: ['T137', 'Orcinus orca rectipinnus'], wordings: [], text_hash: textHash(FIXTURE_PUBLISHED[0]!.body!)}});
+    expect(sent[0]!.approval).toBeUndefined();
+    // its text is the source's, and isn't kept
+    expect(JSON.stringify(sent[0])).not.toContain('Four orcas');
+    await vi.waitFor(() => expect(decisionCell(page, ID)).toContain('published you,'));
+    expect(decisionCell(page, ID)).not.toMatch(/waiting|changed its/);
+    expect(selected(page)).toBe(ID);
+  });
+
+  test('its time, animals and point are corrected as a Facebook report’s are, and undone', async () => {
+    const page = await shown();
+    await choose(page);
+    enter(field<HTMLInputElement>(page, 'input.animals-field'), 'humpback');
+    await vi.waitFor(() => expect(sent[0]?.change.animals).toEqual({text: 'humpback', identifiers: [], entity: 'SSA:0000901'}));
+    await vi.waitFor(() => expect(text(row(page, ID))).toContain('Humpback whale'));
+    drag(page, ID);
+    await vi.waitFor(() => expect(sent[1]?.change.place).toMatchObject({kind: 'dragged', lon: -122.5, lat: 48.2}));
+    enter(field<HTMLInputElement>(page, 'input.time-field'), '11:15');
+    await vi.waitFor(() => expect(sent[2]?.change).toEqual({time: {at: Date.parse(at('11:15')) / 1000, about: false}}));
+    // what was said is still the source's own, not what the corrections make of it
+    expect(sent[2]!.reader_said).toEqual(sent[0]!.reader_said);
+    await vi.waitFor(() => expect(decisionCell(page, ID)).toContain('you,'));
+    press('u');
+    await vi.waitFor(() => expect(sent[3]?.change).toEqual({undo: true}));
+    await vi.waitFor(() => expect(text(row(page, ID).querySelector('td.place'))).toContain('put there by hand'));
+  });
+
+  test('an area set where its source gave none says what was set', async () => {
+    const page = await shown();
+    await choose(page);
+    const area = field<HTMLSelectElement>(page, 'select.area');
+    area.value = '3000';
+    area.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(sent).toHaveLength(1));
+    await vi.waitFor(() => expect(text(row(page, ID).querySelector('td.place'))).toContain('area set to 3 km · none was given'));
+  });
+
+  test('a time its source gave is no correction', async () => {
+    const page = await shown();
+    await choose(page);
+    enter(field<HTMLInputElement>(page, 'input.time-field'), '10:45');
+    await new Promise(r => setTimeout(r, 20));
+    expect(sent).toEqual([]);
+  });
+
+  test('says what its source has changed since the decision, and nothing once all of it is undone', async () => {
+    decisions = [noted()];
+    const page = await shown();
+    expect(decisionCell(page, ID)).toContain('published Scott, 10:42');
+    expect(decisionCell(page, ID)).not.toContain('source');
+    decisions = [noted({text_hash: '00000000', time: {at: 1, until: null, from: 'source', exact: true}, places: []})];
+    poll();
+    await vi.waitFor(() => expect(decisionCell(page, ID)).toContain('its source has since changed its time, place, and text'));
+    decisions = [noted({text_hash: '00000000'}, {note: null})];
+    poll();
+    await vi.waitFor(() => expect(decisionCell(page, ID).trim()).toBe(''));
+  });
+
+  test('is never among the waiting reports', async () => {
+    decisions = [noted()];
+    const page = await shown();
+    press('n');
+    await vi.waitFor(() => expect(row(page, ID)).toBeNull());
+  });
+
+  test('once its source has taken it down, its decision is listed after the groups', async () => {
+    decisions = [noted(), noted({}, {id: 'p2', published_id: 'maplify:77', note: null})];
+    published = FIXTURE_PUBLISHED.slice(1);
+    const page = await shown();
+    const gone = table(page).querySelector('tr.unpublished')!;
+    expect(text(gone)).toContain('1 report maplify:1 · 10:45 · x · changed by Scott, 10:42 Note: seen twice');
+  });
+
+  test('a seal a curator has noted is listed, and is not said to have left the day', async () => {
+    decisions = [noted({}, {published_id: 'inaturalist:3'})];
+    const page = await shown();
+    expect(row(page, 'inaturalist:3')).not.toBeNull();
+    expect(table(page).querySelector('tr.unpublished')).toBeNull();
+  });
+
+  test('a hydrophone bout has no time or place to correct', async () => {
+    published = [...FIXTURE_PUBLISHED, {...FIXTURE_PUBLISHED[0]!, id: 'orcasound:b1:SSA:0000900', provider_slug: 'orcasound'}];
+    const page = await shown();
+    await choose(page, 'orcasound:b1:SSA:0000900');
+    expect(field(page, 'input.animals-field')).not.toBeNull();
+    for (const absent of ['input.time-field', 'select.change']) expect(field(page, absent)).toBeNull();
+    drag(page, 'orcasound:b1:SSA:0000900');
+    await new Promise(r => setTimeout(r, 20));
+    expect(sent).toEqual([]);
   });
 });

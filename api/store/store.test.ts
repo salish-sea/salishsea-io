@@ -1,6 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
@@ -57,6 +58,51 @@ describe('the store (decision 065)', () => {
         db.exec(`INSERT INTO observation_photos (observation_id, seq, href, license_code) VALUES ('s', 0, 'x', 'cc-by')`);
         db.exec(`DELETE FROM observations WHERE id = 's'`);
         expect(db.prepare('SELECT count(*) AS n FROM observation_photos').get()).toMatchObject({n: 0});
+        db.close();
+    });
+});
+
+describe('013: decisions about published reports (decision 160)', () => {
+    const version = (name: string) => migrations().find(m => m.name.startsWith(name))!.version;
+    const report = (id: string, comment: string) => `INSERT INTO review_reports (id, post_id, source, comment_id, version, status, note,
+        corrections, earlier, missing, changed_by, changed_at)
+        VALUES ('${id}', '900', 'comment', '${comment}', 2, 'withheld', 'n', '{"place":{"kind":"none"}}', '[{"by":1}]', '{"1":"then"}', 1, 'now')`;
+    const change = (id: string, n: number) => `INSERT INTO review_changes VALUES ('${id}', ${n}, 1, 'now', '{"note":"n"}', '{"places":[]}')`;
+
+    test('keeps every decision and change already made, in order, and lets a change be made after', () => {
+        const file = path.join(dir, 'store.db');
+        const old = new DatabaseSync(file);
+        old.exec('PRAGMA foreign_keys = ON');
+        for (const m of migrations().filter(m => m.version < version('013'))) old.exec(m.sql);
+        old.exec(`PRAGMA user_version = ${version('013') - 1}`);
+        old.exec(`INSERT INTO contributors (id, entity_id, name) VALUES (1, 'e1', 'Scott')`);
+        for (const sql of [report('z', '1'), report('a', '2'), change('z', 1), change('z', 2), change('a', 1),
+            `DELETE FROM review_changes WHERE report_id = 'z' AND version = 1`]) old.exec(sql);
+        const rows = (db: DatabaseSync, table: string) => db.prepare(`SELECT rowid, * FROM ${table} ORDER BY rowid`).all();
+        const [reports, changes] = [rows(old, 'review_reports'), rows(old, 'review_changes')];
+        old.close();
+
+        const db = openStore(file);
+        expect(rows(db, 'review_reports')).toEqual(reports.map(r => ({__proto__: null, ...r, published_id: null, published_day: null})));
+        expect(rows(db, 'review_changes')).toEqual(changes);
+        expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+        db.exec(change('a', 2));
+        expect(() => db.exec(change('nobody', 1))).toThrow(/FOREIGN KEY/);
+        expect(() => db.exec(report('b', '2'))).toThrow(/UNIQUE/);
+        db.close();
+    });
+
+    test('a published report has its id and its day, and nothing of a post; a Facebook one the reverse', () => {
+        const db = openStore(path.join(dir, 'store.db'));
+        fixtures(db);
+        const insert = (columns: Record<string, string>) => db.exec(`INSERT INTO review_reports (id, version, status, earlier, changed_by,
+            changed_at, ${Object.keys(columns).join(', ')}) VALUES (hex(randomblob(4)), 1, 'waiting', '[]', 1, 'now', ${Object.values(columns).map(v => `'${v}'`).join(', ')})`);
+        const good = {source: 'published', published_id: 'maplify:1', published_day: '2026-12-31'};
+        insert(good);
+        expect(() => insert(good)).toThrow(/UNIQUE/);
+        const wrong: Record<string, string>[] = [{source: 'published', published_id: 'maplify:2'}, {...good, published_id: 'maplify:2', post_id: '900'},
+            {source: 'comment', comment_id: '1'}, {source: 'comment', post_id: '900', comment_id: '1', published_id: 'maplify:2'}];
+        for (const bad of wrong) expect(() => insert(bad), JSON.stringify(bad)).toThrow(/CHECK/);
         db.close();
     });
 });

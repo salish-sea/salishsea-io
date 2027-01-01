@@ -255,3 +255,12 @@ test('opens the store read-only', () => {
     expect(() => store.exec('DELETE FROM review_changes')).toThrow(/readonly/);
     store.close();
 });
+
+test('a correction of a report already published is left out: no reading of a post is scored by it', () => {
+    const {store, curator, change} = invented();
+    change(key('101'), {place: moved});
+    makeChange(store, curator, {report: {source: 'published', published_id: 'maplify:cascadia:1'}, base_version: 0, change: {place: moved},
+        day: '2026-11-12', reader_said: {...said(), text_hash: '0123abcd'}}, new Date('2026-11-12T22:00:00Z'));
+    store.close();
+    expect(run().map(l => l['comment_id'])).toEqual(['101']);
+});

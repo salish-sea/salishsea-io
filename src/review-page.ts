@@ -2,7 +2,8 @@
  * /review?d=YYYY-MM-DD&r=<report> (decision 152): a day's Facebook reports, read here in the browser, and
  * its published ones, in groups of the same animals as the map's join rule finds them (decision 159), on a table and a map.
  * For curators only: they approve, withhold or mark each report not a sighting, with a note
- * and an undo (decision 154), and nothing is published yet. With `view=posts` it shows the
+ * and an undo (decision 154), and nothing is published yet. A report already published can be
+ * corrected, moved and noted, which changes only this page (decision 160). With `view=posts` it shows the
  * ONCG Posts tab instead (review-posts.ts), and reads no day until the Curate tab is shown. The tabs,
  * and the links from one to the other, switch inside the page: a load of a new page would fade
  * one view over the other (site.css), and lose the map and the table's place.
@@ -31,8 +32,8 @@ import { linkStyles } from './icons.ts';
 import { placeFinder, type FinderPlace } from './place-finder.ts';
 import { STAFF_PLACED_M } from './reading-margins.ts';
 import { fetchAllAnimalNames, fetchDayOccurrences, fetchManifest, NotBuiltYet } from './read-path.ts';
-import { CORRECTED } from './review-correction.ts';
-import { approvedReading, cannotApprove, readDifferently, readerReading, readerSaidOf, readingPlace, refusal, reportKeyOf, rowIdOf, standing,
+import { CORRECTED, isBout } from './review-correction.ts';
+import { approvedReading, cannotApprove, decidedOn, readDifferently, readerReading, readerSaidOf, readingPlace, refusal, reportKeyOf, rowIdOf, standing,
   STATUS_WORDS, type Change, type ChangeRequest, type CorrectionChange, type Corrections, type Decision,
   type PlaceCorrection } from './review-decision.ts';
 import { addressId, correctDay, groupDay, groupsOf, listedRows, mergePosts, readDay, readPosts, refreshed, rowIds, samePoint,
@@ -43,7 +44,7 @@ import './review-table.ts';
 import { renderSiteHeader, siteHeaderStyles } from './site-header.ts';
 import './site-search.ts';
 import type { Contributor, Occurrence } from './types.ts';
-import { ApiError, fetchMe, fetchReviewDay, sendReviewChange, signIn, signOut, type Me } from './write-api.ts';
+import { ApiError, fetchMe, fetchPublishedDecisions, fetchReviewDay, sendReviewChange, signIn, signOut, type Me } from './write-api.ts';
 
 recordNoSearches();
 
@@ -102,7 +103,7 @@ function mergeDecisions(answers: readonly {posts: readonly SeenPost[], reports: 
   const current = new Set(kept);
   const byId = new Map<string, {d: Decision, later: boolean}>();
   for (const {posts, reports} of answers) {
-    const later = new Set(posts.filter(p => current.has(p)).map(p => p.postId));
+    const later = new Set<string | null>(posts.filter(p => current.has(p)).map(p => p.postId));
     for (const d of reports) {
       const had = byId.get(d.id), next = {d, later: later.has(d.post_id)};
       if (!had || d.version > had.d.version || (d.version === had.d.version && (next.later || !had.later))) byId.set(d.id, next);
@@ -111,9 +112,15 @@ function mergeDecisions(answers: readonly {posts: readonly SeenPost[], reports: 
   return [...byId.values()].map(x => x.d);
 }
 
-/** Whether a newer reading lists other reports than the page shows, or one that would rest on other words. */
+/** What a decision on a report rests on: a Facebook report's wordings, or what a published one's source says. */
+function restsOn({facebookReport, occurrence: o}: ReviewRow): unknown {
+  return facebookReport ? facebookReport.report.restsOn
+    : [o!.observed_at, o!.observed_until, o!.location?.lon, o!.location?.lat, o!.body, o!.identifiers, o!.taxon.scientific_name];
+}
+
+/** Whether a newer reading lists other reports than the page shows, or one that says something else. */
 function differs(shown: ReviewDay, listed: readonly ReviewRow[]): boolean {
-  const words = (rows: readonly ReviewRow[]) => new Map(rows.map(r => [r.id, JSON.stringify(r.facebookReport?.report.restsOn ?? null)]));
+  const words = (rows: readonly ReviewRow[]) => new Map(rows.map(r => [r.id, JSON.stringify(restsOn(r))]));
   const before = words(shown.groups.flatMap(g => g.rows)), after = words(listed);
   return before.size !== after.size || [...before].some(([id, w]) => after.get(id) !== w);
 }
@@ -143,11 +150,13 @@ async function loadDay(date: string): Promise<{reading: DayReading, decisions: D
     finderLists(),
   ]);
   const reads = readPosts(posts, finder);
+  // Of every report in the file, not only those the page lists: one decided on is always listed.
+  const decided = await fetchPublishedDecisions(date, others.map(o => o.id));
   // Without the names no report would have a species, and the groups would fall apart: fail instead.
   const names = await fetchAllAnimalNames();
   return {
     reading: readDay({date, reads, others: others.map(o => ({...o, observed_at_ms: Date.parse(o.observed_at)})), places, names}),
-    decisions: mergeDecisions(answers, posts),
+    decisions: [...mergeDecisions(answers, posts), ...decided],
   };
 }
 
@@ -639,13 +648,14 @@ export class ReviewPage extends LitElement {
   }
 
   /**
-   * A load's answer replaces what the page holds for its posts: a later load has read a later
-   * state, and whether an approval is stale or its comment gone changes with no new version.
+   * A load's answer replaces what the page holds for its posts and for published reports: a later
+   * load has read a later state, and whether an approval is stale or its comment gone changes
+   * with no new version.
    * Only this page's own saves can be newer than the answer, and those are kept.
    */
   private takeLoaded(decisions: readonly Decision[], reading: DayReading, load: number) {
     const posts = new Set([...decisions.map(d => d.post_id), ...reading.posts.map(p => p.id)]);
-    const records = new Map([...this.records].filter(([id, d]) => !posts.has(d.post_id) || (this.savedDuring.get(id) ?? 0) >= load));
+    const records = new Map([...this.records].filter(([id, d]) => (d.post_id !== null && !posts.has(d.post_id)) || (this.savedDuring.get(id) ?? 0) >= load));
     for (const d of decisions) {
       const id = rowIdOf(d), held = this.records.get(id);
       records.set(id, held && held.version > d.version ? held : d);
@@ -695,6 +705,12 @@ export class ReviewPage extends LitElement {
   private takeOrder(day: ReviewDay) {
     this.order = new Map();
     this.order = new Map(this.withCorrections(day).groups.flatMap(g => g.rows.map(r => [r.id, {at: r.at, group: g.id}] as const)));
+  }
+
+  /** What was decided about reports last shown on this day that its file no longer has, in the reading shown or one waiting. */
+  private noLongerPublished(): Decision[] {
+    const inFile = (d: Decision) => [this.shown, this.pending].some(day => day?.publishedIds.has(d.published_id!));
+    return [...this.records.values()].filter(d => d.source === 'published' && !inFile(d) && decidedOn(d));
   }
 
   /** After this curator's own save of a time or a group, or an undo: the row goes to its place. */
@@ -760,7 +776,7 @@ export class ReviewPage extends LitElement {
   private movePoint(id: string, lon: number, lat: number) {
     this.arming = null;
     const row = this.rowsById().get(id);
-    if (!row?.facebook) return;
+    if (!row || isBout(id)) return;
     // A point moved again keeps the area set for it.
     const had = row.corrections.place;
     const place = {kind: 'dragged', lon: rounded(lon), lat: rounded(lat),
@@ -780,7 +796,7 @@ export class ReviewPage extends LitElement {
   /** The size menu: the area of the place shown, for a moved point or one of the reader's places. */
   private setArea(id: string, radius_m: number) {
     const row = this.rowsById().get(id);
-    if (!row?.facebookReport || !row.place) return;
+    if (!row?.place || isBout(id)) return;
     const place = withArea(row, radius_m);
     if (place === undefined) return;
     const hold = this.held.get(id);
@@ -805,7 +821,7 @@ export class ReviewPage extends LitElement {
   /** Records a change to a report, shown as pending until the API answers. */
   private decide(id: string, change: Change) {
     let row = this.rowsById().get(id);
-    if (!row?.facebookReport) return;
+    if (!row) return;
     const hold = this.held.get(id);
     let base = this.records.get(id)?.version ?? 0;
     if (hold && (change.undo || change.place === null)) {
@@ -846,16 +862,16 @@ export class ReviewPage extends LitElement {
       const no = cannotApprove(row);
       if (no) { this.say(id, no); return; }
     }
-    const {report} = row.facebookReport!;
+    const report = row.facebookReport?.report;
     // What the curator saw, taken now: a later reading must not slip into an approval.
     const seen = {
       key: reportKeyOf(row),
       reader_said: readerSaidOf(row, this.loadedRelease),
       // With a correction too: the API records an approved report's approval again with it (154).
       // The reading is the reader's: the API applies the corrections it stores.
-      approval: change.status === 'approved' || corrects ? {wordings: report.restsOn, reading: readerReading(row),
+      approval: report && (change.status === 'approved' || corrects) ? {wordings: report.restsOn, reading: readerReading(row),
         release: this.loadedRelease} : undefined,
-      ...(change.time && {day: this.date}),
+      ...((change.time || !report) && {day: this.date}),
     };
     this.sending = new Map(this.sending).set(id, change);
     if (change.undo) this.undoing.add(id);
@@ -1102,6 +1118,7 @@ export class ReviewPage extends LitElement {
         </div>
         <p>A day’s reports from the Orca Network Facebook group, as the site reads them, beside the reports already published. They are in groups of the same animals, as the map joins reports into tracks.</p>
         <p>You can approve a report, withhold it, mark it not a sighting, or correct its place, time, animals and group. Nothing is published yet.</p>
+        <p>You can also correct a report that is already published, move it to another group or add a note. That changes only this page for now: the map still shows the report as its source gave it. If the source changes the report afterwards, its row says so.</p>
         <h3>Reading a row</h3>
         <dl>
           <dt>Time</dt><dd>and where it came from</dd>
@@ -1120,7 +1137,7 @@ export class ReviewPage extends LitElement {
         <h3>Selecting a report</h3>
         <p>Click it, or press <kbd>j</kbd> (next) or <kbd>k</kbd> (previous); <kbd>Esc</kbd> clears. The map marks its point, area and other places (numbered as in its row), and thickens the line from the one before. Under the row is its thread as on Facebook, each other report in it saying which group it is in.</p>
         <h3>Deciding</h3>
-        <p>The selected report has the buttons and a note. After a decision the next waiting report is selected; go back to a report to undo it. A change is saved at once; if another curator changed the report first, yours is not saved and you see theirs.</p>
+        <p>The selected report has the buttons and a note; one already published has only the note and the corrections. After a decision the next waiting report is selected; go back to a report to undo it. A change is saved at once; if another curator changed the report first, yours is not saved and you see theirs.</p>
         <dl>
           <dt><kbd>a</kbd></dt><dd>approve</dd>
           <dt><kbd>w</kbd></dt><dd>withhold</dd>
@@ -1133,6 +1150,7 @@ export class ReviewPage extends LitElement {
         <p>A moved point needs a reason: it can’t be approved until you say why. “Put it back” returns to the place read.</p>
         <p>The “Area” menu says how far round the point the animals may have been: widen or narrow it for a moved point or for a place read, other than a ferry route. The row says what it was.</p>
         <p>An approved report stays approved when you correct it, except that with no place it goes back to waiting. A point you move on an approved report is saved once you say why; until then “Discard my move” or <kbd>u</kbd> drops it.</p>
+        <p>A hydrophone’s report keeps its place and time, which are the hydrophone’s own.</p>
         <h3>Correcting a time, the animals or the group</h3>
         <p>Under the selected report are a time field, an Animals field and a Group menu. A time is on Washington’s clock, written as 13:05 or 1:05 pm, and only on the day shown; in the hour the clocks repeat in November, the first is taken. Tick “about” if it is only roughly known, and no speed is judged from it.</p>
         <p>Type the animals as a post would name them (“T137s, T36Bs”, “J pod”, “humpbacks”): the site reads them.</p>
@@ -1204,7 +1222,7 @@ export class ReviewPage extends LitElement {
           @review-undo=${(e: CustomEvent<string>) => this.decide(e.detail, {undo: true})}
           @review-fit=${(e: CustomEvent<string>) => this.map.value?.fit(day?.groups.find(g => g.id === e.detail)?.rows ?? [])}>
         <review-table ${ref(this.table)} .day=${day} .selected=${this.selected} .records=${this.records} .sending=${this.sending}
-            .messages=${this.messages} .me=${this.me.contributor.id} .arming=${this.arming}
+            .messages=${this.messages} .me=${this.me.contributor.id} .arming=${this.arming} .unpublished=${this.noLongerPublished()}
             .held=${new Map([...this.held.keys()].map(id => [id, {conflicting: this.conflicts(id), reason: this.held.get(id)!.place.reason !== null, approved: this.isApproved(id)}]))} .listed=${this.onlyWaiting ? new Set(this.listed()) : null}></review-table>
         <review-map ${ref(this.map)} .day=${day} .selected=${this.selected} .armed=${this.arming !== null && this.arming === this.selected}></review-map>
       </div>
