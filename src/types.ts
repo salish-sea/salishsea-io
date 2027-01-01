@@ -51,6 +51,12 @@ export type Occurrence = {
   /** Whether the animal was alive, from iNaturalist's annotation; null when no annotation counts, none made or all voted down (salish-1y8). */
   vitality: Vitality | null;
   contributor_id: number | null;
+  /**
+   * On a sighting reported here, the store's number for its current state, which changes
+   * whenever the sighting does (decision 158). Absent from other sources' reports, and from
+   * files built before it.
+   */
+  revision?: number;
   count: number | null;
   direction: TravelDirection | null;
   /**

@@ -1,9 +1,10 @@
 /**
  * A sighting as the store holds it, shaped as the occurrence the build will publish
- * (decision 065). Two readers use it: the map, laying a contributor's own saves over the
- * published files until a build carries them (write-api.ts), and the API, answering
- * anyone's `GET /api/sightings/<id>` for a sighting no file holds yet (salish-9uu.5), so a
- * link shared the moment it is saved opens, and its preview renders, before the build.
+ * (decision 065). The API answers with it: one sighting by id (`GET /api/sightings/<id>`,
+ * salish-9uu.5), so a link shared the moment it is saved opens, and its preview renders,
+ * before the build, and a day's sightings (`GET /api/sightings?day=`, decision 158), which
+ * every page lays over the day's file. The map also shapes a contributor's own last sighting
+ * with it.
  *
  * No Vite or browser dependency: api/server.ts runs this under node.
  */
@@ -20,6 +21,8 @@ export type OwnSighting = {
   /** Absent from an API older than decision 077. */
   accuracy?: number | null,
   photos: {src: string, license: string}[], contributor_id: number, updated_at: string,
+  /** Changes whenever the sighting does (decision 158); absent from an API older than it. */
+  revision?: number,
 };
 
 /** What the form shows of a species, as the build publishes it (animal-names.json). */
@@ -77,5 +80,6 @@ export function ownOccurrence(sighting: OwnSighting, contributor: Pick<Contribut
     disagreements: null,
     vitality: null,
     ...(relays !== null && {relays}),
+    ...(sighting.revision !== undefined && {revision: sighting.revision}),
   };
 }

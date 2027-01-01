@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 
+import { Temporal } from 'temporal-polyfill/implementation';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { parseFeedback, rateLimiter, submitFeedback } from './feedback.ts';
 import { parseSearch, recordSearch } from './searches.ts';
 import { sender, serve } from './server.ts';
 import { mint } from './session.ts';
-import { deleteSighting, isoMicros, ownSightings, parseSighting, publicSighting, saveSighting } from './sightings.ts';
+import { daySightings, deleteSighting, isoMicros, ownSightings, parseSighting, publicSighting, saveSighting } from './sightings.ts';
 import { openStore } from './store/store.ts';
 import { TERMS_VERSION } from '../src/terms.ts';
 import { agreeToTerms, me, signIn, type Me } from './users.ts';
@@ -350,6 +351,44 @@ describe('the writes over HTTP', () => {
             expect((await agreed.json()).contributor.terms_version).toBe(TERMS_VERSION);
             const malformed = await fetch(`${base}/api/sightings/%E0%A4%A`, {method: 'DELETE', headers: {origin: 'https://salishsea.io', cookie: session}});
             expect(malformed.status).toBe(400);
+        } finally {
+            server.close();
+        }
+    });
+});
+
+describe('a day of sightings anyone may read (decision 158)', () => {
+    const day = Temporal.PlainDate.from('2026-10-05');
+
+    test("the day's sightings by everyone, each with its revision; none without a contributor", () => {
+        saveSighting(store, owner, ID, input());
+        const other = '01977c2a-b313-77a9-8433-000000000002';
+        saveSighting(store, stranger, other, input({observed_at: '2026-10-05T18:00:00Z', photos: []}));
+        const found = daySightings(store, day);
+        expect(found.map(f => [f.sighting.id, f.contributor.name])).toEqual([[other, 'Stranger'], [ID, 'Owner']]);
+        expect(found[1]!.sighting.revision).toBe(row()['revision']);
+        // as the build, which joins each sighting to its contributor, leaves one out
+        store.prepare('UPDATE observations SET contributor_id = NULL WHERE id = ?').run(other);
+        expect(daySightings(store, day).map(f => f.sighting.id)).toEqual([ID]);
+        deleteSighting(store, owner, ID);
+        expect(daySightings(store, day)).toEqual([]);
+    });
+
+    test('over HTTP, signed out: the public shape, not cached, and a day that is no date refused', async () => {
+        saveSighting(store, owner, ID, input());
+        const server = serve({store, key: Buffer.alloc(32, 2), keys: async () => new Map(),
+            origins: new Set(['https://salishsea.io'])}, 0);
+        await new Promise(r => server.once('listening', r));
+        const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+        try {
+            const res = await fetch(`${base}/api/sightings?day=2026-10-05`);
+            expect(res.status).toBe(200);
+            expect(res.headers.get('cache-control')).toBe('no-store');
+            const one = await (await fetch(`${base}/api/sightings/${ID}`)).json() as {occurrence: unknown};
+            expect(await res.json()).toEqual({day: '2026-10-05', sightings: [one.occurrence]});
+            expect(one.occurrence).toMatchObject({id: ID, revision: row()['revision']});
+            for (const bad of ['', '2026-13-01', 'today'])
+                expect((await fetch(`${base}/api/sightings?day=${bad}`)).status).toBe(400);
         } finally {
             server.close();
         }
