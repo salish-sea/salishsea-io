@@ -18,8 +18,9 @@
  *                                             {sightings}: the signed-in contributor's own,
  *                                             as saved, for "My last observation"; 401
  *                                             signed out
- *   GET    /api/sightings?day=YYYY-MM-DD      {day, sightings}: every sighting of that Pacific
- *                                             day, as GET /api/sightings/<id> shapes one, for
+ *   GET    /api/sightings?day=YYYY-MM-DD      {day, sightings, now}: every sighting of that
+ *                                             Pacific day, as GET /api/sightings/<id> shapes
+ *                                             one, and the store's clock in milliseconds, for
  *                                             anyone (158); 400 not a date
  *   GET    /api/sightings/<id>                 {occurrence}: one sighting as the build will
  *                                             publish it, for anyone (salish-9uu.5) — a link
@@ -328,8 +329,10 @@ export async function handle(api: Api, req: IncomingMessage, res: ServerResponse
             const day = calendarDay(url.searchParams.get('day'));
             const found = daySightings(api.store, day);
             const names = api.names?.(found.map(f => f.sighting.entity_id));
+            // `now` is this process's clock after the read, so a page can tell how long after a
+            // save it learned of it without trusting the visitor's clock.
             return send(res, 200, {day: day.toString(),
-                sightings: found.map(f => ownOccurrence(f.sighting, f.contributor, names))});
+                sightings: found.map(f => ownOccurrence(f.sighting, f.contributor, names)), now: Date.now()});
         }
         if (url.pathname === '/api/sightings' && method === 'GET') {
             const who = currentUser(api, req);

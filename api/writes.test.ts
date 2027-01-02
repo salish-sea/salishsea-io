@@ -394,8 +394,12 @@ describe('a day of sightings anyone may read (decision 158)', () => {
             expect(res.status).toBe(200);
             expect(res.headers.get('cache-control')).toBe('no-store');
             const one = await (await fetch(`${base}/api/sightings/${ID}`)).json() as {occurrence: unknown};
-            expect(await res.json()).toEqual({day: '2026-10-05', sightings: [one.occurrence]});
+            const answer = await res.json() as {now: number};
+            expect(answer).toEqual({day: '2026-10-05', sightings: [one.occurrence], now: expect.any(Number)});
             expect(one.occurrence).toMatchObject({id: ID, revision: row()['revision']});
+            // The store's clock, on the same scale as the revision: a page subtracts one from the other.
+            expect(answer.now).toBeGreaterThanOrEqual(row()['revision'] as number);
+            expect(answer.now).toBeLessThanOrEqual(Date.now());
             for (const bad of ['', '2026-13-01', 'today'])
                 expect((await fetch(`${base}/api/sightings?day=${bad}`)).status).toBe(400);
         } finally {

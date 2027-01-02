@@ -75,6 +75,24 @@ Each span says:
 
 The first day drawn when the page opens is no change of day and isn't counted; Sentry's `pageload` span covers it.
 
+## How long a save takes to reach other visitors
+
+A sighting saved on the site shows on other visitors' open maps within seconds, because every map page asks the API for the store's sightings of the day it shows every two seconds while its tab is in view ([decision 158](decisions/158-the-map-page-lays-the-stores-sightings-of-the-day-over-the-day-file.md)). Each page reports two parts of that time: how long after the save the API gave it the sighting (`save.after_ms`, on the server's clock), and how long the page then took to draw it (the span's own duration, `span.duration`). The answer's trip from the API to the page, between the two, is not measured. When an answer brings to its list a sighting that the page's previous answer for the day didn't list, or listed before its latest edit, it sends Sentry one span named `save seen`. So one save seen on ten open maps makes ten spans. To read them, sign in to Sentry as above, open **Explore → Traces**, search for `span.op:ui.save-seen`, and chart `p50`, `p75` and `p95` of `save.after_ms`.
+
+Each span says:
+
+- `save.after_ms`: the time from the save to the API reading the store for the answer that told this page of it, in milliseconds. Both times are the server's, so a wrong clock on the visitor's device doesn't matter. It includes the wait for the page's next request, but not the answer's journey back to the page, and not the drawing.
+- `save.kind`: `new` when the previous answer didn't list the sighting, which includes one moved there from another day, and `changed` when it has been edited since.
+- `save.answer_gap_ms`: the time since the page's previous answer for this day, by the page's clock: about 2000 for a tab that stayed in view.
+- `save.observed_before_ms`, only on a `new` sighting: the time from when the animals were observed to the API's answer.
+- `save.covered` and `save.hidden`, when present: the sighting was drawn behind an animal's page, or in a tab in the background.
+
+For sightings reported on the site itself, `save.observed_before_ms` is the publication delay of [GitHub issue #1064](https://github.com/salish-sea/salishsea-io/issues/1064), from an observation to a visitor's map, except that it ends when the API answers, not when the map draws the sighting. A sighting whose date was changed, moving it from another day, is counted as `new` too, and its figure is not that delay.
+
+For a headline figure, leave out spans whose `save.answer_gap_ms` is large, say over 5000: the tab was away or its requests were failing, so `save.after_ms` there is not the ordinary delay. Leave out spans with `save.covered` or `save.hidden` too: nobody saw the sighting drawn.
+
+No span is sent for the first answer a page gets for a day, for a signed-in visitor's own sighting, or for a sighting outside the region the page is showing. The spans can't tell you about a save that never reaches a page, since it sends nothing. Nor do they cover reports from other sources, which reach pages through the build's files; the log of when the build first published each report ([decision 145](decisions/145-we-record-when-each-report-reached-us.md)) records those.
+
 ## For whoever maintains this
 
 How the logs, the tables and the saved queries are set up, and how to change them: [infra/athena/README.md](../infra/athena/README.md).

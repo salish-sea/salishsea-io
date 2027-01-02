@@ -146,11 +146,13 @@ export async function fetchPublicSighting(id: string): Promise<Occurrence | null
 /**
  * Every sighting the store holds for one Pacific day, by anyone, shaped as the map's
  * occurrence with its revision: what a page lays over the day's file (`overlayStore`,
- * decision 158). No session is needed.
+ * decision 158). With it, `now`: the store's clock in milliseconds when it answered, on the
+ * same clock as the revisions. No session is needed.
  */
-export async function fetchDaySightings(date: string, signal?: AbortSignal): Promise<Occurrence[]> {
-  return (await call<{sightings: Occurrence[]}>('GET', `/api/sightings?${new URLSearchParams({day: date})}`,
-    signal ? {signal} : {})).sightings;
+export async function fetchDaySightings(date: string, signal?: AbortSignal): Promise<{sightings: Occurrence[], now: number}> {
+  const {sightings, now} = await call<{sightings: Occurrence[], now: number}>('GET',
+    `/api/sightings?${new URLSearchParams({day: date})}`, signal ? {signal} : {});
+  return {sightings, now};
 }
 
 type Row = {id: string, contributor_id: number | null, revision?: number, observed_at: string, segment?: string, follows?: string, meets?: string};

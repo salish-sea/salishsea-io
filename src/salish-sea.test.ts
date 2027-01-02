@@ -48,6 +48,8 @@ const api = vi.hoisted(() => ({
   dayError: null as unknown,
   /** Answers the next reads in place of the above, one function each, so a test can hold one. */
   dayReads: [] as (() => Promise<Occurrence[]>)[],
+  /** The store's clock as the day's read answers it; null for this machine's. */
+  dayNow: null as number | null,
 }));
 vi.mock('./read-path.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./read-path.ts')>();
@@ -124,10 +126,11 @@ vi.mock('./write-api.ts', async (importOriginal) => {
     fetchOwnSightings: async () => { if (api.ownGate) await api.ownGate; return api.own; },
     fetchDaySightings: async (date: string) => {
       api.dayAsked.push(date);
+      const answer = (sightings: Occurrence[]) => ({sightings, now: api.dayNow ?? Date.now()});
       const read = api.dayReads.shift();
-      if (read) return read();
+      if (read) return answer(await read());
       if (api.dayError) throw api.dayError;
-      return api.day.filter(o => observedDate(o.observed_at).toString() === date);
+      return answer(api.day.filter(o => observedDate(o.observed_at).toString() === date));
     },
     fetchPublicSighting: ((id: string) =>
       occurrenceQuery.files ? actual.fetchPublicSighting(id) : Promise.resolve(null)) as typeof actual.fetchPublicSighting,
@@ -211,6 +214,7 @@ beforeEach(() => {
   api.dayAsked = [];
   api.dayError = null;
   api.dayReads = [];
+  api.dayNow = null;
   captureException.mockClear();
 });
 
@@ -719,6 +723,117 @@ describe('what is saved by anyone shows on an open page (decision 158)', () => {
     } finally {
       page.close();
     }
+  });
+
+  describe('each page says how long after a save it showed the sighting (salish-guss)', () => {
+    const saves = () => spans.filter(span => span.op === 'ui.save-seen');
+    const savedAt = Date.parse(`${day}T19:00:05Z`);
+    const observedAt = `${day}T19:00:00Z`;
+    // Another contributor's than the signed-in one, CONTRIBUTOR.
+    const others = (id: string, over: Parameters<typeof storeRow>[2] = {}) =>
+      storeRow(id, observedAt, {contributor_id: 8, revision: savedAt, ...over});
+    /** A page that has had the store's first answer for `day`, which holds `first`. */
+    async function watching(first: Occurrence[]) {
+      api.day = first;
+      api.dayNow = savedAt + 1500;
+      const page = await open(() => [upstream]);
+      await vi.waitFor(() => expect(summaryIds(page.el)).toContain('summary-upstream'));
+      await page.poll();
+      return page;
+    }
+
+    test("another contributor's new sighting, and later its edit, are each one span", async () => {
+      const page = await watching([]);
+      try {
+        api.day = [others('saved')];
+        await page.poll();
+        expect(summaryIds(page.el)).toEqual(['summary-saved', 'summary-upstream']);
+        expect(saves()).toEqual([{name: 'save seen', op: 'ui.save-seen', ended: true, attributes: {
+          'save.after_ms': 1500,
+          'save.kind': 'new',
+          'save.answer_gap_ms': expect.any(Number),
+          'save.observed_before_ms': 6500,
+        }}]);
+        spans.length = 0;
+        await page.poll();
+        expect(saves()).toEqual([]);
+        // A revision a few milliseconds ahead of the store's clock counts as no delay.
+        api.day = [others('saved', {revision: savedAt + 1503})];
+        await page.poll();
+        expect(saves()).toEqual([expect.objectContaining({ended: true, attributes: {
+          'save.after_ms': 0, 'save.kind': 'changed', 'save.answer_gap_ms': expect.any(Number),
+        }})]);
+      } finally {
+        page.close();
+      }
+    });
+
+    test('the first answer for a day sends none, whatever it holds', async () => {
+      const page = await watching([others('saved')]);
+      try {
+        expect(summaryIds(page.el)).toEqual(['summary-saved', 'summary-upstream']);
+        expect(saves()).toEqual([]);
+      } finally {
+        page.close();
+      }
+    });
+
+    test("the signed-in visitor's own sighting sends none, and another's beside it sends one", async () => {
+      api.me = {user_id: 'contributor', contributor: CONTRIBUTOR};
+      const page = await watching([]);
+      try {
+        api.day = [others('theirs'), storeRow('mine', observedAt, {revision: savedAt})];
+        await page.poll();
+        expect(summaryIds(page.el)).toEqual(expect.arrayContaining(['summary-mine', 'summary-theirs']));
+        expect(saves()).toHaveLength(1);
+      } finally {
+        page.close();
+      }
+    });
+
+    test("a sighting drawn while an animal's page covers the list is marked covered", async () => {
+      const page = await watching([]);
+      try {
+        Object.assign(page.el as unknown as {subject: unknown}, {subject: {kind: 'individuals', id: '0000002'}});
+        await page.el.updateComplete;
+        api.day = [others('saved')];
+        await page.poll();
+        expect(saves()).toEqual([expect.objectContaining({ended: true,
+          attributes: expect.objectContaining({'save.covered': true})})]);
+        expect(saves()[0]!.attributes).not.toHaveProperty('save.hidden');
+      } finally {
+        page.close();
+      }
+    });
+
+    test('a sighting read while the tab is hidden is marked hidden', async () => {
+      const page = await watching([]);
+      // A hidden tab's timer doesn't ask, but its day is loaded again for a new build.
+      const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+      try {
+        api.day = [others('saved')];
+        await page.el.fetchOccurrences(day);
+        await vi.waitFor(() => expect(saves()).toEqual([expect.objectContaining({ended: true,
+          attributes: expect.objectContaining({'save.hidden': true})})]));
+        expect(saves()[0]!.attributes).not.toHaveProperty('save.covered');
+      } finally {
+        visibility.mockRestore();
+        page.close();
+      }
+    });
+
+    test('a sighting outside the region shown sends none', async () => {
+      const page = await watching([]);
+      try {
+        // Off Tofino, outside the Salish Sea, the region the map opens on.
+        api.day = [others('far', {location: {lon: -126.0, lat: 49.1}}), others('near')];
+        await page.poll();
+        expect(summaryIds(page.el)).toEqual(['summary-near', 'summary-upstream']);
+        expect(saves()).toHaveLength(1);
+      } finally {
+        page.close();
+      }
+    });
   });
 });
 

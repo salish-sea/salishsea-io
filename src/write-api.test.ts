@@ -156,11 +156,11 @@ describe("the day a tab shows: the store laid over the file, then the region's g
 describe('fetchDaySightings (decision 158)', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  test("asks for the day and answers its sightings; a failure throws", async () => {
+  test("asks for the day and answers its sightings and the store's clock; a failure throws", async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch')
-      .mockResolvedValueOnce(new Response(JSON.stringify({day: '2026-10-05', sightings: [{id: 'a'}]})))
+      .mockResolvedValueOnce(new Response(JSON.stringify({day: '2026-10-05', sightings: [{id: 'a'}], now: 1234})))
       .mockResolvedValueOnce(new Response('', {status: 502}));
-    expect(await fetchDaySightings('2026-10-05')).toEqual([{id: 'a'}]);
+    expect(await fetchDaySightings('2026-10-05')).toEqual({sightings: [{id: 'a'}], now: 1234});
     expect(String(fetchSpy.mock.calls[0]![0])).toBe('/api/sightings?day=2026-10-05');
     await expect(fetchDaySightings('2026-10-05')).rejects.toThrow(/502/);
   });

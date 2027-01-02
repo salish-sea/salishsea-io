@@ -21,7 +21,7 @@ import { fetchBriefMonth, fetchDayOccurrences, fetchDayStretches, fetchAnimalNam
 import { insertStretches, stretchesWithin, type Names } from './stretches.ts';
 import './stretch-card.ts';
 import { fetchMe, fetchOwnSightings, fetchPublicSighting, ownOccurrence, shownDay, signIn as apiSignIn, signOut as apiSignOut, type Me } from "./write-api.ts";
-import { StoreDay } from "./store-day.ts";
+import { StoreDay, type Answer } from "./store-day.ts";
 import { initSentry } from "./sentry.ts";
 import { startInactiveSpan, type Span } from "@sentry/browser";
 import './error-toast.ts';
@@ -470,7 +470,42 @@ export default class SalishSea extends LitElement {
 
   /** Asks the store for `date`'s sightings, and redraws the day on screen if the answer is new. */
   async #askStore(date: string): Promise<void> {
-    if (await this.#storeDay.ask(date)) this.#redrawDay();
+    const answer = await this.#storeDay.ask(date);
+    if (!answer) return;
+    if (answer.changed) this.#redrawDay();
+    // Not awaited: a signed-in tab's day load waits for this method.
+    void this.#timeSavesSeen(date, answer);
+  }
+
+  /**
+   * Sends Sentry a span for each sighting this answer is the first to bring to the list on
+   * screen (salish-guss). It says how long after the sighting's save the API answered
+   * (`save.after_ms`), and it lasts as long as the page then takes to draw, since this is
+   * called after the redraw and before Lit draws it; the answer's trip from the API to the
+   * page is not measured. Not for the visitor's own, which their page shows by another path.
+   * It carries nothing that names the sighting.
+   */
+  async #timeSavesSeen(date: string, {now, since}: Answer): Promise<void> {
+    // A server from before it sent its clock gives no delay to report.
+    if (!since || !Number.isFinite(now) || date !== this.date || this.#sightingsFor?.date !== date) return;
+    const spans = since.seen
+      .filter(({sighting}) => sighting.contributor_id !== this.contributor?.id
+        // A sighting outside the region, or an answer that wasn't drawn, is not on screen.
+        && this.sightings.some(o => o.id === sighting.id && o.revision === sighting.revision))
+      .map(({sighting, kind}) => {
+        const span = startInactiveSpan({name: 'save seen', op: 'ui.save-seen', forceTransaction: true});
+        span.setAttribute('save.after_ms', Math.max(0, now - sighting.revision!));
+        span.setAttribute('save.kind', kind);
+        span.setAttribute('save.answer_gap_ms', since.ms);
+        if (kind === 'new') span.setAttribute('save.observed_before_ms', now - Date.parse(sighting.observed_at));
+        // Nobody sees a sighting drawn behind an animal's page or in a tab in the background.
+        if (this.subject) span.setAttribute('save.covered', true);
+        if (document.visibilityState !== 'visible') span.setAttribute('save.hidden', true);
+        return span;
+      });
+    if (!spans.length) return;
+    await this.updateComplete;
+    for (const span of spans) span.end();
   }
 
   /**
